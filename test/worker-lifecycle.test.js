@@ -13,7 +13,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { config, sessions, orphans, adoptingOrphans } from '../server/state.js';
 import {
-  addJob, allJobs, boardSettings, dispatchOnce, moveJob, checkPullRequests, checkMergedPullRequests,
+  addJob, allJobs, boardSettings, dispatchOnce, moveJob, finishJobForAgent, checkMergedPullRequests,
   relinkSessionToJob, closeJobForAgent,
 } from '../server/jobs.js';
 import { removeTempDir } from './temp-dir.js';
@@ -57,6 +57,11 @@ async function dispatched(fields = {}) {
   return allJobs().find(j => j.id === job.id);
 }
 
+// The worker's finish_job with the open PR on its branch: what moves a PR card to Review.
+async function finishWithPr(job, pr) {
+  await finishJobForAgent({ session: { id: job.agentSessionId, name: job.agentName }, prUrl: pr.url }, noop, { findPr: async () => ({ pr }) });
+}
+
 const killer = (killed) => async (id) => { killed.push(id); sessions.delete(id); };
 
 let log;
@@ -89,7 +94,7 @@ describe('filing a card closes its worker', () => {
   it('closes a linked worker whose CLI already exited when the PR merges, and drops the link', async () => {
     const job = await dispatched();
     const sid = job.agentSessionId;
-    await checkPullRequests(noop, { findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/7', number: 7 } }) });
+    await finishWithPr(job, { url: 'https://gh/o/r/pull/7', number: 7 });
     expect(job.state).toBe('review');
     sessions.get(sid).exited = true;
     const killed = [];
@@ -116,7 +121,7 @@ describe('filing a card closes its worker', () => {
 
   it('leaves a filed card no link to a session that is gone', async () => {
     const job = await dispatched();
-    await checkPullRequests(noop, { findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/8', number: 8 } }) });
+    await finishWithPr(job, { url: 'https://gh/o/r/pull/8', number: 8 });
     sessions.delete(job.agentSessionId);
     await checkMergedPullRequests(noop, {
       findMerged: async () => ({ pr: { url: 'https://gh/o/r/pull/8', number: 8, mergedAt: new Date().toISOString() } }),
@@ -131,7 +136,7 @@ describe('filing a card closes its worker', () => {
   // the restart clears every link (loadConfig) and the re-adopt sets the new id.
   it('retires a worker re-adopted after a restart, on merge and on accept', async () => {
     const merged = await dispatched();
-    await checkPullRequests(noop, { findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/9', number: 9 } }) });
+    await finishWithPr(merged, { url: 'https://gh/o/r/pull/9', number: 9 });
     const accepted = await dispatched({ title: 'no-PR card', requiresPr: false });
     accepted.state = 'review';
     const before = new Map([merged, accepted].map(job => [job, sessions.get(job.agentSessionId)]));
@@ -183,7 +188,7 @@ describe('closing an exited worker: the edges', () => {
   it('keeps the link when closing an exited linked worker fails on merge', async () => {
     const job = await dispatched();
     const sid = job.agentSessionId;
-    await checkPullRequests(noop, { findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/11', number: 11 } }) });
+    await finishWithPr(job, { url: 'https://gh/o/r/pull/11', number: 11 });
     sessions.get(sid).exited = true;
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     await checkMergedPullRequests(noop, {

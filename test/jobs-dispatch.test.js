@@ -27,6 +27,17 @@ function resetBoard() {
   orphans.clear();
 }
 
+// Only finish_job moves a PR job to Review: each In progress card's worker
+// calls it with the open PR on its branch, as a worker does once it is open.
+// Shaped like checkPullRequests' options, so a test can say what GitHub has.
+async function finishOpenPrs(broadcast, { findPr }) {
+  for (const job of allJobs().filter(j => j.state === 'in-progress' && j.agentSessionId)) {
+    const { pr } = await findPr(job.repoPath, job.branchName);
+    if (!pr) continue;
+    await finishJobForAgent({ session: { id: job.agentSessionId, name: job.agentName }, prUrl: pr.url }, broadcast, { findPr: async () => ({ pr }) });
+  }
+}
+
 // Stand-in for server.js's createSession: records its arguments and hands back
 // a session shaped like the real one, without spawning a PTY.
 function fakeCreateSession(calls, { fail = false } = {}) {
@@ -504,7 +515,7 @@ describe('board mutations', () => {
 
 // --- Closing the agent once its PR is open ---
 
-describe('checkPullRequests closing the agent', () => {
+describe('a PR job reaching review', () => {
   beforeEach(resetBoard);
 
   // Stub the gh lookup: these tests are about what happens once a PR is found,
@@ -517,12 +528,24 @@ describe('checkPullRequests closing the agent', () => {
     return allJobs()[0];
   }
 
-  it('moves the job to review and records the PR', async () => {
+  it('stays in progress with no PR on its branch', async () => {
+    const job = await dispatched();
+    await checkPullRequests(noopBroadcast, { findPr: withPr(null) });
+    expect(job.state).toBe('in-progress');
+    expect(job.prNumber).toBeNull();
+  });
+
+  // The worker may still be pushing its review fixes: only finish_job says done.
+  it('stays in progress with an open PR alone, and moves once finish_job names it', async () => {
     const job = await dispatched();
     const findPr = withPr({ url: 'https://gh/o/r/pull/5', number: 5, isDraft: false });
-    const killed = [];
-    await checkPullRequests(noopBroadcast, { findPr, killSession: async (id) => killed.push(id) });
+    const moved = await checkPullRequests(noopBroadcast, { findPr });
+    expect(moved).toEqual([]);
+    expect(job.state).toBe('in-progress');
+    expect(job.prNumber).toBeNull();
 
+    const result = await finishJobForAgent({ session: sessions.get(job.agentSessionId), prUrl: 'https://gh/o/r/pull/5' }, noopBroadcast, { findPr });
+    expect(result.error).toBeUndefined();
     expect(job.state).toBe('review');
     expect(job.prNumber).toBe(5);
     expect(job.prUrl).toBe('https://gh/o/r/pull/5');
@@ -533,9 +556,7 @@ describe('checkPullRequests closing the agent', () => {
   it('keeps the agent when the card moves to review', async () => {
     const job = await dispatched();
     const sid = job.agentSessionId;
-    const findPr = withPr({ url: 'u', number: 1 });
-    const killed = [];
-    await checkPullRequests(noopBroadcast, { findPr });
+    await finishOpenPrs(noopBroadcast, { findPr: withPr({ url: 'u', number: 1 }) });
     expect(job.state).toBe('review');
     expect(job.agentSessionId).toBe(sid);
     expect(sessions.has(sid)).toBe(true);
@@ -554,8 +575,8 @@ describe('checkPullRequests closing the agent', () => {
     // still answer that once its agent has been retired.
     const job = await dispatched();
     const agentName = job.agentName, branch = job.branchName, started = job.startedAt;
-    const findPr = withPr({ url: 'u', number: 3 });
-    await checkPullRequests(noopBroadcast, { findPr });
+    await finishOpenPrs(noopBroadcast, { findPr: withPr({ url: 'u', number: 3 }) });
+    expect(job.state).toBe('review');
     expect(job.agentName).toBe(agentName);
     expect(job.branchName).toBe(branch);
     expect(job.startedAt).toBe(started);
@@ -569,8 +590,7 @@ describe('checkPullRequests closing the agent', () => {
     await dispatchOnce(create, noopBroadcast);
     expect(allJobs()[1].state).toBe('todo');    // capped out
 
-    const findPr = withPr({ url: 'u', number: 4 });
-    await checkPullRequests(noopBroadcast, { findPr, killSession: async (id) => sessions.delete(id) });
+    await finishOpenPrs(noopBroadcast, { findPr: withPr({ url: 'u', number: 4 }) });
 
     await dispatchOnce(create, noopBroadcast);
     expect(allJobs()[0].state).toBe('review');
@@ -590,10 +610,7 @@ describe('checkMergedPullRequests', () => {
   async function inReview() {
     addJob({ title: 'landed', repoPath: REPO, attachments: [{ name: 'shot.png', data: Buffer.from('png').toString('base64') }] }, noopBroadcast);
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
-    await checkPullRequests(noopBroadcast, {
-      findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/5', number: 5 } }),
-      killSession: async (id) => sessions.delete(id),
-    });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'https://gh/o/r/pull/5', number: 5 } }) });
     return allJobs()[0];
   }
 
@@ -873,10 +890,7 @@ describe('moving a job to done', () => {
     addJob({ title: 'still working', repoPath: REPO }, noopBroadcast);
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
     const job = allJobs()[0];
-    await checkPullRequests(noopBroadcast, {
-      findPr: async () => ({ pr: { url: 'u', number: 1 } }),
-      killSession: async (id) => sessions.delete(id),
-    });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 1 } }) });
     // A fresh agent is re-adopted onto the shipped branch.
     job.agentSessionId = 'session-readopted';
     sessions.set('session-readopted', { id: 'session-readopted', exited: false, branchName: job.branchName, repoPath: REPO });
@@ -971,7 +985,7 @@ describe('agents do not pile up across many jobs', () => {
     for (let cycle = 0; cycle < 6; cycle++) {
       await dispatchOnce(create, noopBroadcast);
       peak = Math.max(peak, allJobs().filter(j => j.state === 'in-progress' && sessions.has(j.agentSessionId)).length);
-      await checkPullRequests(noopBroadcast, { findPr });
+      await finishOpenPrs(noopBroadcast, { findPr });
     }
 
     expect(peak).toBeLessThanOrEqual(2);
@@ -1291,12 +1305,9 @@ describe('when the PR check itself fails', () => {
     await checkPullRequests(noopBroadcast, { findPr: failing('gh: not authenticated') });
     expect(allJobs()[0].prCheckError).toBeTruthy();
 
-    await checkPullRequests(noopBroadcast, {
-      findPr: async () => ({ pr: { url: 'u', number: 4 } }),
-      killSession: async (id) => sessions.delete(id),
-    });
+    await checkPullRequests(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 4 } }) });
     const job = allJobs()[0];
-    expect(job.state).toBe('review');
+    expect(job.state).toBe('in-progress');   // an open PR alone moves nothing
     expect(job.prCheckError).toBeNull();
   });
 
@@ -1460,11 +1471,12 @@ describe('retiring the agent when the link is missing', () => {
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
     const job = allJobs()[0];
     const sid = job.agentSessionId;
-    await checkPullRequests(noopBroadcast, {
-      findPr: async () => ({ pr: { url: 'u', number: 42 } }),
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 42 } }) });
+    await checkMergedPullRequests(noopBroadcast, {
+      findMerged: async () => ({ pr: { url: 'u', number: 42, mergedAt: new Date().toISOString() } }),
       killSession: async () => { throw new Error('worktree busy'); },
     });
-    expect(job.state).toBe('review');          // the PR is open either way
+    expect(job.state).toBe('done');            // the PR merged either way
     expect(job.agentSessionId).toBe(sid);      // not nulled into a zombie
   });
 
@@ -1522,18 +1534,15 @@ describe('relink covers a job that already reached review', () => {
 describe('review cards keep their record', () => {
   beforeEach(resetBoard);
 
-  it('clears the restart note once the PR is found', async () => {
-    // The note says the board is still watching for this PR. Finding it makes
+  it('clears the restart note once its re-adopted worker finishes', async () => {
+    // The note says the agent was lost. Its worker calling finish_job makes
     // the note false on its own card.
     addJob({ title: 'restarted then shipped', repoPath: REPO }, noopBroadcast);
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
     const job = allJobs()[0];
-    job.lastError = 'Server restarted — agent lost. The board is still watching for its PR.';
+    job.lastError = 'Server restarted — agent lost. Work is on bill/x.';
 
-    await checkPullRequests(noopBroadcast, {
-      findPr: async () => ({ pr: { url: 'u', number: 102 } }),
-      killSession: async (id) => sessions.delete(id),
-    });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 102 } }) });
     expect(job.state).toBe('review');
     expect(job.prNumber).toBe(102);
     expect(job.lastError).toBeNull();
@@ -1851,11 +1860,11 @@ describe('finishJobForAgent refusals', () => {
     expect((await finishJobForAgent({}, noopBroadcast)).error).toMatch(/not working a job/);
   });
 
-  // The poller can find the PR /ship opened before the agent calls in.
+  // A second finish_job, or a move to Review by hand before the agent calls in.
   it('succeeds when the card is already in Review, keeping a new summary', async () => {
     const { job, session } = await running();
     const pr = { url: 'https://github.com/o/r/pull/5', number: 5 };
-    await checkPullRequests(noopBroadcast, { findPr: async () => ({ pr }) });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr }) });
     const result = await finishJobForAgent({ session, prUrl: pr.url, summary: 'shipped' }, noopBroadcast,
       { findPr: async () => ({ pr }) });
     expect(result.error).toBeUndefined();
@@ -2117,7 +2126,8 @@ describe('red team regressions', () => {
     addJob({ title: 'x', repoPath: REPO }, noopBroadcast);
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
     const job = allJobs()[0];
-    await checkPullRequests(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 5 } }) });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 5 } }) });
+    expect(job.state).toBe('review');
     sessions.clear();
     job.agentSessionId = null;
     sessions.set('mine', { id: 'mine', repoPath: REPO, branchName: job.branchName, exited: false });
@@ -2163,7 +2173,7 @@ describe('outside review regressions', () => {
     addJob({ title: 'x', repoPath: REPO }, noopBroadcast);
     await dispatchOnce(fakeCreateSession([]), noopBroadcast);
     const job = allJobs()[0];
-    await checkPullRequests(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 5 } }) });
+    await finishOpenPrs(noopBroadcast, { findPr: async () => ({ pr: { url: 'u', number: 5 } }) });
     const killed = [];
     await checkMergedPullRequests(noopBroadcast, {
       findMerged: async () => {

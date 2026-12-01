@@ -29,13 +29,13 @@ export function loadConfig() {
     //  - No branch: nothing was ever started, so send it back to To do and let
     //    the dispatcher pick it up.
     //  - Has a branch: the agent may already have pushed and opened the PR. It
-    //    STAYS in-progress so checkPullRequests can find that PR and move it to
-    //    Review. Sending it back to To do would dispatch a second agent onto a
-    //    `-2` branch to redo work that is already up for review, and open a
-    //    duplicate PR. It does not block the queue: the cap ignores jobs whose
-    //    agent is not live, so a null session link keeps the slot free. If
-    //    there turns out to be no PR, the card shows "agent gone" and the user
-    //    decides — requeue, or recover the branch from the orphans list.
+    //    STAYS in-progress for its agent to be brought back (Billion's cards are
+    //    re-spawned; others are re-adopted from the orphans list) and call
+    //    finish_job; checkPullRequests tells Billion about one with an open PR
+    //    and no agent. Sending it back to To do would dispatch a second agent
+    //    onto a `-2` branch to redo work that is already up for review, and open
+    //    a duplicate PR. It does not block the queue: the cap ignores jobs whose
+    //    agent is not live, so a null session link keeps the slot free.
     for (const job of config.jobs) {
       // No session survives a restart, so no stored link can still be valid —
       // and ids are only unique within a process generation, so a stale one can
@@ -73,11 +73,9 @@ export function loadConfig() {
         job.startedAt = null;
         continue;
       }
-      // A card that needs no PR has nothing for the board to watch: only its
-      // agent can finish it, so the note points at re-adopting it instead.
-      job.lastError = jobRequiresPr(job) && job.local !== true
-        ? `Server restarted — agent lost. Work is on ${job.branchName}; the board is still watching for its PR (recover the worktree from the orphans list if it never opened one).`
-        : `Server restarted — agent lost. Work is on ${job.branchName}; re-adopt it from the orphans list so it can finish, or move this card by hand.`;
+      // Only its agent's finish_job moves the card on (an open PR alone does
+      // not), so the note points at re-adopting it.
+      job.lastError = `Server restarted — agent lost. Work is on ${job.branchName}; re-adopt it from the orphans list so it can finish, or move this card by hand.`;
       job.lastErrorAt = new Date().toISOString();
     }
     // An orphan whose folder was removed outside the app (git worktree remove)

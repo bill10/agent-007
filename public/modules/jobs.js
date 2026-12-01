@@ -681,11 +681,14 @@ function renderCard(job) {
     put('notes', fin);
   }
 
+  // Not a problem to fix: the worker is told to open its PR with gh instead
+  // of /ship (lib/jobs.js ghFinish), so it reads as a note, not an error.
   if (job.noShipSkill && !prHref) {
-    const err = document.createElement('div');
-    err.className = 'job-card-error';
-    err.textContent = `${job.noShipSkill === 'codex' ? 'Codex' : 'Claude Code'} has no ship skill, so the job can't open a pull request; install gstack (github.com/garrytan/gstack) and run its setup, or set its Pull request to Not required`;
-    put('errors', err);
+    const note = document.createElement('div');
+    note.className = 'job-card-note';
+    note.textContent = 'opens its PR with gh';
+    note.title = `${job.noShipSkill === 'codex' ? 'Codex' : 'Claude Code'} has no ship skill here, so the worker reviews its own diff, pushes and runs gh pr create itself. Install gstack to have it use ship instead.`;
+    put('notes', note);
   }
 
   if (job.pluginNote) {

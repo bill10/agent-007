@@ -32,7 +32,7 @@ import {
   scheduleHold, supersededRuns, createRunJob, runsToPrune, defaultRequiresPr, isJobDue, STATE_LABELS,
   jobAgent, jobAgentFromCommand, resolveJobAgent, resumeCommand, isValidJobAgent, recordedPermissionFlags,
   BILLION_NAME, envPermissionMode, resolveJobModel, REQUEUE_HOLD_MS,
-  spentOneDateSchedules, isPendingOnceSchedule, parseRunAt, isLocalJob, isLocalMerge,
+  spentOneDateSchedules, isPendingOnceSchedule, parseRunAt, isLocalJob, isLocalMerge, prFinishSteps,
 } from '../lib/jobs.js';
 import { availableModels } from './models.js';
 import { nextCronIso, describeCron, parseCron } from '../lib/cron.js';
@@ -385,11 +385,7 @@ export function addJob({ title, detail, repoPath, type, schedule, runAt, permiss
 // again for real (dispatchOnce) and the card keeps that answer from then on.
 // Returns the promise for tests; callers don't wait on it.
 export async function noteGithubRemote(job, broadcast, { homes = skillHomes(), detect = isLocalRepo } = {}) {
-  const noShip = !skillDir(homes, jobAgent(job), 'ship');
-  if (!!job.noShipSkill !== noShip) {
-    job.noShipSkill = noShip;
-    persist(broadcast);
-  }
+  if (noteShipSkill(job, homes)) persist(broadcast);
   if (job.state !== 'todo' || isScheduled(job)) return;
   const mode = await detect(job.repoPath);
   if (!mode || !allJobs().includes(job) || job.state !== 'todo') return;
@@ -397,6 +393,16 @@ export async function noteGithubRemote(job, broadcast, { homes = skillHomes(), d
   job.local = mode.local;
   job.localReason = mode.reason || null;
   persist(broadcast);
+}
+
+// Whether the card's CLI has a ship skill, kept on the card (noShipSkill): the
+// worker's prompt and finish_job's refusals name the gh steps in its place
+// (lib/jobs.js ghFinish). Returns whether it changed.
+export function noteShipSkill(job, homes = skillHomes()) {
+  const noShip = !skillDir(homes, jobAgent(job), 'ship');
+  if (!!job.noShipSkill === noShip) return false;
+  job.noShipSkill = noShip;
+  return true;
 }
 
 // --- Repo references ---
@@ -803,9 +809,9 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
   const job = session ? allJobs().find(j => j.agentSessionId === session.id) : null;
   if (!job) return { error: 'This agent is not working a job on the board, so there is nothing to finish.' };
   if (summary != null && typeof summary !== 'string') return { error: 'summary must be a string' };
-  // Already in Review: the PR poll can find the PR /ship opened before the
-  // agent calls in, or someone moved the card by hand. The agent is right that
-  // it is done, so this is a success, and a summary it brings still lands.
+  // Already in Review: someone moved the card by hand, or this is a second
+  // finish_job. The agent is right that it is done, so this is a success, and
+  // a summary it brings still lands.
   if (job.state === 'review') {
     const note = String(summary || '').trim().slice(0, MAX_DETAIL_LEN);
     let changed = false;
@@ -840,26 +846,26 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
   if (isLocalMerge(job)) return finishLocalJob(job, { session, summary, prUrl }, broadcast);
   const text = String(summary || '').trim().slice(0, MAX_DETAIL_LEN);
   const requiresPr = jobRequiresPr(job);
-  // The same skill under each CLI's spelling, as the prompt names it.
-  const ship = jobAgent(job) === 'codex' ? '$ship' : '/ship';
+  // As the prompt names it: the ship skill in the CLI's spelling, or gh.
+  const steps = prFinishSteps(job);
   let pr = null;
   if (requiresPr) {
     if (!prUrl || !prUrl.trim()) {
-      return { error: `This job requires a pull request — run ${ship}, wait for it to open the PR, then call finish_job with its URL as pr_url.` };
+      return { error: `This job requires a pull request — ${steps}, then call finish_job with its URL as pr_url.` };
     }
     const askedBranch = job.branchName;
     const found = await findPr(job.repoPath, askedBranch);
     if (found.error) return { error: `Could not check the pull request — ${found.error}` };
     // Re-validate after the network call, as every other PR path does.
-    // The PR poll can move the card to Review during this very lookup; that is
-    // the same finish, so it takes the already-in-Review success above.
+    // A second finish_job (or a move by hand) can put the card in Review during
+    // this very lookup; that is the same finish, so it takes the success above.
     if (allJobs().includes(job) && job.state === 'review' && job.branchName === askedBranch) {
       return finishJobForAgent({ session, summary }, broadcast, { findPr });
     }
     if (!allJobs().includes(job) || job.state !== 'in-progress' || job.branchName !== askedBranch) {
       return { error: `"${job.title}" moved while its pull request was being checked, so it was left as it is now.` };
     }
-    if (!found.pr) return { error: `There is no open pull request on ${askedBranch} yet — run ${ship} first.` };
+    if (!found.pr) return { error: `There is no open pull request on ${askedBranch} yet — ${steps} first.` };
     const norm = u => String(u).trim().replace(/\/+$/, '').toLowerCase();
     if (norm(prUrl) !== norm(found.pr.url)) {
       return { error: `${prUrl} is not this job's pull request — the open one on ${askedBranch} is ${found.pr.url}.` };
@@ -1396,6 +1402,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
     job.worktreePath = null;
     job.prUrl = null;
     job.prNumber = null;
+    job.prNudgedUrl = null;     // the last attempt's PR
     job.reviewAt = null;
     job.resultSummary = null;   // the last attempt's result, not this one's
     job.localDiff = null;       // and so is a local job's branch
@@ -1667,6 +1674,9 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     job.local = !!mode?.local;
     job.localReason = mode?.local ? mode.reason || null : null;
     job.baseBranch = base;
+    // Read now, not when the card was posted: the prompt names /ship or gh
+    // from it, and a skill installed since must count.
+    noteShipSkill(job);
     const command = buildJobCommand(job, { permissionMode: boardModeFor(jobAgent(job)) });
     // Kept so the recheck below can tell whether the card still dispatches
     // into the same repo as the session it is about to be handed.
@@ -2444,44 +2454,44 @@ async function retireAgentForJob(job, askedBranch, askedSessionId, killSession, 
 
 // `findPr` is injected for the same reason createSession and killSession are:
 // an internal call to findPrForBranch is bound directly by the module system
-// and cannot be substituted from outside, so the PR-to-review transition would
-// otherwise only be testable by talking to GitHub.
+// and cannot be substituted from outside, so this sweep would otherwise only
+// be testable by talking to GitHub.
 //
-// The fallback for an agent that opened its PR but never called finish_job:
-// the same move, found by polling. Cards that require no PR are skipped — their
+// Only finish_job moves a PR job to Review: an open PR alone is not the
+// worker saying it is done (it may still be pushing review fixes). So this
+// sweep moves nothing. It writes the "cannot check" note on a card whose repo
+// it cannot ask, and is the safety net for a worker that opened its PR and
+// then stopped without calling finish_job: once it is idle at its prompt
+// (deriveJobStatus says stalled), the board types one reminder into its
+// terminal (nudgePrWorker). Cards that require no PR are skipped — their
 // agent reports its own finish, and a PR on one proves nothing about that.
-// The agent is kept, as finish_job keeps it; Done is what retires it.
-export async function checkPullRequests(broadcast, { findPr = findPrForBranch } = {}) {
+//
+// Returns the cards it nudged.
+export async function checkPullRequests(broadcast, { findPr = findPrForBranch, now = Date.now() } = {}) {
   // A local job has no PR to find (and no GitHub to ask).
   const inProgress = allJobs().filter(j => j.state === 'in-progress' && j.branchName && jobRequiresPr(j) && !isLocalJob(j));
   if (inProgress.length === 0) return [];
-  const moved = [];
-  let noted = false;   // a PR-check failure was recorded on some card
+  const nudged = [];
+  let noted = false;   // a card changed: a PR-check note, or a nudge recorded
   for (const job of inProgress) {
     // Capture what we are asking about: findPr is a network call, and a
     // requeue or delete during it would otherwise let us apply a PR result to
-    // a job that has since moved on — silently undoing the user's action, or
-    // killing an agent that belongs to a different attempt.
+    // a job that has since moved on.
     const askedBranch = job.branchName;
     const { pr, error } = await findPr(job.repoPath, askedBranch);
 
     // Re-validate before touching the job at all. findPr is a network call and
     // WebSocket handlers run during it, so the job may have been deleted,
-    // requeued or moved while we waited — writing either a result OR an error
-    // onto it then lands on a job that has moved on, or on a detached object.
+    // requeued or moved (finish_job included) while we waited.
     if (!allJobs().includes(job) || job.state !== 'in-progress' || job.branchName !== askedBranch) continue;
 
     if (error) {
       // Say so on the card. Without this the job looks like an agent that went
       // quiet, and the user has no way to learn the board simply cannot see
-      // this repo's pull requests. Only written when the message changes, so a
-      // persistent failure does not rewrite config.json every five minutes.
-      // Its own field, not lastError. A job can already be carrying a restart
-      // note naming where its work is, and the two are both true at once: the
-      // agent is gone AND the board cannot see this repo's pull requests.
-      // Sharing one field meant either clobbering that note or suppressing this
-      // one. Written only when the text changes, so a permanent failure does
-      // not rewrite config.json every five minutes.
+      // this repo's pull requests. Its own field, not lastError: a job can
+      // already be carrying a restart note naming where its work is, and the
+      // two are both true at once. Written only when the text changes, so a
+      // permanent failure does not rewrite config.json every five minutes.
       const message = `Cannot check for a pull request here — ${error}. This job stays put until you move it by hand.`;
       if (notePrCheckError(job, message)) noted = true;
       continue;
@@ -2492,24 +2502,47 @@ export async function checkPullRequests(broadcast, { findPr = findPrForBranch } 
     // claiming it was unreachable until a PR happened to appear.
     if (clearPrCheckError(job)) noted = true;
 
-    if (!pr) continue;
-    job.state = 'review';
-    job.prUrl = pr.url;
-    job.prNumber = pr.number;
-    job.prClosedSeenAt = null;
-    job.reviewAt = new Date().toISOString();
-    // The restart note says the board is still watching for this PR. It just
-    // found it, so the note is now false on its own card.
-    job.lastError = null;
-    job.lastErrorAt = null;
-    moved.push(job);
-    if (broadcast) {
-      broadcast({ type: 'notification', level: 'info', message: `Job "${job.title}" moved to Review — PR #${pr.number}` });
+    if (!pr || job.prNudgedUrl === pr.url) continue;
+    if (nudgePrWorker(job, pr, now)) {
+      noted = true;
+      nudged.push(job);
     }
-    notifyBillion(job);
   }
-  if (moved.length > 0 || noted) persist(broadcast);
-  return moved;
+  if (noted) persist(broadcast);
+  return nudged;
+}
+
+// One reminder per PR (job.prNudgedUrl) to a worker that opened it and went
+// idle without calling finish_job. Typed only while it rests at its prompt,
+// never into a running turn or a dialog: deriveJobStatus says stalled (idle
+// past the quiet window), and the message queue holds it until canDeliver agrees.
+// A worker that cannot be typed into (its CLI exited, or a restart took it
+// and nothing brings it back) has Billion hear about the card instead.
+// Neither possible (no live Billion): nothing is recorded, and the next scan
+// tries again.
+export const PR_NUDGE_TEXT = (url) => `Your pull request ${url} is open: call finish_job with it as pr_url.`;
+function nudgePrWorker(job, pr, now) {
+  const session = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
+  // No session on a card Billion posted is a restart that respawnWorkers
+  // undoes later in this scan: it is asked once it is idle again.
+  if (!session && job.postedByBillion) return false;
+  const live = session && !session.exited;
+  if (live && deriveJobStatus(job, session, { now }) !== 'stalled') return false;
+  let sent = live && sendNotice(session, PR_NUDGE_TEXT(pr.url), [], now);
+  if (sent) {
+    console.log(`${session.name}: reminded to call finish_job with ${pr.url} ("${job.title}")`);
+  } else {
+    const billion = liveBillion();
+    const worker = session?.name || job.agentName || 'its worker';
+    sent = !!billion && sendNotice(billion,
+      `"${job.title}" (card ${job.id}) has an open pull request, but ${worker} never called finish_job and could not be reminded in its terminal.`,
+      [`Pull request: ${pr.url}`, 'The card stays In progress until finish_job is called or it is moved to Review by hand.'], now);
+  }
+  if (sent) {
+    job.prNudgedUrl = pr.url;
+    job.prNudgedAt = new Date(now).toISOString();
+  }
+  return sent;
 }
 
 // -> Done, once the PR has merged.

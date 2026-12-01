@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { vi } from 'vitest';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -16,6 +17,24 @@ for (const [, key] of readFileSync(join(import.meta.dirname, '../.env.example'),
 // tell Billion about unfiled ones; test/skill-families.test.js turns them on
 // with fixture folders of its own.
 process.env.SKILL_FAMILIES = '0';
+
+// A PR job's prompt and finish_job's refusals name /ship, or gh when the CLI
+// has no ship skill (job.noShipSkill), which the board reads from the real
+// ~/.claude and ~/.codex. So the suite runs against a skill home of its own
+// with a ship skill for both CLIs, whatever the machine has installed; tests
+// of the no-ship path set job.noShipSkill or pass their own homes.
+const skillHome = mkdtempSync(join(tmpdir(), 'a007-skills-'));
+const testHomes = { claudeDir: join(skillHome, '.claude'), codexDir: join(skillHome, '.codex'), agentsDir: join(skillHome, '.agents') };
+for (const dir of [join(testHomes.claudeDir, 'skills', 'ship'), join(testHomes.codexDir, 'skills', 'ship')]) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'SKILL.md'), '---\nname: ship\n---\n');
+}
+// A test that points CLAUDE_CONFIG_DIR or CODEX_HOME at a home of its own
+// (the skill store's routes) gets that one, as the server would.
+vi.mock('../server/skills.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, skillHomes: (env = process.env, ...rest) => (env.CLAUDE_CONFIG_DIR || env.CODEX_HOME ? real.skillHomes(env, ...rest) : testHomes) };
+});
 
 // Memory back-pressure reads the real machine's swap and disk; a developer's
 // busy Mac would hold the dispatch tests back. Tests of the gate inject their

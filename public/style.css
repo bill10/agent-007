@@ -2989,6 +2989,13 @@ select.job-mode-danger {
   color: var(--text-muted);
 }
 
+/* How a PR job will finish when that is not the usual way (no ship skill:
+   gh pr create). Information, not a warning, so it reads as metadata. */
+.job-card-note {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
 /* Why a schedule held off a firing. Above retired metadata: it often says
    what to do ("waiting on PR #12" — go merge it). */
 .job-card-held {
@@ -3032,7 +3039,7 @@ select.job-mode-danger {
   .job-card-title { font-size: 14px; }
   .job-card-where { font-size: 12px; }
   .job-card-meta, .job-card-schedule, .job-card-run, .job-card-agent, .job-card-attachment,
-  .job-card-error, .job-card-retired, .job-card-held, .job-card-lastrun,
+  .job-card-error, .job-card-retired, .job-card-note, .job-card-held, .job-card-lastrun,
   .job-card-finished, .job-card-type, .job-card-runs-on { font-size: 11px; }
   .job-card-detail, .job-card-result { font-size: 12px; }
   .job-card-status, .job-card-pr { min-height: 32px; padding: 4px 12px; font-size: 12px; border-radius: 16px; }
