@@ -461,9 +461,9 @@ describe('Codex as Billion keeps reading its screen', () => {
 });
 
 describe('billionHookSettings', () => {
-  it('registers the four hooks on one command that names the config file, never the token', () => {
+  it('registers the five hooks on one command that names the config file, never the token', () => {
     const s = billionHookSettings({ config: '/c/hook.json', spool: '/c/spool', node: '/bin/node', script: '/s/hook.js' });
-    expect(Object.keys(s.hooks)).toEqual(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
+    expect(Object.keys(s.hooks)).toEqual(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'Notification']);
     const cmd = s.hooks.Stop[0].hooks[0].command;
     const shown = (p) => hookArgPath(resolve(p));   // the host's absolute form, with forward slashes on Windows
     expect(cmd).toBe(`'/bin/node' '/s/hook.js' '--config' '${shown('/c/hook.json')}' '--spool' '${shown('/c/spool')}'`);
@@ -508,7 +508,7 @@ describe('the hook script', () => {
     expect(res.stderr).toBe('');
     const files = readdirSync(spool);
     expect(files).toHaveLength(1);
-    expect(JSON.parse(readFileSync(join(spool, files[0]), 'utf8'))).toEqual({ hook_event_name: 'Stop', prompt_id: 'p1', session_id: 's1', last_assistant_message: 'Done.' });
+    expect(JSON.parse(readFileSync(join(spool, files[0]), 'utf8'))).toEqual({ hook_event_name: 'Stop', prompt_id: 'p1', session_id: 's1', last_assistant_message: 'Done.', spooled_at: expect.any(Number) });
   });
 
   it('with no config, bad input or no spool: still silent and 0', () => {

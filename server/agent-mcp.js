@@ -11,6 +11,7 @@ import { basename, join } from 'path';
 import { fileURLToPath } from 'url';
 import { PORT, HOST, WILDCARD_BIND_HOSTS, CONFIG_DIR } from './state.js';
 import { commandExists, resolveExecutable } from './command-path.js';
+import { NOTICE_HOOK, NOTICE_HOOK_TIMEOUT_S } from './notice-hook.js';
 
 // Alongside config.json and users.json rather than in the worktree: a config
 // file dropped into the repo the agent is working in would show up in
@@ -138,9 +139,23 @@ export const hookDirDeny = (dir = BILLION_HOOK_DIR) => {
 };
 const workerDeny = () => [...GH_AUTH_DENY, ...hookDirDeny()];
 
-export function withBoardWorkerSettings(file, args) {
+// A Claude Code board worker's Notification and Stop hooks
+// (server/notice-hook.js): Claude Code's word that it waits on a question,
+// and that its turn ended (server/asks.js). They carry this session's MCP
+// config, so they report as this worker and no other. Codex has no
+// Notification hook, so a Codex worker gets none.
+export function noticeHooks(configPath) {
+  if (!configPath) return {};
+  const entry = [{ hooks: [{ type: 'command', command: [process.execPath, NOTICE_HOOK, configPath].map(p => shellQuote(hookPath(p))).join(' '), timeout: NOTICE_HOOK_TIMEOUT_S }] }];
+  return { Notification: entry, Stop: entry };
+}
+
+export function withBoardWorkerSettings(file, args, configPath = null) {
   if (agentName(file) !== 'claude' || args.includes('--settings')) return args;
-  return ['--settings', JSON.stringify({ enabledPlugins: noChannelPlugins(), permissions: { deny: workerDeny() } }), ...args];
+  const hooks = noticeHooks(configPath);
+  return ['--settings', JSON.stringify({
+    enabledPlugins: noChannelPlugins(), permissions: { deny: workerDeny() }, ...(Object.keys(hooks).length ? { hooks } : {}),
+  }), ...args];
 }
 
 export function withApprovalHook(file, args, configPath) {
@@ -154,6 +169,7 @@ export function withApprovalHook(file, args, configPath) {
         matcher: '*',
         hooks: [{ type: 'command', command: [process.execPath, PERMISSION_HOOK, configPath].map(p => shellQuote(hookPath(p))).join(' '), timeout: HOOK_TIMEOUT_S }],
       }],
+      ...noticeHooks(configPath),
     },
   };
   return ['--settings', JSON.stringify(settings), ...args];

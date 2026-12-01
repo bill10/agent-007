@@ -221,6 +221,20 @@ describe('live status badge', () => {
     expect(card.classList.contains('status-needs-input')).toBe(true);
   });
 
+  it('says what Claude Code reported its worker waits on, and where to answer it', () => {
+    agents.set('s1', { name: 'Viper', state: 'MESSAGE', lastOutputAt: Date.now(), termEl: document.createElement('div') });
+    const ask = { type: 'elicitation_dialog', message: 'An MCP server needs your input <b>now</b>', since: 1 };
+    handleJobsList({ jobs: [JOB({ state: 'in-progress', agentSessionId: 's1', agentName: 'Viper', ask })], settings: {} });
+    const line = cards()[0].querySelector('.job-card-ask');
+    expect(line.querySelector('.job-card-ask-text').textContent).toBe('An MCP server needs your input <b>now</b>');
+    expect(line.querySelector('b')).toBeNull();
+    expect(line.querySelector('.job-card-ask-where').textContent).toBe('Answer it in its terminal');
+    expect(cards()[0].querySelector('.job-card-status').textContent).toContain('needs you');
+    // Gone with the wait.
+    handleJobsList({ jobs: [JOB({ state: 'in-progress', agentSessionId: 's1', agentName: 'Viper', ask: null })], settings: {} });
+    expect(cards()[0].querySelector('.job-card-ask')).toBeNull();
+  });
+
   it('only flags a WAITING agent once it has been quiet past the window', () => {
     expect(inProgress('WAITING', Date.now()).querySelector('.job-card-status').textContent).toContain('running');
     const stale = inProgress('WAITING', Date.now() - 10 * 60 * 1000);

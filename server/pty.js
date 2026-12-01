@@ -15,8 +15,8 @@ import { resolveExecutable, isUsableCwd, commandExists, missingCommandMessage } 
 import { RING_BUFFER_MAX } from './state.js';
 import { mintAgentToken, authEnabled } from './auth.js';
 import { writeMcpConfig, removeMcpConfig, withMcpConfig, takesMcpConfig, withApprovalHook, withBoardWorkerSettings, withCodexWorkerTools, CODEX_HOOK_CONFIG_ENV } from './agent-mcp.js';
-import { broadcastJobs, requestDispatch } from './jobs.js';
-import { flushMessages, dropMessages, sendNotice } from './messages.js';
+import { broadcastJobs, requestDispatch, noteCardAsk } from './jobs.js';
+import { flushMessages, dropMessages, sendNotice, screenTail } from './messages.js';
 import { withSkillFamilies, reportUngrouped } from './skill-families.js';
 import { refreshListing } from './skill-listing.js';
 import { reportDuplicates } from './skill-duplicates.js';
@@ -25,6 +25,8 @@ import { sessionAgentFromCommand, permissionFlagsFromCommand } from '../lib/jobs
 import { trustDialogKey, liveBillion } from './billion.js';
 import { codexTrustArgs } from './claude-trust.js';
 import { dropApprovals } from './approvals.js';
+import { waitingOn } from './asks.js';
+import { publishStatus } from './billion-status.js';
 
 // The CLI whose accounts are switching ('claude' or 'codex'), or null.
 let spawnBlocked = null;
@@ -185,6 +187,7 @@ export function setupPtyHandlers(session, sessionId, broadcast) {
 
   session.stateCheckInterval = setInterval(() => {
     stopBillionUnderAccounts(session);
+    lookForWaitEnd(session, broadcast);
     updateState(session, broadcast);
   }, 1000);
 }
@@ -291,7 +294,7 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
   // No channel plugins in a board worker (withBoardWorkerSettings). A no-op
   // when the hook's --settings, which carries the same, went in above.
   const boardWorker = spawnedBy === 'board' || origin === 'board';
-  const settledArgs = boardWorker ? withBoardWorkerSettings(file, hookedArgs) : hookedArgs;
+  const settledArgs = boardWorker ? withBoardWorkerSettings(file, hookedArgs, mcpConfigPath) : hookedArgs;
   // One skill store (server/skill-store.js), when on: a skill installed since
   // the last spawn, for either CLI, is in both before this one starts.
   if (isClaude || isCodex) autoSync();
@@ -484,9 +487,34 @@ export function stopBillionUnderAccounts(session) {
   }
 }
 
+// A question Claude Code said it waits on (server/asks.js) ends once its
+// screen shows it working again. Read on the one-second tick, not on every
+// chunk of output: it renders the end of the ring buffer. Then the card is
+// sent again whenever the question it shows changed: this ended, a notice
+// came, or Billion let go of the same permission ask (cardAsk).
+const WAIT_SCREEN_LINES = 12;
+export function lookForWaitEnd(session, broadcast, now = Date.now()) {
+  let ended = false;
+  if (waitingOn(session)) {
+    const tail = screenTail(session.ringBuffer?.getAll?.().join('') || '', WAIT_SCREEN_LINES);
+    ended = session.asks.look(tail, now, session.lastOutputAt || 0);
+    // Billion's status line says it is stuck: told when that ends.
+    if (ended && session.isBillion && broadcast) publishStatus(broadcast);
+  }
+  noteCardAsk(session, broadcast);
+  return ended;
+}
+
+// MESSAGE while Claude Code says it waits on a question, whatever the screen
+// patterns read: the tab dot, the office bubble and the card's "needs you"
+// all follow it.
+export function sessionState(session) {
+  return waitingOn(session) ? 'MESSAGE' : detectState(session);
+}
+
 export function updateState(session, broadcast) {
   const prevState = session.state;
-  const newState = detectState(session);
+  const newState = sessionState(session);
   if (newState !== prevState) {
     session.state = newState;
     session.stateChangedAt = Date.now();   // messages.js: one message per stop

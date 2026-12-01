@@ -560,7 +560,10 @@ function paintPlaceholder(row, m) {
   const steps = stepList(s?.progress?.[m.id] || m.workDetails);
   const away = !!s?.disconnected;
   row.classList.toggle('active', !!s?.working && !away);
-  const words = away ? 'Reconnecting… your message is kept' : steps.at(-1)?.text || 'Working on it';
+  // Stuck on a question in its terminal (Claude Code's Notification hook):
+  // said here too, since nothing moves until someone answers it.
+  const words = away ? 'Reconnecting… your message is kept'
+    : s?.question && s.text ? s.text : steps.at(-1)?.text || 'Working on it';
   const text = row.querySelector('.chat-typing-text');
   if (text.dataset.words !== words) {
     text.dataset.words = words;

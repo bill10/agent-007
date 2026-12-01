@@ -270,7 +270,8 @@ export function canDeliver(session, now = Date.now(), { owner = false } = {}) {
   if (session.messageTyping) return false;
   // Both: the stored state is up to a second old, and a dialog that opened
   // since is what this must not type into.
-  if (session.exited || session.state !== 'WAITING' || detectState(session, { now }) !== 'WAITING') return false;
+  // Nor while Claude Code says it waits on a question (server/asks.js).
+  if (session.exited || session.state !== 'WAITING' || detectState(session, { now }) !== 'WAITING' || session.asks?.current) return false;
   if (now - (session.lastUserInputAt || 0) < USER_TYPING_HOLD_MS) return false;
   // A message left in the composer, its Enter skipped: another pasted after it
   // would be submitted with it. Held until a person has been at that terminal.
@@ -316,7 +317,7 @@ function deliver(session, { text, after, key, onDeliver }, now) {
   const submit = () => {
     session.messageTyping = false;
     if (session.exited) return;
-    if (detectState(session, { stateTimeoutMs: 0 }) === 'MESSAGE' || (session.lastUserInputAt || 0) > now) {
+    if (detectState(session, { stateTimeoutMs: 0 }) === 'MESSAGE' || session.asks?.current || (session.lastUserInputAt || 0) > now) {
       session.messageUnsubmittedAt = Date.now();
       return;
     }
