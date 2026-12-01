@@ -37,8 +37,8 @@ agent007 install --remote      # reach it from your phone over Tailscale
 ```
 
 Needs Node.js 20.12+, Git, and Claude Code (logged in) for Billion. Cards that
-end in a PR also need `gh` signed in and gstack's ship skill. `agent007 doctor`
-checks all of it.
+end in a PR also need `gh` signed in (gstack's ship skill is optional).
+`agent007 doctor` checks all of it.
 
 ## What it is, in facts
 
