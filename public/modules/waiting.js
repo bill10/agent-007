@@ -476,6 +476,24 @@ export function placeholderTarget(pendingIds, currentRequest) {
 }
 
 const turnKey = id => `turn:${id}`;
+const placeholderRev = id => rev(['placeholder', id, reLine(id)?.textContent]);
+
+// "re: <the owner's words>" on the placeholder and its reply when another of
+// the owner's messages came between the one they answer and them (the
+// placeholder stands at the end; a reply at `upTo`), so the owner never has
+// to work out which message they belong to.
+function reLine(ownerId, upTo = chatMessages.length) {
+  const answered = chatMessages.findIndex(x => x.id === ownerId && x.from === 'owner');
+  if (answered === -1) return null;
+  const between = chatMessages.slice(answered + 1, upTo).some(x => x.from === 'owner' && !x.cancelled);
+  if (!between) return null;
+  const owner = chatMessages[answered];
+  const words = String(owner.text || owner.files?.[0]?.name || '').replace(/\s+/g, ' ').trim();
+  if (!words) return null;
+  const line = el('span', 'chat-re chat-re-line', `re: “${words}”`);
+  line.title = words;
+  return line;
+}
 
 // The bubble itself, filled in place by paintPlaceholder: a polite live region
 // for its one line, so a screen reader hears each new step once, and never the
@@ -484,7 +502,7 @@ function placeholderShell(m, detailsOpen) {
   const row = el('div', 'chat-msg theirs placeholder');
   row.dataset.key = turnKey(m.id);
   row.dataset.for = m.id;
-  row.dataset.rev = rev(['placeholder', m.id]);
+  row.dataset.rev = placeholderRev(m.id);
   const box = el('div', 'chat-bubble');
   const line = el('p', 'chat-typing');
   line.setAttribute('role', 'status');
@@ -494,13 +512,19 @@ function placeholderShell(m, detailsOpen) {
   dots.setAttribute('aria-hidden', 'true');
   dots.append(el('span'), el('span'), el('span'));
   line.append(dots, el('span', 'sr-only', 'Billion: '), el('span', 'chat-typing-text'));
-  const meta = el('span', 'chat-meta chat-typing-meta');
+  // How long the whole turn has taken, outside the live region.
+  const meta = el('span', 'chat-typing-meta');
   meta.setAttribute('aria-hidden', 'true');
   const details = el('details', 'chat-work-details');
   details.open = detailsOpen;
   details.hidden = true;
   details.append(el('summary'), el('ol', 'chat-progress-steps chat-step-log'));
-  box.append(line, meta, details);
+  // The timer sits at the end of the line, beside the live region, not in it.
+  const head = el('div', 'chat-typing-row');
+  head.append(line, meta);
+  const re = reLine(m.id);
+  if (re) box.append(re);
+  box.append(head, details);
   row.append(box);
   return row;
 }
@@ -518,8 +542,9 @@ function paintPlaceholder(row, m) {
     text.dataset.words = words;
     text.replaceChildren(...stepText(words).childNodes);
   }
-  // The timer runs from the newest step, or from when Billion was given it.
-  const since = away ? '' : steps.at(-1)?.at || m.deliveredAt || m.at || '';
+  // The timer runs from when Billion was given the message: the whole turn,
+  // so a long one looks long (each step's own time is in Work details).
+  const since = away ? '' : m.deliveredAt || m.at || '';
   const meta = row.querySelector('.chat-typing-meta');
   if (meta.dataset.since !== since) {
     meta.dataset.since = since;
@@ -672,7 +697,7 @@ const waitingOnBillion = () => {
 function waitingWords(m, answering) {
   if (answering) return '';
   if (m.noReply) return 'no reply';
-  return billionStatus?.disconnected ? 'kept, reconnecting…' : 'waiting for Billion…';
+  return 'waiting for Billion…';
 }
 
 // Cancel on the owner's message still waiting to be typed into Billion's
@@ -717,7 +742,7 @@ function bubble(m, detailsOpen, pendingIds, target) {
   // Keyed, so a redraw keeps an unchanged bubble (and its own scroll) as it is.
   // A reply takes the key of its placeholder, so it replaces it in place.
   row.dataset.key = !mine && m.replyTo ? turnKey(m.replyTo) : m.id;
-  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering,
+  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering, !mine && m.replyTo && reLine(m.replyTo, chatMessages.indexOf(m))?.textContent,
     queued && [armed === m.id, cancelling.has(m.id)]]);
   const box = el('div', 'chat-bubble');
   if (m.q) {
@@ -726,6 +751,8 @@ function bubble(m, detailsOpen, pendingIds, target) {
     box.appendChild(qLabel(m.q));
   }
   if (m.re) box.appendChild(el('span', 'chat-re', `re Q${m.re}`));
+  const re = !mine && m.replyTo ? reLine(m.replyTo, chatMessages.indexOf(m)) : null;
+  if (re) box.appendChild(re);
   if (m.text || !m.files?.length) box.appendChild(el('p', 'chat-text', m.text));
   if (m.files?.length) box.appendChild(sentFiles(m));
   const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Billion\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Billion never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
@@ -1303,7 +1330,7 @@ export function renderWaiting({ toBottom = false } = {}) {
   // node while it stands, so its live region is not re-created per step.
   let placeholder = null;
   if (target) {
-    placeholder = [...list.children].find(row => row.classList.contains('placeholder') && row.dataset.key === turnKey(target.id))
+    placeholder = [...list.children].find(row => row.classList.contains('placeholder') && row.dataset.key === turnKey(target.id) && row.dataset.rev === placeholderRev(target.id))
       || placeholderShell(target, expanded.has(turnKey(target.id)));
     nodes.push(placeholder);
   }

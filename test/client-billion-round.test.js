@@ -244,7 +244,7 @@ describe('the placeholder reply', () => {
   });
 
   it('says the newest step, updated in place, with the steps so far as Work details', () => {
-    setChatMessages([owner('m1')]);
+    setChatMessages([owner('m1', { deliveredAt: ago(20) })]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [{ text: 'Listing the folder', at: ago(3), kind: 'tool' }] } });
     renderWaiting();
     const p = placeholder();
@@ -266,15 +266,18 @@ describe('the placeholder reply', () => {
     expect(items.map(li => li.classList.contains('current'))).toEqual([false, true]);
     expect(items.every(li => li.querySelector('time'))).toBe(true);
     expect(p.querySelectorAll('.chat-step-timer')).toHaveLength(1);
-    expect(p.querySelector('.chat-typing-meta .chat-step-timer').textContent).toBe('1 s');
+    // The whole turn's time, from when Billion was given it, beside the live line.
+    expect(p.querySelector('.chat-typing-meta .chat-step-timer').textContent).toBe('20 s');
+    expect(p.querySelector('.chat-typing-row').contains(p.querySelector('.chat-typing-meta'))).toBe(true);
+    expect(p.querySelector('.chat-typing').contains(p.querySelector('.chat-typing-meta'))).toBe(false);
   });
 
   it('ticks its timer once a second in place', () => {
     _resetStepTimers();
     vi.useFakeTimers();
     try {
-      setChatMessages([owner('m1')]);
-      setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [{ text: 'Found two failed jobs', at: ago(12), kind: 'status' }] } });
+      setChatMessages([owner('m1', { deliveredAt: ago(12) })]);
+      setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [{ text: 'Found two failed jobs', at: ago(2), kind: 'status' }] } });
       renderWaiting();
       const timer = placeholder().querySelector('.chat-step-timer');
       expect(timer.textContent).toBe('12 s');
@@ -407,6 +410,29 @@ describe('the placeholder reply', () => {
     renderWaiting();
     expect(said()).toBe('Evidence found');
     expect(placeholder().classList.contains('active')).toBe(false);
+  });
+
+  it('says which message it answers when another of the owner\'s came after it, and the reply keeps that line', () => {
+    setChatMessages([owner('m1')]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholder().querySelector('.chat-re-line')).toBeNull();
+    const before = placeholder();
+    setChatMessages([owner('m1', { text: 'Check the   Fernway inbox' }), owner('m2', { queued: true })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1', 'm2'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholder()).not.toBe(before);
+    expect(placeholder().querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
+    expect(placeholders()).toHaveLength(1);
+    setChatMessages([owner('m1', { text: 'Check the Fernway inbox' }), owner('m2', { queued: true }), { id: 'a1', from: 'billion', text: 'Three files.', replyTo: 'm1' }]);
+    setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm2', progress: {} });
+    renderWaiting();
+    expect(row('a1').querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
+    // A reply straight under its message needs no such line, even when the
+    // owner wrote again afterwards.
+    setChatMessages([owner('m3'), { id: 'a3', from: 'billion', text: 'Done.', replyTo: 'm3' }, owner('m4', { awaitsReply: false })]);
+    renderWaiting();
+    expect(row('a3').querySelector('.chat-re-line')).toBeNull();
   });
 
   it('ignores legacy raw steps and blank entries, and keeps step text inert', () => {

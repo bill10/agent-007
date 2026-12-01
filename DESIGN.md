@@ -1016,12 +1016,22 @@ terminal panel on this tab.
   the left, the owner's on the right tinted with `--accent`, the corner nearest
   the speaker squared off. Time in `--text-dim` under the text; text is never
   rendered as HTML; Telegram voice notes are marked *(voice)*.
-- Each pending owner message contains its own progress box (`role="status"`,
-  `aria-live="polite"`); only the current request pulses while Billion is working.
-  Summaries wrap on narrow screens. Its answer keeps those summaries in a
-  closed **Work details** disclosure; manual expansion survives chat updates.
-  The disclosure has a visible keyboard focus ring, and reduced motion stops
-  the activity pulse.
+- While Billion works on the owner's message, a **placeholder reply** sits last
+  in the thread on Billion's side, at a fixed width (the bubble's max), with a
+  dashed border (`--text-dim` mixed into `--border`; `--state-working` mixed
+  in while active) and no fill. One line in 12px `--text-muted`: three 5px
+  dots (`--state-working`, pulsing 0.45 → 1 while active, `--text-dim` and
+  still otherwise or under reduced motion), the newest step (paths break
+  after a slash), and the turn's timer at the right in 10px tabular
+  `--text-muted`. That line is the polite live region (`role="status"`); the
+  dots and the timer are hidden from it. Under it, a closed **Work details
+  (N steps)**. When it is not under the message it answers, a `.chat-re`
+  line ("re: …", one line, ellipsis) heads it, and the reply carries the
+  same line. The reply replaces it in place, keeping Work details open if the
+  owner opened them; manual expansion survives chat updates. Other waiting
+  messages say *queued* (text dimmed, Cancel at full contrast), *waiting
+  for Billion…* or *no reply* in their meta line. The disclosure has a
+  visible keyboard focus ring and a 44px row on a phone.
 - An open question's bubble has an `--state-message` left stripe. Head: `Q3`
   in accent (a bold "!" before it when blocking, dimmed when low). Choices
   are outline buttons, the recommended one first with an accent border and a
