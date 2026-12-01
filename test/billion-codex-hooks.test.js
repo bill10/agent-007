@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'child_process';
 import { readFileSync, readdirSync, rmSync, mkdtempSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { tmpdir } from 'os';
 import { removeTempDir } from './temp-dir.js';
 import { addChat, chatMessages } from '../server/owner.js';
@@ -16,7 +16,7 @@ import { statusPayload, setStatusFacts, noteScreenSteps, _resetStatus } from '..
 import {
   billionHookEvent, noteIdle, stepLine, shortCommand, currentTurn, billionStarted, reportsTurns, _resetTurns, IDLE_CLOSE_MS, TURN_FILE,
 } from '../server/billion-turns.js';
-import { HOOK_SCRIPT, trimPayload, patchFiles, writeHookConfig, HOOK_TIMEOUT_S } from '../server/billion-hook.js';
+import { HOOK_SCRIPT, trimPayload, patchFiles, writeHookConfig, HOOK_TIMEOUT_S, hookArgPath } from '../server/billion-hook.js';
 import {
   codexHookFlags, codexHookArgs, codexHookKey, pickBillionHashes, codexBillionCommand, codexHooksSupport, billionCodexHooks,
   hooksFeatureOn, codexVersionOf, CODEX_EVENTS,
@@ -262,7 +262,12 @@ describe("the hooks on Billion's codex command line", () => {
   });
 
   it('runs the same hook script with --cli codex, naming the config file, never the token', () => {
-    expect(parseCommand(command.replace(/'/g, '"'))).toEqual({ file: '/bin/node', args: ['/s/billion-hook.js', '--config', '/c/hook.json', '--spool', '/c/spool', '--cli', 'codex'] });
+    const shown = (p) => hookArgPath(resolve(p));   // the host's absolute form, with forward slashes on Windows
+    expect(parseCommand(command.replace(/'/g, '"'))).toEqual({ file: '/bin/node', args: ['/s/billion-hook.js', '--config', shown('/c/hook.json'), '--spool', shown('/c/spool'), '--cli', 'codex'] });
+    // On Windows the command carries no backslash, whatever shell runs it.
+    const win = codexBillionCommand({ config: 'C:\\a007\\hook.json', spool: 'C:\\a007\\spool', node: 'C:\\node\\node.exe', script: 'C:\\s\\billion-hook.js', platform: 'win32' });
+    expect(win).not.toContain('\\');
+    expect(win).toContain("'C:/node/node.exe'");
   });
 
   it('passes each of the four hooks as a -c flag, then their trusted hashes as hooks.state', () => {
