@@ -76,8 +76,14 @@ export function trimPayload(p = {}) {
 // puts it on Claude Code's command line). Paths are single-quoted for the
 // shell Claude Code runs the hook in; nothing secret is in them.
 const sq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
-export function billionHookSettings({ config, spool, node = process.execPath, script = HOOK_SCRIPT }) {
-  const command = [node, script, '--config', resolve(config), '--spool', resolve(spool)].map(sq).join(' ');
+// Forward slashes on Windows, which node takes as well: a backslash means
+// something different to each shell a hook may run under. The same rule as
+// server/agent-mcp.js hookPath, kept here so this script, which runs on every
+// tool call, loads none of the server's modules.
+export const hookArgPath = (p, platform = process.platform) => (platform === 'win32' ? String(p).replace(/\\/g, '/') : String(p));
+export function billionHookSettings({ config, spool, node = process.execPath, script = HOOK_SCRIPT, platform = process.platform }) {
+  const command = [node, script, '--config', resolve(config), '--spool', resolve(spool)]
+    .map(p => (p.startsWith('--') ? p : hookArgPath(p, platform))).map(sq).join(' ');
   const entry = (matcher) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }] }];
   return { hooks: { UserPromptSubmit: entry(), PreToolUse: entry('*'), PostToolUse: entry('*'), Stop: entry() } };
 }

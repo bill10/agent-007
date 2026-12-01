@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from
 import { spawnSync } from 'child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from 'fs';
 import { createServer } from 'http';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { tmpdir } from 'os';
 import express from 'express';
 import { removeTempDir } from './temp-dir.js';
@@ -21,7 +21,7 @@ import {
   maskSecrets, cutLine, shortPath, _resetTurns, IDLE_CLOSE_MS, TURN_FILE,
 } from '../server/billion-turns.js';
 import {
-  HOOK_SCRIPT, trimPayload, billionHookSettings, spoolPayload, readSpool, writeHookConfig, SPOOL_MAX_AGE_MS,
+  HOOK_SCRIPT, trimPayload, billionHookSettings, hookArgPath, spoolPayload, readSpool, writeHookConfig, SPOOL_MAX_AGE_MS,
 } from '../server/billion-hook.js';
 import { withApprovalHook, withBoardWorkerSettings, hookDirDeny, BILLION_HOOK_DIR } from '../server/agent-mcp.js';
 import { billionCommand } from '../server/billion.js';
@@ -381,8 +381,18 @@ describe('billionHookSettings', () => {
     const s = billionHookSettings({ config: '/c/hook.json', spool: '/c/spool', node: '/bin/node', script: '/s/hook.js' });
     expect(Object.keys(s.hooks)).toEqual(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
     const cmd = s.hooks.Stop[0].hooks[0].command;
-    expect(cmd).toBe("'/bin/node' '/s/hook.js' '--config' '/c/hook.json' '--spool' '/c/spool'");
+    const shown = (p) => hookArgPath(resolve(p));   // the host's absolute form, with forward slashes on Windows
+    expect(cmd).toBe(`'/bin/node' '/s/hook.js' '--config' '${shown('/c/hook.json')}' '--spool' '${shown('/c/spool')}'`);
+    expect(cmd).not.toContain('token');
     expect(s.hooks.PreToolUse[0].matcher).toBe('*');
+  });
+
+  it('writes Windows paths with forward slashes, the same in every shell a hook may run under', () => {
+    const s = billionHookSettings({ config: 'C:\\a007\\hook.json', spool: 'C:\\a007\\spool', node: 'C:\\node\\node.exe', script: 'C:\\app\\hook.js', platform: 'win32' });
+    expect(s.hooks.Stop[0].hooks[0].command).not.toContain('\\');
+    expect(s.hooks.Stop[0].hooks[0].command).toContain("'C:/node/node.exe' 'C:/app/hook.js' '--config'");
+    expect(hookArgPath('D:\\c\\spool', 'win32')).toBe('D:/c/spool');
+    expect(hookArgPath('/c/spool', 'linux')).toBe('/c/spool');
   });
 });
 
