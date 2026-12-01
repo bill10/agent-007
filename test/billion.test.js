@@ -227,7 +227,7 @@ describe('charterChanges', () => {
     const notice = charterChanges(file(), charter);
     expect(notice).toMatch(/^Your charter changed/);
     expect(notice).toContain('the *Billion* tab');
-    expect(notice).toMatch(/Answer an `\[Owner via app\]` or `\[Owner via Telegram\]` message[\s\S]*with `tell_owner`, not only in your terminal/);
+    expect(notice).toMatch(/[Aa]nswer an `\[Owner via app\]` or `\[Owner via Telegram\]` message[\s\S]*with `tell_owner`, not only in your terminal/);
     expect(notice.split('\n').length).toBeLessThanOrEqual(45);
   });
 

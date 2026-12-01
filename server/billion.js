@@ -281,7 +281,10 @@ export function charterChanges(file, charter) {
 // Every start also says which CLI it runs on and the models a card may name
 // (`models`, null when discovery had not finished): a resumed conversation's
 // post_job may still list none.
-export function billionCommand({ agent = 'claude', created, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null }) {
+// `hookSettings`: Claude Code's hooks that report Billion's turns
+// (server/billion-hook.js billionHookSettings), passed with --settings. Codex
+// has no such hooks and takes none.
+export function billionCommand({ agent = 'claude', created, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null }) {
   const where = `Your folder is ${dir}.`;
   const hint = projectsHint
     ? `Suggest ${projectsHint} as the projects folder: most of the owner's repos are there.`
@@ -305,7 +308,8 @@ export function billionCommand({ agent = 'claude', created, hasConversation, cod
   const stale = resumed && changedTools.length && toolsFile
     ? ` Agent 007 changed these board tools since you last started: ${changedTools.join(', ')}. This conversation keeps the definitions it first loaded, so yours are out of date, and loading them again does not help. Read the current ones in ${toolsFile} and call those tools by it: the board accepts the new fields even where your copy does not list them.`
     : '';
-  return `claude --dangerously-skip-permissions${resumed ? ' --continue' : ''} ${quote(prompt + stale + (resumed ? changes : ''))}`;
+  const settings = hookSettings ? ` --settings ${quote(JSON.stringify(hookSettings))}` : '';
+  return `claude --dangerously-skip-permissions${resumed ? ' --continue' : ''}${settings} ${quote(prompt + stale + (resumed ? changes : ''))}`;
 }
 
 // Without its CLI, Billion's tab runs this instead: one line saying what to

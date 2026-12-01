@@ -18,6 +18,8 @@ import { sendText, cancelQueuedText, editQueuedText, isQueuedKey } from './messa
 import { detectState } from '../lib/helpers.js';
 import { roundSettings, roundState, saveRoundState, lastRound, comingRound, roundPayload, byPriority, appLink } from './rounds.js';
 import { billionReplied, publishStatus, MAX_STEPS, SHORT_ID_CHARS } from './billion-status.js';
+import { ownerTurnMessage, noteTold } from './billion-turns.js';
+import { MAX_REPLY_CHARS } from './billion-hook.js';
 import { uploadName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import {
   chooseMode, voiceSetting, speechUnavailable, synthesize, sayVoice, sayRate, whisperSetup, transcribe, MAX_NOTE_SECONDS, MAX_NOTE_BYTES,
@@ -794,6 +796,21 @@ export function requeueOwnerMessages(billion, { broadcast } = {}) {
   return n;
 }
 
+// A turn of the owner's that Billion never finished: the server restarted (or
+// Billion stopped) mid-turn, and no Stop came, from the hook or its spool
+// (server/billion-turns.js). Its message was given to Billion, so the requeue
+// above passes it by, and the new Billion's start prompt is about something
+// else: typed in again, as it was sent, so its reply still comes. True when
+// it went back in the queue.
+export function retypeOwnerMessage(billion, id, { broadcast } = {}) {
+  const m = chatMessages().find(x => x.id === id && x.from === 'owner');
+  if (!m || m.cancelled || m.queued || isQueuedKey(m.id) || !pendingOwnerMessages().some(x => x.id === id)) return false;
+  const prefix = m.via === 'telegram' ? telegramPrefix(m.name, !!m.voice) : m.voice ? voicePrefix(m.id, m.continues) : APP_PREFIX;
+  const paths = (m.files || []).map(f => join(chatFilesDir(), m.id, f.name));
+  const typing = typedWhen(m.id, broadcast);
+  return sendText(billion, withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths), undefined, { ...OWNER, key: m.id, onDeliver: typing.now });
+}
+
 // The tab's Cancel. Idempotent: cancelling a cancelled message is { ok }.
 // When typing has started, delivery won: { delivered: true } and the message
 // stands. A message still marked queued but in no queue was queued before a
@@ -975,18 +992,70 @@ export async function tellOwner(text, { broadcast, env = process.env, now = Date
   }
   sent.push(now);
   // Each of the owner's messages gets its own reply: the one named, else the oldest.
-  const bound = notice ? { id: null } : billionReplied(named);
+  // In a turn the owner started (Claude Code's hooks, server/billion-turns.js)
+  // the turn's closing text is the reply, so a tell_owner without reply_to is
+  // an earlier part of it: shown now, answering nothing (turnReply).
+  const early = !notice && !String(named ?? '').trim() && !!ownerTurnMessage();
+  const bound = notice || early ? { id: null } : billionReplied(named);
   const replyTo = bound.id;
   const workDetails = replyTo ? pendingOwnerMessages().find(m => m.id === replyTo)?.workDetails : null;
-  addChat({ from: 'billion', text: body, ...(notice ? { notice: true } : {}), ...(replyTo ? { replyTo, ...(workDetails?.length ? { workDetails } : {}) } : {}) }, broadcast, env);
+  const added = addChat({ from: 'billion', text: body, ...(notice ? { notice: true } : {}), ...(replyTo ? { replyTo, ...(workDetails?.length ? { workDetails } : {}) } : {}) }, broadcast, env);
+  if (early) noteTold(added.id);
   publishStatus(broadcast);
-  const missed = bound.missed ? { note: `reply_to "${named}" matched no message waiting for a reply, so this answers none of them.` } : {};
+  const missed = bound.missed ? { note: `reply_to "${named}" matched no message waiting for a reply, so this answers none of them.` }
+    : early ? { note: 'Shown to the owner now. The text you end this turn with is your reply to their message, so don\'t repeat this there.' } : {};
   const { token, chatId } = telegramSettings(env);
   if (!token || !chatId) return { ok: true, telegram: false, ...missed };
   if (ownerChannel === 'app') return { ok: true, telegram: false, tabOnly: true, ...missed };
   const result = await sendToOwner(body, { env, platform });
   if (result.error) return { ok: true, note: `${missed.note ? `${missed.note} ` : ''}The Telegram send failed: ${result.error}` };
   return { ok: true, telegram: true, ...missed };
+}
+
+// --- A turn's closing text as the reply (server/billion-turns.js) ---
+//
+// The owner's turn ended with `text` (Claude Code's last_assistant_message):
+// the reply to `replyTo`, the message that opened the turn. One rule for a
+// tell_owner in the same turn, so the owner never reads the answer twice:
+// - one with reply_to that answered the message already: that was the answer,
+//   and the closing text is not posted ({ skipped: 'answered' });
+// - one without reply_to was shown when it was called, answering nothing
+//   (tellOwner): a closing text with the very same words makes that bubble the
+//   reply instead of posting a copy, and an empty closing text makes the last
+//   such bubble the reply;
+// - otherwise the closing text is posted as the reply.
+// Empty text and no such bubble: nothing is posted and the message keeps
+// waiting ({ missing: true }). Goes to Telegram on the same terms as
+// tell_owner, with no rate limit: it is one reply per owner message.
+// { id } of the reply, or { skipped } / { missing }.
+export async function turnReply(text, { replyTo, told = [], broadcast, env = process.env, platform = process.platform } = {}) {
+  const messages = chatMessages();
+  const target = messages.find(m => m.id === replyTo && m.from === 'owner');
+  if (!target || target.cancelled || !pendingOwnerMessages().some(m => m.id === replyTo)) return { skipped: 'answered' };
+  let body = typeof text === 'string' ? text.trim() : '';
+  if (body.length > MAX_REPLY_CHARS) body = `${body.slice(0, MAX_REPLY_CHARS).trimEnd()}…`;
+  const bubbles = told.map(id => messages.find(m => m.id === id && m.from === 'billion' && !m.replyTo)).filter(Boolean);
+  const bind = { replyTo, ...(target.workDetails?.length ? { workDetails: target.workDetails } : {}) };
+  const same = body ? bubbles.find(m => m.text.trim() === redact(body, env)) : bubbles.at(-1);
+  let reply;
+  if (same) {
+    Object.assign(same, bind);
+    saveChat(messages);
+    broadcast?.({ type: 'chat-message', message: same });
+    reply = same;
+  } else if (body) {
+    reply = addChat({ from: 'billion', text: body, turn: true, ...bind }, broadcast, env);
+  } else {
+    return { missing: true };
+  }
+  publishStatus(broadcast);
+  // On the phone too, as tell_owner is, unless it is the copy already sent.
+  const { token, chatId } = telegramSettings(env);
+  if (!same && token && chatId && ownerChannel !== 'app') {
+    const sent = await sendToOwner(reply.text, { env, platform });
+    if (sent.error) console.error('Billion: the reply did not reach Telegram:', sent.error);
+  }
+  return { id: reply.id };
 }
 
 // --- Rounds: the owner is come to twice a day (docs/BILLION.md, "Rounds") ---

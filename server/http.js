@@ -21,6 +21,7 @@ import { handleMcpMessage } from './mcp.js';
 import { notifyOwner, tellOwner, resolveQuestion, reopenQuestion, chatFilePath, roundQueue, dropQueued, roundView } from './owner.js';
 import { comingRound, setRoundBrief } from './rounds.js';
 import { setBillionStatus, publishStatus } from './billion-status.js';
+import { receiveHook, hookTokenMatches } from './billion-turns.js';
 import { availableModels } from './models.js';
 import { setNextWake } from './billion-wake.js';
 import { setBillionNotice } from './billion.js';
@@ -246,6 +247,22 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     } catch (err) {
       console.error('Permission hook failed:', err);
       res.json({});
+    }
+  });
+
+  // Billion's Claude Code hooks (server/billion-hook.js), with the hooks' own
+  // token: it reports Billion's turns here and reaches nothing else, and no
+  // agent token reaches this route. A wrong one is a 401, which the hook
+  // takes as final (nothing to spool).
+  app.post('/billion-hook', checkOrigin, express.json({ limit: '1mb' }), async (req, res) => {
+    if (!hookTokenMatches(tokenFromAuthHeader(req))) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const result = await receiveHook(req.body || {}, { broadcast });
+      publishStatus(broadcast);
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      console.error('Billion: a hook could not be taken in:', err);
+      res.json({ ok: false });
     }
   });
 

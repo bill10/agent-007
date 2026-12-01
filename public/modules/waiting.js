@@ -437,6 +437,18 @@ function runningTimer(since) {
   return t;
 }
 
+// A step's words, with a line break allowed after each slash: a step can name
+// a path ("Reading ~/projects/lantern/CHANGELOG.md"), which on a phone would
+// otherwise break mid-name. Text nodes only, never HTML.
+export function stepText(text) {
+  const span = el('span', 'chat-step-text');
+  String(text).split(/(?<=\/)/).forEach((part, i) => {
+    if (i) span.append(document.createElement('wbr'));
+    span.append(document.createTextNode(part));
+  });
+  return span;
+}
+
 function stepItem(step, current) {
   const li = el('li', `chat-step ${step.kind}${current ? ' current' : ''}`);
   if (step.at && !Number.isNaN(Date.parse(step.at))) {
@@ -444,7 +456,7 @@ function stepItem(step, current) {
     at.dateTime = step.at;
     li.append(at);
   }
-  li.append(el('span', 'chat-step-text', step.text));
+  li.append(stepText(step.text));
   if (current && step.at && !Number.isNaN(Date.parse(step.at))) li.append(runningTimer(step.at));
   return li;
 }
