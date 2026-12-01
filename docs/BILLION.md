@@ -1309,7 +1309,7 @@ mic say so in one line with that command and do nothing else.
 A hands-free conversation with the same Billion, in the Chat view of the
 Billion tab. Tap **Talk to Billion**, allow the microphone, and speak: when
 you have finished, what you said is sent to Billion as a voice turn, a short
-"Got it, one sec." is said at once, Billion's `tell_owner` reply is spoken as
+"Got it, one sec." is said at once, Billion's reply is spoken as
 soon as it comes, and it listens again. The bar says
 **Listening**, **Thinking…** (with Billion's status line, and a spoken "Still
 working on it." after 20 seconds of nothing else to say), **Speaking**, **Muted** or
@@ -1359,8 +1359,10 @@ the loudspeaker and the earpiece mid-call.
   reply to that turn even when older messages are still waiting. A `reply_to`
   that names no waiting message binds to none; without `reply_to`, a reply
   answers the oldest waiting typed or Telegram message, then the oldest voice
-  turn. Only the reply bound to the turn is read out, a sentence or two at a
-  time. Replies to what you typed or sent from Telegram appear in the thread
+  turn. On Claude Code, the turn's closing text is bound to the turn the same
+  way (see the hooks above), and so is a `tell_owner` bubble that becomes the
+  reply: either is spoken. Only the reply bound to the turn is read out, a
+  sentence or two at a time. Replies to what you typed or sent from Telegram appear in the thread
   but are not spoken; questions and terminal output never are.
   The charter asks Billion to keep replies to voice turns short.
 - **Progress while it works**: while a turn waits for its reply, each new

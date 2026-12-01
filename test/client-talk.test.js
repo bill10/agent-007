@@ -186,6 +186,29 @@ describe('a turn', () => {
     expect(played).toHaveLength(2);
   });
 
+  it('a reply made from Billion\'s closing text (the Stop hook) is spoken, and so is an earlier bubble that becomes the reply', async () => {
+    await talking();
+    await utterance();
+    // A hook-made reply: the turn's closing text, bound to the voice turn.
+    talkHeard({ ...reply('r1', 'm1'), turn: true });
+    await flush();
+    expect(played).toEqual(['r1#0']);
+    theAudio.end(); await flush(); theAudio.end(); await flush();
+    expect(stateWord()).toBe('listening');
+    routes['/api/talk/text'] = () => response({ ok: true, id: 'm2' });
+    await utterance();
+    // A tell_owner bubble without reply_to is not spoken; once the turn ends
+    // and the hook binds it as the reply, the same message comes again with
+    // replyTo, and that is spoken.
+    const bubble = { id: 'b2', from: 'billion', text: 'Merged.', at: new Date().toISOString() };
+    talkHeard(bubble);
+    await flush();
+    expect(played).toEqual(['r1#0', 'r1#1']);
+    talkHeard({ ...bubble, replyTo: 'm2' });
+    await flush();
+    expect(played.at(-1)).toBe('b2#0');
+  });
+
   it('speaking over Billion stops it, drops the rest, and marks the next utterance as maybe-echo', async () => {
     await talking();
     await utterance();
