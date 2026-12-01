@@ -292,6 +292,16 @@ describe('a turn', () => {
     expect(played.filter(p => p.startsWith('r1'))).toEqual([]);
     expect(bar().querySelector('.talk-detail').textContent).toBe(line);
   });
+
+  it('a piece that fails mid-reply (the voice busy) is skipped and the pieces after it still play', async () => {
+    await talking();
+    await utterance();
+    routes.audio = (id, i) => (i === 1 ? response({ error: 'Too much to say at once; wait a moment.' }, { status: 429 }) : response(`${id}#${i}`, { headers: { 'X-Pieces': '4' } }));
+    talkHeard(reply('r1', 'm1'));
+    for (let k = 0; k < 4; k++) { await flush(); theAudio.end(); }
+    await flush();
+    expect(played.filter(p => p.startsWith('r1'))).toEqual(['r1#0', 'r1#2', 'r1#3']);
+  });
 });
 
 describe('races', () => {

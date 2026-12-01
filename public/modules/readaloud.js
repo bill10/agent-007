@@ -15,10 +15,14 @@
 // "question 51", a question's choices read at the end, and long text cut into
 // sentence-sized pieces.
 
+import { authHeaders } from './auth.js';
+
 const AUTO_KEY = 'agent007-read-aloud';
 const VOICE_KEY = 'agent007-voice';          // a Kokoro voice id, from Settings
 const SPEED_KEY = 'agent007-voice-speed';    // Kokoro's speed, from Settings
-const HEADERS = { 'X-Agent007-Voice': '1', 'Content-Type': 'application/json' };
+// With user accounts on, /api/voice is behind login: the bearer token too.
+const headers = () => ({ ...authHeaders(), 'X-Agent007-Voice': '1', 'Content-Type': 'application/json' });
+
 // Kokoro's pieces: a short first one, made in a fraction of a second, then
 // longer ones (fewer seams in the voice), each made while the one before plays.
 export const FIRST_CHUNK_CHARS = 80;
@@ -164,7 +168,7 @@ let loading = null;
 // What the computer running Agent 007 can do (whisper.cpp, Kokoro, the voices).
 export function loadVoiceState(fresh = false) {
   if (loading && !fresh) return loading;
-  loading = fetch('/api/voice', { headers: { 'X-Agent007-Voice': '1' } })
+  loading = fetch('/api/voice', { headers: { ...authHeaders(), 'X-Agent007-Voice': '1' } })
     .then(res => (res.ok ? res.json() : null))
     .catch(() => null)
     .then(state => {
@@ -252,7 +256,7 @@ function fail(line) {
 async function fetchPiece(text, signal) {
   try {
     const res = await fetch('/api/voice/speak', {
-      method: 'POST', headers: HEADERS, signal,
+      method: 'POST', headers: headers(), signal,
       body: JSON.stringify({ text, ...voiceChoice() }),
     });
     if (res.ok) return await res.blob();
@@ -263,15 +267,20 @@ async function fetchPiece(text, signal) {
   }
 }
 
+let stopPiece = null;       // ends the piece playing (stopReading's pause fires no event)
+
 function playBlob(blob, mine) {
   return new Promise(resolve => {
     if (mine !== gen || !player) return resolve(false);
     const url = URL.createObjectURL(blob);
     const done = (ok) => {
+      if (stopPiece !== done) return;
+      stopPiece = null;
       player.onended = player.onerror = null;
       URL.revokeObjectURL(url);
       resolve(ok);
     };
+    stopPiece = done;
     player.onended = () => done(true);
     player.onerror = () => done(false);
     player.src = url;
@@ -325,6 +334,7 @@ async function speakNow(id, text) {
 function finish() {
   gen++;
   speakingId = null;
+  fetches?.abort();          // a piece fetched ahead that will not be played
   fetches = null;
   next();
 }
@@ -343,6 +353,7 @@ export function stopReading() {
   fetches?.abort();
   fetches = null;
   try { player?.pause(); } catch {}
+  stopPiece?.(false);
   changed();
 }
 
@@ -353,6 +364,12 @@ export function toggleSpeak(id, text) {
   if (speakingId === id) { stopReading(); return; }
   stopReading();
   problem = null;
+  // Said missing before: ask again, it may have been set up since.
+  if (speechMissing()) {
+    const mine = gen;
+    loadVoiceState(true).then(() => { if (mine === gen) speakNow(id, text); });
+    return;
+  }
   if (!server) loadVoiceState();
   speakNow(id, text);
 }
@@ -375,6 +392,7 @@ export function setAutoRead(on) {
   if (on && speechMissing()) {
     fail(speechMissing());
     changed();
+    loadVoiceState(true);    // so the next tap finds it if it was set up since
     return;
   }
   store.set(AUTO_KEY, on ? '1' : null);

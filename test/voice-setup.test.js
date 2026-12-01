@@ -174,6 +174,49 @@ describe('setupVoice', () => {
     expect(text(n)).toContain('agent007 restart');
     removeTempDir(c.home); removeTempDir(n.home);
   });
+
+  it('a failed ffmpeg conversion falls back to the silent clip, never blaming the whisper model', async () => {
+    const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, answer: (cmd) => (cmd === 'ffmpeg' ? { code: 1 } : {}) });
+    expect(await setupVoice(c)).toBe(0);
+    expect(c.calls.find(x => x.startsWith('whisper-cli'))).toMatch(/verify\.wav /);
+    expect(text(c)).toMatch(/silent test clip/);
+    removeTempDir(c.home);
+  });
+
+  it('a newly working whisper.cpp still offers the restart when the Kokoro download is declined', async () => {
+    let restarted = 0;
+    // whisper model: default, yes; Kokoro: default, no; restart: yes.
+    const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], answers: ['', '', '', 'n', 'y'] });
+    expect(await setupVoice(c, { running: async () => true, restart: async () => { restarted++; } })).toBe(1);
+    expect(c.asked.at(-1)).toMatch(/restart it now/);
+    expect(restarted).toBe(1);
+    removeTempDir(c.home);
+  });
+
+  it('with the Kokoro model there but a small file missing, asks first and downloads only that file, never the model again', async () => {
+    const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], answers: [''] });
+    mkdirSync(join(c.cfg, 'whisper'), { recursive: true });
+    writeFileSync(join(c.cfg, 'whisper', 'ggml-base.en.bin'), BODY);
+    writeFileSync(join(c.cfg, '.env'), `WHISPER_MODEL=${join(c.cfg, 'whisper', 'ggml-base.en.bin')}\n`);
+    putKokoro(c);
+    const d = kokoroModelDir(c.env);
+    const { rmSync } = await import('fs');
+    rmSync(join(d, 'tokenizer.json'));
+    writeFileSync(join(d, 'onnx', 'model.onnx'), 'the model already here');
+    const got = [];
+    c.fetch = async (url) => { if (!String(url).includes('/api/')) got.push(String(url).split('/').pop()); return realFetch(url); };
+    expect(await setupVoice(c)).toBe(0);
+    expect(c.asked).toEqual([expect.stringMatching(/tokenizer\.json is missing \(a few MB\)\. Download it/)]);
+    expect(got).toEqual(['tokenizer.json']);
+    expect(readFileSync(join(d, 'onnx', 'model.onnx'), 'utf8')).toBe('the model already here');
+    const quiet = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], tty: false });
+    putKokoro(quiet);
+    rmSync(join(kokoroModelDir(quiet.env), 'config.json'));
+    await setupVoice(quiet);
+    expect(text(quiet)).toMatch(/Not downloading the rest of Kokoro's files \(config\.json\) without a confirmation/);
+    expect(existsSync(join(kokoroModelDir(quiet.env), 'config.json'))).toBe(false);
+    removeTempDir(c.home); removeTempDir(quiet.home);
+  });
 });
 
 describe('setEnvLine', () => {

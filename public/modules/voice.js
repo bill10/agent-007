@@ -14,6 +14,7 @@
 // end, on a hidden tab, and at an absolute session cap.
 import { agents, activeSessionId, canControlAgent } from './state.js';
 import { send } from './ws.js';
+import { authHeaders } from './auth.js';
 
 const LISTENING_LABEL = 'Listening…';
 const TRANSCRIBING_LABEL = 'Transcribing…';
@@ -22,7 +23,8 @@ const FLASH_HIDE_MS = 6000;
 // cap: ambient noise can still be "speech" to the detector.
 export const SILENCE_MS = 60 * 1000;
 export const SESSION_MAX_MS = 5 * 60 * 1000;
-const HEADERS = { 'X-Agent007-Voice': '1' };
+// With user accounts on, /api/voice is behind login: the bearer token too.
+const headers = () => ({ ...authHeaders(), 'X-Agent007-Voice': '1' });
 const SAMPLE_RATE = 16000;
 // The silence that ends a stretch of speech, which is then transcribed at once.
 const SEGMENT_SILENCE_MS = 700;
@@ -114,7 +116,7 @@ export async function loadVad() {
 // What the computer running Agent 007 can hear with: { stt, sttMissing }.
 async function hearing() {
   try {
-    const res = await fetch('/api/voice', { headers: HEADERS });
+    const res = await fetch('/api/voice', { headers: headers() });
     if (res.ok) return await res.json();
   } catch {}
   return null;
@@ -228,7 +230,7 @@ async function transcribe(samples, gen) {
   try {
     const res = await fetch('/api/voice/transcribe', {
       method: 'POST',
-      headers: { ...HEADERS, 'Content-Type': 'audio/wav', 'X-Segment-Id': newId() },
+      headers: { ...headers(), 'Content-Type': 'audio/wav', 'X-Segment-Id': newId() },
       body: encodeWav(samples),
     });
     result = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));

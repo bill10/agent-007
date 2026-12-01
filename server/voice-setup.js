@@ -167,6 +167,13 @@ async function kokoroModel(ctx) {
   const have = KOKORO_MODELS.find(m => existsSync(join(dir, m.file)));
   if (have && KOKORO_FILES.every(f => existsSync(join(dir, f)))) { ctx.log(`✓ Kokoro's ${have.dtype} voice model is already in ${tilde(dir)}; skipping the download.`); return have; }
   let pick = have || KOKORO_MODELS[0];
+  if (!ctx.yes && have) {
+    // The model is there but not all its small files: fetch only those, still asked first.
+    const rest = KOKORO_FILES.filter(f => !existsSync(join(dir, f)));
+    if (!ctx.tty) { ctx.err(`! Not downloading the rest of Kokoro's files (${rest.join(', ')}) without a confirmation. Run this in a terminal, or add --yes.`); return null; }
+    const ok = (await ctx.ask(`Kokoro's ${have.dtype} model is in ${tilde(dir)} but ${rest.join(', ')} ${rest.length === 1 ? 'is' : 'are'} missing (a few MB). Download ${rest.length === 1 ? 'it' : 'them'} from https://huggingface.co/${KOKORO_REPO}? [Y/n] `)).trim().toLowerCase();
+    if (ok.startsWith('n')) { ctx.log('Skipped the Kokoro download.'); return null; }
+  }
   if (!ctx.yes && !have) {
     if (!ctx.tty) { ctx.err(`! Not downloading the Kokoro voice model without a confirmation. Run this in a terminal, or add --yes to take the ${pick.dtype} model (${pick.size}).`); return null; }
     const a = (await ctx.ask(`Which Kokoro-82M voice model, for Billion's voice?\n${KOKORO_MODELS.map((m, i) => `  ${i + 1}) ${m.dtype} ${m.size}, ${m.about}`).join('\n')}\n[1]: `)).trim();
@@ -174,11 +181,12 @@ async function kokoroModel(ctx) {
     const ok = (await ctx.ask(`Download Kokoro-82M (${pick.dtype}, ${pick.size}, Apache 2.0) from https://huggingface.co/${KOKORO_REPO} to ${tilde(dir)}? [Y/n] `)).trim().toLowerCase();
     if (ok.startsWith('n')) { ctx.log('Skipped the Kokoro download.'); return null; }
   }
-  ctx.log(`Downloading Kokoro-82M (${pick.dtype}, ${pick.size}) from https://huggingface.co/${KOKORO_REPO}`);
+  ctx.log(have ? `Downloading the rest of Kokoro-82M from https://huggingface.co/${KOKORO_REPO}` : `Downloading Kokoro-82M (${pick.dtype}, ${pick.size}) from https://huggingface.co/${KOKORO_REPO}`);
   const want = await kokoroPublished(ctx);
   try {
     let how = '';
-    for (const f of [...KOKORO_FILES.filter(f => !existsSync(join(dir, f))), pick.file]) {
+    // Only what is not there yet: never the model again when it is.
+    for (const f of [...KOKORO_FILES, pick.file].filter(f => !existsSync(join(dir, f)))) {
       if (!want[f]) throw new Error(`Hugging Face does not list ${f} (could not read the file list?)`);
       how = await download(ctx, kokoroUrl(f), join(dir, f), want[f]);
     }
@@ -223,14 +231,18 @@ async function verifyKokoro(ctx) {
 // Step 5: whisper.cpp hears what Kokoro said (or a silent clip without it).
 async function verifyWhisper(ctx, bin, modelPath, spoken) {
   const dir = join(configDir(ctx.env), 'whisper');
-  const raw = join(dir, 'verify-24k.wav'), wav = join(dir, 'verify.wav');
+  const raw = join(dir, 'verify-24k.wav'), silent = join(dir, 'verify.wav'), heard = join(dir, 'verify-16k.wav');
+  let wav = silent;
   try {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(wav, silentWav());
+    writeFileSync(silent, silentWav());
     let said = false;
     if (spoken && ctx.has('ffmpeg')) {
       writeFileSync(raw, spoken);
-      said = !(await ctx.run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav])).code;
+      // Its own output file: a failed conversion leaves the silent clip, so it
+      // is never blamed on the whisper model.
+      said = !(await ctx.run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', heard])).code;
+      if (said) wav = heard;
     }
     const r = await ctx.run(bin, ['-m', modelPath, '-f', wav, '-nt', '-np'], { timeout: 120_000 });
     if (r.code) throw new Error((r.stderr || '').trim().split('\n').pop() || `exit ${r.code}`);
@@ -240,7 +252,7 @@ async function verifyWhisper(ctx, bin, modelPath, spoken) {
   } catch (err) {
     ctx.err(`✗ whisper.cpp could not run the model: ${err.message}. Check the model file is a complete ggml .bin (delete it and run ${ctx.cmd('install --voice')} again) and that ${bin} runs by itself.`);
     return false;
-  } finally { rmSync(wav, { force: true }); rmSync(raw, { force: true }); }
+  } finally { for (const f of [silent, heard, raw]) rmSync(f, { force: true }); }
 }
 
 // ctx: platform, env, run, fetch, has(name), tty, yes, ask(q), log, err,
@@ -253,9 +265,9 @@ export async function setupVoice(ctx, server = {}) {
   const bin = await tools(ctx);
   const dir = join(configDir(ctx.env), 'whisper');
   const path = await model(ctx, dir);
-  let code = 0;
+  let code = 0, newModel = false, hears = false;
   if (path) {
-    if (setEnvLine(join(configDir(ctx.env), '.env'), 'WHISPER_MODEL', path)) ctx.log(`✓ Set WHISPER_MODEL=${tilde(path)} in ${tilde(join(configDir(ctx.env), '.env'))}.`);
+    if ((newModel = setEnvLine(join(configDir(ctx.env), '.env'), 'WHISPER_MODEL', path))) ctx.log(`✓ Set WHISPER_MODEL=${tilde(path)} in ${tilde(join(configDir(ctx.env), '.env'))}.`);
     else ctx.log('✓ WHISPER_MODEL is already set to it; skipping.');
   } else {
     ctx.err(`! Hearing is not set up yet: no whisper.cpp model. Run ${ctx.cmd('install --voice')} again.`);
@@ -270,12 +282,15 @@ export async function setupVoice(ctx, server = {}) {
     ctx.err(`✗ Hearing is not working yet: whisper.cpp is not installed (see above). The model and setting are in place; run ${ctx.cmd('install --voice')} again after installing it.`);
     code = 1;
   } else if (path && !(await verifyWhisper(ctx, bin, path, spoken))) code = 1;
-  if (code) return code;
+  else if (path) hears = true;
+  // A server reads WHISPER_MODEL when it starts: a newly working whisper.cpp
+  // is worth the restart even while speaking still needs setting up.
+  if (code && !(hears && newModel)) return code;
   if (await server.running?.()) {
     // Kokoro is found without a restart; WHISPER_MODEL is read at start.
     const now = ctx.yes || (ctx.tty && !(await ctx.ask('Agent 007 is running; restart it now so voice takes effect? [Y/n] ')).trim().toLowerCase().startsWith('n'));
     if (now) await server.restart();
     else ctx.log(`Agent 007 is running; restart it so voice takes effect: ${ctx.cmd('restart')}`);
   }
-  return 0;
+  return code;
 }

@@ -20,13 +20,14 @@ import { speechChunks, chunkForSpeech, FIRST_CHUNK_CHARS, plainForSpeech } from 
 const dir = mkdtempSync(join(tmpdir(), 'a007-tts-'));
 // The stand-in for server/tts-worker.js: the same messages, a WAV header plus
 // the text as its "audio". "crash-once" exits the first time (a marker file
-// remembers), "crash" every time, "slow" never answers.
+// remembers), "crash" every time, "slow" never answers; a model root ending
+// in "hang" never finishes loading.
 const WORKER = join(dir, 'fake-worker.mjs');
 writeFileSync(WORKER, `
 import { existsSync, writeFileSync } from 'fs';
 const marker = ${JSON.stringify(join(dir, 'crashed-once'))};
 process.on('message', (m) => {
-  if (m.type === 'load') return process.send({ id: m.id, ms: 1 });
+  if (m.type === 'load') return m.root.endsWith('hang') ? undefined : process.send({ id: m.id, ms: 1 });
   if (m.text === 'crash') process.exit(3);
   if (m.text === 'crash-once' && !existsSync(marker)) { writeFileSync(marker, '1'); process.exit(3); }
   if (m.text === 'slow') return;
@@ -84,6 +85,13 @@ describe('the Kokoro child process', () => {
     await expect(p.speak(SETUP, 'slow', 'af_heart')).rejects.toThrow(/stopped/);
     expect((await p.speak(SETUP, 'Quick.', 'af_heart')).toString()).toMatch(/Quick\./);
     expect(p.starts()).toBe(2);
+  });
+
+  it('a load that never finishes is timed out too, so pieces behind it are not held forever', async () => {
+    const p = proc({ timeoutMs: 100 });
+    await expect(p.speak({ root: `${dir}/hang`, dtype: 'fp32' }, 'Hi.', 'af_heart')).rejects.toThrow(/stopped/);
+    expect(p.running()).toBe(false);
+    expect((await p.speak(SETUP, 'Quick.', 'af_heart')).toString()).toMatch(/Quick\./);
   });
 
   it('gives its memory back after the idle time with nothing to say', async () => {

@@ -61,6 +61,10 @@ const ackPhrase = (id) => ACKS[Number(ACK_RE.exec(id ?? '')?.[1] ?? -1)] ?? null
 
 // What the page can use: whisper.cpp here (stt) and Kokoro here (tts), or
 // one line each on why not, with the command that sets it up.
+// Kokoro's reason, said for Talking: the setup command when it is the model,
+// `npm install` when it is the package itself.
+const talkingMissing = (line) => String(line || missingLine('Speaking')).replace(/^Speaking needs/, 'Talking needs');
+
 export function talkSetup(env = process.env, speaker = tts()) {
   const whisper = whisperSetup(env);
   const state = speaker.state();
@@ -68,7 +72,7 @@ export function talkSetup(env = process.env, speaker = tts()) {
     stt: whisper.missing ? null : 'whisper',
     ...(whisper.missing ? { sttMissing: whisper.missing.replace(/^Voice input needs/, 'Talking needs') } : {}),
     tts: state.tts,
-    ...(state.tts ? {} : { ttsMissing: missingLine('Talking') }),
+    ...(state.tts ? {} : { ttsMissing: talkingMissing(state.ttsMissing) }),
     voices: state.voices, defaultVoice: state.defaultVoice, speeds: state.speeds, defaultSpeed: state.defaultSpeed,
     acks: ACKS,
   };
@@ -256,7 +260,7 @@ export async function voiceAudio(id, index, { voice, speed, env = process.env, s
   if (!(Number.isInteger(index) && index >= 0 && index < pieces.length)) return { status: 404, error: 'No such piece.' };
   if (phrase) progressSpoken.push({ at: now, words: words(phrase).join(' ') });
   const setup = speaker.setup();
-  if (setup.missing) return { status: 503, error: missingLine('Talking'), noTts: true };
+  if (setup.missing) return { status: 503, error: talkingMissing(setup.missing), noTts: true };
   if (!allow('audio', AUDIO_LIMIT, now)) return { status: 429, error: 'Too much audio this minute.' };
   const tail = `${voice || ''}:${speed || ''}`;
   const keyOf = (i) => (phrase ? `status:${phrase}:${tail}` : ack ? `${id}:${tail}` : `${id}:${i}:${tail}`);

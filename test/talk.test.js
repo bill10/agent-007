@@ -277,6 +277,11 @@ describe('a reply\'s audio', () => {
     expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: line, noTts: true });
     expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: null, ttsMissing: line });
     expect(tools.said).toEqual([]);
+    // Without the kokoro-js package itself, the fix is `npm install`, not the model.
+    speaker.missing = 'Speaking needs the kokoro-js package: run `npm install` in Agent 007\'s folder.';
+    const pkgLine = 'Talking needs the kokoro-js package: run `npm install` in Agent 007\'s folder.';
+    expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: pkgLine, noTts: true });
+    expect(talkSetup(ENV)).toMatchObject({ tts: null, ttsMissing: pkgLine });
     speaker.missing = null;
     expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: 'kokoro', acks: ACKS, defaultVoice: 'af_heart' });
     expect(talkSetup({})).toMatchObject({ stt: null, sttMissing: 'Talking needs a whisper.cpp model on the computer running Agent 007: run `agent007 install --voice` there.' });

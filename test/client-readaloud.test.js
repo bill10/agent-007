@@ -239,6 +239,36 @@ describe('the speaker', () => {
     expect(asked).toEqual([]);
   });
 
+  it('sends the login token with each piece when user accounts are on', async () => {
+    localStorage.setItem('agent007-token', 'tok-123');
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ Authorization: 'Bearer tok-123', 'X-Agent007-Voice': '1' });
+  });
+
+  it('said missing before, a tap asks the server again, and speaks once Kokoro has been set up', async () => {
+    _setVoiceState({ stt: 'whisper', tts: null, ttsMissing: 'Speaking needs the Kokoro voice model…' });
+    const speak = fetch.getMockImplementation();
+    fetch.mockImplementation(async (url, init) => (url === '/api/voice'
+      ? { ok: true, status: 200, json: async () => ({ stt: 'whisper', tts: 'kokoro', voices: [{ id: 'af_heart' }], speeds: [1] }) }
+      : speak(url, init)));
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect([played, readAloudProblem()]).toEqual([['Hello.'], null]);
+  });
+
+  it('Stop mid-piece lets the audio go (its URL revoked) and drops the piece fetched ahead', async () => {
+    const revoked = [];
+    URL.revokeObjectURL = (u) => revoked.push(u);
+    toggleSpeak('m1', 'First sentence here. '.repeat(30));
+    await flush();
+    const signal = fetch.mock.calls[1][1].signal;
+    const playing = audio.src;
+    stopReading();
+    expect(revoked).toContain(playing);
+    expect(signal.aborted).toBe(true);
+  });
+
   it('a server that loses Kokoro mid-way says so too, and stops', async () => {
     const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
     fetch.mockImplementationOnce(async () => ({ ok: false, status: 503, json: async () => ({ error: line, noTts: true }) }));

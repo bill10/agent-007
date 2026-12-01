@@ -191,9 +191,11 @@ export function kokoroProcess({ worker = WORKER, env = process.env, idleMs = IDL
   }
   const rest = () => { clearTimeout(idle); idle = setTimeout(stop, idleMs); idle.unref?.(); };
   async function once(setup, text, voice, speed) {
-    await start(setup);
+    // The timer covers the load too: a worker stuck loading would hold every
+    // piece queued behind it.
     const timer = setTimeout(() => { if (child) { log.error('Voice: Kokoro took too long; restarting it.'); stop(); } }, timeoutMs);
     try {
+      await start(setup);
       const { wav } = await ask({ type: 'speak', text, voice, speed });
       return Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
     } finally { clearTimeout(timer); }

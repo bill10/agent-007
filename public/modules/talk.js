@@ -790,7 +790,10 @@ async function speakFromServer(id, mine, started) {
     if (mine !== playGen) return;
     if (!res || res.error) {
       if (res?.status === 503 && !filler(id)) setNote(res.error);
-      if (i === 0) return;
+      // Nothing to go on for the first piece, and Kokoro gone stays gone;
+      // any other failed piece is skipped and the next one asked for.
+      if (i === 0 || res?.status === 503) return;
+      next = i + 1 < count ? piece(i + 1) : null;
       continue;
     }
     count = Number(res.headers.get('X-Pieces')) || 1;
