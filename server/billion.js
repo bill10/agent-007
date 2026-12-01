@@ -282,9 +282,11 @@ export function charterChanges(file, charter) {
 // (`models`, null when discovery had not finished): a resumed conversation's
 // post_job may still list none.
 // `hookSettings`: Claude Code's hooks that report Billion's turns
-// (server/billion-hook.js billionHookSettings), passed with --settings. Codex
-// has no such hooks and takes none.
-export function billionCommand({ agent = 'claude', created, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null }) {
+// (server/billion-hook.js billionHookSettings), passed with --settings.
+// `codexHookArgs`: the same hooks for Codex, as -c flags with their trusted
+// hashes (server/billion-codex-hooks.js); null on a Codex without hooks, whose
+// prompt then says to answer the owner with tell_owner.
+export function billionCommand({ agent = 'claude', created, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null, codexHookArgs = null }) {
   const where = `Your folder is ${dir}.`;
   const hint = projectsHint
     ? `Suggest ${projectsHint} as the projects folder: most of the owner's repos are there.`
@@ -302,7 +304,9 @@ export function billionCommand({ agent = 'claude', created, hasConversation, cod
   const changes = charterNotice ? `\n\n${charterNotice}` : '';
   if (agent === 'codex') {
     const resume = !created && !handover && isCodexSessionId(codexSessionId) ? `resume ${codexSessionId} ` : '';
-    return `codex ${resume}--dangerously-bypass-approvals-and-sandbox ${quote(prompt + (resume ? changes : ''))}`;
+    const hooks = codexHookArgs?.length ? `${codexHookArgs.map(a => (a === '-c' ? a : quote(a))).join(' ')} ` : '';
+    const replies = ` ${hooks ? CODEX_HOOKS_ON : CODEX_HOOKS_OFF}`;
+    return `codex ${hooks}${resume}--dangerously-bypass-approvals-and-sandbox ${quote(prompt + replies + (resume ? changes : ''))}`;
   }
   const resumed = !created && !handover && hasConversation;
   const stale = resumed && changedTools.length && toolsFile
@@ -311,6 +315,12 @@ export function billionCommand({ agent = 'claude', created, hasConversation, cod
   const settings = hookSettings ? ` --settings ${quote(JSON.stringify(hookSettings))}` : '';
   return `claude --dangerously-skip-permissions${resumed ? ' --continue' : ''}${settings} ${quote(prompt + stale + (resumed ? changes : ''))}`;
 }
+
+// What a Codex Billion's prompt says about answering the owner (CHARTER.md,
+// "Escalate"): with its hooks on, as on Claude Code, the text it ends the
+// owner's turn with is the reply; on a Codex without hooks, tell_owner.
+export const CODEX_HOOKS_ON = 'Agent 007 reads your turns through Codex\'s hooks: in a turn the owner\'s message started, the text you end the turn with is your reply (CHARTER.md, "Escalate").';
+export const CODEX_HOOKS_OFF = 'This Codex has no hooks for Agent 007 to read your turns by: answer the owner\'s messages with tell_owner (CHARTER.md, "Escalate").';
 
 // Without its CLI, Billion's tab runs this instead: one line saying what to
 // do, then an exit. Nothing restarts it, so there is no loop; the Start button

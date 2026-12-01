@@ -195,14 +195,21 @@ export function pickCodexHookHash(listResult) {
   return /^sha256:[0-9a-f]{64}$/.test(hook.currentHash) ? hook.currentHash : null;
 }
 
-export function lookupCodexHookHash({ env = process.env, timeoutMs = 10_000 } = {}) {
+export function lookupCodexHookHash(opts = {}) {
+  return codexHooksList(['-c', codexHookFlag()], opts).then(pickCodexHookHash);
+}
+
+// `codex app-server` started with `flags` (-c hook overrides), asked for
+// hooks/list: its result, or null when codex is missing, fails or is slow.
+// Billion's Codex hooks are looked up the same way (server/billion-codex-hooks.js).
+export function codexHooksList(flags, { env = process.env, timeoutMs = 10_000, cwd = homedir() } = {}) {
   return new Promise((resolve) => {
     if (!commandExists('codex', env)) return resolve(null);
     let child;
     try {
-      child = spawn(resolveExecutable('codex', env) ?? 'codex', ['app-server', '-c', codexHookFlag()], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+      child = spawn(resolveExecutable('codex', env) ?? 'codex', ['app-server', ...flags], { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     } catch { return resolve(null); }
-    const done = (hash) => { clearTimeout(timer); child.kill(); resolve(hash); };
+    const done = (result) => { clearTimeout(timer); child.kill(); resolve(result); };
     const timer = setTimeout(() => done(null), timeoutMs);
     child.on('error', () => done(null));
     child.on('exit', () => done(null));
@@ -213,14 +220,14 @@ export function lookupCodexHookHash({ env = process.env, timeoutMs = 10_000 } = 
       for (let i; (i = buf.indexOf('\n')) !== -1; buf = buf.slice(i + 1)) {
         let msg;
         try { msg = JSON.parse(buf.slice(0, i)); } catch { continue; }
-        if (msg.id === 2) return done(pickCodexHookHash(msg.result));
+        if (msg.id === 2) return done(msg.result ?? null);
       }
     });
     const send = (m) => child.stdin.write(`${JSON.stringify(m)}\n`);
     child.stdin.on('error', () => done(null));
     send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'agent-007', version: '0' } } });
     send({ method: 'initialized' });
-    send({ id: 2, method: 'hooks/list', params: { cwds: [homedir()] } });
+    send({ id: 2, method: 'hooks/list', params: { cwds: [cwd] } });
   });
 }
 

@@ -1,9 +1,10 @@
-// Billion's turns, from Claude Code's own hooks (server/billion-hook.js sends
-// each payload to POST /billion-hook): what it is doing, and what it said at
-// the end. docs/BILLION.md, "Turns from Claude Code's hooks", has the owner's side.
+// Billion's turns, from its CLI's own hooks, Claude Code's or Codex's
+// (server/billion-hook.js sends each payload to POST /billion-hook): what it
+// is doing, and what it said at the end. docs/BILLION.md, "Turns from the
+// CLI's hooks", has the owner's side.
 //
 // - A turn opens on UserPromptSubmit and closes on Stop. Claude Code gives one
-//   turn's hooks one prompt_id, so a hook naming another is from an earlier
+//   turn's hooks one prompt_id (Codex a turn_id, sent as prompt_id), so a hook naming another is from an earlier
 //   turn (a spooled copy, a late Stop) and changes nothing.
 // - The turn is the owner's when its prompt is one of their messages typed in
 //   by the server ("[Owner via app] …", "[Owner via Telegram …] …") that still
@@ -26,8 +27,10 @@
 // hook spooled while the server was down still finds its turn when the server
 // takes the spool in at its next start.
 //
-// Claude Code only. A Codex Billion has no hooks: its steps are still read off
-// its screen and its replies are its tell_owner calls (billion-status.js).
+// A Codex Billion too old for hooks (server/billion-codex-hooks.js) reports no
+// turns: its steps are still read off its screen and its replies are its
+// tell_owner calls (billion-status.js). A session's turnHooks
+// says which (reportsTurns).
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
@@ -47,6 +50,8 @@ const turnPath = () => join(CONFIG_DIR, TURN_FILE);
 // Board tools that say their own words (set_status, tell_owner) and Claude
 // Code loading a tool's definition (ToolSearch) are plumbing, not steps.
 const SILENT = new Set(['set_status', 'tell_owner', 'toolsearch']);
+// Codex's own tools with no input worth showing.
+const CODEX_PHRASES = { update_plan: 'Planning the steps', view_image: 'Looking at an image', web_search: 'Searching the web' };
 const bare = (tool) => String(tool || '').replace(/^mcp__[\w-]+?__/, '');
 // The key's value says what the step is on its own; any other is an argument
 // that needs the tool's verb before it.
@@ -95,22 +100,55 @@ export function shortPath(path, home = homedir()) {
   return `…/${tail.replace(/^[\\/]+/, '')}`;
 }
 
+// A shell command as a step shows it: a `sh -c '…'` wrapper taken off, its
+// first line, cut short (the rest of the line is masked and cut again).
+export const COMMAND_CHARS = 80;
+const SHELL_WRAP = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1\s*$/;
+export function shortCommand(command) {
+  let c = String(command).trim();
+  const wrapped = c.match(SHELL_WRAP);
+  if (wrapped) c = wrapped[2].trim();
+  const lines = c.split('\n');
+  const first = lines[0].trim();
+  return cutLine(lines.length > 1 && first ? `${first} …` : first, COMMAND_CHARS);
+}
+
+// apply_patch's files: "a.js, b.js and 3 more", each by shortPath.
+const SHOWN_FILES = 3;
+function filesLine(files, home) {
+  const names = files.slice(0, SHOWN_FILES).map(f => shortPath(String(f), home).split(/[\\/]/).slice(-2).join('/'));
+  const more = files.length - names.length;
+  return `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
 // A step's line for a tool call (the hook's trimmed tool_input: one key), or
-// null for a silent tool. A description says itself ("Run the tests"); a path,
+// null for a silent tool. A Codex payload (cli: 'codex') also has apply_patch's
+// { files }, an MCP tool's first text { input }, and a command with no
+// description, shown short. A description says itself ("Run the tests"); a path,
 // pattern or URL follows the tool's verb ("Reading ~/notes/STATE.md"); a tool
 // with neither gets its fixed phrase ("Checking the job board"), else its name.
-export function stepLine(tool, input = {}, home = homedir()) {
+export function stepLine(tool, input = {}, home = homedir(), { cli } = {}) {
   const name = String(tool || '');
   if (!name || SILENT.has(bare(name).toLowerCase())) return null;
-  const { key, value: raw } = stepInput(name, input) || {};
+  const codex = cli === 'codex';
+  if (codex && name === 'apply_patch') {
+    const files = Array.isArray(input?.files) ? input.files.filter(f => typeof f === 'string' && f) : [];
+    return cutLine(maskSecrets(redact(files.length ? `Editing ${filesLine(files, home)}` : 'Editing files'))) || null;
+  }
+  const extra = codex && typeof input?.input === 'string' && input.input.trim() ? { key: 'input', value: input.input.trim() } : null;
+  const { key, value: raw } = stepInput(name, input) || extra || {};
   let line;
   if (key && SAYS_ITSELF.has(key)) line = raw;
+  else if (key === 'command' && codex) {
+    const cmd = shortCommand(home ? raw.split(`${home}/`).join('~/') : raw);
+    line = `Running ${cmd}`;
+  }
   else if (key) {
     const value = PATH_KEYS.has(key) ? shortPath(raw, home) : home ? raw.split(`${home}/`).join('~/') : raw;
     const verb = VERBS[name] || toolPhrase(name) || bare(name).replace(/[_-]+/g, ' ');
     line = `${verb}${VERBS[name] ? ' ' : ': '}${value}`;
   } else {
-    line = toolPhrase(name) || bare(name).replace(/[_-]+/g, ' ');
+    line = toolPhrase(name) || (codex && CODEX_PHRASES[name]) || bare(name).replace(/[_-]+/g, ' ');
   }
   return cutLine(maskSecrets(redact(line))) || null;
 }
@@ -245,7 +283,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
       if (step && p.tool_use_id && step.id === p.tool_use_id) step.doneAt = now;
       return { done: true };
     }
-    const text = stepLine(p.tool_name, p.tool_input);
+    const text = stepLine(p.tool_name, p.tool_input, homedir(), { cli: p.cli });
     if (!text) return { step: null };
     step = { text, at: now, ...(p.tool_use_id ? { id: p.tool_use_id } : {}) };
     if (turn.replyTo) updateOwnerProgress(turn.replyTo, { text, at: new Date(now).toISOString(), kind: 'tool' });
@@ -290,10 +328,17 @@ export function receiveHook(payload, { broadcast, spool = hookSpoolDir(), now } 
   return run;
 }
 
+// Whether a Billion session reports its turns through hooks: Claude Code
+// always, a Codex one when it was started with them (server.js turnHooks).
+export const reportsTurns = (billion) => !!billion && (billion.agent === 'claude' || !!billion.turnHooks);
+
 // --- The turn with no Stop ---
 
-// Claude Code shows this under its spinner for as long as a turn runs.
-const WORKING_MARK = /esc to interrupt/i;
+// Claude Code shows this under its spinner for as long as a turn runs, and
+// Codex on its status row ("Working (12s • esc to interrupt)"). Codex's frame
+// is painted as a diff, so its text can lose a space or a letter ("escto
+// intrrupt"): the mark allows for that.
+export const WORKING_MARK = /esc\s*to\s*in?t\w{0,6}pt/i;
 export const IDLE_CLOSE_MS = 8000;
 const SCREEN_LINES = 12;
 
@@ -307,8 +352,12 @@ export function noteIdle(billion, now = Date.now(), { broadcast } = {}) {
   load();
   if (!turn) { idleSince = 0; return false; }
   if (!billion || billion.exited) { idleSince = 0; return false; }
-  if (billion.agent && billion.agent !== 'claude') { closeTurn(); return true; }
-  const tail = screenTail(billion.ringBuffer?.getAll?.().join('') || '', SCREEN_LINES);
+  if (!reportsTurns(billion)) { closeTurn(); return true; }
+  // Codex repaints its pane in place inside synchronized frames, so its raw
+  // output's last lines can still hold a status row it has since cleared: its
+  // last frame (pty.js lastFrame) is the screen as it is now.
+  const frame = billion.agent === 'codex' && typeof billion.lastFrame === 'string' && billion.lastFrame ? billion.lastFrame : null;
+  const tail = frame ? screenTail(frame, SCREEN_LINES) : screenTail(billion.ringBuffer?.getAll?.().join('') || '', SCREEN_LINES);
   // WAITING or IDLE at the prompt; never MESSAGE, a dialog inside the turn.
   const resting = (billion.state === 'WAITING' || billion.state === 'IDLE') && !WORKING_MARK.test(tail);
   if (!resting) { idleSince = 0; return false; }
@@ -328,12 +377,13 @@ function closeTurn() {
   keep();
 }
 
-// A new Billion: a Codex one never reports turns, so an open turn left from a
-// Claude Code one is closed. A Claude Code one keeps it for the spool.
-export function billionStarted(agent) {
+// A new Billion: one without hooks (a Codex too old for them) never reports
+// turns, so an open turn left from the last one is closed. One with hooks
+// keeps it for the spool.
+export function billionStarted(agent, { hooks = agent === 'claude' } = {}) {
   load();
   step = null;
-  if (agent !== 'claude' && turn) closeTurn();
+  if (!hooks && turn) closeTurn();
 }
 
 // --- The hooks' token ---

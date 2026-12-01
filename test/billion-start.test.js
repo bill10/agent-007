@@ -47,6 +47,12 @@ vi.mock('../server/models.js', async (importOriginal) => ({
   availableModels: vi.fn(() => ({ claude: ['opus', 'haiku'], codex: ['gpt-x'] })),
   startModelRefresh: vi.fn(),
 }));
+// Whether Codex takes Billion's hooks, decided here: never a real `codex app-server`.
+let codexHooks = { why: 'not under test' };
+vi.mock('../server/billion-codex-hooks.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  billionCodexHooks: vi.fn(async () => codexHooks),
+}));
 let transcript = { agent: null };
 vi.mock('../server/agent-transcripts.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -72,6 +78,7 @@ beforeEach(() => {
   loggedIn = true;
   modelsIn = true;
   transcript = { agent: null };
+  codexHooks = { why: 'not under test' };
   config.repos = [];
   process.env.BILLION_DIR = freshDir();
   delete process.env.BILLION;
@@ -195,6 +202,30 @@ describe('Billion on Codex', () => {
     (await startBillion()).session.exited = true;
     transcript = { agent: 'codex', id: '019a0000-0000-7000-8000-000000000001' };
     expect((await startBillion()).session.command).toMatch(/^codex resume 019a0000-0000-7000-8000-000000000001 --dangerously-bypass-approvals-and-sandbox "You were restarted/);
+  });
+
+  it('passes Codex its hooks with their trust when this Codex takes them, and says the closing text is the reply', async () => {
+    process.env.BILLION_AGENT = 'codex';
+    const { hookConfigPath } = await import('../server/billion-turns.js');
+    const { CODEX_HOOKS_ON, CODEX_HOOKS_OFF } = await import('../server/billion.js');
+    codexHooks = { args: ['-c', 'hooks.Stop=[{hooks=[{type="command",command="x",timeout=5}]}]', '-c', 'hooks.state={"k"={trusted_hash="sha256:00"}}'] };
+    const { session } = await startBillion();
+    const { file, args: argv } = parseCommand(session.command);
+    expect([file, ...argv.slice(0, 4)]).toEqual(['codex', ...codexHooks.args]);
+    expect(argv.at(-1)).toContain(CODEX_HOOKS_ON);
+    expect(session.turnHooks).toBe(true);
+    // The token is in the 0600 file, never on the command line.
+    const { token } = JSON.parse(readFileSync(hookConfigPath(), 'utf8'));
+    expect(token).toMatch(/^a007h_/);
+    expect(session.command).not.toContain(token);
+    session.exited = true;
+
+    codexHooks = { why: 'Codex 0.150.0 is older than 0.172.0, which has hooks' };
+    const old = (await startBillion()).session;
+    expect(old.command).toMatch(/^codex --dangerously-bypass-approvals-and-sandbox /);
+    expect(parseCommand(old.command).args.at(-1)).toContain(CODEX_HOOKS_OFF);
+    expect(old.turnHooks).toBeUndefined();
+    expect(existsSync(hookConfigPath())).toBe(false);
   });
 
   it('without codex, its tab says how to install it', async () => {
