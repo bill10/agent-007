@@ -12,7 +12,7 @@ import { existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { commandExists } from './command-path.js';
-import { tts, kokoroSetup, defaultVoice, defaultSpeed, joinWavs, SETUP_COMMAND } from './tts.js';
+import { tts, defaultVoice, defaultSpeed, joinWavs, SETUP_COMMAND } from './tts.js';
 import { plainForSpeech, speechChunks } from '../public/modules/readaloud.js';
 
 export const MAX_VOICE_CHARS = 900;             // about a minute of speech
@@ -75,8 +75,10 @@ async function inTempDir(fn) {
 }
 
 // Why Billion cannot speak a Telegram voice message here, or null.
-export function speechUnavailable(env = process.env, pkg) {
-  const kokoro = kokoroSetup(env, ...(pkg !== undefined ? [pkg] : []));
+// Asked of the speaker that will speak (synthesize's), so the check and the
+// voice agree on kokoro-js and the model.
+export function speechUnavailable(env = process.env, speaker = tts()) {
+  const kokoro = speaker.setup(env);
   if (kokoro.missing) return kokoro.missing;
   if (!commandExists('ffmpeg', env)) return 'ffmpeg is not installed (`agent007 install --voice`, or brew install ffmpeg)';
   return null;

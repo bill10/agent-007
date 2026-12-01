@@ -35,9 +35,10 @@ vi.mock('../server/command-path.js', async (importOriginal) => ({
 const { notifyOwner, sendToOwner, handleUpdate, lastOwnerMode, OWNER_VOICE_PREFIX, NOTIFY_WINDOW_MS, chatMessages } = await import('../server/owner.js');
 const { chooseMode, textOnlyReason, whisperSetup, MAX_NOTE_SECONDS, MAX_NOTE_BYTES } = await import('../server/voice.js');
 const { sessions, CONFIG_DIR } = await import('../server/state.js');
-const { _setTts, wavFromFloat, kokoroModelDir, KOKORO_FILES } = await import('../server/tts.js');
+const { _setTts, wavFromFloat, kokoroModelDir, KOKORO_FILES, kokoroSetup } = await import('../server/tts.js');
 // Kokoro, standing in: each piece it says is 0.1 s of silence, and it notes the text.
-_setTts({ speak: async (text, opts) => { tools.said.push(text); tools.voiceOpts.push(opts); return { wav: wavFromFloat(new Float32Array(2400)) }; }, close() {} });
+// kokoro-js stands in as installed (CI may leave the optional package out); the model is the temp config's.
+_setTts({ setup: (env) => kokoroSetup(env, '/fake/kokoro-js'), speak: async (text, opts) => { tools.said.push(text); tools.voiceOpts.push(opts); return { wav: wavFromFloat(new Float32Array(2400)) }; }, close() {} });
 const { dropMessages } = await import('../server/messages.js');
 
 const TOKEN = '123456:SECRET-token';

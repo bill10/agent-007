@@ -63,7 +63,7 @@ describe('setupVoice', () => {
     expect(c.calls[0]).toBe('brew install whisper-cpp ffmpeg');
     expect(c.asked[1]).toMatch(/~150 MB.*huggingface\.co\/ggerganov\/whisper\.cpp/);
     expect(c.asked[2]).toMatch(/Kokoro-82M voice model[\s\S]*fp32 ~330 MB[\s\S]*q8 ~90 MB/);
-    expect(c.asked[3]).toMatch(/Download Kokoro-82M \(fp32, ~330 MB, Apache 2\.0\) from https:\/\/huggingface\.co\/onnx-community\/Kokoro-82M-v1\.0-ONNX to .*models\/kokoro/);
+    expect(c.asked[3]).toMatch(/Download Kokoro-82M \(fp32, ~330 MB, Apache 2\.0\) from https:\/\/huggingface\.co\/onnx-community\/Kokoro-82M-v1\.0-ONNX to .*models[\\/]kokoro/);
     expect(models(c)).toEqual(['ggml-base.en.bin']);
     expect(kokoro(c)).toEqual([...KOKORO_FILES, 'onnx/model.onnx'].sort());
     expect(readFileSync(join(c.cfg, '.env'), 'utf8')).toContain(`\nWHISPER_MODEL=${join(c.cfg, 'whisper', 'ggml-base.en.bin')}\n`);
@@ -83,7 +83,7 @@ describe('setupVoice', () => {
     expect(kokoro(bad)).not.toContain('onnx/model.onnx');
     const broken = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, speak: async () => { throw new Error('protobuf parsing failed'); } });
     expect(await setupVoice(broken)).toBe(1);
-    expect(text(broken)).toMatch(/✗ Kokoro could not run the model: protobuf parsing failed\. Delete .*models\/kokoro.* and run agent007 install --voice again/);
+    expect(text(broken)).toMatch(/✗ Kokoro could not run the model: protobuf parsing failed\. Delete .*models[\\/]kokoro.* and run agent007 install --voice again/);
     // Hearing still works on its own, on a silent clip.
     expect(text(broken)).toMatch(/silent test clip/);
     const nopkg = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, pkg: null });

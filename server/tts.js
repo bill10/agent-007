@@ -231,7 +231,7 @@ export function kokoroProcess({ worker = WORKER, env = process.env, idleMs = IDL
 // speak() never rejects: { wav } or { error, status, noTts? }.
 export function createTts({ env = process.env, pkg, now = Date.now, log = console, ...procOpts } = {}) {
   const proc = kokoroProcess({ env, log, ...procOpts });
-  const setupOf = () => kokoroSetup(env, ...(pkg !== undefined ? [pkg] : []));
+  const setupOf = (e = env) => kokoroSetup(e, ...(pkg !== undefined ? [pkg] : []));
   let chain = Promise.resolve(), queued = 0;
   const recent = [];
   return {

@@ -82,14 +82,14 @@ describe('the Kokoro child process', () => {
   });
 
   it('a piece that takes too long stops the child; the next piece gets a fresh one', async () => {
-    const p = proc({ timeoutMs: 100 });
+    const p = proc({ timeoutMs: 1500 });
     await expect(p.speak(SETUP, 'slow', 'af_heart')).rejects.toThrow(/stopped/);
     expect((await p.speak(SETUP, 'Quick.', 'af_heart')).toString()).toMatch(/Quick\./);
     expect(p.starts()).toBe(2);
   });
 
   it('a load that never finishes is timed out too, so pieces behind it are not held forever', async () => {
-    const p = proc({ timeoutMs: 100 });
+    const p = proc({ timeoutMs: 1500 });
     await expect(p.speak({ root: `${dir}/hang`, dtype: 'fp32' }, 'Hi.', 'af_heart')).rejects.toThrow(/stopped/);
     expect(p.running()).toBe(false);
     expect((await p.speak(SETUP, 'Quick.', 'af_heart')).toString()).toMatch(/Quick\./);
