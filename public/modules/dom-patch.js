@@ -61,7 +61,9 @@ export function patchChildren(parent, next) {
     if (!prev) return { node };
     old.delete(key);
     if (prev.isEqualNode(node)) return { node: prev };
-    return { node, prev, state: snapshot(prev) };
+    // Focus and scroll are put back by position in the subtree, which only
+    // means the same thing between items of the same shape (data-shape).
+    return { node, prev, state: prev.dataset.shape === node.dataset.shape ? snapshot(prev) : null };
   });
   const keep = new Set(placed.map(p => p.node));
   for (const p of placed) if (p.prev) { p.prev.replaceWith(p.node); keep.add(p.node); }

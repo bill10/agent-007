@@ -476,19 +476,40 @@ export function placeholderTarget(pendingIds, currentRequest) {
 }
 
 const turnKey = id => `turn:${id}`;
-const placeholderRev = id => rev(['placeholder', id, reLine(id)?.textContent]);
+const placeholderRev = id => rev(['placeholder', id, reText(id)]);
+
+// Where each owner message stands, worked out once per thread (each redraw
+// would otherwise scan the whole thread per reply): its index, and the index
+// of the next owner message after it.
+let threadIndex = { of: null, at: new Map(), nextOwner: [] };
+function indexThread() {
+  if (threadIndex.of === chatMessages && threadIndex.length === chatMessages.length) return threadIndex;
+  const at = new Map();
+  const nextOwner = new Array(chatMessages.length);
+  let next = Infinity;
+  for (let i = chatMessages.length - 1; i >= 0; i--) {
+    const m = chatMessages[i];
+    nextOwner[i] = next;
+    if (m.from === 'owner') at.set(m.id, i);
+    if (m.from === 'owner' && !m.cancelled) next = i;
+  }
+  threadIndex = { of: chatMessages, length: chatMessages.length, at, nextOwner };
+  return threadIndex;
+}
 
 // "re: <the owner's words>" on the placeholder and its reply when another of
 // the owner's messages came between the one they answer and them (the
 // placeholder stands at the end; a reply at `upTo`), so the owner never has
-// to work out which message they belong to.
-function reLine(ownerId, upTo = chatMessages.length) {
-  const answered = chatMessages.findIndex(x => x.id === ownerId && x.from === 'owner');
-  if (answered === -1) return null;
-  const between = chatMessages.slice(answered + 1, upTo).some(x => x.from === 'owner' && !x.cancelled);
-  if (!between) return null;
+// to work out which message they belong to. The words, or ''.
+function reText(ownerId, upTo = chatMessages.length) {
+  const { at, nextOwner } = indexThread();
+  const answered = at.get(ownerId);
+  if (answered === undefined || !(nextOwner[answered] < upTo)) return '';
   const owner = chatMessages[answered];
-  const words = String(owner.text || owner.files?.[0]?.name || '').replace(/\s+/g, ' ').trim();
+  return String(owner.text || owner.files?.[0]?.name || '').replace(/\s+/g, ' ').trim();
+}
+
+function reLine(words) {
   if (!words) return null;
   const line = el('span', 'chat-re chat-re-line', `re: “${words}”`);
   line.title = words;
@@ -502,6 +523,9 @@ function placeholderShell(m, detailsOpen) {
   const row = el('div', 'chat-msg theirs placeholder');
   row.dataset.key = turnKey(m.id);
   row.dataset.for = m.id;
+  // Its markup is not the reply's: patchChildren carries focus and scroll
+  // across only between items of the same shape.
+  row.dataset.shape = 'placeholder';
   row.dataset.rev = placeholderRev(m.id);
   const box = el('div', 'chat-bubble');
   const line = el('p', 'chat-typing');
@@ -522,7 +546,7 @@ function placeholderShell(m, detailsOpen) {
   // The timer sits at the end of the line, beside the live region, not in it.
   const head = el('div', 'chat-typing-row');
   head.append(line, meta);
-  const re = reLine(m.id);
+  const re = reLine(reText(m.id));
   if (re) box.append(re);
   box.append(head, details);
   row.append(box);
@@ -732,8 +756,9 @@ export function handleChatCancelled(msg) {
   renderWaiting();
 }
 
-function bubble(m, detailsOpen, pendingIds, target) {
+function bubble(m, detailsOpen, pendingIds, target, index) {
   const mine = m.from === 'owner';
+  const reWords = !mine && m.replyTo ? reText(m.replyTo, index) : '';
   const unanswered = mine && !m.cancelled && pendingIds.has(m.id);
   const queued = mine && m.queued && !m.cancelled;
   const answering = unanswered && target === m.id;
@@ -742,7 +767,7 @@ function bubble(m, detailsOpen, pendingIds, target) {
   // Keyed, so a redraw keeps an unchanged bubble (and its own scroll) as it is.
   // A reply takes the key of its placeholder, so it replaces it in place.
   row.dataset.key = !mine && m.replyTo ? turnKey(m.replyTo) : m.id;
-  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering, !mine && m.replyTo && reLine(m.replyTo, chatMessages.indexOf(m))?.textContent,
+  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering, reWords,
     queued && [armed === m.id, cancelling.has(m.id)]]);
   const box = el('div', 'chat-bubble');
   if (m.q) {
@@ -751,7 +776,7 @@ function bubble(m, detailsOpen, pendingIds, target) {
     box.appendChild(qLabel(m.q));
   }
   if (m.re) box.appendChild(el('span', 'chat-re', `re Q${m.re}`));
-  const re = !mine && m.replyTo ? reLine(m.replyTo, chatMessages.indexOf(m)) : null;
+  const re = reLine(reWords);
   if (re) box.appendChild(re);
   if (m.text || !m.files?.length) box.appendChild(el('p', 'chat-text', m.text));
   if (m.files?.length) box.appendChild(sentFiles(m));
@@ -1323,9 +1348,15 @@ export function renderWaiting({ toBottom = false } = {}) {
   // moves a reader who has scrolled up the thread.
   // Keyed by data-key, so Work details opened on the placeholder stay open on the reply.
   const expanded = new Set([...list.children].filter(row => row.querySelector('.chat-work-details[open]')).map(row => row.dataset.key));
+  threadIndex.of = null;   // worked out afresh for this redraw
+  // A placeholder about to become its reply: focus inside it moves to the
+  // reply's own Work details (or its bubble), not to whatever element sits
+  // at the same place in the reply's different markup.
+  const oldPlaceholder = list.querySelector('.chat-msg.placeholder');
+  const focusIn = oldPlaceholder?.contains(document.activeElement) ? oldPlaceholder.dataset.key : null;
   const pendingIds = new Set(waitingOnBillion());
   const target = placeholderTarget(pendingIds, billionStatus?.currentRequest ?? pendingIds.values().next().value);
-  const nodes = chatMessages.map(m => bubble(m, expanded.has(m.id) || expanded.has(turnKey(m.replyTo)), pendingIds, target?.id));
+  const nodes = chatMessages.map((m, i) => bubble(m, expanded.has(m.id) || expanded.has(turnKey(m.replyTo)), pendingIds, target?.id, i));
   // The placeholder goes last, where the reply will land; kept as the same
   // node while it stands, so its live region is not re-created per step.
   let placeholder = null;
@@ -1341,6 +1372,11 @@ export function renderWaiting({ toBottom = false } = {}) {
     nodes.push(empty);
   }
   patchChildren(list, nodes);
+  if (focusIn && !list.querySelector('.chat-msg.placeholder')?.contains(document.activeElement)) {
+    const reply = [...list.children].find(row => row.dataset.key === focusIn && !row.classList.contains('placeholder'));
+    const to = reply?.querySelector('.chat-work-details summary') || reply?.querySelector('.chat-speak');
+    to?.focus({ preventScroll: true });
+  }
   if (placeholder) {
     paintPlaceholder(placeholder, target);
     // Its step log follows the newest step.

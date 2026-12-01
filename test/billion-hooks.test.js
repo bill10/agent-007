@@ -386,6 +386,37 @@ describe('the turn with no Stop', () => {
     expect(statusPayload(T0).pending).toEqual([first, second]);
   });
 
+  it('a Stop with nothing to post marks the message noReply, as the idle close does', async () => {
+    const id = ownerMessage();
+    await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
+    await billionHookEvent(stop(''));
+    expect(replies()).toEqual([]);
+    expect(chatMessages().find(m => m.id === id).noReply).toBe(true);
+    expect(pendingIds()).toEqual([id]);
+  });
+
+  it('a prompt on another message, with no Stop for the turn before, marks that turn\'s message noReply', async () => {
+    const first = ownerMessage('First question');
+    await billionHookEvent(ups(prompt('First question')), { now: T0 });
+    const second = ownerMessage('Second question', { deliveredAt: new Date(T0 + 3000).toISOString() });
+    await billionHookEvent(ups(prompt('Second question'), 'p2'), { now: T0 + 4000 });
+    expect(chatMessages().find(m => m.id === first).noReply).toBe(true);
+    expect(chatMessages().find(m => m.id === second).noReply).toBeUndefined();
+    expect(statusPayload(T0).currentRequest).toBe(second);
+  });
+
+  it('set_status goes to the message the open turn is on, not an older one that got no reply', async () => {
+    const first = ownerMessage('First question');
+    await billionHookEvent(ups(prompt('First question')), { now: T0 });
+    noteIdle(screenWith('> '), T0 + 1000);
+    noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS);
+    const second = ownerMessage('Second question', { deliveredAt: new Date(T0 + 20_000).toISOString() });
+    await billionHookEvent(ups(prompt('Second question'), 'p2'), { now: T0 + 30_000 });
+    setBillionStatus('Checking the release run', T0 + 31_000);
+    expect(chatMessages().find(m => m.id === second).workDetails.map(s => s.text)).toEqual(['Checking the release run']);
+    expect(chatMessages().find(m => m.id === first).workDetails).toBeUndefined();
+  });
+
   it('a closed background turn marks nothing', async () => {
     const id = ownerMessage();
     await billionHookEvent(ups('A board notice'), { now: T0 });

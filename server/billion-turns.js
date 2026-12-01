@@ -217,6 +217,11 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     // The same message again (typed in after a restart cut its turn short):
     // the bubbles already shown in the cut turn still count (turnReply).
     const told = replyTo && turn?.replyTo === replyTo ? turn.told : [];
+    // A new prompt means the turn before it ended. One on another owner
+    // message with no Stop (an API error, Esc, before the idle check saw it)
+    // answered nothing: marked as the idle close marks it.
+    const cut = turn?.replyTo && turn.replyTo !== replyTo ? turn.replyTo : null;
+    if (cut && pendingOwnerMessages().some(m => m.id === cut)) markNoReply(cut, true, broadcast);
     turn = { promptId: p.prompt_id ?? null, at: now, replyTo, told };
     step = null;
     closedIdle = null;
@@ -256,8 +261,11 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     closedIdle = null;
     keep();
     if (!t.replyTo) return { reply: null };
-    markNoReply(t.replyTo, false, broadcast);
     const result = await turnReply(p.last_assistant_message, { replyTo: t.replyTo, told: t.told, broadcast, env });
+    // Answered: no longer marked. Ended with nothing to post: it answered
+    // nothing, so the tab drops its placeholder (owner.js markNoReply).
+    if (result.id) markNoReply(t.replyTo, false, broadcast);
+    else if (result.missing) markNoReply(t.replyTo, true, broadcast);
     return { reply: result.id ?? null, ...(result.skipped ? { skipped: result.skipped } : {}) };
   }
   return { ignored: event || 'unknown' };

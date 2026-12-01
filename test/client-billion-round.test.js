@@ -435,6 +435,19 @@ describe('the placeholder reply', () => {
     expect(row('a3').querySelector('.chat-re-line')).toBeNull();
   });
 
+  it('moves keyboard focus on its Work details to the reply\'s own Work details when the reply replaces it', () => {
+    const steps = [{ text: 'Listing the folder', at: ago(5), kind: 'tool' }];
+    setChatMessages([owner('m1', { workDetails: steps })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: steps } });
+    renderWaiting();
+    placeholder().querySelector('summary').focus();
+    expect(document.activeElement).toBe(placeholder().querySelector('summary'));
+    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', from: 'billion', text: 'Done.', replyTo: 'm1', workDetails: steps }]);
+    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
+    renderWaiting();
+    expect(document.activeElement).toBe(row('a1').querySelector('.chat-work-details summary'));
+  });
+
   it('ignores legacy raw steps and blank entries, and keeps step text inert', () => {
     const text = '<img src=x onerror=alert(1)>';
     setChatMessages([owner('m1')]);

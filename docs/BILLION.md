@@ -830,13 +830,15 @@ their own time line, quietly:
 - **waiting for Billion…**: given to Billion, behind an older message still
   waiting for its reply.
 - **no reply**: Billion's turn on it ended without a reply (Esc, an API
-  error: the idle close below). The placeholder goes away and the message
+  error: the idle close below; a `Stop` with nothing to post; or the next
+  prompt arriving on another message before any `Stop`). The placeholder goes away and the message
   stays unanswered. If a turn on it opens again (its own tool call, the same
   message typed in again after a restart) or its `Stop` still comes, the
   placeholder comes back or the reply arrives. The server marks the message
   `noReply` in `chat.json`. `currentRequest` is the message the open turn is
   on, or else the oldest waiting message not marked `noReply`, so the
-  placeholder moves on to the next message.
+  placeholder moves on to the next message. `set_status` steps and a
+  `tell_owner` without `reply_to` go to that same message.
 
 The placeholder's line is the newest step of its **step log**, else "Working
 on it", else "Reconnecting… your message is kept" while the browser is
