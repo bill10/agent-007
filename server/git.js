@@ -275,7 +275,14 @@ async function commitIdentityEnv(repoPath) {
 // stashes, resets, discards or forces: the commit is built off to the side
 // (merge-tree, commit-tree) and the checkout only fast-forwards to it, which
 // git itself refuses if the base moved meanwhile or a file is in the way.
-// Returns { commit, short, ahead, base } or { error }.
+//
+// The merge and the checkout run no program a worker could have set up: a
+// worker can write the repo's own .git/config, and a custom merge driver or
+// filter named there (picked by the branch's .gitattributes) would run as the
+// server. So any merge driver or filter set in the repo's own config (local
+// or worktree scope; the owner's global and system config are theirs) refuses.
+// body: a string, or (ahead) => string for the commit's second paragraph.
+// Returns { commit, short, ahead, base, tip } or { error }.
 export async function mergeLocalBranch({ repoPath, base, branch, worktreePath, message, body }) {
   const nothing = 'Nothing was merged.';
   if (!base || !branch || base.startsWith('-') || branch.startsWith('-')) return { error: `This job has no branch to merge. ${nothing}` };
@@ -303,10 +310,19 @@ export async function mergeLocalBranch({ repoPath, base, branch, worktreePath, m
   try { ahead = parseInt((await gitExec(['-C', repoPath, 'rev-list', '--count', `${baseTip}..${tip}`])).trim(), 10) || 0; } catch {}
   if (!ahead) return { error: `${branch} has no commits that ${base} lacks. ${nothing} If that is the right result, close_job accept: true files it.` };
 
+  const programs = await repoMergePrograms(repoPath);
+  if (programs === null) return { error: `git could not read ${repoPath}'s config. ${nothing}` };
+  if (programs.length) {
+    return { error: `The repo's own git config sets ${listFiles(programs)}, which a merge would run. ${nothing} Ask the owner to check those settings in ${repoPath}/.git/config (a worker can write that file) and merge by hand.` };
+  }
+
   let tree;
   try {
     tree = (await gitExec(['-C', repoPath, 'merge-tree', '--write-tree', '--name-only', '--no-messages', baseTip, tip])).split('\n')[0].trim();
   } catch (err) {
+    if (/usage: git merge-tree|unknown option.*write-tree/i.test(String(err.stderr || ''))) {
+      return { error: `merge_job needs Git 2.38 or later (git merge-tree --write-tree), and this machine's git is older. ${nothing} Update git, or merge ${branch} into ${base} by hand.` };
+    }
     if (err.code === 1 && err.stdout) {
       const files = [...new Set(String(err.stdout).split('\n').slice(1).map(l => l.trim()).filter(Boolean))];
       return { error: `${branch} conflicts with ${base} (${base} has moved on since the job began) in ${listFiles(files, 8)}. ${nothing} Send it back (close_job accept: false) asking for the work on top of the current ${base}, with the conflicts resolved.`, conflict: files };
@@ -333,7 +349,8 @@ export async function mergeLocalBranch({ repoPath, base, branch, worktreePath, m
   let commit;
   try {
     const args = ['-C', repoPath, 'commit-tree', tree, '-p', baseTip, '-m', message];
-    if (body) args.push('-m', body);
+    const text = typeof body === 'function' ? body(ahead) : body;
+    if (text) args.push('-m', text);
     commit = (await gitExec(args, { env: await commitIdentityEnv(repoPath) })).trim();
   } catch (err) {
     return { error: `git could not make the merge commit: ${String(err.stderr || err.message).trim().slice(0, 300)}. ${nothing}` };
@@ -343,7 +360,19 @@ export async function mergeLocalBranch({ repoPath, base, branch, worktreePath, m
   } catch (err) {
     return { error: `${base} could not be moved to the merge (it may have moved meanwhile, or a new file in ${repoPath} is in the way): ${String(err.stderr || err.message).trim().slice(0, 300)}. ${nothing} Try merge_job again.` };
   }
-  return { commit, short: commit.slice(0, 7), ahead, base };
+  return { commit, short: commit.slice(0, 7), ahead, base, tip };
+}
+
+// Merge drivers and filters set in the repo's own config (local or worktree
+// scope), as "merge.x.driver" names; null when git cannot read the config.
+async function repoMergePrograms(repoPath) {
+  try {
+    const out = await gitExec(['-C', repoPath, 'config', '--show-scope', '--get-regexp', '^(merge\\..+\\.driver|filter\\..+\\.(clean|smudge|process))$']);
+    return out.split('\n').filter(Boolean).map(line => line.split(/\s+/))
+      .filter(([scope]) => scope === 'local' || scope === 'worktree').map(([, key]) => key);
+  } catch (err) {
+    return err.code === 1 ? [] : null;   // exit 1: no such setting
+  }
 }
 
 // A brand-new local repo for add_repo's create: the folder (absent or empty),
@@ -718,7 +747,12 @@ function parseRaw(out, all = false) {
 // are still protected; only the status check is skipped.
 // force: the owner was told the lot will be lost (removing a repo), so nothing
 // is kept: no status check, no unpushed check, a broken worktree deleted too.
-export async function removeWorktree(session, { discardChanges = false, force = false } = {}) {
+// landed: { tip } from a local job merge_job just merged (server/jobs.js
+// mergeLocalJob). Its commits are on the base as a squash, which the
+// unpushed test cannot always see (a base it does not know by name, or a file
+// both sides changed), so it counts as pushed while the branch and the
+// worktree's HEAD are still exactly that tip.
+export async function removeWorktree(session, { discardChanges = false, force = false, landed = null } = {}) {
   if (!session.worktreePath || !session.repoPath) return { orphaned: false };
   if (!existsSync(join(session.worktreePath, '.git'))) {
     if (!existsSync(session.worktreePath)) return { orphaned: false };
@@ -729,7 +763,7 @@ export async function removeWorktree(session, { discardChanges = false, force = 
     if (!force) {
       const risk = await worktreeRisk(session);
       if (risk.uncommitted && !discardChanges) reason = 'uncommitted';
-      else if (risk.unpushed) reason = 'unpushed';
+      else if (risk.unpushed && !await stillAt(session, landed?.tip)) reason = 'unpushed';
     }
     if (reason) return { orphaned: true, reason };
     if (!await discardWorktree(session.repoPath, session.worktreePath)) return { orphaned: true, reason: 'cleanup-failed' };
@@ -739,6 +773,17 @@ export async function removeWorktree(session, { discardChanges = false, force = 
     console.error('Worktree cleanup error:', err.message);
     return { orphaned: true, reason: 'cleanup-failed' };
   }
+}
+
+// The branch and the worktree's HEAD both still at `tip` (nothing committed
+// since): only a definite yes is true.
+async function stillAt({ repoPath, worktreePath, branchName }, tip) {
+  if (!tip || !branchName || branchName.startsWith('-')) return false;
+  try {
+    const branch = (await gitExec(['-C', repoPath, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`])).trim();
+    const head = (await gitExec(['-C', worktreePath, 'rev-parse', 'HEAD'])).trim();
+    return branch === tip && head === tip;
+  } catch { return false; }
 }
 
 // Delete a worktree the caller has already decided to throw away, and drop

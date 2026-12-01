@@ -785,6 +785,12 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
     const note = String(summary || '').trim().slice(0, MAX_DETAIL_LEN);
     let changed = false;
     if (note) { job.resultSummary = note; changed = true; }
+    // A local job's worker may have committed review fixes since: the card's
+    // diff line follows its branch.
+    if (isLocalMerge(job) && job.branchName) {
+      const d = await localBranchDiff({ repoPath: job.repoPath, base: job.baseBranch, branch: job.branchName });
+      if (d && job.state === 'review') { job.localDiff = { ahead: d.ahead, files: d.files, insertions: d.insertions, deletions: d.deletions }; changed = true; }
+    }
     // A PR link that is not the card's: the agent reworked and opened a new
     // PR on the same branch. It is the card's PR of record if it is that
     // branch's open PR, checked the same way as a first finish.
@@ -1026,10 +1032,9 @@ export async function mergeLocalJob({ session, poster, owner = false, id }, broa
   try {
     const branch = job.branchName;
     const base = job.baseBranch || await localBaseBranch(job.repoPath);
-    const ahead = job.localDiff?.ahead;
     const result = await mergeLocalBranch({
       repoPath: job.repoPath, base, branch, worktreePath: job.worktreePath, message: job.title,
-      body: `Squash-merged by Agent 007 from ${branch} (card ${job.id}${ahead ? `, ${ahead} commit${ahead === 1 ? '' : 's'}` : ''}).`,
+      body: (ahead) => `Squash-merged by Agent 007 from ${branch} (card ${job.id}, ${ahead} commit${ahead === 1 ? '' : 's'}).`,
     });
     if (result.error) return result;
     if (!allJobs().includes(job) || job.state !== 'review' || job.branchName !== branch) {
@@ -1038,7 +1043,7 @@ export async function mergeLocalJob({ session, poster, owner = false, id }, broa
     job.mergeCommit = result.short;
     job.localMergedAt = new Date().toISOString();
     job.baseBranch = base;
-    const moved = await moveJob(job.id, 'done', broadcast, { killSession });
+    const moved = await moveJob(job.id, 'done', broadcast, { killSession, landed: { tip: result.tip } });
     if (moved.error) return { error: `${base} has the merge commit ${result.short}, but the card could not be filed: ${moved.error}` };
     if (broadcast) {
       broadcast({ type: 'notification', level: 'info', message: `Job "${job.title}" is done — merged into ${base} (${result.short}). It moved to Finished jobs.` });
@@ -1312,7 +1317,9 @@ export async function deleteJob(jobId, broadcast, { killSession } = {}) {
 // than being deleted.
 // discardChanges: only for a caller that knows the worktree is scratch (a
 // superseded run, whose result is its summary); unpushed commits stay protected.
-export async function moveJob(jobId, state, broadcast, { killSession, findPr = findPrForBranch, discardChanges = false } = {}) {
+// landed: { tip } of a local job merge_job just merged, so its worktree goes
+// though the unpushed test cannot see the squash (removeWorktree).
+export async function moveJob(jobId, state, broadcast, { killSession, findPr = findPrForBranch, discardChanges = false, landed = null } = {}) {
   if (!JOB_STATES.includes(state)) return { error: `Unknown state "${state}"` };
   const job = allJobs().find(j => j.id === jobId);
   if (!job) return { error: 'Job not found' };
@@ -1400,7 +1407,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
   // A manual move means "the PR was opened outside the board". Look it up, or
   // the card sits in Review with no link to the thing it produced — nothing
   // else backfills it, since the watcher only examines in-progress jobs.
-  if (state === 'review' && jobRequiresPr(job) && !job.prNumber && job.branchName) {
+  if (state === 'review' && jobRequiresPr(job) && !isLocalJob(job) && !job.prNumber && job.branchName) {
     // Best-effort: a lookup that fails must not abandon the move half-applied,
     // with the state changed in memory but never persisted and the agent never
     // retired. The card just goes without its link, as it did before.
@@ -1437,7 +1444,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
         logWorkerClosed(session, job);
         // An exited worker never throws its files away: a CLI that died
         // mid-run may hold work its summary does not.
-        await killSession(retiringSessionId, { discardChanges: discardChanges && !session.exited });
+        await killSession(retiringSessionId, { discardChanges: discardChanges && !session.exited, ...(landed ? { landed } : {}) });
         // Only after it succeeded: a failed kill leaves the agent running, and
         // the card must keep pointing at it rather than become unreachable.
         if (job.agentSessionId === retiringSessionId) {
@@ -1455,7 +1462,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
       persist(broadcast);
     }
   }
-  if (state === 'done' || state === 'todo') await releaseOrphanedWorktree(attempt, broadcast, { discardChanges });
+  if (state === 'done' || state === 'todo') await releaseOrphanedWorktree(attempt, broadcast, { discardChanges, landed });
   return { job };
 }
 
@@ -1481,7 +1488,7 @@ export async function returnJobsOfRemovedRepo(repoPath, broadcast, { killSession
 // to To do) before anyone re-adopts it has no agent to retire, so the worktree
 // is released through that orphan instead — the same removeWorktree killSession uses, so
 // unpushed or dirty work still stays behind as the orphan.
-async function releaseOrphanedWorktree({ branchName, repoPath, worktreePath }, broadcast, { discardChanges = false } = {}) {
+async function releaseOrphanedWorktree({ branchName, repoPath, worktreePath }, broadcast, { discardChanges = false, landed = null } = {}) {
   if (!branchName) return false;
   // By worktree path when the card recorded one: a schedule's runs share a
   // title, so a later run can reuse an earlier one's branch name.
@@ -1493,7 +1500,7 @@ async function releaseOrphanedWorktree({ branchName, repoPath, worktreePath }, b
   adoptingOrphans.add(entry.id);
   let orphaned;
   try {
-    ({ orphaned } = await removeWorktree(entry, { discardChanges }));
+    ({ orphaned } = await removeWorktree(entry, { discardChanges, landed }));
   } finally {
     adoptingOrphans.delete(entry.id);
   }
@@ -1627,9 +1634,11 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     // Local or GitHub, decided now for this attempt (isLocalRepo) and kept on
     // the card: the prompt is built from it. One that could not be told (gh
     // offline) stays a GitHub job, so a passing hiccup never turns one local.
-    const mode = await detectLocal(job.repoPath);
-    const base = mode?.local ? await localBaseBranch(job.repoPath) : null;
-    if (!allJobs().includes(job) || job.state !== 'todo') continue;
+    const detectedRepo = job.repoPath;
+    const mode = await detectLocal(detectedRepo);
+    const base = mode?.local ? await localBaseBranch(detectedRepo) : null;
+    // Repointed meanwhile: the answer is about another repo; the next pass asks again.
+    if (!allJobs().includes(job) || job.state !== 'todo' || job.repoPath !== detectedRepo) continue;
     job.local = !!mode?.local;
     job.localReason = mode?.local ? mode.reason || null : null;
     job.baseBranch = base;
@@ -2087,29 +2096,35 @@ export function ghAgentEnv(token, env = process.env) {
 // GitHub repo's job local, so a passing hiccup never turns one.
 const GH_SIGNED_OUT = /not logged in|not logged into|no oauth token|gh auth login|token .*(invalid|expired)|authentication failed|bad credentials/i;
 
-// 'signed-in' or 'signed-out' for github.com; throws when gh could not tell.
-// gh not installed counts as signed out: nothing could open a pull request.
-export async function ghSignInState({ gh = runGh } = {}) {
-  const signedOut = (err) => err?.code === 'ENOENT' || GH_SIGNED_OUT.test(`${err?.message || ''}\n${err?.stderr || ''}`);
+// 'signed-in' or 'signed-out' for a GitHub host (github.com, or an Enterprise
+// one); throws when gh could not tell. gh not installed counts as signed out:
+// nothing could open a pull request. gh lists every account it has, so one
+// signed-out account says nothing while another is "Logged in".
+export async function ghSignInState({ gh = runGh, host = 'github.com' } = {}) {
+  const signedOut = (err) => {
+    if (err?.code === 'ENOENT') return true;
+    const text = `${err?.message || ''}\n${err?.stderr || ''}\n${err?.stdout || ''}`;
+    return GH_SIGNED_OUT.test(text) && !/logged in to/i.test(text);
+  };
   let out;
   try {
-    out = await gh(['auth', 'status', '--json', 'hosts', '--hostname', 'github.com'], { timeout: 10_000 });
+    out = await gh(['auth', 'status', '--json', 'hosts', '--hostname', host], { timeout: 10_000 });
   } catch (err) {
     if (signedOut(err)) return 'signed-out';
     // An older gh with no --json on auth status: its exit code says it.
-    try { await gh(['auth', 'status', '--hostname', 'github.com'], { timeout: 10_000 }); return 'signed-in'; } catch (err2) {
+    try { await gh(['auth', 'status', '--hostname', host], { timeout: 10_000 }); return 'signed-in'; } catch (err2) {
       if (signedOut(err2)) return 'signed-out';
       throw err2;
     }
   }
   let entries;
-  try { entries = JSON.parse(out)?.hosts?.['github.com'] || []; } catch { throw new Error('gh auth status said something unreadable'); }
+  try { entries = JSON.parse(out)?.hosts?.[host] || []; } catch { throw new Error('gh auth status said something unreadable'); }
   if (entries.some(e => e?.state === 'success')) return 'signed-in';
   if (!entries.length) return 'signed-out';
   if (entries.every(e => e?.state === 'error' && GH_SIGNED_OUT.test(String(e.error || '')))) return 'signed-out';
   throw new Error(`gh could not check its sign-in (${entries.map(e => e?.error || e?.state).join('; ')})`);
 }
-const ghSignInCached = () => ghCached('signin', () => ghSignInState());
+const ghSignInCached = (host = 'github.com') => ghCached(`signin:${host}`, () => ghSignInState({ host }));
 
 // The host of a remote URL, and whether it is reached over ssh. null for a
 // local path or file:// remote, which has no host at all.
@@ -2129,6 +2144,10 @@ function sshRealHost(host) {
 }
 
 const GITHUB_HOSTS = new Set(['github.com', 'ssh.github.com']);
+// github.com, or a GitHub Enterprise host, which has "github" in its name as
+// the board has always matched it (hasGithubRemote). gh is asked about that host.
+const isGithubHost = (host) => !!host && (GITHUB_HOSTS.has(host) || /github/i.test(host));
+const ghHost = (host) => (GITHUB_HOSTS.has(host) ? 'github.com' : host);
 
 async function remoteNames(repoPath) {
   return (await gitExec(['-C', repoPath, 'remote'])).split('\n').map(r => r.trim()).filter(Boolean);
@@ -2152,11 +2171,14 @@ export async function isLocalRepo(repoPath, {
   let url = '';
   try { url = await remoteUrl(repoPath, names.includes('origin') ? 'origin' : names[0]); } catch {}
   const where = remoteHost(url);
-  let github = !!where && GITHUB_HOSTS.has(where.host);
-  if (where && !github && where.ssh) github = GITHUB_HOSTS.has(await sshHost(where.host).catch(() => null));
-  if (!github) return { local: true, reason: 'not-github' };
+  let host = where && isGithubHost(where.host) ? where.host : null;
+  if (where && !host && where.ssh) {
+    const real = await sshHost(where.host).catch(() => null);
+    if (isGithubHost(real)) host = real;
+  }
+  if (!host) return { local: true, reason: 'not-github' };
   try {
-    return (await signIn()) === 'signed-out' ? { local: true, reason: 'gh-signed-out' } : { local: false };
+    return (await signIn(ghHost(host))) === 'signed-out' ? { local: true, reason: 'gh-signed-out' } : { local: false };
   } catch { return null; }
 }
 

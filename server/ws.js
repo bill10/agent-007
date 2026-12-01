@@ -291,7 +291,8 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
       spawnedBy, jobId: card?.id || null, autoTrust,
       approvalsToBillion: card ? card.postedByBillion === true : orphan.approvalsToBillion === true,
       skills: card ? jobSkillFamilies(card, jobRequiresPr(card)) : orphan.repoPath ? ['engineering'] : [],
-      ghEnv: card ? await ghEnvForRepo(orphan.repoPath) : {},
+      // A local job gets no GitHub account, as at its first spawn (server.js).
+      ghEnv: card && card.local !== true ? await ghEnvForRepo(orphan.repoPath) : {},
     }, broadcast);
     if (result.error) return { error: result.error, command };
     const session = result.session;

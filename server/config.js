@@ -75,7 +75,7 @@ export function loadConfig() {
       }
       // A card that needs no PR has nothing for the board to watch: only its
       // agent can finish it, so the note points at re-adopting it instead.
-      job.lastError = jobRequiresPr(job)
+      job.lastError = jobRequiresPr(job) && job.local !== true
         ? `Server restarted — agent lost. Work is on ${job.branchName}; the board is still watching for its PR (recover the worktree from the orphans list if it never opened one).`
         : `Server restarted — agent lost. Work is on ${job.branchName}; re-adopt it from the orphans list so it can finish, or move this card by hand.`;
       job.lastErrorAt = new Date().toISOString();

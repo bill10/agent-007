@@ -11,7 +11,8 @@ import {
   isLocalRepo, ghSignInState, remoteHost, dispatchOnce, addJob, allJobs, boardSettings, finishJobForAgent,
   mergeLocalJob, closeJobForAgent, checkPullRequests, checkMergedPullRequests, checkReviewCi, readJobWithDiff, jobsPayload,
 } from '../server/jobs.js';
-import { createLocalRepo, mergeLocalBranch, localBaseBranch } from '../server/git.js';
+import { createLocalRepo, mergeLocalBranch, localBaseBranch, removeWorktree } from '../server/git.js';
+import { moveJob } from '../server/jobs.js';
 import { buildJobPrompt, isLocalJob, isLocalMerge } from '../lib/jobs.js';
 import { handleMcpMessage } from '../server/mcp.js';
 import { removeTempDir } from './temp-dir.js';
@@ -95,6 +96,25 @@ describe('telling a local repo', () => {
     expect(await isLocalRepo(r.repo, { signIn: async () => 'signed-in', sshHost })).toEqual({ local: false });
   });
 
+  it('a GitHub Enterprise remote is GitHub, and gh is asked about that host', async () => {
+    const r = localRepo();
+    git(r.repo, 'remote', 'add', 'origin', 'git@github.example-corp.com:team/app.git');
+    const asked = [];
+    expect(await isLocalRepo(r.repo, { signIn: async (host) => { asked.push(host); return 'signed-in'; } })).toEqual({ local: false });
+    expect(asked).toEqual(['github.example-corp.com']);
+  });
+
+  it('one signed-out account beside a signed-in one is not "signed out" (older gh, text output)', async () => {
+    const fail = (stderr) => Object.assign(new Error('exit 1'), { stderr });
+    const gh = async (args) => {
+      if (args.includes('--json')) throw fail('unknown flag: --json');
+      throw fail('github.com\n  ✓ Logged in to github.com account octo (keyring)\n  X Failed to log in to github.com account old (keyring)\n  - The token in keyring is invalid. To re-authenticate, run: gh auth login');
+    };
+    await expect(ghSignInState({ gh })).rejects.toThrow();
+    const out = async (args) => { if (args.includes('--json')) throw fail('unknown flag: --json'); throw fail('You are not logged into any GitHub hosts. To log in, run: gh auth login'); };
+    expect(await ghSignInState({ gh: out })).toBe('signed-out');
+  });
+
   it('a folder that is not a repo cannot be told', async () => {
     expect(await isLocalRepo(tempDir('a007-notrepo-'))).toBeNull();
   });
@@ -174,6 +194,17 @@ describe('dispatching', () => {
     expect(jobsPayload().jobs[0].local).toBe(true);
   });
 
+  it('a card repointed while its repo is being checked waits for the next pass', async () => {
+    const r = localRepo();
+    const other = localRepo();
+    resetBoard([r.repo, other.repo]);
+    const { job } = addJob({ title: 'Moving', repoPath: r.repo }, noop);
+    const calls = [];
+    await dispatchOnce(fakeCreateSession(calls), noop, { detectLocal: async () => { job.repoPath = other.repo; return { local: true, reason: 'no-remote' }; } });
+    expect(calls).toEqual([]);
+    expect(job.state).toBe('todo');
+  });
+
   it('a GitHub repo dispatches as before', async () => {
     const r = localRepo();
     resetBoard([r.repo]);
@@ -220,6 +251,18 @@ describe('finish_job on a local job', () => {
     expect(job.localDiff).toMatchObject({ ahead: 2, files: 2 });
   });
 
+  it('a second finish_job in Review refreshes the diff line after review fixes', async () => {
+    const r = localRepo();
+    const { job, session } = inProgress(r);
+    await finishJobForAgent({ session, summary: 'Done.' }, noop);
+    expect(job.localDiff.ahead).toBe(1);
+    writeFileSync(join(r.worktree, 'fix.txt'), 'fix\n');
+    git(r.worktree, 'add', 'fix.txt');
+    git(r.worktree, 'commit', '-qm', 'review fix');
+    await finishJobForAgent({ session, summary: 'Done, with the review fix.' }, noop);
+    expect(job.localDiff).toMatchObject({ ahead: 2, files: 2 });
+  });
+
   it('refuses while the worktree is off the job\'s branch', async () => {
     const r = localRepo();
     const { session } = inProgress(r);
@@ -248,6 +291,39 @@ describe('merge_job', () => {
     expect(readFileSync(join(r.repo, 'feature.txt'), 'utf8')).toBe('new feature\n');   // the owner's checkout moved with it
     expect(status(r.repo)).toBe('');
     expect(job).toMatchObject({ state: 'done', mergeCommit: result.commit });
+    expect(git(r.repo, 'log', '-1', '--format=%b', 'main')).toMatch(/\(card job-.*, 2 commits\)/);
+  });
+
+  it('refuses when the repo\'s own config sets a merge driver or filter, and changes nothing', async () => {
+    const r = localRepo();
+    git(r.repo, 'config', 'merge.sneaky.driver', 'touch /tmp/never-run-%A');
+    const job = reviewCard(r);
+    const before = snapshot(r);
+    expect((await mergeLocalJob({ session: BILLION, id: job.id }, noop)).error).toMatch(/sets merge\.sneaky\.driver/);
+    expect(snapshot(r)).toEqual(before);
+    git(r.repo, 'config', '--unset', 'merge.sneaky.driver');
+    git(r.repo, 'config', 'filter.x.smudge', 'cat');
+    expect((await mergeLocalJob({ session: BILLION, id: job.id }, noop)).error).toMatch(/sets filter\.x\.smudge/);
+  });
+
+  it('a merged worktree is removed even when the base is not one the unpushed test knows', async () => {
+    const r = localRepo();
+    git(r.repo, 'branch', '-m', 'main', 'trunk');
+    const job = reviewCard(r, { baseBranch: 'trunk' });
+    const tipBefore = tip(r.repo, r.branch);
+    const session = { repoPath: r.repo, worktreePath: r.worktree, branchName: r.branch };
+    // Without the merge it is kept: its commits are on no base git can name.
+    expect((await removeWorktree(session)).orphaned).toBe(true);
+    const result = await mergeLocalJob({ session: BILLION, id: job.id }, noop);
+    expect(result.error).toBeUndefined();
+    // A commit made after the merge is never thrown away.
+    writeFileSync(join(r.worktree, 'late.txt'), 'late\n');
+    git(r.worktree, 'add', 'late.txt');
+    git(r.worktree, 'commit', '-qm', 'late');
+    expect((await removeWorktree(session, { landed: { tip: tipBefore } })).orphaned).toBe(true);
+    git(r.worktree, 'reset', '-q', '--hard', tipBefore);
+    expect((await removeWorktree(session, { landed: { tip: tipBefore } })).orphaned).toBe(false);
+    expect(existsSync(r.worktree)).toBe(false);
   });
 
   it('refuses a conflict with main and changes nothing', async () => {
@@ -340,6 +416,15 @@ describe('reviewing a local job', () => {
     expect(text).toContain(`git diff main...${r.branch}`);
     expect(text).toMatch(/1 commit\(s\) ahead of main/);
     expect(text).toMatch(/merge_job/);
+  });
+
+  it('a local card moved to Review by hand never asks GitHub for a PR', async () => {
+    const r = localRepo();
+    const job = reviewCard(r, { state: 'in-progress' });
+    const asked = [];
+    await moveJob(job.id, 'review', noop, { findPr: async (...a) => { asked.push(a); return { pr: { url: 'https://github.com/a/b/pull/9', number: 9 } }; } });
+    expect(asked).toEqual([]);
+    expect(job.prUrl).toBeFalsy();
   });
 
   it('send-back works as today and names the kept branch', async () => {

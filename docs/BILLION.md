@@ -546,9 +546,11 @@ cycle: start agent-cost; drop the browser-extension idea
 ## Works without GitHub: local jobs
 
 GitHub is optional. A card is a **local job** when its repo has no remote,
-its remote (origin, else the first) is not on github.com (an ssh alias whose
-`ssh -G` host is github.com counts as GitHub), or gh is missing or signed out
-on this machine (`gh auth status --hostname github.com`). The board decides
+its remote (origin, else the first) is not on GitHub (github.com, or a host
+with "github" in its name for GitHub Enterprise; an ssh alias whose `ssh -G`
+host is one counts), or gh is missing or signed out for that host on this
+machine (`gh auth status --hostname <host>`; one signed-out account beside a
+signed-in one does not count). The board decides
 it when a worker picks the card up (`isLocalRepo` in `server/jobs.js`) and
 keeps it on the card (`local`, `localReason`, `baseBranch`); a gh that cannot
 answer (offline, a timeout) keeps a GitHub repo's card a GitHub one. A To do
@@ -578,8 +580,12 @@ and `list_jobs` / `read_job` say "local".
   since the branch's content is on the base. It refuses and changes nothing
   when the branch conflicts with the base, the job's worktree has uncommitted
   changes or is off its branch, the owner's checkout has tracked changes, has
-  another branch out or is mid-merge, or the base moved meanwhile. It never
-  stashes, resets, switches branches or forces.
+  another branch out or is mid-merge, the repo's own config (local or
+  worktree scope, which a worker can write) sets a merge driver or filter, or
+  the base moved meanwhile. It never stashes, resets, switches branches or
+  forces. It needs Git 2.38+ (`merge-tree --write-tree`). The merged worktree
+  goes with the card while its branch and HEAD are still the merged tip, even
+  where the usual unpushed test cannot see a squash.
 - **Send-back** is `close_job` with `accept: false` as for any card; the note
   adds which branch has the last worker's commits (it is kept, as unpushed
   work always is), and a fresh worker starts from the base.
