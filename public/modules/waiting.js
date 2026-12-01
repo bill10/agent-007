@@ -22,7 +22,6 @@ import {
   readAloudSupported, speakableText, toggleSpeak, readNew, speakingMessage, stopReading,
   autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange,
 } from './readaloud.js';
-import { progressHeading } from './readaloud.js';
 import { talkBar, talkButton, talkHeard, talkOn, endTalk } from './talk.js';
 
 const errors = new Map();   // question id -> { error, status }: why the last tap did not go through
@@ -449,7 +448,7 @@ export function stepText(text) {
   return span;
 }
 
-function stepItem(step, current) {
+function stepItem(step, current, timer = true) {
   const li = el('li', `chat-step ${step.kind}${current ? ' current' : ''}`);
   if (step.at && !Number.isNaN(Date.parse(step.at))) {
     const at = el('time', 'chat-step-at', new Date(step.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -457,33 +456,83 @@ function stepItem(step, current) {
     li.append(at);
   }
   li.append(stepText(step.text));
-  if (current && step.at && !Number.isNaN(Date.parse(step.at))) li.append(runningTimer(step.at));
+  if (timer && current && step.at && !Number.isNaN(Date.parse(step.at))) li.append(runningTimer(step.at));
   return li;
 }
 
-// Queued: still in Billion's queue, behind what it is doing now. Otherwise
-// Billion has it: `first` is the one it is answering, whose newest step
-// shows a running timer (or, before any step, the heading does, from when
-// Billion was given it).
-function progressBox(m, first) {
+// The placeholder reply: while Billion works on the owner's message, a bubble
+// on Billion's side of the thread says what it is doing now, quietly (its
+// newest step, a running timer, the steps so far folded as Work details).
+// When the reply comes, that same bubble becomes it: both are keyed
+// turn:<the owner's message id>, so the thread swaps one for the other where
+// it stands. One placeholder, for the message being answered; a queued or
+// later message waits in its own bubble's meta line. None for a message
+// whose turn ended with no reply (noReply, server/billion-turns.js) or while
+// Billion is stopped (it is then not in billionStatus.pending).
+export function placeholderTarget(pendingIds, currentRequest) {
+  const m = chatMessages.find(x => x.id === currentRequest && x.from === 'owner');
+  if (!m || !pendingIds.has(m.id) || m.queued || m.cancelled || m.noReply) return null;
+  return m;
+}
+
+const turnKey = id => `turn:${id}`;
+
+// The bubble itself, filled in place by paintPlaceholder: a polite live region
+// for its one line, so a screen reader hears each new step once, and never the
+// timer ticking.
+function placeholderShell(m, detailsOpen) {
+  const row = el('div', 'chat-msg theirs placeholder');
+  row.dataset.key = turnKey(m.id);
+  row.dataset.for = m.id;
+  row.dataset.rev = rev(['placeholder', m.id]);
+  const box = el('div', 'chat-bubble');
+  const line = el('p', 'chat-typing');
+  line.setAttribute('role', 'status');
+  line.setAttribute('aria-live', 'polite');
+  line.setAttribute('aria-atomic', 'true');
+  const dots = el('span', 'chat-dots');
+  dots.setAttribute('aria-hidden', 'true');
+  dots.append(el('span'), el('span'), el('span'));
+  line.append(dots, el('span', 'sr-only', 'Billion: '), el('span', 'chat-typing-text'));
+  const meta = el('span', 'chat-meta chat-typing-meta');
+  meta.setAttribute('aria-hidden', 'true');
+  const details = el('details', 'chat-work-details');
+  details.open = detailsOpen;
+  details.hidden = true;
+  details.append(el('summary'), el('ol', 'chat-progress-steps chat-step-log'));
+  box.append(line, meta, details);
+  row.append(box);
+  return row;
+}
+
+// What the placeholder says: reconnecting, else the newest step, else that
+// Billion has it. Changed in place only when it changed.
+function paintPlaceholder(row, m) {
   const s = billionStatus;
-  const queued = !!m.queued;
-  const working = first && !queued;
-  const box = el('div', `chat-progress${queued ? ' queued' : ''}`);
-  box.setAttribute('role', 'status');
-  box.setAttribute('aria-live', 'polite');
-  box.classList.toggle('active', working && !!s?.working);
-  const steps = queued ? [] : stepList(s?.progress?.[m.id] || m.workDetails);
-  const head = el('p', 'chat-progress-head', progressHeading(s, first, queued));
-  const since = m.deliveredAt || m.at;
-  if (working && !steps.length && since && !Number.isNaN(Date.parse(since))) head.append(' ', runningTimer(since));
-  box.append(head);
-  if (steps.length) {
-    const list = el('ol', 'chat-progress-steps chat-step-log');
-    steps.forEach((step, i) => list.append(stepItem(step, working && i === steps.length - 1)));
-    box.append(list);
+  const steps = stepList(s?.progress?.[m.id] || m.workDetails);
+  const away = !!s?.disconnected;
+  row.classList.toggle('active', !!s?.working && !away);
+  const words = away ? 'Reconnecting… your message is kept' : steps.at(-1)?.text || 'Working on it';
+  const text = row.querySelector('.chat-typing-text');
+  if (text.dataset.words !== words) {
+    text.dataset.words = words;
+    text.replaceChildren(...stepText(words).childNodes);
   }
-  return box;
+  // The timer runs from the newest step, or from when Billion was given it.
+  const since = away ? '' : steps.at(-1)?.at || m.deliveredAt || m.at || '';
+  const meta = row.querySelector('.chat-typing-meta');
+  if (meta.dataset.since !== since) {
+    meta.dataset.since = since;
+    meta.replaceChildren(...(since && !Number.isNaN(Date.parse(since)) ? [runningTimer(since)] : []));
+  }
+  const details = row.querySelector('.chat-work-details');
+  const key = rev([steps, away]);
+  if (details.dataset.rev !== key) {
+    details.dataset.rev = key;
+    details.hidden = !steps.length;
+    details.querySelector('summary').textContent = `Work details (${steps.length} step${steps.length === 1 ? '' : 's'})`;
+    details.querySelector('ol').replaceChildren(...steps.map((step, i) => stepItem(step, !away && i === steps.length - 1, false)));
+  }
 }
 
 function workDetails(lines) {
@@ -617,6 +666,15 @@ const waitingOnBillion = () => {
   return (Array.isArray(billionStatus?.pending) ? billionStatus.pending : []).filter(id => !answered.has(id));
 };
 
+// An unanswered message's meta line: the one being answered says nothing (its
+// placeholder reply speaks), one whose turn ended with no reply says so, and
+// one behind it waits.
+function waitingWords(m, answering) {
+  if (answering) return '';
+  if (m.noReply) return 'no reply';
+  return billionStatus?.disconnected ? 'kept, reconnecting…' : 'waiting for Billion…';
+}
+
 // Cancel on the owner's message still waiting to be typed into Billion's
 // terminal (server/owner.js cancelOwnerMessage): tap, then tap again within
 // ARM_MS, so a stray tap on a phone takes nothing back.
@@ -649,15 +707,17 @@ export function handleChatCancelled(msg) {
   renderWaiting();
 }
 
-function bubble(m, detailsOpen, pendingIds, currentRequest) {
+function bubble(m, detailsOpen, pendingIds, target) {
   const mine = m.from === 'owner';
   const unanswered = mine && !m.cancelled && pendingIds.has(m.id);
   const queued = mine && m.queued && !m.cancelled;
-  const row = el('div', `chat-msg ${mine ? 'mine' : 'theirs'}${unanswered ? ' pending' : ''}${m.cancelled ? ' cancelled' : ''}`);
+  const answering = unanswered && target === m.id;
+  const row = el('div', `chat-msg ${mine ? 'mine' : 'theirs'}${unanswered ? ' pending' : ''}${queued ? ' queued' : ''}${m.cancelled ? ' cancelled' : ''}`);
   row.dataset.id = m.id;
   // Keyed, so a redraw keeps an unchanged bubble (and its own scroll) as it is.
-  row.dataset.key = m.id;
-  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, unanswered && [billionStatus?.progress?.[m.id], billionStatus?.working, currentRequest],
+  // A reply takes the key of its placeholder, so it replaces it in place.
+  row.dataset.key = !mine && m.replyTo ? turnKey(m.replyTo) : m.id;
+  row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering,
     queued && [armed === m.id, cancelling.has(m.id)]]);
   const box = el('div', 'chat-bubble');
   if (m.q) {
@@ -668,7 +728,7 @@ function bubble(m, detailsOpen, pendingIds, currentRequest) {
   if (m.re) box.appendChild(el('span', 'chat-re', `re Q${m.re}`));
   if (m.text || !m.files?.length) box.appendChild(el('p', 'chat-text', m.text));
   if (m.files?.length) box.appendChild(sentFiles(m));
-  const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Billion\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Billion never got it' : queued ? 'queued' : unanswered && 'waiting for Billion…'].filter(Boolean);
+  const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Billion\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Billion never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
   const metaLine = el('span', 'chat-meta', meta.join(' · '));
   if (!mine && !m.screen && readAloudSupported()) {
     const foot = el('div', 'chat-meta-row');
@@ -681,8 +741,7 @@ function bubble(m, detailsOpen, pendingIds, currentRequest) {
     foot.appendChild(cancelButton(m));
     box.appendChild(foot);
   }
-  if (unanswered) box.append(progressBox(m, currentRequest === m.id));
-  else if (!mine && m.replyTo) {
+  if (!mine && m.replyTo) {
     const details = workDetails(m.workDetails);
     if (details) { details.open = detailsOpen; box.append(details); }
   }
@@ -1235,10 +1294,19 @@ export function renderWaiting({ toBottom = false } = {}) {
   undoSoonest = Infinity;
   // Updated in place rather than emptied and refilled, so a broadcast never
   // moves a reader who has scrolled up the thread.
-  const expanded = new Set([...list.children].filter(row => row.querySelector('.chat-work-details[open]')).map(row => row.dataset.id));
+  // Keyed by data-key, so Work details opened on the placeholder stay open on the reply.
+  const expanded = new Set([...list.children].filter(row => row.querySelector('.chat-work-details[open]')).map(row => row.dataset.key));
   const pendingIds = new Set(waitingOnBillion());
-  const currentRequest = billionStatus?.currentRequest ?? pendingIds.values().next().value;
-  const nodes = chatMessages.map(m => bubble(m, expanded.has(m.id), pendingIds, currentRequest));
+  const target = placeholderTarget(pendingIds, billionStatus?.currentRequest ?? pendingIds.values().next().value);
+  const nodes = chatMessages.map(m => bubble(m, expanded.has(m.id) || expanded.has(turnKey(m.replyTo)), pendingIds, target?.id));
+  // The placeholder goes last, where the reply will land; kept as the same
+  // node while it stands, so its live region is not re-created per step.
+  let placeholder = null;
+  if (target) {
+    placeholder = [...list.children].find(row => row.classList.contains('placeholder') && row.dataset.key === turnKey(target.id))
+      || placeholderShell(target, expanded.has(turnKey(target.id)));
+    nodes.push(placeholder);
+  }
   if (!chatMessages.length) {
     const empty = el('p', 'waiting-empty', 'Nothing here yet. Say something to Billion.');
     empty.dataset.key = 'empty';
@@ -1246,8 +1314,12 @@ export function renderWaiting({ toBottom = false } = {}) {
     nodes.push(empty);
   }
   patchChildren(list, nodes);
-  // A pending message's step log follows its newest step.
-  for (const log of list.querySelectorAll('.chat-progress .chat-step-log')) log.scrollTop = log.scrollHeight;
+  if (placeholder) {
+    paintPlaceholder(placeholder, target);
+    // Its step log follows the newest step.
+    const log = placeholder.querySelector('.chat-step-log');
+    log.scrollTop = log.scrollHeight;
+  }
   // Drawn again when an Undo link's minute is up, so it goes.
   if (undoSoonest < Infinity) undoTimer = setTimeout(() => renderWaiting(), Math.min(undoSoonest, UNDO_MS) + 50);
   const jump = document.getElementById('chat-jump');

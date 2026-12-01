@@ -813,20 +813,45 @@ the message it answered). On Claude Code the reply is the text Billion ends
 that message's turn with (see *Turns from Claude Code's hooks* below); on
 Codex it is a `tell_owner`. A server notice (an account switch) answers none.
 
-Under each pending message a box says where it stands, in so many words:
+**The placeholder reply.** Chat apps show "typing…" where the reply will be,
+and so does the tab. As soon as the owner sends a message, a quiet bubble
+appears on Billion's side of the thread, below everything else. It shows three
+dots (pulsing while Billion works, still while it waits), what Billion is
+doing now, and a timer. When the reply arrives, it takes that bubble's place:
+the placeholder and the reply share one key in the thread
+(`turn:<the owner's message id>`), so one is swapped for the other where it
+stands. Only the message being answered (`currentRequest` in the status) has
+a placeholder. The owner's other waiting messages say where they stand in
+their own time line, quietly:
 
-- **Waiting for Billion to finish its current step**: the message is *queued*,
-  not given to Billion yet (Billion is mid-turn; it is typed in when Billion
-  next rests at its prompt).
-- **Billion is working on this**: Billion has it and it is the one being
-  answered, with a timer from when Billion got it until the first step.
-- **Billion has this, and is answering your earlier message first**: given
-  to Billion, behind an older message still waiting for its reply.
+- **queued**: not given to Billion yet (Billion is mid-turn; it is typed in
+  when Billion next rests at its prompt). These have **× Cancel**, and are
+  dimmed a little.
+- **waiting for Billion…**: given to Billion, behind an older message still
+  waiting for its reply.
+- **no reply**: Billion's turn on it ended without a reply (Esc, an API
+  error: the idle close below). The placeholder goes away and the message
+  stays unanswered. If a turn on it opens again (its own tool call, the same
+  message typed in again after a restart) or its `Stop` still comes, the
+  placeholder comes back or the reply arrives. The server marks the message
+  `noReply` in `chat.json`. `currentRequest` is the message the open turn is
+  on, or else the oldest waiting message not marked `noReply`, so the
+  placeholder moves on to the next message.
 
-Below the heading is the **step log**: every step of the work on the message
-being answered, oldest first, each with its time. It scrolls on its own once
-long, follows the newest step, and the newest step is highlighted with a
-running timer ("12 s"). Steps come from two places:
+The placeholder's line is the newest step of its **step log**, else "Working
+on it", else "Reconnecting… your message is kept" while the browser is
+disconnected. That line is a polite live region (`role="status"`): a screen
+reader hears each new step once, with "Billion:" before it. The timer and
+the dots are hidden from screen readers, so the timer ticking is never read
+out. Under `prefers-reduced-motion` the dots do not pulse. The bubble stays
+the same node while it stands and is filled in place, so its live region is
+not made again at each step.
+
+The **step log** is every step of the work on the message being answered,
+oldest first, each with its time. It is folded under the placeholder as a
+closed **Work details (N steps)**. Opened, it scrolls on its own once long,
+follows the newest step, and highlights the newest step. If the owner opens it
+on the placeholder, it is still open on the reply. Steps come from two places:
 
 - **Billion's own words.** Each `set_status` call adds a step (it no longer
   replaces the last one). Use short, owner-facing summaries of the current
@@ -862,7 +887,7 @@ owner's messages wait in its terminal queue and read *queued*, with a
 **× Cancel** link (tap twice; the first tap asks "Tap again to cancel"). A
 cancelled message never reaches Billion: it leaves the queue, stays in the
 thread greyed and struck through ("Cancelled — Billion never got it"), loses
-its progress box, and is saved that way in `chat.json`, so a reload or restart
+never gets a placeholder reply, and is saved that way in `chat.json`, so a reload or restart
 shows it cancelled and delivers nothing. Typed and voice (Talk to Billion)
 turns, attachments and Telegram messages all wait in the same queue, so all of
 them can be cancelled from the tab. Once typing into Billion's terminal has
@@ -870,26 +895,28 @@ started, Cancel goes away; one tapped at that same moment loses to delivery
 and says "Already sent to Billion". Answers to questions and slash commands
 have no Cancel (a question's answer has Undo).
 
-When the reply binds the answer, the live box disappears immediately and
-its steps become a small, closed **Work details (N steps)** disclosure under
-that answer, each step with its time. An empty log adds no disclosure. The
+When the reply binds the answer, it replaces the placeholder at once and
+the steps stay as a small **Work details (N steps)** disclosure under that
+answer (closed, unless the owner opened it while Billion worked), each step
+with its time. An empty log adds no disclosure. The
 owner can expand it, and ordinary updates leave it expanded. The existing
 status stream carries the steps to the browser; the timers tick in the page.
 
 Request markers and summaries are stored with the chat so new requests keep
 their oldest-first reply bindings across reconnects and server restarts.
 Messages written before request markers existed are not guessed into the queue.
-After an hour without a reply, or while Billion is stopped, the active box
-is hidden. While the browser is disconnected the box stays with the progress
-last heard, not active and headed "Reconnecting… your message is kept", and
-the reconnect's replay brings it up to date. A late answer still binds to its original request; an activity
+After an hour without a reply, or while Billion is stopped, there is no
+placeholder. While the browser is disconnected the placeholder stays with the
+progress last heard, still, saying "Reconnecting… your message is kept", and
+the reconnect's replay brings it up to date. After a reload or a server
+restart the placeholder comes back from the status and `chat.json`. A late answer still binds to its original request; an activity
 timeout never shifts an answer to a newer message. A waiting CLI shows no
 animated activity dot. Worker updates and server notices do not close a request.
 
 ![Earlier progress layout, before per-message summaries and Work details](img/billion-chat-progress.png)
 
-*Earlier layout shown above: progress now sits inside each pending message
-as a timestamped step log, and folds under the answer as Work details.*
+*Earlier layout shown above: progress now sits in a placeholder reply on
+Billion's side of the thread, and folds under the answer as Work details.*
 
 **Status line.** One line in the bar at the top of both views, beside the
 *Briefing | Chat* switch (under it on a phone or a narrow pane): what Billion is doing and
@@ -904,7 +931,7 @@ moment the owner sends a message (in the tab or on Telegram) until its
 reply, it says "Working on your message…" while the CLI is working, or
 "Replying shortly…" while it waits (for at most an hour). A disconnected
 browser says "Reconnecting…" and shows no activity until the connection
-returns, keeping each pending message and its progress box as last heard.
+returns, keeping each pending message and its placeholder reply as last heard.
 It is the owner's, like the chat: sent to the owner's browser only.
 
 **Turns from Claude Code's hooks.** A Claude Code Billion is started with
@@ -935,7 +962,9 @@ makes turns of them:
   shown at once but answers nothing (its result tells Billion so); if the
   closing text then says the very same words, that bubble becomes the reply
   instead of a second copy, and if the closing text is empty, the last such
-  bubble becomes the reply. A `tell_owner` whose `reply_to` names the
+  bubble becomes the reply. In the tab, a `tell_owner` shown mid-turn is
+  its own bubble above the placeholder. When it becomes the reply, the
+  placeholder goes and nothing is added, so the answer is never shown twice. A `tell_owner` whose `reply_to` names the
   message answers it as before, and then the closing text is not posted.
   Empty closing text with no `tell_owner` posts nothing: the message keeps
   waiting, as below.
@@ -943,8 +972,9 @@ makes turns of them:
   Billion has rested at its prompt for 8 seconds: no output, no dialog
   showing, and the end of its screen without Claude Code's "esc to
   interrupt". That is all the screen is read for. If the turn was still
-  going after all, its next tool call opens it again. Nothing is posted; the message keeps waiting (and
-  stops showing as worked on after an hour). If the Stop still comes, its
+  going after all, its next tool call opens it again. Nothing is posted; the message keeps waiting,
+  marked `noReply` so the tab drops its placeholder and shows it as "no
+  reply" (and it stops showing as waiting after an hour). If the Stop still comes, its
   reply is still delivered.
 - **The hooks' token.** The script authenticates with a token of its own,
   new at every Billion start, that only `/billion-hook` takes: it reports
@@ -971,6 +1001,8 @@ makes turns of them:
 
 Codex as Billion is unchanged: it has no such hooks, its steps are read off
 its screen as fixed phrases, and its replies are its `tell_owner` calls.
+Its placeholder reply works the same way, with its `set_status` words and
+screen steps as the line, until the `tell_owner` that answers the message.
 Board workers are unchanged too: they report steps through their board
 tools.
 

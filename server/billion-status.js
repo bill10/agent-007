@@ -12,7 +12,7 @@
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
-import { currentStep } from './billion-turns.js';
+import { currentStep, ownerTurnMessage } from './billion-turns.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
@@ -165,6 +165,12 @@ function statusText(now) {
   return (step && (!own || step.at > own.at) ? step : own)?.text || '';
 }
 
+function currentRequest(awaiting) {
+  const turnOn = ownerTurnMessage();
+  if (turnOn && awaiting.some(m => m.id === turnOn)) return turnOn;
+  return (awaiting.find(m => !m.noReply) || awaiting[0])?.id ?? null;
+}
+
 export function statusPayload(now = Date.now()) {
   const { billion, workers = 0, nextRoundAt = null } = facts() || {};
   const running = !!billion && !billion.exited;
@@ -182,7 +188,10 @@ export function statusPayload(now = Date.now()) {
     awaitingReply: pending.length > 0,
     // The owner's messages shown as pending, and the step log under each.
     pending,
-    currentRequest: awaiting[0]?.id ?? null,
+    // The one the tab shows a placeholder reply for: the message the open
+    // turn is on, else the oldest waiting one whose turn did not end with no
+    // reply (noReply, billion-turns.js noteIdle).
+    currentRequest: currentRequest(awaiting),
     steps: [], // Compatibility with older clients; raw screen lines are never sent.
     progress: Object.fromEntries(awaiting.map(m => [m.id, m.workDetails || []])),
   };

@@ -18,7 +18,9 @@
 //   (owner.js turnReply has the one rule for a tell_owner in the same turn).
 // - A turn that opened and got no Stop (Esc, an API error, a crash) is closed
 //   once Billion's screen shows it resting at its prompt (noteIdle). Nothing is
-//   posted then; the message stays waiting, as it does today.
+//   posted then; the message stays waiting, as it does today, marked
+//   noReply so the tab drops its placeholder reply (owner.js markNoReply)
+//   until a turn on it opens again or its Stop still comes.
 //
 // The open turn is kept in billion-turn.json in the config dir, so a Stop the
 // hook spooled while the server was down still finds its turn when the server
@@ -31,7 +33,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { timingSafeEqual } from 'crypto';
 import { CONFIG_DIR } from './state.js';
-import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply } from './owner.js';
+import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply } from './owner.js';
 import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
 import { screenTail } from './messages.js';
 import { stepInput, readSpool } from './billion-hook.js';
@@ -220,12 +222,18 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     closedIdle = null;
     idleSince = 0;
     keep();
+    if (replyTo) markNoReply(replyTo, false, broadcast);
     return { turn: turn.replyTo ? 'owner' : 'background' };
   }
   if (event === 'PreToolUse' || event === 'PostToolUse') {
     // The idle check closed a turn that was still going (a dialog in it):
     // its own tool calls open it again.
-    if (!turn && closedIdle?.promptId && closedIdle.promptId === p.prompt_id) { turn = closedIdle; closedIdle = null; keep(); }
+    if (!turn && closedIdle?.promptId && closedIdle.promptId === p.prompt_id) {
+      turn = closedIdle;
+      closedIdle = null;
+      keep();
+      if (turn.replyTo) markNoReply(turn.replyTo, false, broadcast);
+    }
     if (!turn) return { ignored: 'no turn' };
     if (otherTurn(p)) return { ignored: 'another turn' };
     if (event === 'PostToolUse') {
@@ -248,6 +256,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     closedIdle = null;
     keep();
     if (!t.replyTo) return { reply: null };
+    markNoReply(t.replyTo, false, broadcast);
     const result = await turnReply(p.last_assistant_message, { replyTo: t.replyTo, told: t.told, broadcast, env });
     return { reply: result.id ?? null, ...(result.skipped ? { skipped: result.skipped } : {}) };
   }
@@ -285,7 +294,8 @@ const SCREEN_LINES = 12;
 // end of its screen without Claude Code's "esc to interrupt"). The screen is
 // read for that and nothing else. A Billion that is gone leaves the turn open
 // for the spool (a restart). True when it closed one.
-export function noteIdle(billion, now = Date.now()) {
+// broadcast: the owner's message the closed turn was on is marked noReply.
+export function noteIdle(billion, now = Date.now(), { broadcast } = {}) {
   load();
   if (!turn) { idleSince = 0; return false; }
   if (!billion || billion.exited) { idleSince = 0; return false; }
@@ -296,7 +306,9 @@ export function noteIdle(billion, now = Date.now()) {
   if (!resting) { idleSince = 0; return false; }
   if (!idleSince) idleSince = now;
   if (now - idleSince < IDLE_CLOSE_MS || now - turn.at < IDLE_CLOSE_MS) return false;
+  const replyTo = turn.replyTo;
   closeTurn();
+  if (replyTo && pendingOwnerMessages().some(m => m.id === replyTo)) markNoReply(replyTo, true, broadcast);
   return true;
 }
 
