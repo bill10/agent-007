@@ -30,6 +30,9 @@ const git = (cwd, ...args) => execFileSync('git', [...ID, ...args], { cwd, encod
 function localRepo({ branchFile = 'feature.txt', branchText = 'new feature\n' } = {}) {
   const repo = tempDir('a007-local-');
   git(repo, '-c', 'init.defaultBranch=main', 'init', '-q');
+  // Windows runners default core.autocrlf to true, which would check files out
+  // with CRLF; these tests read the checkout byte for byte.
+  git(repo, 'config', 'core.autocrlf', 'false');
   writeFileSync(join(repo, 'README.md'), '# demo\n');
   writeFileSync(join(repo, 'shared.txt'), 'one\n');
   git(repo, 'add', '-A');
@@ -292,6 +295,22 @@ describe('merge_job', () => {
     expect(status(r.repo)).toBe('');
     expect(job).toMatchObject({ state: 'done', mergeCommit: result.commit });
     expect(git(r.repo, 'log', '-1', '--format=%b', 'main')).toMatch(/\(card job-.*, 2 commits\)/);
+  });
+
+  it('a checkout with CRLF line endings under core.autocrlf is clean, and merges', async () => {
+    const r = localRepo();
+    git(r.repo, 'config', 'core.autocrlf', 'true');
+    // Check both trees out again as Windows would, with CRLF on disk.
+    for (const [dir, file] of [[r.repo, 'shared.txt'], [r.worktree, 'feature.txt']]) {
+      writeFileSync(join(dir, file), 'x');
+      git(dir, 'checkout', '--', file);
+      expect(readFileSync(join(dir, file), 'utf8')).toMatch(/\r\n$/);
+    }
+    const job = reviewCard(r);
+    const result = await mergeLocalJob({ session: BILLION, id: job.id }, noop);
+    expect(result.error).toBeUndefined();
+    expect(git(r.repo, 'show', 'main:feature.txt')).toBe('new feature');
+    expect(status(r.repo)).toBe('');
   });
 
   it('refuses when the repo\'s own config sets a merge driver or filter, and changes nothing', async () => {
