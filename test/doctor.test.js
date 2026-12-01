@@ -466,13 +466,6 @@ describe('doctor review follow-ups', () => {
     expect(lines[0]).toMatchObject({ status: 'fail', text: expect.stringContaining('local jobs') });
   });
 
-  // Value: protects=no ship skill is not a failure when every code card is local; fails_when=doctor demands gstack for a local-only board; why_new=local jobs; seam=none
-  it('skills: a local card that changes code needs no ship skill', async () => {
-    const p = probes({ ...skillHome({ claude: false, codex: false }), billionRuns: () => false });
-    expect(checkSkills(p, { jobs: [{ state: 'todo', agent: 'codex', local: true }] })[1].status).toBe('na');
-    expect(checkSkills(p, { jobs: [{ state: 'todo', agent: 'codex' }] })[1].status).toBe('fail');
-  });
-
   // Value: protects=fix lines that paste into a shell, and the right place to remove a repo; fails_when=a spaced path splits, or a card-only repo points at the Explorer; why_new=reviewers found it; seam=none
   it('repos: fix lines quote a path with spaces; a repo only cards name points at the cards', async () => {
     const spaced = '/r/My Project';
@@ -510,37 +503,39 @@ describe('doctor review follow-ups', () => {
 });
 
 describe('doctor skills', () => {
-  const codexBoard = { jobs: [{ state: 'todo', agent: 'codex' }] };
   const idle = { billionRuns: () => false };
 
   it('a symlinked ship skill passes for each CLI, codex under its gstack-ship name', () => {
-    const lines = checkSkills(probes(), codexBoard);
+    const lines = checkSkills(probes());
     expect(statuses(lines.slice(0, 2))).toEqual(['ok', 'ok']);
     expect(lines[0].text).toMatch(/^gstack for claude: ship skill at .*ship$/);
   });
 
-  it('no gstack is ✗ only for a CLI that is used for a PR card', () => {
-    const p = probes({ ...skillHome({ claude: false, codex: false }), ...idle });
-    const used = checkSkills(p, codexBoard);
-    expect(used[0].status).toBe('na');
-    expect(used[1]).toMatchObject({ status: 'fail', fix: expect.stringContaining('setup --host codex') });
-    expect(used[1].fix).toContain('https://github.com/garrytan/gstack');
-    expect(checkSkills(p, { jobs: [{ state: 'todo', agent: 'codex', requiresPr: false }] })[1].status).toBe('na');
-    expect(checkSkills(p, { jobs: [] })[1].status).toBe('na');
+  // Value: protects=a missing ship skill never fails doctor, since workers use gh; fails_when=it is ✗ again, even with Billion and a PR card on that CLI; why_new=#280 made the skill optional; seam=none
+  it('no ship skill is a note, not a failure, even for a CLI that is in use', async () => {
+    const p = probes({ ...skillHome({ claude: false, codex: false }) });
+    expect(checkSkills(p).slice(0, 2)).toEqual([
+      { status: 'na', text: 'No ship skill for claude: workers open pull requests with gh pr create.' },
+      { status: 'na', text: 'No ship skill for codex: workers open pull requests with gh pr create.' },
+    ]);
+    const results = await runDoctor({ probes: p });
+    expect(failed(results)).toBe(false);
+    expect(formatReport(results)).toContain('– No ship skill for codex: workers open pull requests with gh pr create.');
+    expect(formatStartup(results, 'agent007 doctor')).toBe('');
   });
 
   it('a dangling link is ✗ and is never deleted', () => {
     const h = skillHome();
     symlinkSync(join(h.home, 'gone'), join(h.codexDir, 'skills/gstack-qa'));
-    const lines = checkSkills(probes({ ...h, ...idle }), { jobs: [] });
+    const lines = checkSkills(probes({ ...h, ...idle }));
     const bad = lines.find(l => l.status === 'fail');
     expect(bad.text).toMatch(/^1 skill in .*skills is a broken link \(e\.g\. gstack-qa → /);
     expect(bad.fix).toContain('setup --host codex');
-    expect(checkSkills(probes({ ...h, ...idle }), { jobs: [] }).filter(l => l.status === 'fail')).toHaveLength(1);
+    expect(checkSkills(probes({ ...h, ...idle })).filter(l => l.status === 'fail')).toHaveLength(1);
   });
 
   it('agent-browser is ✓ or –, never ✗', () => {
-    const last = (which) => checkSkills(probes({ which }), { jobs: [] }).at(-1);
+    const last = (which) => checkSkills(probes({ which })).at(-1);
     expect(last((c) => `/bin/${c}`).status).toBe('ok');
     expect(last(() => null).text).toContain('agent-browser (recommended)');
     expect(last(() => null).status).toBe('na');
@@ -550,7 +545,7 @@ describe('doctor skills', () => {
     const h = skillHome();
     mkdirSync(join(h.home, '.claude/skills/impeccable'), { recursive: true });
     writeFileSync(join(h.home, '.claude/skills/impeccable/SKILL.md'), '---\nname: impeccable\n---\n');
-    const lines = checkSkills(probes({ ...h, ...idle }), { jobs: [] }).filter(l => l.text.startsWith('impeccable'));
+    const lines = checkSkills(probes({ ...h, ...idle })).filter(l => l.text.startsWith('impeccable'));
     expect(lines.map(l => l.status)).toEqual(['ok', 'na']);
     expect(lines[1].text).toContain('impeccable (recommended) for codex: not installed');
   });

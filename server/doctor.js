@@ -25,7 +25,7 @@ import { ghAccounts, ghAccountFor, ghAgentEnv, parseGithubRemote } from './jobs.
 import { telegramGetMe } from './owner.js';
 import { gitExec, resolveBaseBranch, commitsNotInBase } from './git.js';
 import { configDir, tilde } from './settings.js';
-import { jobAgent, jobRequiresPr, isLocalJob, JOB_AGENTS } from '../lib/jobs.js';
+import { jobAgent, JOB_AGENTS } from '../lib/jobs.js';
 import { installedService, parseServiceFile, remoteLines } from './service.js';
 import { callServer } from './control.js';
 import { tailscaleBin, serveTargets } from './tailscale.js';
@@ -472,21 +472,15 @@ function brokenLinks(dir) {
     .map(e => [e.name, (() => { try { return readlinkSync(join(dir, e.name)); } catch { return '?'; } })()]);
 }
 
-// The ship skill (gstack's) is how a card that needs a pull request finishes.
-export function checkSkills(p, board) {
+// The ship skill (gstack's) is optional: without it a board worker opens its
+// pull request itself, with gh (lib/jobs.js ghFinish).
+export function checkSkills(p) {
   const lines = [];
   for (const cli of JOB_AGENTS.filter(c => c === 'claude' || c === 'codex')) {
-    const uses = [
-      p.billionRuns() && p.billionAgent() === cli && 'Billion runs on it',
-      // A local job opens no pull request, so it needs no ship skill.
-      board.jobs.some(j => jobAgent(j) === cli && jobRequiresPr(j) && !isLocalJob(j)) && 'a board card that needs a pull request uses it',
-    ].filter(Boolean);
     const stack = join(p.claudeDir, 'skills', 'gstack');
     const fix = `install gstack (https://github.com/garrytan/gstack), then: ${shellPath(p.exists(stack) ? stack : join(p.claudeDir, 'skills', 'gstack'))}/setup --host ${cli}`;
     const found = skillDir(p, cli, 'ship');
-    if (found) lines.push(ok(`gstack for ${cli}: ship skill at ${tilde(found)}`));
-    else if (uses.length) lines.push(fail(`gstack for ${cli}: no working ship skill; ${uses.join(' and ')}`, fix));
-    else lines.push(na(`gstack for ${cli}: no ship skill (nothing needs it)`));
+    lines.push(found ? ok(`gstack for ${cli}: ship skill at ${tilde(found)}`) : na(`No ship skill for ${cli}: workers open pull requests with gh pr create.`));
     for (const dir of skillsDirs(p, cli)) {
       const broken = brokenLinks(dir);
       if (broken.length) lines.push(fail(`${broken.length} skill${broken.length === 1 ? '' : 's'} in ${tilde(dir)} ${broken.length === 1 ? 'is a broken link' : 'are broken links'} (e.g. ${broken[0][0]} → ${broken[0][1]})`, fix));
@@ -596,7 +590,7 @@ function checks(fast) {
     { title: 'GitHub', section: 'GitHub', run: (c) => checkGh(c.p, c.board, c.origin, { fast, account: c.account }) },
     { title: 'Repos', section: 'Repos', slow: true, run: async (c) => (await checkRepos(c.p, c.board, c.origin, c.account)).slice(1) },
     { title: 'Stale orphans', section: 'Repos', slow: true, run: (c) => checkOrphans(c.p, c.board) },
-    { title: 'Skills', section: 'Skills', run: (c) => checkSkills(c.p, c.board).filter(l => !l.recommended) },
+    { title: 'Skills', section: 'Skills', run: (c) => checkSkills(c.p).filter(l => !l.recommended) },
     { title: 'Plugins', section: 'Skills', slow: true, run: (c) => checkPlugins(c.p) },
     { title: 'Settings', section: 'Settings & service', run: (c) => checkSettings(c.p, c.board) },
     { title: 'Service', section: 'Settings & service', run: (c) => checkService(c.p) },
@@ -605,7 +599,7 @@ function checks(fast) {
     { title: 'Telegram', section: 'Telegram & voice', slow: true, run: (c) => checkTelegram(c.p) },
     { title: 'Whisper', section: 'Telegram & voice', slow: true, run: (c) => checkWhisper(c.p) },
     { title: 'Kokoro', section: 'Telegram & voice', slow: true, run: (c) => checkKokoro(c.p) },
-    { title: 'Recommended', section: 'Recommended', run: (c) => checkSkills(c.p, c.board).filter(l => l.recommended) },
+    { title: 'Recommended', section: 'Recommended', run: (c) => checkSkills(c.p).filter(l => l.recommended) },
   ];
   return fast ? all.filter(c => !c.slow) : all;
 }
