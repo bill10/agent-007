@@ -276,7 +276,7 @@ describe('switchBillion', () => {
     session.exited = true;
     expect((await startBillion()).session.command).toMatch(/^codex /);
     const back = await switchBillion('claude');
-    expect(back.session.command).toMatch(/^claude --dangerously-skip-permissions "You now run on Claude Code/);
+    expect(back.session.command).toMatch(/^claude --dangerously-skip-permissions --settings ".*" "You now run on Claude Code/);
     expect(back.session.command).not.toMatch(/--continue/);
   });
 

@@ -3,13 +3,16 @@
 //
 // The step log under the owner's pending message holds two kinds of step,
 // each { text, at, kind }: Billion's own set_status lines (kind 'status'),
-// and the tools it is using, read off its screen (kind 'tool'). A tool step
+// and the tools it is using (kind 'tool'). On Claude Code those come from its
+// hooks (server/billion-turns.js): each tool call's own short description.
+// On Codex, which has no hooks, they are read off its screen, and a tool step
 // is only ever one of the fixed phrases in toolStep ("Running a command",
 // "Checking the job board"): the tool's name picks the phrase, and nothing
 // of its arguments, output or Billion's reasoning gets through. The steps
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
+import { currentStep } from './billion-turns.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
@@ -62,8 +65,16 @@ const TOOL_STEPS = {
   answer_permission: 'Answering a permission request', read_approval: 'Reading a permission request',
   notify_owner: 'Writing you a question', list_round_queue: 'Checking the round queue', drop_queued: 'Dropping a queued item',
   set_round_brief: 'Writing the round brief', resolve_question: 'Closing a question', reopen_question: 'Reopening a question',
-  add_repo: 'Adding a repo', set_next_wake: 'Setting the next wake-up',
+  add_repo: 'Adding a repo', set_next_wake: 'Setting the next wake-up', billion_ready: 'Opening its inbox',
 };
+
+// The fixed phrase for a tool's name (a Claude Code tool, a Codex verb or a
+// board tool, with or without its mcp__ prefix), or null.
+export function toolPhrase(name) {
+  const key = String(name || '').split('.').pop().replace(/^mcp__[\w-]+?__/, '').toLowerCase();
+  const step = Object.hasOwn(TOOL_STEPS, key) ? TOOL_STEPS[key] : null;
+  return typeof step === 'function' ? step(null) : step;
+}
 
 // One screen line as a step's text, or null. Claude Code draws a tool call as
 // "⏺ Bash(npm test)" or "⏺ agent-007-board - list_jobs (MCP)(…)", Codex as
@@ -101,8 +112,9 @@ export const STEP_TICK_MS = 2000;
 // "[Owner via …]" are new; lines above it belong to the turn before.
 export function noteScreenSteps(now = Date.now()) {
   const { billion } = facts() || {};
-  // At its prompt Billion makes no steps, so chat.json is not even read.
-  if (!billion || billion.exited || billion.state !== 'WORKING') return [];
+  // At its prompt Billion makes no steps, so chat.json is not even read. A
+  // Claude Code Billion reports its steps through its hooks instead.
+  if (!billion || billion.exited || billion.state !== 'WORKING' || billion.agent === 'claude') return [];
   const first = pendingOwnerMessages()[0];
   for (const id of seen.keys()) if (id !== first?.id) seen.delete(id);
   if (!first || first.queued) return [];
@@ -144,6 +156,15 @@ export function billionReplied(replyTo) {
   return { id: pending.find(m => !(m.voice && m.via === 'app'))?.id ?? null, missed: false };
 }
 
+// set_status's line, or the newest step of the turn Billion is in (its hooks)
+// when that came later: whichever Billion did last.
+function statusText(now) {
+  const own = said && now - said.at < STATUS_TTL_MS ? said : null;
+  const { billion } = facts() || {};
+  const step = billion && !billion.exited ? currentStep() : null;
+  return (step && (!own || step.at > own.at) ? step : own)?.text || '';
+}
+
 export function statusPayload(now = Date.now()) {
   const { billion, workers = 0, nextRoundAt = null } = facts() || {};
   const running = !!billion && !billion.exited;
@@ -153,7 +174,7 @@ export function statusPayload(now = Date.now()) {
   const pending = active.map(m => m.id);
   return {
     type: 'billion-status',
-    text: said && now - said.at < STATUS_TTL_MS ? said.text : '',
+    text: statusText(now),
     running,
     working,
     workers,

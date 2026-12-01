@@ -18,7 +18,7 @@ import { WebSocketServer } from 'ws';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { isDirectRun } from './server/direct-run.js';
 import { dirname, join, basename } from 'path';
-import { mkdirSync, readFileSync } from 'fs';
+import { mkdirSync, readFileSync, rmSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 import {
@@ -35,7 +35,7 @@ import { controlRoutes, writeServerFile, busyWorkers, RESTART_EXIT, VERSION } fr
 import { startDispatcher, stopDispatcher, boardSettings, boardGate, releasePushedOrphans, requestDispatch, ghEnvForRepo, retireSpentSchedules, convertOnceSchedules } from './server/jobs.js';
 import { orphans, config, CONFIG_DIR } from './server/state.js';
 import { toolsFor } from './server/mcp.js';
-import { sweepMcpConfigs, startCodexHookLookup } from './server/agent-mcp.js';
+import { sweepMcpConfigs, startCodexHookLookup, boardBaseUrl } from './server/agent-mcp.js';
 import { withDefaultPermission, envPermissionMode, PERMISSION_MODES, ENV_PERMISSION_MODE, sessionAgentFromCommand, deriveJobStatus, isCodexSessionId } from './lib/jobs.js';
 import { BILLION_NAME, billionEnabled, billionRuns, billionDir, ensureBillionRepo, refreshCharter, suggestProjectsDir, billionCommand, noAgentCommand, changedBoardTools, saveBoardTools, charterChanges, writeAgentsMd, billionAgent, saveBillionAgent, billionAgentWarning, noAgentNotice, notLoggedInNotice, setBillionNotice, switchBillion as switchBillionSteps, liveBillion, withBillionStopped } from './server/billion.js';
 import { writeHandover } from './server/billion-handover.js';
@@ -56,9 +56,11 @@ import { parseCommand, envSwitchOn } from './lib/helpers.js';
 import { refreshListing } from './server/skill-listing.js';
 import { hasClaudeTranscript, codexSessionIdFor } from './server/agent-transcripts.js';
 import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
-import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages } from './server/owner.js';
+import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
 import { comingRound } from './server/rounds.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS } from './server/billion-status.js';
+import { receiveHook, noteIdle, billionStarted, setHookToken, hookConfigPath, hookSpoolDir, currentTurn } from './server/billion-turns.js';
+import { billionHookSettings, writeHookConfig } from './server/billion-hook.js';
 import { startModelRefresh, modelsReady, availableModels, onModelsChange } from './server/models.js';
 import { agentAccounts, setOnScan } from './server/agent-accounts.js';
 
@@ -275,6 +277,28 @@ async function startBillion({ handover = false, carried = null } = {}) {
   }
   const agent = billionAgent();
   const hasCli = commandExists(agent, process.env, process.platform, dir);
+  // Claude Code reports Billion's turns through its hooks (server/billion-turns.js),
+  // with a token of their own, new for each start, in a 0600 file. Best effort:
+  // without them Billion still runs, with no steps and no reply from its turns.
+  let hookSettings = null;
+  // Only this start's hooks report turns: no older token stays good, and an
+  // old token's file goes (written again below for a Claude Code start).
+  setHookToken(null);
+  try { rmSync(hookConfigPath(), { force: true }); } catch {}
+  // An owner's turn the last Billion never finished (no Stop came, nor one
+  // from the spool), typed in again below once the new one is up.
+  const cut = currentTurn()?.replyTo || null;
+  billionStarted(agent);
+  if (hasCli && agent === 'claude') {
+    try {
+      const token = `a007h_${randomBytes(32).toString('base64url')}`;
+      writeHookConfig(hookConfigPath(), { url: `${boardBaseUrl()}/billion-hook`, token });
+      setHookToken(token);
+      hookSettings = billionHookSettings({ config: hookConfigPath(), spool: hookSpoolDir() });
+    } catch (err) {
+      console.error('Billion: could not set up its hooks; its turns will not be reported:', err.message);
+    }
+  }
   // With the model lists toolsFor adds, so a list that changed since the last
   // start names post_job. Only when the CLI starts, so no start without it
   // uses up the notice: it is about Claude Code's resumed conversations, but
@@ -306,6 +330,7 @@ async function startBillion({ handover = false, carried = null } = {}) {
     toolsFile: BILLION_TOOLS_FILE,
     charterNotice,
     models: modelsIn ? availableModels() : null,
+    hookSettings,
   }) : noAgentCommand(agent);
   const result = createSessionFromConfig({
     sessionId: nextSessionId(), name: BILLION_NAME, color: colorCycler.next(), command,
@@ -322,6 +347,7 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // What the owner sent that the last session never got.
   const requeued = requeueOwnerMessages(result.session, { broadcast });
   if (requeued) console.log(`  Billion: queued ${requeued} owner message(s) the last session never got`);
+  if (cut && retypeOwnerMessage(result.session, cut, { broadcast })) console.log('  Billion: typed in again the owner message its last turn never answered');
   reportUngrouped(result.session, sendNotice);
   reportDuplicates(result.session, sendNotice);
   reportStoreConflicts(result.session, sendNotice);
@@ -680,6 +706,12 @@ function startRounds() {
   stepTimer = setInterval(() => {
     try {
       if (noteScreenSteps().length) publishStatus(broadcast);
+      // A turn with no Stop closes once Billion rests at its prompt.
+      if (noteIdle(liveBillion())) publishStatus(broadcast);
+      // What the hook spooled while it could not reach the server (a busy
+      // moment), taken in now rather than at the next hook.
+      receiveHook(null, { broadcast }).then(({ spooled }) => { if (spooled) publishStatus(broadcast); })
+        .catch(err => console.error('Billion: could not take in the hook spool:', err.message));
     } catch (err) {
       console.error('Billion: step log failed:', err.message);
     }
@@ -747,6 +779,14 @@ async function startup() {
     else if (raw) console.log(`  ${agent} agents start in ${raw} unless told otherwise`);
   }
   if (billionRuns()) {
+    // What Billion's hooks spooled while the server was down (a restart), in
+    // before the new Billion's first turn: a reply written then still arrives.
+    try {
+      const { spooled } = await receiveHook(null, { broadcast });
+      if (spooled) console.log(`  Billion: took in ${spooled} hook report(s) spooled while the server was down`);
+    } catch (err) {
+      console.error('Billion: could not take in the hook spool:', err.message);
+    }
     const warning = billionAgentWarning();
     if (warning) console.warn(`  ${warning}`);
     const { error, notice, session } = await startBillion();

@@ -9,7 +9,7 @@ import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { basename, join } from 'path';
 import { fileURLToPath } from 'url';
-import { PORT, HOST, WILDCARD_BIND_HOSTS } from './state.js';
+import { PORT, HOST, WILDCARD_BIND_HOSTS, CONFIG_DIR } from './state.js';
 import { commandExists, resolveExecutable } from './command-path.js';
 
 // Alongside config.json and users.json rather than in the worktree: a config
@@ -126,10 +126,21 @@ const noChannelPlugins = () => Object.fromEntries(CHANNEL_PLUGINS.map(id => [id,
 // and it already has its repo's account in GH_TOKEN (server/jobs.js,
 // ghEnvForRepo). Deny rules hold in every permission mode, bypass included.
 export const GH_AUTH_DENY = ['switch', 'login', 'logout'].flatMap(sub => [`Bash(gh auth ${sub})`, `Bash(gh auth ${sub}:*)`]);
+// Billion's hooks' folder (server/billion-hook.js): the config holding the
+// hooks' token, and the spool the server takes payloads in from. A worker
+// neither reads the token nor writes a payload Billion never sent. Keyed by
+// port, like the MCP configs, so two servers keep apart.
+export const BILLION_HOOK_DIR = process.env.AGENT007_HOOK_DIR || join(CONFIG_DIR, 'billion-hook', String(PORT));
+// Claude Code's form for an absolute path in a rule: a leading //.
+export const hookDirDeny = (dir = BILLION_HOOK_DIR) => {
+  const path = `//${hookPath(dir, 'win32').replace(/^\/+/, '')}`;
+  return ['Read', 'Edit', 'Write'].map(tool => `${tool}(${path}/**)`);
+};
+const workerDeny = () => [...GH_AUTH_DENY, ...hookDirDeny()];
 
 export function withBoardWorkerSettings(file, args) {
   if (agentName(file) !== 'claude' || args.includes('--settings')) return args;
-  return ['--settings', JSON.stringify({ enabledPlugins: noChannelPlugins(), permissions: { deny: GH_AUTH_DENY } }), ...args];
+  return ['--settings', JSON.stringify({ enabledPlugins: noChannelPlugins(), permissions: { deny: workerDeny() } }), ...args];
 }
 
 export function withApprovalHook(file, args, configPath) {
@@ -137,7 +148,7 @@ export function withApprovalHook(file, args, configPath) {
   if (!configPath || agentName(file) !== 'claude' || args.includes('--settings')) return args;
   const settings = {
     enabledPlugins: noChannelPlugins(),
-    permissions: { allow: WORKER_BOARD_TOOLS.map(tool => `mcp__${MCP_SERVER_NAME}__${tool}`), deny: GH_AUTH_DENY },
+    permissions: { allow: WORKER_BOARD_TOOLS.map(tool => `mcp__${MCP_SERVER_NAME}__${tool}`), deny: workerDeny() },
     hooks: {
       PermissionRequest: [{
         matcher: '*',

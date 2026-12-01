@@ -807,9 +807,11 @@ remembers which view was last open.
 **The owner's messages and the step log.** What the owner types is never
 held for a briefing: it goes to Billion's terminal as soon as Billion rests at
 its prompt. Each message stays *pending* ("waiting
-for Billion…") until a `tell_owner` answers it, oldest first, so two
+for Billion…") until Billion's reply answers it, oldest first, so two
 messages sent before a reply each get their own (the reply carries `replyTo`,
-the message it answered). A server notice (an account switch) answers none.
+the message it answered). On Claude Code the reply is the text Billion ends
+that message's turn with (see *Turns from Claude Code's hooks* below); on
+Codex it is a `tell_owner`. A server notice (an account switch) answers none.
 
 Under each pending message a box says where it stands, in so many words:
 
@@ -830,16 +832,24 @@ running timer ("12 s"). Steps come from two places:
   replaces the last one). Use short, owner-facing summaries of the current
   step, evidence or findings, uncertainty or blockers, and the next check
   (140 characters per update). These show in full weight.
-- **The tools Billion uses.** Every 2 seconds while Billion works on the
-  message, the server looks at Billion's screen for new tool calls (Claude
-  Code's `⏺ Bash(…)`, Codex's `• Ran …`) and adds each as a fixed phrase
-  picked by the tool's name alone: "Running a command", "Reading a file",
-  "Searching files", "Checking the job board", "Posting a card", "Reading a
-  worker's screen" and so on (`toolStep` in `server/billion-status.js`).
-  Nothing else on the line is shown: no command, arguments, output, file
-  path or contents, and none of Billion's prose or reasoning. The one
-  exception is the name of one of Billion's own notes files ("Reading
-  STATE.md"). An unknown tool, `set_status` and `tell_owner` add no step.
+- **The tools Billion uses.** On Claude Code, each tool call is a step,
+  reported by Claude Code's own hooks the moment it starts (see *Turns from
+  Claude Code's hooks* below), in the tool's own short words: a Bash call's
+  `description` ("Run the release test suite"), else the first of a few
+  input fields the tool has, after its verb ("Reading
+  ~/projects/lantern/CHANGELOG.md", "Searching for invoice_due", "Opening
+  https://…"), else a fixed phrase for a board tool ("Checking the job
+  board"). A long path shows its end ("…/billion/STATE.md"). Each line is
+  cut to 140 characters and goes through the same redaction as Billion's
+  words, plus a mask for anything that looks like a credential (a bearer
+  header, `TOKEN=…`, a URL's password, a long run of letters and digits).
+  Never a tool's output or the rest of its input. On Codex, which has no
+  hooks, the server still looks at Billion's screen every 2 seconds for new
+  tool calls (`• Ran …`) and adds each as a fixed phrase picked by the
+  tool's name alone: "Running a command", "Reading a file", "Searching
+  files" and so on (`toolStep` in `server/billion-status.js`), with nothing
+  else on the line shown but the name of one of Billion's notes files.
+  `set_status`, `tell_owner` and Claude Code's ToolSearch add no step.
   These show in italics, after Billion's own words in importance.
 
 Only the oldest waiting message gets steps; the same text twice in a row is
@@ -860,7 +870,7 @@ started, Cancel goes away; one tapped at that same moment loses to delivery
 and says "Already sent to Billion". Answers to questions and slash commands
 have no Cancel (a question's answer has Undo).
 
-When `tell_owner` binds the answer, the live box disappears immediately and
+When the reply binds the answer, the live box disappears immediately and
 its steps become a small, closed **Work details (N steps)** disclosure under
 that answer, each step with its time. An empty log adds no disclosure. The
 owner can expand it, and ordinary updates leave it expanded. The existing
@@ -884,16 +894,85 @@ as a timestamped step log, and folds under the answer as Work details.*
 **Status line.** One line in the bar at the top of both views, beside the
 *Briefing | Chat* switch (under it on a phone or a narrow pane): what Billion is doing and
 what is running, "Working: reviewing PR #120 · 3 workers running · next briefing
-3:30 pm". Billion sets its part with `set_status` (up to 140 characters;
-gone after 30 minutes without an update); the server adds "Thinking…" while
-Billion's terminal is mid-turn, the number of running workers on Billion's
-cards and the next briefing. From the moment the owner sends a message (in the
-tab or on Telegram) until its `tell_owner` reply, it says "Billion is
-working on your message…" while the CLI is working, or "Waiting for Billion
-to reply…" while it waits (for at most an hour). A disconnected browser says
-"Reconnecting…" and shows no activity until the connection returns, keeping
-each pending message and its progress box as last heard. It is
-the owner's, like the chat: sent to the owner's browser only.
+3:30 pm". Its words are whichever came last: Billion's own `set_status`
+(up to 140 characters; gone after 30 minutes without an update) or, on
+Claude Code, the newest step of the turn it is in, from its hooks ("Working:
+Pull the latest main"), cleared when the turn ends. The server adds
+"Thinking…" while Billion's terminal is mid-turn with nothing to say, the
+number of running workers on Billion's cards and the next briefing. From the
+moment the owner sends a message (in the tab or on Telegram) until its
+reply, it says "Working on your message…" while the CLI is working, or
+"Replying shortly…" while it waits (for at most an hour). A disconnected
+browser says "Reconnecting…" and shows no activity until the connection
+returns, keeping each pending message and its progress box as last heard.
+It is the owner's, like the chat: sent to the owner's browser only.
+
+**Turns from Claude Code's hooks.** A Claude Code Billion is started with
+four hooks in its `--settings` (`server/billion-hook.js`):
+`UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`. Each runs a
+small node script that reads the hook's JSON, keeps only what the server
+uses (whose turn, the tool and its one shown input value, the first 300
+characters of the prompt, and Stop's closing text; never a tool's output),
+and POSTs it to `/billion-hook` on this server. `server/billion-turns.js`
+makes turns of them:
+
+- A **turn** opens on `UserPromptSubmit` and closes on `Stop`. Claude Code
+  gives one turn's hooks one `prompt_id`, so a hook with another or with
+  none (a late or repeated one, or a file dropped into the spool) changes
+  nothing. The turn is the **owner's** when its prompt
+  is one of their messages typed in by the server (`[Owner via app] …`,
+  `[Owner via Telegram …] …`) that still waits for a reply, matched by its
+  voice `#id`, else by its words; every other turn (a cycle, a board notice,
+  an answer to a question) is a background turn.
+- Each **step** is a `PreToolUse` and its `PostToolUse` (the step log above).
+- The **reply**: on `Stop` of the owner's turn, `last_assistant_message`,
+  the text Billion ended the turn with, goes to the tab (and to Telegram on
+  the same terms as `tell_owner`) as the reply to the message that opened
+  the turn, with that message's step log as its Work details. A background
+  turn's closing text goes nowhere; Billion speaks there with `tell_owner`.
+- **One answer per message, never two.** In the owner's turn the closing
+  text is the answer. A `tell_owner` without `reply_to` during that turn is
+  shown at once but answers nothing (its result tells Billion so); if the
+  closing text then says the very same words, that bubble becomes the reply
+  instead of a second copy, and if the closing text is empty, the last such
+  bubble becomes the reply. A `tell_owner` whose `reply_to` names the
+  message answers it as before, and then the closing text is not posted.
+  Empty closing text with no `tell_owner` posts nothing: the message keeps
+  waiting, as below.
+- **A turn with no Stop** (Esc, an API error, a crash) is closed once
+  Billion has rested at its prompt for 8 seconds: no output, no dialog
+  showing, and the end of its screen without Claude Code's "esc to
+  interrupt". That is all the screen is read for. If the turn was still
+  going after all, its next tool call opens it again. Nothing is posted; the message keeps waiting (and
+  stops showing as worked on after an hour). If the Stop still comes, its
+  reply is still delivered.
+- **The hooks' token.** The script authenticates with a token of its own,
+  new at every Billion start, that only `/billion-hook` takes: it reports
+  turns and cannot call a board tool, and no agent token reaches that route.
+  It is read from `~/.agent-007/billion-hook/<port>/hook.json` (0600, folder
+  0700), never passed on the command line, where `ps` would show it. Board
+  workers' settings deny `Read`, `Edit` and `Write` under that folder, next
+  to the `gh auth` denials. (A deny rule binds Claude Code's file tools; a
+  worker's shell runs as the same user, so this is a guard rail, as for the
+  MCP configs.)
+- **Never in the way.** The script prints nothing (what a
+  `UserPromptSubmit` hook prints would join the prompt), always exits 0,
+  and gives the server 2 seconds. When it cannot reach the server, it writes
+  the payload to `~/.agent-007/billion-hook/<port>/spool/`, one file each.
+  The server takes the spool in, oldest first, before the next hook it
+  receives, every 2 seconds, and at its start before Billion is started
+  again; entries older than 24 hours are dropped. The open turn is kept in
+  `~/.agent-007/billion-turn.json`, so a spooled `Stop` still finds its turn
+  after a restart.
+- **A restart mid-turn.** A server restart stops Billion with it, so that
+  turn never gets a `Stop`. When the new Billion starts and the saved turn
+  was the owner's and never closed, the server types that message in again,
+  as it was sent, so its reply still comes.
+
+Codex as Billion is unchanged: it has no such hooks, its steps are read off
+its screen as fixed phrases, and its replies are its `tell_owner` calls.
+Board workers are unchanged too: they report steps through their board
+tools.
 
 ## Telegram
 
