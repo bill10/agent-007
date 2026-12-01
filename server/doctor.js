@@ -20,6 +20,7 @@ import { CONFIG_PATH, WORKTREE_DIR, PORT, HOST, WILDCARD_BIND_HOSTS, originHost,
 import { refreshAgentAccounts } from './agent-accounts.js';
 import { commandPath, INSTALL_HINTS } from './command-path.js';
 import { billionAgent, billionRuns } from './billion.js';
+import { billionCodexHooks, MIN_CODEX_HOOKS } from './billion-codex-hooks.js';
 import { ghAccounts, ghAccountFor, ghAgentEnv, parseGithubRemote } from './jobs.js';
 import { telegramGetMe } from './owner.js';
 import { gitExec, resolveBaseBranch, commitsNotInBase } from './git.js';
@@ -104,6 +105,9 @@ export function defaultProbes({ env = process.env, settingsLine = null, installC
     scanAgents: () => refreshAgentAccounts().then(s => s.agents),
     billionAgent: () => billionAgent(env),
     billionRuns: () => billionRuns(env),
+    // Whether this Codex takes Billion's hooks, as a start finds out: its
+    // version, its hooks feature and the hooks/list answer.
+    codexHooks: () => billionCodexHooks({ env }),
     ghAccounts,
     ghAccountFor: (repoPath) => ghAccountFor(repoPath),
     git: (args, timeout, env) => gitExec(args, { timeout, env }),
@@ -216,10 +220,19 @@ export async function checkClis(p, board) {
   });
 }
 
+// How a Billion on Codex reports its turns: through Codex's hooks (0.172+,
+// hooks feature on), or as before them, which works but is not the same as on
+// Claude Code. Nothing when Billion is off, on Claude Code or Codex is missing.
+export async function checkBillionHooks(p) {
+  if (!p.billionRuns() || p.billionAgent() !== 'codex' || !p.which('codex')) return [];
+  const can = await p.codexHooks();
+  if (can.args) return [ok(`Billion on Codex ${can.version}: its steps and replies come from Codex's hooks`)];
+  return [na(`Billion on Codex: no hooks (${can.why}), so its steps are read off its screen and it answers with tell_owner; Codex ${MIN_CODEX_HOOKS} or newer with hooks on (codex update) reports them as on Claude Code`)];
+}
+
 // fast: installed only. `gh auth status` and the account walk ask GitHub.
 export async function checkGh(p, board, origin, { fast = false, account = accountOf(p, new Map()) } = {}) {
   const gh = p.which('gh');
-  // fast: installed only. `gh auth status` and the account walk ask GitHub.
   if (gh && fast) return [ok('gh installed')];
   const github = (await Promise.all(board.repos.map(async (repo) => {
     const slug = parseGithubRemote(await origin(repo));
@@ -579,6 +592,7 @@ function checks(fast) {
     { title: 'Port', section: 'System', run: (c) => checkPort(c.p, { starting: fast }) },
     { title: 'Memory', section: 'System', run: (c) => checkMemory(c.p, c.board) },
     { title: 'Agent CLIs', section: 'Agents', run: (c) => checkClis(c.p, c.board) },
+    { title: 'Billion hooks', section: 'Agents', slow: true, run: (c) => checkBillionHooks(c.p) },
     { title: 'GitHub', section: 'GitHub', run: (c) => checkGh(c.p, c.board, c.origin, { fast, account: c.account }) },
     { title: 'Repos', section: 'Repos', slow: true, run: async (c) => (await checkRepos(c.p, c.board, c.origin, c.account)).slice(1) },
     { title: 'Stale orphans', section: 'Repos', slow: true, run: (c) => checkOrphans(c.p, c.board) },

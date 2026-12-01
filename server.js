@@ -61,6 +61,7 @@ import { comingRound } from './server/rounds.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS } from './server/billion-status.js';
 import { receiveHook, noteIdle, billionStarted, setHookToken, hookConfigPath, hookSpoolDir, currentTurn } from './server/billion-turns.js';
 import { billionHookSettings, writeHookConfig } from './server/billion-hook.js';
+import { billionCodexHooks } from './server/billion-codex-hooks.js';
 import { startModelRefresh, modelsReady, availableModels, onModelsChange } from './server/models.js';
 import { agentAccounts, setOnScan } from './server/agent-accounts.js';
 
@@ -245,11 +246,16 @@ async function killSession(sessionId, { discardChanges = false, force = false, l
 // Returns the running one if there is one. On whichever CLI billionAgent()
 // says; `handover` starts it fresh after a switch, with `carried` the mail the
 // last one had waiting.
-// Async only for the model lists its prompt names: the first discovery is
-// waited for, at most 15 s. Everything after that wait is synchronous, so two
-// starts at once still find each other's session.
+// Async only for the model lists its prompt names (the first discovery is
+// waited for, at most 15 s) and, alongside, whether a Codex Billion takes its
+// hooks (server/billion-codex-hooks.js). Everything after that wait is
+// synchronous, so two starts at once still find each other's session.
 async function startBillion({ handover = false, carried = null } = {}) {
-  const modelsIn = await modelsReady();
+  const live = [...sessions.values()].some(s => s.isBillion && !s.exited);
+  const codexHooks = !live && billionAgent() === 'codex' && commandExists('codex', process.env, process.platform, billionDir())
+    ? billionCodexHooks({ config: hookConfigPath(), spool: hookSpoolDir() }).catch((err) => ({ why: `the lookup failed: ${err.message}` }))
+    : null;
+  const [modelsIn, codexFound] = await Promise.all([modelsReady(), codexHooks]);
   for (const [id, s] of sessions) {
     if (!s.isBillion) continue;
     if (s.rotationResume) return { error: `Retry the paused ${CLI_LABEL[s.agent] || 'Claude'} conversations in Settings before starting Billion.` };
@@ -280,26 +286,37 @@ async function startBillion({ handover = false, carried = null } = {}) {
   }
   const agent = billionAgent();
   const hasCli = commandExists(agent, process.env, process.platform, dir);
-  // Claude Code reports Billion's turns through its hooks (server/billion-turns.js),
-  // with a token of their own, new for each start, in a 0600 file. Best effort:
-  // without them Billion still runs, with no steps and no reply from its turns.
+  // Billion reports its turns through its CLI's hooks (server/billion-turns.js):
+  // Claude Code's, or Codex's on a Codex new enough for them
+  // (server/billion-codex-hooks.js), with a token of their own, new for each
+  // start, in a 0600 file. Best effort: without them Billion still runs; a
+  // Claude Code one with no steps and no reply from its turns, a Codex one as
+  // before hooks (steps off its screen, replies by tell_owner).
   let hookSettings = null;
+  let codexHookArgs = null;
   // Only this start's hooks report turns: no older token stays good, and an
-  // old token's file goes (written again below for a Claude Code start).
+  // old token's file goes (written again below).
   setHookToken(null);
   try { rmSync(hookConfigPath(), { force: true }); } catch {}
   // An owner's turn the last Billion never finished (no Stop came, nor one
   // from the spool), typed in again below once the new one is up.
   const cut = currentTurn()?.replyTo || null;
-  billionStarted(agent);
-  if (hasCli && agent === 'claude') {
+  if (hasCli && agent === 'codex') {
+    codexHookArgs = codexFound?.args || null;
+    if (!codexHookArgs) console.log(`  Billion on Codex: no hooks (${codexFound?.why || 'not looked up'}); its steps are read off its screen and it answers with tell_owner`);
+  }
+  billionStarted(agent, { hooks: agent === 'claude' || !!codexHookArgs });
+  if (hasCli && (agent === 'claude' || codexHookArgs)) {
     try {
       const token = `a007h_${randomBytes(32).toString('base64url')}`;
       writeHookConfig(hookConfigPath(), { url: `${boardBaseUrl()}/billion-hook`, token });
       setHookToken(token);
-      hookSettings = billionHookSettings({ config: hookConfigPath(), spool: hookSpoolDir() });
+      if (agent === 'claude') hookSettings = billionHookSettings({ config: hookConfigPath(), spool: hookSpoolDir() });
     } catch (err) {
       console.error('Billion: could not set up its hooks; its turns will not be reported:', err.message);
+      // Without the token file, a Codex Billion's hooks would report nothing:
+      // it runs as before hooks instead.
+      if (agent === 'codex') { codexHookArgs = null; billionStarted(agent, { hooks: false }); }
     }
   }
   // With the model lists toolsFor adds, so a list that changed since the last
@@ -334,6 +351,7 @@ async function startBillion({ handover = false, carried = null } = {}) {
     charterNotice,
     models: modelsIn ? availableModels() : null,
     hookSettings,
+    codexHookArgs,
   }) : noAgentCommand(agent);
   const result = createSessionFromConfig({
     sessionId: nextSessionId(), name: BILLION_NAME, color: colorCycler.next(), command,
@@ -342,6 +360,8 @@ async function startBillion({ handover = false, carried = null } = {}) {
     skills: readFamilyMap().billion,
   }, broadcast);
   if (result.error) return result;
+  // Read by billion-turns.js reportsTurns: a Codex Billion started with hooks.
+  if (codexHookArgs) result.session.turnHooks = true;
   // Mail waits until Billion calls billion_ready: at the end of its
   // introduction, and at the start of every cycle after a restart.
   result.session.messagesHeld = true;

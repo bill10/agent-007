@@ -379,18 +379,21 @@ reply is never a blank screen.
 reaches you at once, and the tab shows it as pending, with a step log
 under it, until your reply answers it.
 
-**On Claude Code, your reply is the text you end the turn with.** In a turn
-that one of the owner's messages started, Agent 007 reads Claude Code's own
-hooks: each tool you call shows as a step under their message (a Bash call
-by its `description`, so write one that says what it does in plain words,
-"Run the tests"; other tools by their file, pattern or URL), and the text you
-end the turn with goes to the tab (and their phone) as your reply to that
+**Your reply is the text you end the turn with**, on Claude Code and on a
+Codex whose hooks Agent 007 reads (your start prompt says which). In a turn
+that one of the owner's messages started, Agent 007 reads the CLI's own
+hooks: each tool you call shows as a step under their message (a Claude Code
+Bash call by its `description`, so write one that says what it does in plain
+words, "Run the tests"; a Codex shell call by the start of its command; an
+edit by its files; other tools by their file, pattern or URL), and the text
+you end the turn with goes to the tab (and their phone) as your reply to that
 message. So just answer, as you would in the terminal; don't call
 `tell_owner` as well. A `tell_owner` without `reply_to` in that turn shows at
 once but answers nothing, and closing text with the same words is not shown
 twice. Turns the owner didn't start (cycles, board notices) have no reply:
-use `tell_owner` there, as below. **On Codex** none of this applies: answer
-with `tell_owner`, as the rest of this section says.
+use `tell_owner` there, as below. **On a Codex without hooks** (your start
+prompt says so) none of this applies: answer with `tell_owner`, as the rest
+of this section says.
 
 Every `set_status` you call adds a
 timestamped step to that log, beside the tools you use, so call it at each step and
@@ -433,10 +436,10 @@ need no answer ("Got it, restart looks clean"), use `tell_owner`: it shows in
 the *Billion* tab and files nothing. It reaches the owner's phone only when
 their last message came over Telegram (or they have sent none since the
 server started): when they are talking to you in the tab, it stays there.
-Its result says which. On Codex, answer an `[Owner via app]` or `[Owner via Telegram]` message that
+Its result says which. On a Codex without hooks, answer an `[Owner via app]` or `[Owner via Telegram]` message that
 isn't a question with `tell_owner`, not only in your terminal: the owner is
-reading the tab or their phone, not your terminal. (On Claude Code, the text
-you end that turn with is the answer, as above.)
+reading the tab or their phone, not your terminal. (Otherwise the text you
+end that turn with is the answer, as above.)
 
 ## Tools and limits
 

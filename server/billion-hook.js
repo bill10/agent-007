@@ -1,11 +1,17 @@
 #!/usr/bin/env node
-// Billion's Claude Code hooks (docs/BILLION.md, "Turns from Claude Code's hooks"): UserPromptSubmit,
-// PreToolUse, PostToolUse and Stop all run this script, which reads the hook's
+// Billion's hooks (docs/BILLION.md, "Turns from the CLI's hooks"), on Claude
+// Code and on Codex alike: UserPromptSubmit, PreToolUse, PostToolUse and Stop
+// all run this script, which reads the hook's
 // JSON on stdin, keeps the few fields the server uses (trimPayload), and POSTs
 // them to the server's /billion-hook. server/billion-turns.js makes turns,
 // steps and the reply out of them.
 //
-//   node server/billion-hook.js --config <dir>/hook.json --spool <dir>/spool
+//   node server/billion-hook.js --config <dir>/hook.json --spool <dir>/spool [--cli codex]
+//
+// Codex's payloads (test/fixtures/codex-hooks/) name the turn turn_id, not
+// prompt_id; its shell tool is "Bash" with only a command, apply_patch holds
+// the whole patch in tool_input.command, and an MCP tool is
+// mcp__<server, - as _>__<tool>. --cli codex reads them that way (trimPayload).
 //
 // It must never get in the way of Billion's turn: it prints nothing (what a
 // UserPromptSubmit hook prints joins the prompt), always exits 0, and gives
@@ -30,7 +36,7 @@ export const HOOK_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'St
 export const POST_TIMEOUT_MS = 2000;
 export const SPOOL_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Claude Code's own limit for a hook; well past POST_TIMEOUT_MS.
-const HOOK_TIMEOUT_S = 5;
+export const HOOK_TIMEOUT_S = 5;
 const MAX_STDIN = 4 * 1024 * 1024;
 // Enough of the prompt to tell an owner's message from a cycle prompt and
 // match it to the message it came from (server/billion-turns.js).
@@ -55,15 +61,52 @@ export function stepInput(tool, input) {
   return null;
 }
 
+// Codex's apply_patch: the files a patch adds, updates, deletes or moves to,
+// read off its "*** Update File: <path>" lines. Only the paths leave; never
+// the patch's lines.
+const PATCH_FILE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+export const MAX_PATCH_FILES = 20;
+export function patchFiles(patch) {
+  if (typeof patch !== 'string') return [];
+  const files = [...patch.matchAll(PATCH_FILE)].map(m => m[1].trim().slice(0, INPUT_MAX)).filter(Boolean);
+  return [...new Set(files)].slice(0, MAX_PATCH_FILES);
+}
+
+// Codex's one shown input value: a shell call's command (it has no
+// description), apply_patch's file names ({ files }), and for an MCP tool with
+// none of STEP_KEYS its first text input ({ input }), so a step says more than
+// the tool's name. Shaped as stepInput's { key, value }.
+export function codexStepInput(tool, input) {
+  if (!input || typeof input !== 'object') return null;
+  if (tool === 'apply_patch') {
+    const files = patchFiles(input.command ?? input.patch ?? input.input);
+    return files.length ? { key: 'files', value: files } : null;
+  }
+  if (tool === 'Bash' && Array.isArray(input.command)) {
+    const command = input.command.filter(a => typeof a === 'string').join(' ').trim();
+    return command ? { key: 'command', value: command.slice(0, INPUT_MAX) } : null;
+  }
+  const shown = stepInput(tool, input);
+  if (shown || !String(tool).startsWith('mcp__')) return shown;
+  const first = Object.values(input).find(v => typeof v === 'string' && v.trim());
+  return first ? { key: 'input', value: first.trim().slice(0, INPUT_MAX) } : null;
+}
+
 // What goes to the server: whose turn and which hook, the tool and its one
 // shown input value, the head of the prompt, and Stop's closing text. Never a
-// tool's result, the rest of its input, or the rest of the prompt.
-export function trimPayload(p = {}) {
+// tool's result, the rest of its input, or the rest of the prompt. Codex's
+// turn_id goes as prompt_id, its one id for a turn, and the payload says cli.
+export function trimPayload(p = {}, { cli } = {}) {
   const keep = ['hook_event_name', 'session_id', 'prompt_id', 'agent_id', 'stop_hook_active', 'tool_name', 'tool_use_id'];
   const out = Object.fromEntries(keep.filter(k => p[k] !== undefined && p[k] !== null).map(k => [k, p[k]]));
+  const codex = cli === 'codex';
+  if (codex) {
+    out.cli = 'codex';
+    if (out.prompt_id === undefined && typeof p.turn_id === 'string') out.prompt_id = p.turn_id;
+  }
   if (typeof p.prompt === 'string') out.prompt = p.prompt.slice(0, PROMPT_HEAD);
   if (typeof p.tool_name === 'string') {
-    const shown = stepInput(p.tool_name, p.tool_input);
+    const shown = codex ? codexStepInput(p.tool_name, p.tool_input) : stepInput(p.tool_name, p.tool_input);
     if (shown) out.tool_input = { [shown.key]: shown.value };
   }
   if (p.hook_event_name === 'Stop' && typeof p.last_assistant_message === 'string') {
@@ -81,9 +124,14 @@ const sq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // server/agent-mcp.js hookPath, kept here so this script, which runs on every
 // tool call, loads none of the server's modules.
 export const hookArgPath = (p, platform = process.platform) => (platform === 'win32' ? String(p).replace(/\\/g, '/') : String(p));
-export function billionHookSettings({ config, spool, node = process.execPath, script = HOOK_SCRIPT, platform = process.platform }) {
-  const command = [node, script, '--config', resolve(config), '--spool', resolve(spool)]
+// The hook's command line. The same for every start on one port (a Codex
+// hook's trust hash covers it, server/billion-codex-hooks.js).
+export function billionHookCommand({ config, spool, node = process.execPath, script = HOOK_SCRIPT, platform = process.platform, cli = null }) {
+  return [node, script, '--config', resolve(config), '--spool', resolve(spool), ...(cli ? ['--cli', cli] : [])]
     .map(p => (p.startsWith('--') ? p : hookArgPath(p, platform))).map(sq).join(' ');
+}
+export function billionHookSettings(opts) {
+  const command = billionHookCommand(opts);
   const entry = (matcher) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }] }];
   return { hooks: { UserPromptSubmit: entry(), PreToolUse: entry('*'), PostToolUse: entry('*'), Stop: entry() } };
 }
@@ -151,7 +199,7 @@ export async function runHook(argv, stdin) {
   const arg = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
   let payload;
   try {
-    payload = trimPayload(JSON.parse(stdin.subarray(0, MAX_STDIN).toString('utf8')));
+    payload = trimPayload(JSON.parse(stdin.subarray(0, MAX_STDIN).toString('utf8')), { cli: arg('--cli') });
   } catch { return 'unreadable'; }
   if (!HOOK_EVENTS.includes(payload.hook_event_name)) return 'ignored';
   let config = null;

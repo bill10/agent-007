@@ -4,15 +4,16 @@
 // The step log under the owner's pending message holds two kinds of step,
 // each { text, at, kind }: Billion's own set_status lines (kind 'status'),
 // and the tools it is using (kind 'tool'). On Claude Code those come from its
-// hooks (server/billion-turns.js): each tool call's own short description.
-// On Codex, which has no hooks, they are read off its screen, and a tool step
+// hooks (server/billion-turns.js): each tool call's own short description;
+// on Codex 0.172+ from Codex's hooks the same way. On an older Codex, with no
+// hooks, they are read off its screen, and a tool step
 // is only ever one of the fixed phrases in toolStep ("Running a command",
 // "Checking the job board"): the tool's name picks the phrase, and nothing
 // of its arguments, output or Billion's reasoning gets through. The steps
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
-import { currentStep, ownerTurnMessage } from './billion-turns.js';
+import { currentStep, ownerTurnMessage, reportsTurns } from './billion-turns.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
@@ -113,8 +114,9 @@ export const STEP_TICK_MS = 2000;
 export function noteScreenSteps(now = Date.now()) {
   const { billion } = facts() || {};
   // At its prompt Billion makes no steps, so chat.json is not even read. A
-  // Claude Code Billion reports its steps through its hooks instead.
-  if (!billion || billion.exited || billion.state !== 'WORKING' || billion.agent === 'claude') return [];
+  // Billion with hooks (Claude Code, a Codex new enough) reports its steps
+  // through them instead.
+  if (!billion || billion.exited || billion.state !== 'WORKING' || reportsTurns(billion)) return [];
   const first = pendingOwnerMessages()[0];
   for (const id of seen.keys()) if (id !== first?.id) seen.delete(id);
   if (!first || first.queued) return [];

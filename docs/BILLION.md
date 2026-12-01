@@ -861,9 +861,9 @@ held for a briefing: it goes to Billion's terminal as soon as Billion rests at
 its prompt. Each message stays *pending* ("waiting
 for Billion…") until Billion's reply answers it, oldest first, so two
 messages sent before a reply each get their own (the reply carries `replyTo`,
-the message it answered). On Claude Code the reply is the text Billion ends
-that message's turn with (see *Turns from Claude Code's hooks* below); on
-Codex it is a `tell_owner`. A server notice (an account switch) answers none.
+the message it answered). The reply is the text Billion ends that message's
+turn with, on Claude Code and on Codex (see *Turns from the CLI's hooks*
+below); on a Codex too old for hooks it is a `tell_owner`. A server notice (an account switch) answers none.
 
 **The placeholder reply.** Chat apps show "typing…" where the reply will be,
 and so does the tab. As soon as the owner sends a message, a quiet bubble
@@ -911,9 +911,9 @@ on the placeholder, it is still open on the reply. Steps come from two places:
   replaces the last one). Use short, owner-facing summaries of the current
   step, evidence or findings, uncertainty or blockers, and the next check
   (140 characters per update). These show in full weight.
-- **The tools Billion uses.** On Claude Code, each tool call is a step,
-  reported by Claude Code's own hooks the moment it starts (see *Turns from
-  Claude Code's hooks* below), in the tool's own short words: a Bash call's
+- **The tools Billion uses.** On both CLIs, each tool call is a step,
+  reported by the CLI's own hooks the moment it starts (see *Turns from
+  the CLI's hooks* below), in the tool's own short words: a Bash call's
   `description` ("Run the release test suite"), else the first of a few
   input fields the tool has, after its verb ("Reading
   ~/projects/lantern/CHANGELOG.md", "Searching for invoice_due", "Opening
@@ -922,9 +922,15 @@ on the placeholder, it is still open on the reply. Steps come from two places:
   cut to 140 characters and goes through the same redaction as Billion's
   words, plus a mask for anything that looks like a credential (a bearer
   header, `TOKEN=…`, a URL's password, a long run of letters and digits).
-  Never a tool's output or the rest of its input. On Codex, which has no
-  hooks, the server still looks at Billion's screen every 2 seconds for new
-  tool calls (`• Ran …`) and adds each as a fixed phrase picked by the
+  Never a tool's output or the rest of its input. Codex has no description
+  on a shell call, so its step is the start of the command, `sh -c` wrapper
+  off, first line, cut to 80 characters and masked the same way ("Running gh
+  run list --limit 3"); an `apply_patch` is "Editing" its files ("Editing
+  STATE.md, notes/plan.md and 2 more", read off the patch's file lines,
+  never its contents); an MCP tool is its fixed phrase or name plus its main
+  input ("Checking the job board: review"). On a Codex too old for hooks
+  (before 0.172, or with its `hooks` feature off), the server still looks at
+  Billion's screen every 2 seconds for new tool calls (`• Ran …`) and adds each as a fixed phrase picked by the
   tool's name alone: "Running a command", "Reading a file", "Searching
   files" and so on (`toolStep` in `server/billion-status.js`), with nothing
   else on the line shown but the name of one of Billion's notes files.
@@ -976,9 +982,11 @@ Billion's side of the thread, and folds under the answer as Work details.*
 *Briefing | Chat* switch (under it on a phone or a narrow pane): what Billion is doing and
 what is running, "Working: reviewing PR #120 · 3 workers running · next briefing
 3:30 pm". Its words are whichever came last: Billion's own `set_status`
-(up to 140 characters; gone after 30 minutes without an update) or, on
-Claude Code, the newest step of the turn it is in, from its hooks ("Working:
-Pull the latest main"), cleared when the turn ends. The server adds
+(up to 140 characters; gone after 30 minutes without an update) or the
+newest step of the turn it is in, from its CLI's hooks, on Claude Code and on
+Codex alike ("Working: Pull the latest main"), cleared when the turn ends.
+Both CLIs are on hooks now; only a Codex too old for them (see below) still
+has its steps read off its screen. The server adds
 "Thinking…" while Billion's terminal is mid-turn with nothing to say, the
 number of running workers on Billion's cards and the next briefing. From the
 moment the owner sends a message (in the tab or on Telegram) until its
@@ -988,8 +996,9 @@ browser says "Reconnecting…" and shows no activity until the connection
 returns, keeping each pending message and its placeholder reply as last heard.
 It is the owner's, like the chat: sent to the owner's browser only.
 
-**Turns from Claude Code's hooks.** A Claude Code Billion is started with
-four hooks in its `--settings` (`server/billion-hook.js`):
+**Turns from the CLI's hooks.** Billion is started with four hooks, on
+Claude Code in its `--settings` and on Codex as `-c` flags (see *Codex*
+below), both running the same script (`server/billion-hook.js`):
 `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`. Each runs a
 small node script that reads the hook's JSON, keeps only what the server
 uses (whose turn, the tool and its one shown input value, the first 300
@@ -998,7 +1007,8 @@ and POSTs it to `/billion-hook` on this server. `server/billion-turns.js`
 makes turns of them:
 
 - A **turn** opens on `UserPromptSubmit` and closes on `Stop`. Claude Code
-  gives one turn's hooks one `prompt_id`, so a hook with another or with
+  gives one turn's hooks one `prompt_id` (Codex a `turn_id`, which the
+  script sends as `prompt_id`), so a hook with another or with
   none (a late or repeated one, or a file dropped into the spool) changes
   nothing. The turn is the **owner's** when its prompt
   is one of their messages typed in by the server (`[Owner via app] …`,
@@ -1024,8 +1034,10 @@ makes turns of them:
   waiting, as below.
 - **A turn with no Stop** (Esc, an API error, a crash) is closed once
   Billion has rested at its prompt for 8 seconds: no output, no dialog
-  showing, and the end of its screen without Claude Code's "esc to
-  interrupt". That is all the screen is read for. If the turn was still
+  showing, and the end of its screen without the CLI's "esc to interrupt"
+  (on Codex, its last synchronized frame, the pane as it is now, since its
+  raw output keeps status rows it has since cleared). That is all the screen
+  is read for. If the turn was still
   going after all, its next tool call opens it again. Nothing is posted; the message keeps waiting,
   marked `noReply` so the tab drops its placeholder and shows it as "no
   reply" (and it stops showing as waiting after an hour). If the Stop still comes, its
@@ -1053,12 +1065,34 @@ makes turns of them:
   was the owner's and never closed, the server types that message in again,
   as it was sent, so its reply still comes.
 
-Codex as Billion is unchanged: it has no such hooks, its steps are read off
-its screen as fixed phrases, and its replies are its `tell_owner` calls.
-Its placeholder reply works the same way, with its `set_status` words and
-screen steps as the line, until the `tell_owner` that answers the message.
-Board workers are unchanged too: they report steps through their board
-tools.
+**Codex.** A Codex Billion gets the same four hooks as `-c` flags on its
+command line (`server/billion-codex-hooks.js`), the way a Codex worker gets
+its `PermissionRequest` hook (see *Codex hook trust*): `hooks.UserPromptSubmit`,
+`hooks.PreToolUse`, `hooks.PostToolUse` and `hooks.Stop`, each running
+`node server/billion-hook.js --config … --spool … --cli codex`, then
+`hooks.state` with each hook's trusted hash, so Codex runs them without
+asking and nothing is written to `~/.codex`. The hashes come from `codex
+app-server` `hooks/list` with the same flags, at each Codex Billion start,
+and only when it lists exactly those four session-flags hooks (keys
+`/<session-flags>/config.toml:<event>:0:0`). Same token file, spool, 24-hour
+replay and turn rules as above. `--cli codex` tells the script to read
+Codex's payloads (from a captured run; `test/fixtures/codex-hooks/`): the
+turn is `turn_id`, the shell tool is `Bash` with only a `command`,
+`apply_patch` carries the whole patch in `tool_input.command`, an MCP tool is
+`mcp__<server, - as _>__<tool>`, and `Stop` carries `last_assistant_message`
+as on Claude Code. Billion's start prompt says that its closing text is the
+reply.
+
+**A Codex too old for hooks** (before 0.172 by `codex --version`, its
+`hooks` feature off in `codex features list`, or a `hooks/list` that does not
+show the four hooks) keeps the old way: no hooks are passed, its steps are
+read off its screen as fixed phrases, and its replies are its `tell_owner`
+calls (its start prompt says so). Its placeholder reply works the same way,
+with its `set_status` words and screen steps as the line, until the
+`tell_owner` that answers the message. The server log says why at start, and
+`agent007 doctor` says which way a Codex Billion reports its turns. Board
+workers, Claude Code and Codex alike, are unchanged: they report steps
+through their board tools.
 
 ## Telegram
 
