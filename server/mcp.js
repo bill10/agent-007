@@ -270,8 +270,8 @@ export const FINISH_JOB_TOOL = {
   description:
     'Report that the job-board job you were dispatched to do is finished, which '
     + 'moves its card to Review. Only for an agent the board dispatched, and only '
-    + 'once the work is done. If the job requires a pull request, run your ship skill (/ship, or $ship in Codex) first, '
-    + 'wait for it to open the PR, and pass its URL as pr_url. If it does not, pass '
+    + 'once the work is done. If the job requires a pull request, open it first the way your prompt says '
+    + '(the ship skill, or gh pr create when there is none) and pass its URL as pr_url. If it does not, pass '
     + 'a summary of what you did or found — that is what the reviewer reads. A local job '
     + '(your prompt says so) passes a summary only, with everything committed on its branch and nothing pushed.',
   inputSchema: {

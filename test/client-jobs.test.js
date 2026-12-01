@@ -394,14 +394,18 @@ describe('a local job (no GitHub)', () => {
 });
 
 describe('a card whose CLI has no ship skill', () => {
-  it('says so, naming the CLI and gstack', () => {
+  it('notes quietly that the worker opens the PR with gh, naming the CLI in the tooltip', () => {
     handleJobsList({ jobs: [JOB({ noShipSkill: 'codex' })], settings: {} });
-    expect(document.querySelector('.job-card .job-card-error').textContent).toMatch(/^Codex has no ship skill, so the job can't open a pull request; install gstack/);
+    const note = document.querySelector('.job-card .job-card-note');
+    expect(note.textContent).toBe('opens its PR with gh');
+    expect(note.title).toMatch(/^Codex has no ship skill here/);
+    expect(note.title).toContain('gh pr create');
+    expect(document.querySelector('.job-card .job-card-error')).toBeNull();
   });
 
   it('drops it once the card has its pull request', () => {
     handleJobsList({ jobs: [JOB({ noShipSkill: 'claude', prUrl: 'https://github.com/o/r/pull/4', prNumber: 4 })], settings: {} });
-    expect(document.querySelector('.job-card .job-card-error')).toBeNull();
+    expect(document.querySelector('.job-card .job-card-note')).toBeNull();
   });
 });
 
