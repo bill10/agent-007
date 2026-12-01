@@ -20,6 +20,7 @@ import { fileURLToPath } from 'url';
 import { configDir } from './settings.js';
 
 const require = createRequire(import.meta.url);
+const APP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const here = dirname(fileURLToPath(import.meta.url));
 
 export const SETUP_COMMAND = 'agent007 install --voice';
@@ -84,15 +85,24 @@ export function defaultSpeed(env = process.env) {
 
 // Where kokoro-js is installed, or null (only a missing `npm install` leaves it out).
 export function kokoroPackage() {
-  try { return require.resolve('kokoro-js'); } catch { return null; }
+  try { return require.resolve('kokoro-js'); } catch {}
+  // Node remembers a miss for the life of the process: one installed since
+  // (install --voice, with this server running) is found on disk. The worker
+  // is a fresh process, so it loads it.
+  const installed = join(APP_ROOT, 'node_modules', 'kokoro-js', 'package.json');
+  return existsSync(installed) ? installed : null;
 }
 
+// kokoro-js is an optional dependency: a failed onnxruntime-node install (its
+// Linux CUDA download) never blocks installing Agent 007; install --voice
+// installs it, with that download skipped.
+export const runtimeLine = (what) => `${what} needs Kokoro's runtime (the kokoro-js package) on the computer running Agent 007: run \`${SETUP_COMMAND}\` there.`;
 export const missingLine = (what) => `${what} needs the Kokoro voice model on the computer running Agent 007: run \`${SETUP_COMMAND}\` there.`;
 
 // { root, dtype } when kokoro-js and a model are here, else { missing }:
 // one line saying what and how.
 export function kokoroSetup(env = process.env, pkg = kokoroPackage()) {
-  if (!pkg) return { missing: 'Speaking needs the kokoro-js package: run `npm install` in Agent 007\'s folder.' };
+  if (!pkg) return { missing: runtimeLine('Speaking') };
   const dir = kokoroModelDir(env);
   const pick = KOKORO_MODELS.find(m => existsSync(join(dir, m.file)));
   if (!pick || KOKORO_FILES.some(f => !existsSync(join(dir, f)))) return { missing: missingLine('Speaking') };

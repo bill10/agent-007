@@ -277,9 +277,9 @@ describe('a reply\'s audio', () => {
     expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: line, noTts: true });
     expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: null, ttsMissing: line });
     expect(tools.said).toEqual([]);
-    // Without the kokoro-js package itself, the fix is `npm install`, not the model.
-    speaker.missing = 'Speaking needs the kokoro-js package: run `npm install` in Agent 007\'s folder.';
-    const pkgLine = 'Talking needs the kokoro-js package: run `npm install` in Agent 007\'s folder.';
+    // Without the kokoro-js package itself, it says so: the runtime, not the model.
+    speaker.missing = 'Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.';
+    const pkgLine = 'Talking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.';
     expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: pkgLine, noTts: true });
     expect(talkSetup(ENV)).toMatchObject({ tts: null, ttsMissing: pkgLine });
     speaker.missing = null;

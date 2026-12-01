@@ -12,6 +12,7 @@
 import { createHash } from 'crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { configDir, tilde } from './settings.js';
@@ -26,6 +27,8 @@ const WHISPER_NAMES = ['whisper-cli', 'whisper-cpp', 'main'];
 const modelUrl = (file) => `https://huggingface.co/${REPO}/resolve/main/${file}`;
 export const kokoroUrl = (file) => `https://huggingface.co/${KOKORO_REPO}/resolve/${KOKORO_REVISION}/${file}`;
 const TEMPLATE = new URL('../.env.example', import.meta.url);
+const APP_ROOT = fileURLToPath(new URL('..', import.meta.url));
+const KOKORO_JS = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8')).optionalDependencies?.['kokoro-js'] || 'latest';
 const TEST_SENTENCE = 'Testing one two three.';
 
 // 1 s of 16 kHz mono silence: enough to prove whisper loads the model.
@@ -162,6 +165,32 @@ async function kokoroPublished(ctx) {
 }
 
 // Step 3: the Kokoro voice model on disk, or null.
+// Step 3: kokoro-js, Kokoro's runtime, when npm left it out (an optional
+// dependency: onnxruntime-node's install fails where its Linux CUDA download
+// does). Installed into Agent 007's folder with that download skipped: Kokoro
+// runs on the CPU runtime the package ships. true when it is there.
+const kokoroPkg = (ctx) => ('pkg' in ctx ? ctx.pkg : kokoroPackage());
+async function kokoroRuntime(ctx) {
+  if (kokoroPkg(ctx)) return true;
+  if (!ctx.yes) {
+    if (!ctx.tty) { ctx.err('! Not installing kokoro-js (Kokoro\'s runtime, ~380 MB with onnxruntime) without a confirmation. Run this in a terminal, or add --yes.'); return false; }
+    const ok = (await ctx.ask(`Install kokoro-js ${KOKORO_JS}, Kokoro's runtime (~380 MB with onnxruntime, from npm), into ${tilde(APP_ROOT)}? [Y/n] `)).trim().toLowerCase();
+    if (ok.startsWith('n')) { ctx.log('Skipped installing kokoro-js.'); return false; }
+  }
+  // A clone keeps its dev tools; an installed copy has none to keep.
+  const clone = existsSync(join(APP_ROOT, '.git'));
+  const args = ['install', '--no-save', '--no-audit', '--no-fund', ...(clone ? [] : ['--omit=dev']), `kokoro-js@${KOKORO_JS}`];
+  ctx.log(`Installing kokoro-js ${KOKORO_JS} (onnxruntime's CUDA download skipped)…`);
+  const r = await ctx.run('npm', args, { cwd: APP_ROOT, env: { ...ctx.env, ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip' }, timeout: 15 * 60_000 });
+  if (r.code || !kokoroPkg(ctx)) {
+    const why = (r.stderr || '').trim().split('\n').filter(Boolean).pop() || (r.code ? `exit ${r.code}` : 'it is still not found');
+    ctx.err(`✗ Could not install kokoro-js: ${why}. In ${tilde(APP_ROOT)}, run: ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install --no-save kokoro-js@${KOKORO_JS}`);
+    return false;
+  }
+  ctx.log(`✓ Installed kokoro-js ${KOKORO_JS}.`);
+  return true;
+}
+
 async function kokoroModel(ctx) {
   const dir = kokoroModelDir(ctx.env);
   const have = KOKORO_MODELS.find(m => existsSync(join(dir, m.file)));
@@ -273,7 +302,7 @@ export async function setupVoice(ctx, server = {}) {
     ctx.err(`! Hearing is not set up yet: no whisper.cpp model. Run ${ctx.cmd('install --voice')} again.`);
     code = 1;
   }
-  const spoken = (await kokoroModel(ctx)) ? await verifyKokoro(ctx) : null;
+  const spoken = (await kokoroRuntime(ctx)) && (await kokoroModel(ctx)) ? await verifyKokoro(ctx) : null;
   if (!spoken) {
     ctx.err(`! Speaking is not set up yet: no working Kokoro voice model. Run ${ctx.cmd('install --voice')} again.`);
     code = 1;

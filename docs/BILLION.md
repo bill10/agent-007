@@ -1425,6 +1425,14 @@ agent007 install --all     # both, no questions (--yes accepts the default model
   revision to `~/.agent-007/models/kokoro/` after you confirm, and checks
   every file against the size and sha256 Hugging Face publishes; a broken
   download is never kept. The voices ship inside kokoro-js.
+- **kokoro-js is optional**: npm installs it with Agent 007 where it can, but
+  a failed install of its onnxruntime-node (whose install script downloads
+  CUDA binaries from GitHub on Linux x64, and fails where that download does)
+  never blocks installing Agent 007: npm leaves it out, and voice then says it
+  needs Kokoro's runtime. `install --voice` installs it into Agent 007's folder
+  (it asks first; about 380 MB with onnxruntime) with
+  `ONNXRUNTIME_NODE_INSTALL_CUDA=skip`, since Kokoro runs on the CPU runtime
+  the package ships.
 - **Checked at the end**: Kokoro says a test sentence and whisper.cpp
   transcribes it ("heard Kokoro say: Testing 1 2 3"), then it offers to
   restart a running server (Kokoro itself is found without a restart). Each

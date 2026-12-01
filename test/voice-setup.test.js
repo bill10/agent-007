@@ -88,7 +88,7 @@ describe('setupVoice', () => {
     expect(text(broken)).toMatch(/silent test clip/);
     const nopkg = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, pkg: null });
     expect(await setupVoice(nopkg)).toBe(1);
-    expect(text(nopkg)).toMatch(/kokoro-js package: run `npm install`/);
+    expect(text(nopkg)).toMatch(/✗ Could not install kokoro-js: it is still not found\. In .*, run: ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install --no-save kokoro-js@1\.2\.1/);
     removeTempDir(bad.home); removeTempDir(broken.home); removeTempDir(nopkg.home);
   });
 
@@ -173,6 +173,24 @@ describe('setupVoice', () => {
     expect(restarted).toBe(1);
     expect(text(n)).toContain('agent007 restart');
     removeTempDir(c.home); removeTempDir(n.home);
+  });
+
+  it('without kokoro-js (left out by npm), asks, then installs it into Agent 007\'s folder with onnxruntime\'s CUDA download skipped', async () => {
+    const runs = [];
+    const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], answers: ['', '', 'y', '', ''], pkg: null });
+    c.run = async (cmd, args, opts = {}) => { runs.push({ cmd, args, opts }); if (cmd === 'npm') c.pkg = '/now/kokoro-js'; return { code: 0, stdout: cmd === 'whisper-cli' ? 'hello\n' : '', stderr: '' }; };
+    expect(await setupVoice(c)).toBe(0);
+    expect(c.asked[2]).toMatch(/Install kokoro-js 1\.2\.1, Kokoro's runtime \(~380 MB with onnxruntime, from npm\), into .*\? \[Y\/n\]/);
+    const npm = runs.find(r => r.cmd === 'npm');
+    expect(npm.args).toEqual(expect.arrayContaining(['install', '--no-save', 'kokoro-js@1.2.1']));
+    expect(npm.opts.env.ONNXRUNTIME_NODE_INSTALL_CUDA).toBe('skip');
+    expect(text(c)).toMatch(/✓ Installed kokoro-js 1\.2\.1[\s\S]*Kokoro ran the model/);
+    // Declined: nothing installed, and it says speaking is not set up.
+    const no = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], answers: ['', '', 'n'], pkg: null });
+    expect(await setupVoice(no)).toBe(1);
+    expect(no.calls.some(x => x.startsWith('npm'))).toBe(false);
+    expect(text(no)).toMatch(/Skipped installing kokoro-js[\s\S]*Speaking is not set up yet/);
+    removeTempDir(c.home); removeTempDir(no.home);
   });
 
   it('a failed ffmpeg conversion falls back to the silent clip, never blaming the whisper model', async () => {

@@ -10,6 +10,7 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import {
   kokoroProcess, createTts, kokoroSetup, ttsState, wavFromFloat, joinWavs, kokoroModelDir, KOKORO_FILES, VOICES, SPEEDS,
@@ -108,7 +109,7 @@ describe('the speaker', () => {
     const env = { AGENT007_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'a007-tts-empty-')) };
     const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
     expect(kokoroSetup(env, '/pkg')).toEqual({ missing: line });
-    expect(kokoroSetup(env, null).missing).toMatch(/kokoro-js package: run `npm install`/);
+    expect(kokoroSetup(env, null).missing).toBe('Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.');
     const t = createTts({ env, pkg: '/pkg', worker: WORKER, log: quiet });
     made.push(t);
     expect(await t.speak('Hello.')).toEqual({ error: line, status: 503, noTts: true });
@@ -223,7 +224,7 @@ describe('the /api/voice routes', () => {
 });
 
 describe('gone for good', () => {
-  const root = new URL('../', import.meta.url).pathname;
+  const root = fileURLToPath(new URL('../', import.meta.url));
   const files = (d, ext) => readdirSync(join(root, d), { recursive: true }).map(f => join(root, d, f)).filter(f => ext.test(f) && statSync(f).isFile());
 
   it('no SpeechRecognition or speechSynthesis anywhere in public/', () => {
