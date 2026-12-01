@@ -16,7 +16,7 @@ vi.mock('../server/command-path.js', async (orig) => ({
 const { createSessionFromConfig } = await import('../server/pty.js');
 const { setCodexHookHash, mcpConfigPath } = await import('../server/agent-mcp.js');
 
-const SECRETS = { TELEGRAM_BOT_TOKEN: '123:fake', TELEGRAM_CHAT_ID: '42', WHISPER_MODEL: '/m.bin', SAY_VOICE: 'Ava' };
+const SECRETS = { TELEGRAM_BOT_TOKEN: '123:fake', TELEGRAM_CHAT_ID: '42', WHISPER_MODEL: '/m.bin', KOKORO_VOICE: 'af_bella' };
 const KEPT = { CODEX_HOME: '/tmp/codex-home', CLAUDE_CONFIG_DIR: '/tmp/claude-config' };
 
 let n = 0;

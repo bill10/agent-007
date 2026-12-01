@@ -1,116 +1,69 @@
-// Voice input — dictate into the active terminal via the Web Speech API.
-// Finalized speech is sent as pty-input (exactly like typing); nothing is
-// auto-submitted — the user still presses Enter to send the prompt. The same
-// mic, with the same limits, can dictate into another target instead: the
-// Billion tab's text box passes its own (see waiting.js), and one mic runs at
-// a time, whichever target it serves. Note that
-// transcripts are keystrokes: a raw-mode program at the prompt (a pager, a
-// y/n confirmation) reacts to them like typing, so the mic is deliberately
-// bounded — it stops on silence, on session switch or end, on a hidden tab,
-// and at an absolute session cap.
+// Voice input: dictate into the active terminal, heard on the computer
+// running Agent 007. The voice detector (Silero VAD, served by this app from
+// /vendor, the same one Talk to Billion uses) finds each stretch of speech in
+// the browser, and whisper.cpp transcribes it there (POST /api/voice/transcribe):
+// no audio goes anywhere else. Each transcript is sent as pty-input (exactly
+// like typing); nothing is auto-submitted — the user still presses Enter. The
+// same mic, with the same limits, can dictate into another target instead:
+// the Billion tab's text box passes its own (see waiting.js), and one mic runs
+// at a time, whichever target it serves. Without whisper.cpp (or its model)
+// there, the mic says so in one line with the setup command and does nothing
+// else. Transcripts are keystrokes: a raw-mode program at the prompt (a pager,
+// a y/n confirmation) reacts to them like typing, so the mic is deliberately
+// bounded — it stops after a minute with nothing heard, on session switch or
+// end, on a hidden tab, and at an absolute session cap.
 import { agents, activeSessionId, canControlAgent } from './state.js';
 import { send } from './ws.js';
+import { authHeaders } from './auth.js';
 
 const LISTENING_LABEL = 'Listening…';
-const FLASH_HIDE_MS = 4000;
-const RESTART_DELAY_MS = 250;
-// Browsers end a recognition session after a few seconds of silence and we
-// restart it. 8 consecutive sessions with no *delivered* speech ≈ a minute of
-// silence (or ~2s of abort ping-pong with another tab using the mic) — stop
-// instead of keeping a hot mic forever. Ambient noise can still produce
-// results, so an absolute wall-clock cap backs this up.
-const SILENT_RESTART_LIMIT = 8;
-const SESSION_MAX_MS = 5 * 60 * 1000;
-// The indicator pill shows the tail of the interim transcript — the words
-// being spoken now — not the head.
-const INTERIM_TAIL_CHARS = 80;
+const TRANSCRIBING_LABEL = 'Transcribing…';
+const FLASH_HIDE_MS = 6000;
+// A minute with no delivered speech stops the mic, and so does the absolute
+// cap: ambient noise can still be "speech" to the detector.
+export const SILENCE_MS = 60 * 1000;
+export const SESSION_MAX_MS = 5 * 60 * 1000;
+// With user accounts on, /api/voice is behind login: the bearer token too.
+const headers = () => ({ ...authHeaders(), 'X-Agent007-Voice': '1' });
+const SAMPLE_RATE = 16000;
+// The silence that ends a stretch of speech, which is then transcribed at once.
+const SEGMENT_SILENCE_MS = 700;
+const MIC = { channelCount: 1, echoCancellation: true, autoGainControl: true, noiseSuppression: true };
 
-// User intent: mic toggled on. The browser stops recognition on its own after
-// silence, so onend restarts it while this stays true.
+// User intent: mic toggled on.
 let listening = false;
-let recognition = null;
-let silentRestarts = 0;
+let vad = null;
+let stream = null;
 let sessionStart = 0;
+let silenceTimer = null;
+let capTimer = null;
 let flashTimer = null;
-// Bumped on every toggle-on; async permission callbacks compare against it so
-// a stop → quick re-toggle can't leave two recognition sessions running.
+let uploads = 0;
+// Bumped on every toggle; async steps compare against it so a stop → quick
+// re-toggle can't leave two detectors running or deliver stale speech.
 let voiceGen = 0;
-// True after getUserMedia has succeeded once: later toggles skip the prime
-// (each acquire/release cycle costs 100-500ms of dead latency before speech).
-// Invalidated when recognition hits a permission/hardware error so a revoked
-// mic re-enters the honest getUserMedia-first flow instead of fast-pathing
-// into recording signals that instantly die.
-let micPrimed = false;
 // True once beginListening() turned the recording signals on — gates the
-// "Voice input stopped" announcement so a cancelled permission phase doesn't
-// announce a stop for a session that never started.
+// "Voice input stopped" announcement so a cancelled start doesn't announce a
+// stop for a session that never started.
 let signalsOn = false;
 // Where the mic's speech goes: TERMINAL, or a target another module passed
 // to toggleVoice. Kept after a stop so its last notice can still be shown.
 let target = null;
 
-function recognitionCtor() {
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
+// --- Pure helpers, exported for tests ---
 
 // Collapse whitespace and separate consecutive utterances with a space.
-// Exported for tests.
 export function normalizeTranscript(text) {
   const t = String(text).replace(/\s+/g, ' ').trim();
   return t ? t + ' ' : '';
 }
 
 // Append a finalized transcript chunk to text already in a box, with one
-// space between them. Exported for tests.
+// space between them.
 export function appendTranscript(current, text) {
   const before = String(current ?? '');
   if (!text) return before;
   return before && !/\s$/.test(before) ? `${before} ${text}` : before + text;
-}
-
-// --- Pure recognition-event logic, exported for tests. The Speech API event
-// handlers below stay thin shells over these so the mic's safety bookkeeping
-// (silence budget, session cap, error mapping) is unit-testable in node. ---
-
-// Split one recognition result batch into normalized finalized chunks and the
-// concatenated interim text.
-export function collectResults(results, startIndex) {
-  const finals = [];
-  let interim = '';
-  for (let i = startIndex; i < results.length; i++) {
-    const result = results[i];
-    if (result.isFinal) {
-      const text = normalizeTranscript(result[0].transcript);
-      if (text) finals.push(text);
-    } else {
-      interim += result[0].transcript;
-    }
-  }
-  return { finals, interim };
-}
-
-// The indicator pill shows the words being spoken NOW — the tail, not the head.
-export function interimTail(interim) {
-  return interim.length > INTERIM_TAIL_CHARS ? '…' + interim.slice(-INTERIM_TAIL_CHARS) : interim;
-}
-
-// Map a SpeechRecognition error code to a user-facing message, or null for
-// codes that are part of normal operation (silence timeouts, our own abort()).
-export function recognitionErrorMessage(code) {
-  if (code === 'no-speech' || code === 'aborted') return null;
-  if (code === 'not-allowed' || code === 'service-not-allowed') {
-    return 'Microphone access denied — allow it in your browser settings';
-  }
-  if (code === 'audio-capture') return 'No microphone found';
-  return `Voice input error: ${code}`;
-}
-
-// Decide what a recognition end means: give up after the silence budget is
-// spent ('pause'), enforce the absolute session cap ('expire'), else 'restart'.
-export function onEndAction(restarts, elapsedMs) {
-  if (restarts >= SILENT_RESTART_LIMIT) return 'pause';
-  if (elapsedMs > SESSION_MAX_MS) return 'expire';
-  return 'restart';
 }
 
 // Map a getUserMedia rejection name to actionable guidance. Only permission
@@ -124,21 +77,68 @@ export function mediaErrorMessage(name) {
   return 'Microphone access denied — allow it in your browser settings, then click the mic again';
 }
 
+// 16 kHz float samples → a 16-bit mono WAV file, what whisper.cpp reads.
+export function encodeWav(samples, rate = SAMPLE_RATE) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const str = (at, s) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return buf;
+}
+
+// --- The voice detector, shared with Talk to Billion ---
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`could not load ${src}`));
+    document.head.appendChild(s);
+  });
+}
+
+// The detector's scripts, from this app (never a CDN). Resolves window.vad.
+export async function loadVad() {
+  if (!window.ort) await loadScript('/vendor/ort/ort.wasm.min.js');
+  if (!window.vad) await loadScript('/vendor/vad/bundle.min.js');
+  return window.vad;
+}
+
+// What the computer running Agent 007 can hear with: { stt, sttMissing }.
+async function hearing() {
+  try {
+    const res = await fetch('/api/voice', { headers: headers() });
+    if (res.ok) return await res.json();
+  } catch {}
+  return null;
+}
+
+// --- The indicator ---
+
 function micBtn() { return target ? target.button() : null; }
 
 // Screen-reader announcements go to an always-rendered visually-hidden live
 // region — the visual pill toggles display:none, which most screen readers
-// won't announce, and per-interim rewrites would be announcement spam anyway.
-// Only discrete transitions (started / stopped / errors) are announced.
+// won't announce. Only discrete transitions (started / stopped / errors) are
+// announced.
 function announce(text) {
   const el = document.getElementById('voice-status');
   if (el) el.textContent = text;
 }
 
-// Indicator pill: cached element + last-rendered state so per-interim-result
-// updates skip redundant style/layout work. kind: 'live' shows the recording
-// dot; 'notice' and 'error' hide it (the mic is off — a pulsing red dot would
-// be an inverted privacy signal).
+// Indicator pill: cached last-rendered state so repeated updates skip
+// redundant style work. kind: 'live' shows the recording dot; 'notice' and
+// 'error' hide it (the mic is off — a pulsing red dot would be an inverted
+// privacy signal).
 let indicatorLast = null;
 
 function indicator(t = target) {
@@ -175,11 +175,13 @@ function flashIndicator(text, kind) {
 
 function showError(text) { flashIndicator(text, 'error'); }
 
+const liveLabel = () => (uploads ? TRANSCRIBING_LABEL : LISTENING_LABEL);
+
+// --- Targets ---
+
 // Send one finalized transcript chunk to the active pty. Returns false when
 // it cannot be delivered (no session, ended session, view-only, socket down)
-// so the caller can stop instead of silently losing speech. The DISCONNECTED
-// check mirrors the server's exited-session drop — without it a dead pty
-// looks deliverable from the client. Exported for tests.
+// so the caller can stop instead of silently losing speech.
 export function deliverToActivePty(text) {
   if (!activeSessionId) return false;
   const agent = agents.get(activeSessionId);
@@ -207,89 +209,52 @@ const TERMINAL = {
 };
 
 // Which target the mic serves now ('terminal' or another target's name), or
-// null when it is off. Exported for tests.
+// null when it is off.
 export function voiceTarget() {
   return listening && target ? target.name : null;
 }
 
-function sessionExpired() {
-  return Date.now() - sessionStart > SESSION_MAX_MS;
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// No delivered speech for SILENCE_MS: the mic stops.
+function armSilence() {
+  clearTimeout(silenceTimer);
+  silenceTimer = setTimeout(() => { if (listening) stopVoice({ notice: 'Voice input paused — no speech detected' }); }, SILENCE_MS);
 }
 
-function startRecognition() {
-  const Ctor = recognitionCtor();
-  // Recreate the instance on every (re)start — reusing a stopped instance is
-  // flaky in Safari.
-  const rec = new Ctor();
-  recognition = rec;
-  rec.continuous = true;
-  rec.interimResults = true;
-  rec.lang = navigator.language || 'en-US';
-
-  rec.onresult = (event) => {
-    // stop() can flush one last result after the user toggled off — stop
-    // means stop, so drop it rather than resurrect the indicator (a stale
-    // "Listening…" overlay is an inverted privacy signal).
-    if (!listening || recognition !== rec) return;
-    if (sessionExpired()) {
-      stopVoice({ notice: 'Voice input stopped — session limit reached' });
+// One stretch of speech → whisper.cpp there → the target.
+async function transcribe(samples, gen) {
+  uploads++;
+  if (listening) showIndicator(liveLabel(), 'live');
+  let result = null;
+  try {
+    const res = await fetch('/api/voice/transcribe', {
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'audio/wav', 'X-Segment-Id': newId() },
+      body: encodeWav(samples),
+    });
+    result = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  } catch {
+    result = { error: 'Could not reach Agent 007' };
+  } finally {
+    uploads--;
+  }
+  if (!listening || gen !== voiceGen) return;
+  if (result.noWhisper) { stopVoice(); showError(result.error); return; }
+  if (result.error) { showIndicator(result.error, 'notice'); return; }
+  const text = normalizeTranscript(result.text || '');
+  if (text) {
+    if (!target.deliver(text)) {
+      console.warn(`[voice] transcript could not be delivered to the ${target.name}`);
+      const why = target.undelivered;
+      stopVoice();
+      showError(why);
       return;
     }
-    const { finals, interim } = collectResults(event.results, event.resultIndex);
-    for (const text of finals) {
-      if (!target.deliver(text)) {
-        console.warn(`[voice] transcript could not be delivered to the ${target.name}`);
-        const why = target.undelivered;
-        stopVoice();
-        showError(why);
-        return;
-      }
-      // Only *delivered* speech refills the silence budget: interim-only
-      // ambient noise must not keep the mic hot forever.
-      silentRestarts = 0;
-    }
-    showIndicator(interimTail(interim) || LISTENING_LABEL, 'live');
-  };
-
-  rec.onerror = (event) => {
-    if (recognition !== rec) return;
-    console.warn('[voice] recognition error:', event.error);
-    // A permission or hardware failure means the earlier prime is stale
-    // (revoked in settings, mic unplugged) — drop it so the next toggle
-    // re-runs getUserMedia and can re-prompt.
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
-      micPrimed = false;
-    }
-    const message = recognitionErrorMessage(event.error);
-    if (!message) return;
-    stopVoice();
-    showError(message);
-  };
-
-  rec.onend = () => {
-    // Only the current instance may restart — a superseded instance's end
-    // (stop → quick re-toggle) must not spawn a duelling recognizer.
-    if (!listening || recognition !== rec) return;
-    silentRestarts++;
-    const action = onEndAction(silentRestarts, Date.now() - sessionStart);
-    if (action === 'pause') {
-      stopVoice({ notice: 'Voice input paused — no speech detected' });
-      return;
-    }
-    if (action === 'expire') {
-      stopVoice({ notice: 'Voice input stopped — session limit reached' });
-      return;
-    }
-    setTimeout(() => {
-      if (!listening || recognition !== rec) return;
-      try { startRecognition(); } catch {
-        stopVoice();
-        showError('Voice input stopped — could not restart the microphone');
-      }
-    }, RESTART_DELAY_MS);
-  };
-
-  rec.start();
+    // Only delivered speech holds the mic open: noise must not keep it hot.
+    armSilence();
+  }
+  showIndicator(liveLabel(), 'live');
 }
 
 // Toggle the mic for a target (the terminal by default). Pressing another
@@ -305,10 +270,6 @@ export function toggleVoice(to = TERMINAL) {
   // Refused before listening: the error shows on this target, but the mic
   // stays with the one it served, so that target's own stops still apply.
   const refuse = (text) => { showError(text); target = previous || to; };
-  if (!recognitionCtor()) {
-    refuse('Voice input is not supported in this browser (try Chrome, Edge, or Safari)');
-    return;
-  }
   if (!window.isSecureContext) {
     refuse('Voice input needs HTTPS or localhost — see docs/REMOTE.md (tailscale serve or a reverse proxy)');
     return;
@@ -318,14 +279,12 @@ export function toggleVoice(to = TERMINAL) {
     refuse(why);
     return;
   }
-
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     refuse('Could not start voice input — no microphone API in this browser');
     return;
   }
 
   listening = true;
-  silentRestarts = 0;
   sessionStart = Date.now();
   const gen = ++voiceGen;
   const btn = micBtn();
@@ -333,56 +292,65 @@ export function toggleVoice(to = TERMINAL) {
   // and the live dot wait until the mic is actually granted — signalling
   // "recording" while a permission prompt sits open would be a lie.
   if (btn) btn.setAttribute('aria-pressed', 'true');
-
-  if (micPrimed) {
-    beginListening();
-    to.refocus();
-    return;
-  }
-
-  showIndicator('Requesting microphone…', 'notice');
-  announce('Requesting microphone permission');
-  // Acquire the mic permission FIRST, then start recognition. Starting
-  // recognition while the browser's permission prompt is still open makes it
-  // error with not-allowed immediately — so by the time the user clicks
-  // "Allow", the mic is already off and their speech goes nowhere.
-  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-    stream.getTracks().forEach((t) => t.stop());
-    // The browser-level grant is real even if this toggle is no longer
-    // current — record it before the staleness guard so an Allow that lands
-    // after a stop isn't thrown away (and re-prompted for) next time.
-    micPrimed = true;
-    if (!listening || gen !== voiceGen) return;
-    // The user may have deliberated on the prompt for minutes — that dwell
-    // must not count against the dictation session cap.
-    sessionStart = Date.now();
-    beginListening();
-  }).catch((err) => {
-    console.warn('[voice] microphone unavailable:', err && err.name);
-    // Same staleness guard as .then: a denial arriving after the user already
-    // toggled off (or a session switch stopped voice) must not stomp that
-    // stop's notice with a stale error.
-    if (!listening || gen !== voiceGen) return;
-    stopVoice();
-    showError(mediaErrorMessage(err && err.name));
-  });
+  showIndicator('Starting the microphone…', 'notice');
+  announce('Starting voice input');
+  startListening(gen);
   to.refocus();
 }
 
-// The mic is granted and recognition is about to run — only now do the
-// recording signals (pulse, live dot, announcement) turn on.
+async function startListening(gen) {
+  const current = () => listening && gen === voiceGen;
+  const state = await hearing();
+  if (!current()) return;
+  if (!state) { stopVoice(); showError('Could not reach Agent 007'); return; }
+  if (state.stt !== 'whisper') { stopVoice(); showError(state.sttMissing); return; }
+  let v;
+  try {
+    const lib = await loadVad();
+    if (!current()) return;
+    v = await lib.MicVAD.new({
+      getStream: async () => (stream = await navigator.mediaDevices.getUserMedia({ audio: MIC })),
+      pauseStream: async (s) => { for (const t of s.getTracks()) t.stop(); },
+      resumeStream: async () => (stream = await navigator.mediaDevices.getUserMedia({ audio: MIC })),
+      model: 'v5',
+      baseAssetPath: '/vendor/vad/',
+      onnxWASMBasePath: '/vendor/ort/',
+      ortConfig: (ort) => { ort.env.logLevel = 'error'; ort.env.wasm.numThreads = 1; },
+      positiveSpeechThreshold: 0.5,
+      negativeSpeechThreshold: 0.35,
+      redemptionMs: SEGMENT_SILENCE_MS,
+      preSpeechPadMs: 300,
+      minSpeechMs: 250,
+      startOnLoad: false,
+      onSpeechEnd: (audio) => { if (current()) transcribe(audio, gen); },
+    });
+    if (!current()) { v.destroy().catch?.(() => {}); stream?.getTracks().forEach(t => t.stop()); return; }
+    vad = v;
+    await v.start();
+  } catch (err) {
+    console.warn('[voice] microphone unavailable:', err && (err.name || err.message));
+    if (!current()) return;
+    stopVoice();
+    showError(/NotAllowed|Permission|denied|NotFound|NotReadable|Abort|Security/i.test(`${err?.name}`) ? mediaErrorMessage(err.name) : 'Could not start voice input');
+    return;
+  }
+  if (!current()) return;
+  // The permission prompt may have sat open for minutes: that does not count.
+  sessionStart = Date.now();
+  beginListening();
+}
+
+// The mic is granted and the detector runs — only now do the recording
+// signals (pulse, live dot, announcement) turn on.
 function beginListening() {
   signalsOn = true;
   const btn = micBtn();
   if (btn) btn.classList.add('listening');
   showIndicator(LISTENING_LABEL, 'live');
   announce('Voice input started');
-  try {
-    startRecognition();
-  } catch {
-    stopVoice();
-    showError('Could not start voice input');
-  }
+  armSilence();
+  clearTimeout(capTimer);
+  capTimer = setTimeout(() => { if (listening) stopVoice({ notice: 'Voice input stopped — session limit reached' }); }, SESSION_MAX_MS);
 }
 
 // Land keyboard focus in the active terminal so the Enter that submits the
@@ -406,23 +374,20 @@ export function stopVoice(opts = {}) {
   const wasSignalling = signalsOn;
   listening = false;
   signalsOn = false;
+  voiceGen++;
+  clearTimeout(silenceTimer);
+  clearTimeout(capTimer);
   const btn = micBtn();
   if (btn) { btn.classList.remove('listening'); btn.setAttribute('aria-pressed', 'false'); }
   hideIndicator();
-  if (recognition) {
-    const rec = recognition;
-    recognition = null;
-    // Detach before abort so nothing this instance flushes can restart the
-    // loop or repaint the indicator.
-    rec.onresult = null;
-    rec.onerror = null;
-    rec.onend = null;
-    try { rec.abort ? rec.abort() : rec.stop(); } catch {}
-  }
+  const v = vad;
+  vad = null;
+  v?.destroy?.().catch?.(() => {});
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
   if (wasListening) {
     if (opts.notice) flashIndicator(opts.notice, 'notice');
-    // Only announce a stop for a session whose start was announced — a
-    // cancelled permission phase never started.
+    // Only announce a stop for a session whose start was announced.
     else if (wasSignalling) announce('Voice input stopped');
   }
 }
@@ -430,12 +395,19 @@ export function stopVoice(opts = {}) {
 export function setupVoice() {
   const btn = TERMINAL.button();
   if (!btn) return;
-  // Leave the button visible even when unsupported: clicking explains why
-  // (missing API vs. insecure context) instead of silently hiding the feature.
-  // toggleVoice handles the terminal refocus itself (shared with Cmd+D).
+  // Leave the button visible even when whisper.cpp is missing: clicking
+  // explains how to set it up instead of silently hiding the feature.
   btn.onclick = () => toggleVoice();
   // A hidden tab can't see the pulsing mic — don't keep capturing audio.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && listening) stopVoice();
   });
+}
+
+// For tests.
+export function _resetVoice() {
+  stopVoice();
+  target = null;
+  uploads = 0;
+  clearTimeout(flashTimer);
 }

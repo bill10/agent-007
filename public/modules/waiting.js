@@ -20,9 +20,9 @@ import { renderRound, renderBillionStatus, initSubTabs, subTab } from './round.j
 import { patchChildren, rev, atBottom } from './dom-patch.js';
 import {
   readAloudSupported, speakableText, toggleSpeak, readNew, speakingMessage, stopReading,
-  autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange,
+  autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange, readAloudProblem,
 } from './readaloud.js';
-import { talkBar, talkButton, talkHeard, talkOn, endTalk } from './talk.js';
+import { talkBar, talkButton, talkHeard, talkOn, endTalk, voiceNote } from './talk.js';
 
 const errors = new Map();   // question id -> { error, status }: why the last tap did not go through
 const pending = new Map();  // question id -> its status when tapped, waiting for the server to move it on
@@ -855,9 +855,14 @@ function noAutofill(field) {
   field.setAttribute('autocomplete', 'off');
 }
 
+// Read aloud's one line on why it could not read (Kokoro not set up, with
+// the command), shown where Talk shows its own, above the text box.
+let readProblem = null;
 function paintReadAloud() {
   for (const btn of document.querySelectorAll('.chat-speak')) paintSpeakButton(btn);
   renderReadHead();
+  const problem = readAloudProblem();
+  if (problem !== readProblem) { readProblem = problem; voiceNote(problem || ''); }
 }
 onReadAloudChange(paintReadAloud);
 

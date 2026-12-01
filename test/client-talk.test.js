@@ -5,8 +5,9 @@
 // the moment it ends, only the reply bound to it spoken (piece by piece from
 // the server), words added before the reply continuing the turn, speaking
 // over Billion cutting it off and dropping what was not played, mute and End
-// stopping the mic, the browser's voice when the server has none, and a clear
-// refusal where the browser cannot do it. The voice detector, fetch and the
+// stopping the mic, one line with the setup command (and no conversation)
+// when the server has no whisper.cpp or no Kokoro, and a clear refusal where
+// the browser cannot do it. The voice detector, fetch and the
 // audio element are stand-ins.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -51,7 +52,7 @@ beforeEach(() => {
   window.ort = {};
   window.vad = { MicVAD: { new: vi.fn(async (opts) => { vadOpts = opts; return fakeVad; }) } };
   routes = {
-    '/api/talk': () => response({ stt: 'whisper', tts: 'say' }),
+    '/api/talk': () => response({ stt: 'whisper', tts: 'kokoro' }),
     '/api/talk/segment': () => response({ text: 'How is it going?', transcribeMs: 300 }),
     '/api/talk/text': () => response({ ok: true, id: 'm1' }),
   };
@@ -185,6 +186,29 @@ describe('a turn', () => {
     expect(played).toHaveLength(2);
   });
 
+  it('a reply made from Billion\'s closing text (the Stop hook) is spoken, and so is an earlier bubble that becomes the reply', async () => {
+    await talking();
+    await utterance();
+    // A hook-made reply: the turn's closing text, bound to the voice turn.
+    talkHeard({ ...reply('r1', 'm1'), turn: true });
+    await flush();
+    expect(played).toEqual(['r1#0']);
+    theAudio.end(); await flush(); theAudio.end(); await flush();
+    expect(stateWord()).toBe('listening');
+    routes['/api/talk/text'] = () => response({ ok: true, id: 'm2' });
+    await utterance();
+    // A tell_owner bubble without reply_to is not spoken; once the turn ends
+    // and the hook binds it as the reply, the same message comes again with
+    // replyTo, and that is spoken.
+    const bubble = { id: 'b2', from: 'billion', text: 'Merged.', at: new Date().toISOString() };
+    talkHeard(bubble);
+    await flush();
+    expect(played).toEqual(['r1#0', 'r1#1']);
+    talkHeard({ ...bubble, replyTo: 'm2' });
+    await flush();
+    expect(played.at(-1)).toBe('b2#0');
+  });
+
   it('speaking over Billion stops it, drops the rest, and marks the next utterance as maybe-echo', async () => {
     await talking();
     await utterance();
@@ -239,17 +263,44 @@ describe('a turn', () => {
     expect(bar().querySelector('.talk-call').hidden).toBe(true);
   });
 
-  it('without say on the server, the browser speaks the reply', async () => {
-    const spoken = [];
-    vi.stubGlobal('speechSynthesis', { speak: (u) => { spoken.push(u.text); setTimeout(() => u.onend?.()); }, cancel: vi.fn(), resume: vi.fn(), getVoices: () => [] });
-    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(t) { this.text = t; } });
-    routes.audio = () => response({ error: 'no say' }, { status: 503 });
+  it('without whisper.cpp or Kokoro on the server, says so in one line with the setup command and starts nothing', async () => {
+    const stt = 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    routes['/api/talk'] = () => response({ stt: null, sttMissing: stt, tts: 'kokoro' });
+    await startTalk();
+    await flush();
+    expect(talkOn()).toBe(false);
+    expect(bar().querySelector('.talk-detail').textContent).toBe(stt);
+    expect(bar().querySelector('.talk-detail a')).toBeNull();
+    expect(window.vad.MicVAD.new).not.toHaveBeenCalled();
+    const tts = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    routes['/api/talk'] = () => response({ stt: 'whisper', tts: null, ttsMissing: tts });
+    await startTalk();
+    await flush();
+    expect(talkOn()).toBe(false);
+    expect(bar().querySelector('.talk-detail').textContent).toBe(tts);
+    expect(window.vad.MicVAD.new).not.toHaveBeenCalled();
+    expect(requests.filter(r => r.url.includes('/audio/'))).toEqual([]);
+  });
+
+  it('a reply the server cannot speak (Kokoro gone mid-call) says why in one line; no other voice speaks it', async () => {
     await talking();
     await utterance();
+    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    routes.audio = () => response({ error: line, noTts: true }, { status: 503 });
     talkHeard(reply('r1', 'm1', 'All **green**. Merging now.'));
     await flush(10);
-    expect(spoken).toEqual(['All green. Merging now.']);
-    expect(bar().querySelector('.talk-privacy').textContent).toMatch(/spoken by this browser/);
+    expect(played.filter(p => p.startsWith('r1'))).toEqual([]);
+    expect(bar().querySelector('.talk-detail').textContent).toBe(line);
+  });
+
+  it('a piece that fails mid-reply (the voice busy) is skipped and the pieces after it still play', async () => {
+    await talking();
+    await utterance();
+    routes.audio = (id, i) => (i === 1 ? response({ error: 'Too much to say at once; wait a moment.' }, { status: 429 }) : response(`${id}#${i}`, { headers: { 'X-Pieces': '4' } }));
+    talkHeard(reply('r1', 'm1'));
+    for (let k = 0; k < 4; k++) { await flush(); theAudio.end(); }
+    await flush();
+    expect(played.filter(p => p.startsWith('r1'))).toEqual(['r1#0', 'r1#2', 'r1#3']);
   });
 });
 
@@ -257,7 +308,7 @@ describe('races', () => {
   it('End then Talk while the first start still waits leaves exactly one detector, and End stops it', async () => {
     let release;
     const gate = new Promise(r => { release = r; });
-    routes['/api/talk'] = () => gate.then(() => response({ stt: 'whisper', tts: 'say' }));
+    routes['/api/talk'] = () => gate.then(() => response({ stt: 'whisper', tts: 'kokoro' }));
     const made = [];
     window.vad.MicVAD.new = vi.fn(async (opts) => { vadOpts = opts; const v = { ...fakeVad, start: vi.fn(async () => {}), destroy: vi.fn(async () => {}) }; made.push(v); return v; });
     const first = startTalk();
@@ -604,7 +655,7 @@ describe('when the owner has finished (talk-turns.js)', () => {
 describe('a turn, an acknowledgment, and more words', () => {
   const ACKS = ['Got it, one sec.', 'Okay, let me check.', 'On it.'];
   beforeEach(() => {
-    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'elevenlabs', acks: ACKS });
+    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'kokoro', acks: ACKS });
     routes.audio = (id, i) => response(`${id}#${i}`, { headers: { 'X-Pieces': '1', 'Content-Type': 'audio/mpeg' } });
   });
   afterEach(() => vi.useRealTimers());
@@ -776,9 +827,22 @@ describe('a turn, an acknowledgment, and more words', () => {
     expect(most).toBe(1);
   });
 
-  it('the bar says ElevenLabs speaks the replies', async () => {
+  it('the bar says both halves run on the computer running Agent 007', async () => {
     await talking();
-    expect(bar().querySelector('.talk-privacy').textContent).toMatch(/spoken by ElevenLabs/);
+    expect(bar().querySelector('.talk-privacy').textContent).toBe('Heard and spoken on the computer running Agent 007 (whisper.cpp, Kokoro); no audio leaves it.');
+  });
+
+  it('asks for the voice and speed chosen in Settings', async () => {
+    localStorage.setItem('agent007-voice', 'bm_george');
+    localStorage.setItem('agent007-voice-speed', '1.2');
+    routes.audio = (id, i) => response(`${id}#${i}`, { headers: { 'X-Pieces': '1' } });
+    const realFetch = fetch;
+    vi.stubGlobal('fetch', vi.fn((url, init) => realFetch(url.replace(/\?voice=bm_george&speed=1\.2$/, ''), init).then(r => { requests.at(-1).query = url.split('?')[1]; return r; })));
+    await talking();
+    await new Promise(r => setTimeout(r, 20));
+    const acks = requests.filter(r => r.url.includes('/audio/ack-'));
+    expect(acks.length).toBeGreaterThan(0);
+    expect(acks.every(r => r.query === 'voice=bm_george&speed=1.2')).toBe(true);
   });
 });
 
@@ -787,7 +851,7 @@ describe('acknowledgments and turns, edge cases', () => {
   afterEach(() => vi.useRealTimers());
 
   it('after the answer, the next turn is a turn of its own, not a continuation', async () => {
-    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'say', acks: [] });
+    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'kokoro', acks: [] });
     await talking();
     await utterance();
     talkHeard(reply('r1', 'm1'));
@@ -800,21 +864,9 @@ describe('acknowledgments and turns, edge cases', () => {
     expect(turnsSent()[1].continues).toBeUndefined();
   });
 
-  it('the browser\'s voice says the acknowledgment itself: no ack audio is fetched', async () => {
-    const spoken = [];
-    vi.stubGlobal('speechSynthesis', { speak: (u) => { spoken.push(u.text); }, cancel: vi.fn(), resume: vi.fn(), getVoices: () => [] });
-    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(t) { this.text = t; } });
-    routes['/api/talk'] = () => response({ stt: 'whisper', tts: null, ttsMissing: 'no say', acks: ACKS });
-    await talking();
-    await utterance();
-    expect(requests.filter(r => r.url.includes('/audio/ack-'))).toEqual([]);
-    expect(spoken).toHaveLength(1);
-    expect(ACKS).toContain(spoken[0]);
-    expect(turnsSent()).toHaveLength(1);
-  });
 
   it('acknowledgment audio that could not be fetched: no acknowledgment, the turn still goes and the reply plays', async () => {
-    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'elevenlabs', acks: ACKS });
+    routes['/api/talk'] = () => response({ stt: 'whisper', tts: 'kokoro', acks: ACKS });
     routes.audio = (id, i) => (id.startsWith('ack-') ? response({ error: 'down' }, { status: 503 }) : response(`${id}#${i}`, { headers: { 'X-Pieces': '1' } }));
     await talking();
     await flush();

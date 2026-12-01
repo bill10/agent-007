@@ -454,18 +454,44 @@ describe('the open questions chip', () => {
 });
 
 describe('read aloud and dictation in the tab', () => {
-  let spoken;
-  let recs;
-  const flush = () => new Promise(r => setTimeout(r, 0));
-  const result = (transcript, isFinal) => ({ resultIndex: 0, results: [{ isFinal, 0: { transcript } }] });
+  // Kokoro and whisper.cpp on the server, the audio element and the voice
+  // detector in the page: all stand-ins. spoken: each piece the page played.
+  let spoken, audio, vadOpts, heard, voiceState;
+  const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
+  const texts = new WeakMap();
+  const urls = new Map();
+  class FakeAudio {
+    constructor() { audio = this; this.paused = true; }
+    set src(u) { this._src = u; }
+    get src() { return this._src; }
+    // The silent clip a tap plays to unlock the element is not speech.
+    play() { this.paused = false; if (urls.get(this._src)) spoken.push(urls.get(this._src)); return Promise.resolve(); }
+    pause() { this.paused = true; }
+    end() { this.onended?.(); }
+  }
+  const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
   beforeEach(() => {
     spoken = [];
-    recs = [];
+    heard = [];
+    voiceState = { stt: 'whisper', tts: 'kokoro', voices: [{ id: 'af_heart', name: 'Heart' }], defaultVoice: 'af_heart', speeds: [1], defaultSpeed: 1 };
     localStorage.clear();
-    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-    window.speechSynthesis = { speak: vi.fn(u => spoken.push(u)), cancel: vi.fn(), resume: vi.fn(), getVoices: () => [] };
-    window.SpeechRecognition = class { start() { recs.push(this); } abort() {} stop() {} };
+    window.Audio = FakeAudio;
+    URL.createObjectURL = (blob) => { const u = `blob:${urls.size}`; urls.set(u, texts.get(blob) ?? ''); return u; };
+    URL.revokeObjectURL = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (url === '/api/voice') return json(voiceState);
+      if (url === '/api/voice/speak') {
+        if (!voiceState.tts) return json({ error: voiceState.ttsMissing, noTts: true }, 503);
+        const blob = new Blob(['RIFF']);
+        texts.set(blob, JSON.parse(init.body).text);
+        return { ok: true, status: 200, blob: async () => blob };
+      }
+      if (url === '/api/voice/transcribe') return json(voiceState.stt ? { text: heard.shift() ?? '' } : { error: voiceState.sttMissing, noWhisper: true }, voiceState.stt ? 200 : 503);
+      return json({});
+    }));
+    window.ort = {};
+    window.vad = { MicVAD: { new: vi.fn(async (opts) => { vadOpts = opts; await opts.getStream(); return { start: vi.fn(async () => {}), pause: vi.fn(async () => {}), destroy: vi.fn(async () => {}) }; }) } };
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] })) }, configurable: true });
     _resetReadAloud();
@@ -473,10 +499,18 @@ describe('read aloud and dictation in the tab', () => {
     document.body.innerHTML += '<span id="voice-status"></span>';
     showWaiting();
   });
+  afterEach(() => { vi.unstubAllGlobals(); stopVoice(); });
+
+  // The owner says something into the mic; whisper.cpp hears `words`.
+  async function say(words) {
+    heard.push(words);
+    vadOpts.onSpeechEnd(new Float32Array(160));
+    await flush();
+  }
 
   const billion = (id, text) => ({ id, at: new Date().toISOString(), from: 'billion', text });
 
-  it('puts a speaker on Billion\'s messages only, which reads it and turns into Stop', () => {
+  it('puts a speaker on Billion\'s messages only, which reads it (Kokoro, on the server) and turns into Stop', async () => {
     setChatMessages([billion('m1', 'Merged **PR 3**: https://x.y/3'), { id: 'm2', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'ok' }]);
     renderWaiting();
     const speakers = document.querySelectorAll('.chat-speak');
@@ -484,42 +518,72 @@ describe('read aloud and dictation in the tab', () => {
     const btn = speakers[0];
     expect([btn.getAttribute('aria-label'), btn.getAttribute('aria-pressed')]).toEqual(['Read aloud', 'false']);
     btn.click();
-    expect(spoken.map(u => u.text)).toEqual(['Merged PR 3: link.']);
+    await flush();
+    expect(spoken).toEqual(['Merged PR 3: link.']);
+    expect(fetch).toHaveBeenCalledWith('/api/voice/speak', expect.objectContaining({ method: 'POST', headers: expect.objectContaining({ 'X-Agent007-Voice': '1' }) }));
     expect([btn.getAttribute('aria-label'), btn.getAttribute('aria-pressed'), btn.classList.contains('speaking')]).toEqual(['Stop reading', 'true', true]);
     btn.click();
     expect(speakingMessage()).toBeNull();
     expect(btn.getAttribute('aria-label')).toBe('Read aloud');
   });
 
-  it('reads a question with its choices', () => {
-    questions(open(51, { choices: ['Not yet', 'Done'], recommended: 'Done', text: 'Is Q50 done?' }));
+  it('reads a question with its choices, the first piece short so the voice starts at once, each next piece fetched while one plays', async () => {
+    questions(open(51, { choices: ['Not yet', 'Done'], recommended: 'Done', text: 'Is Q50 done? The release notes and the changelog both need it before we tag.' }));
     bubbleOf('w51').querySelector('.chat-speak').click();
-    expect(spoken[0].text).toBe('Question 51. Is question 50 done? Choices: Not yet, Done; recommended: Done.');
+    await flush();
+    expect(spoken).toEqual(['Question 51. Is question 50 done?']);
+    expect(fetch.mock.calls.filter(([u]) => u === '/api/voice/speak')).toHaveLength(2);   // the next, already asked for
+    audio.end();
+    await flush();
+    expect(spoken).toEqual(['Question 51. Is question 50 done?', 'The release notes and the changelog both need it before we tag. Choices: Not yet, Done; recommended: Done.']);
   });
 
-  it('reads new Billion messages aloud only with the header toggle on, and remembers it', () => {
+  it('without Kokoro on the server, a tap says so in one line with the setup command, and nothing plays', async () => {
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    voiceState = { stt: 'whisper', tts: null, ttsMissing: line };
+    setChatMessages([billion('m1', 'Merged.')]);
+    renderWaiting();
+    document.querySelector('.chat-speak').click();
+    await flush();
+    expect(spoken).toEqual([]);
+    expect(speakingMessage()).toBeNull();
+    expect(document.querySelector('#talk-bar .talk-detail').textContent).toBe(line);
+    // Turning on reading new messages aloud says the same, and stays off.
+    document.getElementById('chat-autoread').click();
+    await flush();
+    expect(autoReadOn()).toBe(false);
+    expect(spoken).toEqual([]);
+  });
+
+  it('reads new Billion messages aloud only with the header toggle on, and remembers it', async () => {
     const toggle = document.getElementById('chat-autoread');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     handleChatMessage(billion('m1', 'First.'));
+    await flush();
     expect(spoken).toEqual([]);
     toggle.click();
     expect([toggle.getAttribute('aria-pressed'), localStorage.getItem('agent007-read-aloud')]).toEqual(['true', '1']);
-    spoken.at(-1).onend();                          // the "Reading new messages aloud" confirmation
+    await flush();
+    audio.end();                                    // the "Reading new messages aloud" confirmation
+    await flush();
     handleChatMessage(billion('m2', 'Second.'));
     handleChatMessage({ id: 'm3', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'mine' });
     handleChatMessage(billion('m2', 'Second, edited.'));   // not new
-    expect(spoken.map(u => u.text)).toEqual(['Reading new messages aloud.', 'Second.']);
+    await flush();
+    expect(spoken).toEqual(['Reading new messages aloud.', 'Second.']);
   });
 
-  it('after a reload, shows Resume reading instead of failing silently', () => {
+  it('after a reload, shows Resume reading instead of failing silently', async () => {
     localStorage.setItem('agent007-read-aloud', '1');
     renderWaiting();
     handleChatMessage(billion('m1', 'First.'));
     const resume = document.getElementById('chat-resume');
     expect([resume.hidden, resume.textContent]).toEqual([false, 'Resume reading (1 new)']);
+    await flush();
     expect(spoken).toEqual([]);
     resume.click();
-    expect(spoken.map(u => u.text)).toEqual(['First.']);
+    await flush();
+    expect(spoken).toEqual(['First.']);
     expect(resume.hidden).toBe(true);
   });
 
@@ -551,7 +615,7 @@ describe('read aloud and dictation in the tab', () => {
     expect(css).toMatch(/@container billion \(max-width: 720px\) \{\s*\.chat-autoread \{[^}]*\}\s*\.chat-autoread-label \{ display: none; \}/);
   });
 
-  it('a tap on the speaker while something is read stops it and leaves reading off; the next tap turns it on', () => {
+  it('a tap on the speaker while something is read stops it and leaves reading off; the next tap turns it on', async () => {
     const toggle = document.getElementById('chat-autoread');
     const note = document.getElementById('chat-toast');
     expect(document.getElementById('chat-stop-reading')).toBeNull();   // no Stop in the bar
@@ -562,11 +626,13 @@ describe('read aloud and dictation in the tab', () => {
     expect(speakingMessage()).toBe('m1');
     toggle.click();
     expect([speakingMessage(), toggle.getAttribute('aria-pressed'), note.textContent]).toEqual([null, 'false', 'Read aloud: off']);
-    expect(window.speechSynthesis.cancel).toHaveBeenCalled();
+    expect(audio.paused).toBe(true);
     // On, and reading a new message as it arrives.
     toggle.click();
     expect([toggle.getAttribute('aria-pressed'), note.textContent]).toEqual(['true', 'Read aloud: on']);
-    spoken.at(-1).onend();                          // the confirmation
+    await flush();
+    audio.end();                                    // the confirmation
+    await flush();
     handleChatMessage(billion('m2', 'Second.'));
     expect(speakingMessage()).toBe('m2');
     toggle.click();
@@ -621,7 +687,7 @@ describe('read aloud and dictation in the tab', () => {
     expect(css).toMatch(/\.chat-head \{[^}]*gap: var\(--chat-gap\);/);
   });
 
-  it('the mic beside the box dictates into it: interim greyed, final appended, nothing sent', async () => {
+  it('the mic beside the box dictates into it, each stretch of speech transcribed by whisper.cpp on the server, nothing sent', async () => {
     const mic = document.getElementById('chat-mic');
     expect(mic.getAttribute('aria-label')).toBe('Dictate a reply');
     input().value = 'Done';
@@ -630,9 +696,11 @@ describe('read aloud and dictation in the tab', () => {
     expect(voiceTarget()).toBe('chat');
     expect([mic.getAttribute('aria-pressed'), mic.classList.contains('listening')]).toEqual(['true', true]);
     const live = document.getElementById('chat-voice');
-    recs[0].onresult(result('and merge it', false));
-    expect([live.style.display, live.textContent, input().value]).toEqual(['flex', 'and merge it', 'Done']);
-    recs[0].onresult(result('and merge it', true));
+    expect([live.style.display, live.textContent]).toEqual(['flex', 'Listening…']);
+    await say('and merge it');
+    const [, init] = fetch.mock.calls.find(([u]) => u === '/api/voice/transcribe');
+    expect(init.headers).toMatchObject({ 'X-Agent007-Voice': '1', 'Content-Type': 'audio/wav' });
+    expect(new TextDecoder().decode(new Uint8Array(init.body, 0, 4))).toBe('RIFF');
     expect(input().value).toBe('Done and merge it ');
     expect(send).not.toHaveBeenCalled();
     mic.click();
@@ -644,10 +712,36 @@ describe('read aloud and dictation in the tab', () => {
     replyToQuestion('w3');
     document.getElementById('chat-mic').click();
     await flush();
-    recs[0].onresult(result('not yet', true));
+    await say('not yet');
     stopVoice();
     type(input().value);
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'chat-send', text: 'not yet', answers: 'w3' }));
+  });
+
+  it('without whisper.cpp on the server, the mic says so in one line with the setup command and never opens', async () => {
+    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    voiceState = { stt: null, sttMissing: line, tts: 'kokoro' };
+    const mic = document.getElementById('chat-mic');
+    mic.click();
+    await flush();
+    expect(voiceTarget()).toBeNull();
+    expect(mic.getAttribute('aria-pressed')).toBe('false');
+    expect(window.vad.MicVAD.new).not.toHaveBeenCalled();
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    const live = document.getElementById('chat-voice');
+    expect([live.style.display, live.textContent, live.classList.contains('error')]).toEqual(['flex', line, true]);
+  });
+
+  it('stops after a minute with nothing heard, and at the session cap', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      document.getElementById('chat-mic').click();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(voiceTarget()).toBe('chat');
+      await vi.advanceTimersByTimeAsync(60 * 1000);
+      expect(voiceTarget()).toBeNull();
+      expect(document.getElementById('chat-voice').textContent).toBe('Voice input paused — no speech detected');
+    } finally { vi.useRealTimers(); }
   });
 
   it('the terminal\'s mic button is still wired up by setupVoice', () => {

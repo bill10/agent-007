@@ -522,7 +522,7 @@ async function installWithExtras(ctx, opts = {}) {
     return (await setRemote()) || code;
   }
   if (!ctx.tty) return code;
-  if (/^y/i.test((await ctx.ask('Set up voice too? Downloads whisper.cpp and a ~150 MB speech model. [y/N] ')).trim())) code = (await setVoice()) || code;
+  if (/^y/i.test((await ctx.ask('Set up voice too? Downloads whisper.cpp, a ~150 MB speech model and the ~330 MB Kokoro voice, asking before each. [y/N] ')).trim())) code = (await setVoice()) || code;
   // Offered only where Tailscale is installed: without it there is nothing to set up yet.
   if (proxy === undefined && ctx.tailscaleBin?.() && /^y/i.test((await ctx.ask('Set up remote access with Tailscale too? Serves Agent 007 at https://<this machine>.ts.net to your tailnet. [y/N] ')).trim())) code = (await setRemote()) || code;
   return code;

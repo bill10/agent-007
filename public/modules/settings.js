@@ -2,13 +2,15 @@
 // the server's last scan of installed agent CLIs and their login folders (GET
 // /api/agent-accounts; Refresh rescans with POST): account.js lists the
 // logins, and below them each CLI gets one line with its version, path and
-// Update. "Telegram" shows the connected chat, with Change. "Read aloud"
-// picks the voice the Billion tab reads in. On top, this copy's version and,
+// Update. "Telegram" shows the connected chat, with Change. "Voice" says
+// whether whisper.cpp and Kokoro are set up on the computer running Agent 007
+// (one line each on how when not) and picks Kokoro's voice and speed for this
+// browser (Read aloud and Talk to Billion). On top, this copy's version and,
 // when npm has a newer one, Update.
 
 import { authHeaders, showLogin, escapeHtml } from './auth.js';
 import { send } from './ws.js';
-import { readAloudSupported, englishVoices, pickVoice, savedVoiceURI, setVoiceURI } from './readaloud.js';
+import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
 import { setScan, homeOf, tilde } from './account.js';
 
 // The two Billion and the board run on: named even when missing, with where
@@ -79,31 +81,66 @@ export function renderTelegramSettings(state) {
   }
 }
 
-// "Read aloud": the voice picker, "Auto · <the voice it would pick>" then
-// every English voice, remembered by this browser (readaloud.js). Shown only
-// when there is a choice.
-export function renderVoiceSettings() {
+// "Voice": one line on what is set up (or, for each missing half, the line
+// that says how), then Kokoro's voice and speed for this browser and a sample.
+const SAMPLE_ID = '__voice-sample__';
+const SAMPLE_TEXT = 'Hi, I am Billion. This is how I will sound when I read to you and talk with you.';
+const speedLabel = (n) => `${n}×`;
+// Both halves missing: one sentence, the setup command once. Each line is
+// "<What> needs <thing> on the computer running Agent 007: run `...` there."
+// from the server; anything else is shown as it came.
+export function joinMissing(lines) {
+  if (lines.length < 2) return lines.join(' ');
+  const parts = lines.map(l => l.match(/^(.+?) on the computer running Agent 007: (.+)$/));
+  if (parts.some(m => !m) || parts[0][2] !== parts[1][2]) return lines.join(' ');
+  const second = parts[1][1].charAt(0).toLowerCase() + parts[1][1].slice(1);
+  return `${parts[0][1]}, and ${second}, on the computer running Agent 007: ${parts[0][2]}`;
+}
+
+export function renderVoiceSettings(state = voiceState()) {
   const box = document.getElementById('voice-settings');
+  const line = document.getElementById('voice-setup-line');
+  const controls = document.getElementById('voice-controls');
+  if (!box || !line || !controls) return;
+  box.hidden = !state;
+  if (!state) return;
+  const missing = [state.sttMissing, state.ttsMissing].filter(Boolean);
+  const problem = readAloudProblem();
+  line.textContent = missing.length ? joinMissing(missing)
+    : problem || `Heard by whisper.cpp and spoken by ${state.ttsModel || 'Kokoro-82M'}, both on the computer running Agent 007.`;
+  line.classList.toggle('settings-voice-missing', missing.length > 0 || !!problem);
+  controls.hidden = !state.tts;
+  if (!state.tts) return;
   const pick = document.getElementById('voice-pick');
-  if (!box || !pick) return;
-  const voices = readAloudSupported() ? englishVoices(window.speechSynthesis.getVoices?.() || []) : [];
-  box.hidden = voices.length < 2;
-  const saved = savedVoiceURI();
-  const key = voices.map(v => v.voiceURI).join('|') + `#${saved}`;
-  if (pick.dataset.key === key) return;
-  pick.dataset.key = key;
-  const auto = pickVoice(voices, null);
-  const first = document.createElement('option');
-  first.value = '';
-  first.textContent = auto ? `Auto · ${auto.name}` : 'Auto';
-  pick.replaceChildren(first, ...voices.map(v => {
-    const opt = document.createElement('option');
-    opt.value = v.voiceURI;
-    opt.textContent = v.name;
-    return opt;
-  }));
-  pick.value = voices.some(v => v.voiceURI === saved) ? saved : '';
-  pick.onchange = () => { setVoiceURI(pick.value); renderVoiceSettings(); };
+  const speed = document.getElementById('voice-speed');
+  const sample = document.getElementById('voice-sample');
+  const voices = Array.isArray(state.voices) ? state.voices : [];
+  const speeds = Array.isArray(state.speeds) ? state.speeds : [];
+  const key = `${voices.map(v => v.id).join('|')}#${speeds.join('|')}#${state.defaultVoice}#${state.defaultSpeed}`;
+  if (pick.dataset.key !== key) {
+    pick.dataset.key = key;
+    const byId = Object.fromEntries(voices.map(v => [v.id, v]));
+    const option = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
+    const describe = (v) => `${v.name} · ${v.accent} ${v.gender}`;
+    pick.replaceChildren(
+      option('', `Default · ${byId[state.defaultVoice]?.name || state.defaultVoice}`),
+      ...voices.map(v => option(v.id, describe(v))),
+    );
+    speed.replaceChildren(
+      option('', `Default · ${speedLabel(state.defaultSpeed)}`),
+      ...speeds.map(n => option(String(n), speedLabel(n))),
+    );
+    pick.onchange = () => setVoice(pick.value);
+    speed.onchange = () => setSpeed(Number(speed.value) || null);
+    sample.onclick = () => toggleSpeak(SAMPLE_ID, SAMPLE_TEXT);
+  }
+  const voice = savedVoice();
+  pick.value = voices.some(v => v.id === voice) ? voice : '';
+  const sp = savedSpeed();
+  speed.value = speeds.includes(sp) ? String(sp) : '';
+  const playing = speakingMessage() === SAMPLE_ID;
+  sample.textContent = playing ? 'Stop' : 'Play sample';
+  sample.setAttribute('aria-pressed', String(playing));
 }
 
 // One skill store (GET /api/skill-store, server/skill-store.js): the last
@@ -254,10 +291,10 @@ export function setupSettings() {
   const open = (show) => {
     panel.hidden = !show;
     btn.setAttribute('aria-expanded', String(show));
-    if (show) { renderVoiceSettings(); place(); load(); loadStore(); }
+    if (show) { renderVoiceSettings(); place(); load(); loadStore(); loadVoiceState(true); }
   };
-  renderVoiceSettings();
-  window.speechSynthesis?.addEventListener?.('voiceschanged', renderVoiceSettings);
+  onReadAloudChange(() => renderVoiceSettings());
+  loadVoiceState();
 
   // Version and Update. Polled every 2s while an update runs: the server
   // going away is the restart, and its coming back the end of it.

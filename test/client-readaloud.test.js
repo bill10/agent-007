@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 // Read aloud (public/modules/readaloud.js): the text a message is read as
 // (markdown stripped, URLs as "link", Q51 as "question 51", a question's
-// choices at the end), cutting it into pieces short enough for Chrome, the
-// voice picked, and the speaker: one message at a time, tap again to stop,
-// auto-read queued and waiting for a tap after a reload.
+// choices at the end), cutting it into pieces for Kokoro (the first short),
+// and the speaker: each piece a WAV from the server (POST /api/voice/speak),
+// the next fetched while one plays, one message at a time, tap again to stop,
+// auto-read queued and waiting for a tap after a reload, the voice and speed
+// chosen in Settings, and one line with the setup command without Kokoro.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  plainForSpeech, speakableText, chunkForSpeech, pickVoice, englishVoices,
+  plainForSpeech, speakableText, chunkForSpeech, speechChunks, setVoice, setSpeed, readAloudProblem, _setVoiceState,
   toggleSpeak, readNew, stopReading, setAutoRead, resumeReading, autoReadOn,
   needsResume, speakingMessage, queuedCount, _resetReadAloud, progressPhrase, progressSpeech, progressHeading,
 } from '../public/modules/readaloud.js';
@@ -100,112 +102,187 @@ describe('chunkForSpeech', () => {
     const text = 'This is a sentence that goes on for a while. '.repeat(20);
     const chunks = chunkForSpeech(text);
     expect(chunks.length).toBeGreaterThan(3);
-    expect(chunks.every(c => c.length <= 180)).toBe(true);
-  });
-});
-
-describe('pickVoice', () => {
-  const v = (name, lang, extra = {}) => ({ name, lang, voiceURI: `uri:${name}`, ...extra });
-  const voices = [v('Thomas', 'fr-FR'), v('Daniel', 'en-GB'), v('Fred', 'en-US', { default: true }), v('Ava (Premium)', 'en-US'), v('Google UK English', 'en-GB')];
-
-  it('prefers en-US high-quality voices', () => {
-    expect(pickVoice(voices).name).toBe('Ava (Premium)');
-    expect(pickVoice([v('Daniel', 'en-GB'), v('Google US English', 'en-US'), v('Fred', 'en-US')]).name).toBe('Google US English');
+    expect(chunks.every(c => c.length <= 250)).toBe(true);
   });
 
-  it('takes the saved voice while it is installed', () => {
-    expect(pickVoice(voices, 'uri:Daniel').name).toBe('Daniel');
-    expect(pickVoice(voices, 'uri:gone').name).toBe('Ava (Premium)');
-  });
-
-  it('falls back to any voice when none is English, and null when there are none', () => {
-    expect(pickVoice([v('Thomas', 'fr-FR')]).name).toBe('Thomas');
-    expect(pickVoice([])).toBeNull();
-  });
-
-  it('lists only English voices, by name', () => {
-    expect(englishVoices(voices).map(x => x.name)).toEqual(['Ava (Premium)', 'Daniel', 'Fred', 'Google UK English']);
+  it('speechChunks: a first piece of at most 80 characters, so the voice starts quickly', () => {
+    const text = 'This is a sentence that goes on for a while. '.repeat(20);
+    const [first, ...rest] = speechChunks(text);
+    expect(first).toBe('This is a sentence that goes on for a while.');
+    expect(rest.every(c => c.length <= 250)).toBe(true);
+    expect([first, ...rest].join(' ')).toBe(text.trim());
   });
 });
 
 describe('the speaker', () => {
-  let spoken;
+  // The server (Kokoro) and the audio element are stand-ins. played: each
+  // piece's text as it played; asked: each piece asked for.
+  let played, asked, audio, failNext;
+  const texts = new WeakMap(), urls = new Map();
+  class FakeAudio {
+    constructor() { audio = this; this.paused = true; }
+    set src(u) { this._src = u; }
+    get src() { return this._src; }
+    play() { this.paused = false; if (urls.get(this._src)) played.push(urls.get(this._src)); return Promise.resolve(); }
+    pause() { this.paused = true; }
+  }
+  const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
+  const end = async () => { audio.onended?.(); await flush(); };
   beforeEach(() => {
-    spoken = [];
+    played = []; asked = []; failNext = 0;
     localStorage.clear();
-    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-    window.speechSynthesis = {
-      speak: vi.fn(u => spoken.push(u)),
-      cancel: vi.fn(() => { spoken = []; }),
-      resume: vi.fn(),
-      getVoices: () => [{ name: 'Ava (Premium)', lang: 'en-US', voiceURI: 'ava' }],
-    };
+    window.Audio = FakeAudio;
+    URL.createObjectURL = (blob) => { const u = `blob:${urls.size}`; urls.set(u, texts.get(blob) ?? ''); return u; };
+    URL.revokeObjectURL = () => {};
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      const body = JSON.parse(init.body);
+      asked.push(body);
+      if (failNext > 0) { failNext--; return { ok: false, status: 500, json: async () => ({ error: 'Could not say that.' }) }; }
+      const blob = new Blob(['RIFF']);
+      texts.set(blob, body.text);
+      return { ok: true, status: 200, blob: async () => blob };
+    }));
     _resetReadAloud();
+    _setVoiceState({ stt: 'whisper', tts: 'kokoro', voices: [{ id: 'af_heart' }, { id: 'bm_george' }], speeds: [1, 1.2] });
   });
-  const endAll = () => { const last = spoken.at(-1); last.onend?.(); };
 
-  it('speaks a message in pieces with the best voice, and a second tap stops it', () => {
-    toggleSpeak('m1', 'First sentence. '.repeat(30));
+  it('speaks a message in pieces, each fetched while the one before plays, and a second tap stops it', async () => {
+    toggleSpeak('m1', 'First sentence here. '.repeat(30));
+    await flush();
     expect(speakingMessage()).toBe('m1');
-    expect(spoken.length).toBeGreaterThan(1);
-    expect(spoken[0].voice.name).toBe('Ava (Premium)');
+    expect(played).toEqual(['First sentence here. First sentence here. First sentence here.']);
+    expect(asked).toHaveLength(2);
+    await end();
+    expect(played).toHaveLength(2);
+    expect(asked).toHaveLength(3);
     toggleSpeak('m1', 'ignored');
     expect(speakingMessage()).toBeNull();
-    expect(window.speechSynthesis.cancel).toHaveBeenCalled();
+    expect(audio.paused).toBe(true);
   });
 
-  it('tapping another message stops the first and speaks the second', () => {
+  it('asks for the voice and speed chosen in Settings, and the server\'s default otherwise', async () => {
+    toggleSpeak('m1', 'One.');
+    await flush();
+    setVoice('bm_george');
+    setSpeed(1.2);
+    toggleSpeak('m2', 'Two.');
+    await flush();
+    setVoice('Samantha');   // a browser voice saved by an older version: not Kokoro's
+    toggleSpeak('m3', 'Three.');
+    await flush();
+    expect(asked).toEqual([{ text: 'One.' }, { text: 'Two.', voice: 'bm_george', speed: 1.2 }, { text: 'Three.', speed: 1.2 }]);
+  });
+
+  it('tapping another message stops the first and speaks the second', async () => {
     toggleSpeak('m1', 'One.');
     toggleSpeak('m2', 'Two.');
+    await flush();
     expect(speakingMessage()).toBe('m2');
-    expect(spoken.map(u => u.text)).toEqual(['Two.']);
+    expect(played).toEqual(['Two.']);
   });
 
-  it('is done when the last piece ends', () => {
+  it('is done when the last piece ends', async () => {
     toggleSpeak('m1', 'One.');
-    endAll();
+    await flush();
+    await end();
     expect(speakingMessage()).toBeNull();
   });
 
-  it('auto-read is off by default and new messages are not spoken', () => {
+  it('auto-read is off by default and new messages are not spoken', async () => {
     expect(autoReadOn()).toBe(false);
     readNew('m1', 'Hello.');
-    expect(spoken).toEqual([]);
+    await flush();
+    expect(played).toEqual([]);
   });
 
-  it('with auto-read on, new messages are queued and spoken one after another', () => {
+  it('with auto-read on, new messages are queued and spoken one after another', async () => {
     setAutoRead(true);
     expect(localStorage.getItem('agent007-read-aloud')).toBe('1');
-    expect(speakingMessage()).toBe('__auto__');   // the confirmation, spoken inside the tap
+    expect(speakingMessage()).toBe('__auto__');   // the confirmation, asked for inside the tap
     readNew('m1', 'First.');
     readNew('m2', 'Second.');
     readNew('m2', 'Second.');                       // the same message is queued once
     expect(queuedCount()).toBe(2);
-    endAll();
+    await flush();
+    await end();
     expect(speakingMessage()).toBe('m1');
-    endAll();
+    await end();
     expect(speakingMessage()).toBe('m2');
-    endAll();
+    await end();
     expect([speakingMessage(), queuedCount()]).toEqual([null, 0]);
+    expect(played).toEqual(['Reading new messages aloud.', 'First.', 'Second.']);
   });
 
-  it('a speech error moves on to the next message', () => {
+  it('a piece the server could not say is skipped; two in a row give up on that message, with a line on why', async () => {
+    failNext = 1;
+    toggleSpeak('m1', 'One. ' + 'Two three four five six seven eight nine ten eleven twelve. '.repeat(3));
+    await flush();
+    expect(played).toHaveLength(1);   // piece 0 skipped, piece 1 played
+    await end();
+    failNext = 2;
+    toggleSpeak('m2', 'Alpha. ' + 'Beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu. '.repeat(3));
+    await flush();
+    expect(speakingMessage()).toBeNull();
+    expect(readAloudProblem()).toBe('Read aloud stopped: Could not say that.');
+  });
+
+  it('without Kokoro on the server: one line with the setup command, nothing asked for, nothing played', async () => {
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    _setVoiceState({ stt: 'whisper', tts: null, ttsMissing: line });
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect([asked, played, speakingMessage(), readAloudProblem()]).toEqual([[], [], null, line]);
     setAutoRead(true);
-    readNew('m1', 'First.');
-    readNew('m2', 'Second.');
-    endAll();
-    const cancels = window.speechSynthesis.cancel.mock.calls.length;
-    spoken.at(-1).onerror({ error: 'synthesis-failed' });
-    expect(speakingMessage()).toBe('m2');
-    // The failed message's queued pieces are dropped, not left to play over m2.
-    expect(window.speechSynthesis.cancel.mock.calls.length).toBe(cancels + 1);
+    expect([autoReadOn(), readAloudProblem()]).toEqual([false, line]);
+    readNew('m2', 'Hi.');
+    await flush();
+    expect(asked).toEqual([]);
   });
 
-  it('after a reload, auto-read waits for one tap on Resume reading', () => {
+  it('sends the login token with each piece when user accounts are on', async () => {
+    localStorage.setItem('agent007-token', 'tok-123');
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ Authorization: 'Bearer tok-123', 'X-Agent007-Voice': '1' });
+  });
+
+  it('said missing before, a tap asks the server again, and speaks once Kokoro has been set up', async () => {
+    _setVoiceState({ stt: 'whisper', tts: null, ttsMissing: 'Speaking needs the Kokoro voice model…' });
+    const speak = fetch.getMockImplementation();
+    fetch.mockImplementation(async (url, init) => (url === '/api/voice'
+      ? { ok: true, status: 200, json: async () => ({ stt: 'whisper', tts: 'kokoro', voices: [{ id: 'af_heart' }], speeds: [1] }) }
+      : speak(url, init)));
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect([played, readAloudProblem()]).toEqual([['Hello.'], null]);
+  });
+
+  it('Stop mid-piece lets the audio go (its URL revoked) and drops the piece fetched ahead', async () => {
+    const revoked = [];
+    URL.revokeObjectURL = (u) => revoked.push(u);
+    toggleSpeak('m1', 'First sentence here. '.repeat(30));
+    await flush();
+    const signal = fetch.mock.calls[1][1].signal;
+    const playing = audio.src;
+    stopReading();
+    expect(revoked).toContain(playing);
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('a server that loses Kokoro mid-way says so too, and stops', async () => {
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    fetch.mockImplementationOnce(async () => ({ ok: false, status: 503, json: async () => ({ error: line, noTts: true }) }));
+    toggleSpeak('m1', 'Hello.');
+    await flush();
+    expect([played, speakingMessage(), readAloudProblem()]).toEqual([[], null, line]);
+  });
+
+  it('after a reload, auto-read waits for one tap on Resume reading', async () => {
     localStorage.setItem('agent007-read-aloud', '1');
     expect(needsResume()).toBe(true);
     readNew('m1', 'First.');
-    expect(spoken).toEqual([]);
+    await flush();
+    expect(played).toEqual([]);
     expect(queuedCount()).toBe(1);
     resumeReading();
     expect(needsResume()).toBe(false);

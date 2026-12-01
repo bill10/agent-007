@@ -2,12 +2,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createServer as createHttpServer } from 'http';
 import { createServer } from 'net';
 import { join, posix, win32 } from 'path';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { telegramGetMe } from '../server/owner.js';
 import {
   portState, runDoctor, failed, formatReport, formatStartup, formatSection, formatSummary, useColor, SECTIONS, versionAtLeast,
-  insideDir, checkNode, checkClis, checkGh, checkRepos, checkPort, checkSettings, checkVersion, checkTelegram, checkWhisper, checkPlugins, checkSkills, checkService, checkRemote, checkOrphans, toNpm, fromNpm,
+  insideDir, checkNode, checkClis, checkGh, checkRepos, checkPort, checkSettings, checkVersion, checkTelegram, checkWhisper, checkKokoro, checkPlugins, checkSkills, checkService, checkRemote, checkOrphans, toNpm, fromNpm,
 } from '../server/doctor.js';
 import { plist } from '../server/service.js';
 
@@ -235,28 +235,30 @@ describe('doctor checks', () => {
     expect(JSON.stringify(all)).not.toContain('SECRET');
   });
 
-  it('whisper: off when Telegram not set up; – when not set up but Telegram is; – when ffmpeg missing; ✓ when fully set up', () => {
-    // Telegram not set up: whisper.cpp info line
-    expect(checkWhisper(probes({ env: {} }))[0].status).toBe('na');
-    expect(checkWhisper(probes({ env: {} }))[0].text).toMatch(/only used for Telegram/);
-
-    // Telegram set up, whisper.cpp not set up
-    const setup = (ok) => ok ? { bin: 'whisper-cpp', model: '/path/to/model.bin' } : { missing: 'brew install whisper-cpp' };
-    const telegramEnv = { TELEGRAM_BOT_TOKEN: 'token' };
-    const notSet = checkWhisper(probes({ env: telegramEnv }), { whisperSetupFn: () => setup(false) })[0];
+  it('whisper: – with the one line on how when not set up; ✓ when it is (the mic, Talk and voice notes)', () => {
+    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    const notSet = checkWhisper(probes({ env: {} }), { whisperSetupFn: () => ({ missing: line }) })[0];
     expect(notSet.status).toBe('na');
-    expect(notSet.text).toMatch(/not set up/);
-    expect(notSet.text).toMatch(/brew install whisper-cpp/);
-
-    // Telegram set up, whisper.cpp set up, ffmpeg missing
-    const noFFmpeg = checkWhisper(probes({ env: telegramEnv, which: (c) => c === 'ffmpeg' ? null : `/bin/${c}` }), { whisperSetupFn: () => setup(true) })[0];
-    expect(noFFmpeg.status).toBe('na');
-    expect(noFFmpeg.text).toMatch(/ffmpeg not on PATH/);
-
-    // Telegram set up, whisper.cpp set up, ffmpeg available
-    const full = checkWhisper(probes({ env: telegramEnv }), { whisperSetupFn: () => setup(true) })[0];
+    expect(notSet.text).toContain(line);
+    const full = checkWhisper(probes({ env: {} }), { whisperSetupFn: () => ({ bin: 'whisper-cli', model: '/path/to/model.bin' }) })[0];
     expect(full.status).toBe('ok');
-    expect(full.text).toMatch(/voice notes over Telegram are transcribed/);
+    expect(full.text).toMatch(/the mic, Talk to Billion and Telegram voice notes are transcribed here/);
+  });
+
+  it('kokoro: – with the one line on how when not set up; ✓ naming the model when it is', () => {
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const notSet = checkKokoro(probes({ env: {} }), { kokoroSetupFn: () => ({ missing: line }) })[0];
+    expect(notSet.status).toBe('na');
+    expect(notSet.text).toContain(line);
+    const full = checkKokoro(probes({ env: {} }), { kokoroSetupFn: () => ({ root: '/k/models/kokoro', dtype: 'fp32' }) })[0];
+    expect(full.status).toBe('ok');
+    expect(full.text).toMatch(/Kokoro-82M fp32 in \/k\/models\/kokoro; Read aloud, Talk and Telegram speak here/);
+  });
+
+  it('says nothing of ElevenLabs or macOS say any more', () => {
+    const src = readFileSync(new URL('../server/doctor.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/eleven/i);
+    expect(src).not.toMatch(/`say`|SAY_VOICE|SAY_RATE/);
   });
 
   it('plugins: local registrations in a board worktree or a gone folder are ✗', () => {

@@ -47,6 +47,9 @@
     "ws": "^8.18.0",
     "yaml": "^2.9.1"
   },
+  "optionalDependencies": {
+    "kokoro-js": "1.2.1"
+  },
   "bugs": {
     "url": "https://github.com/bill10/agent-007/issues"
   },

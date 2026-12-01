@@ -5,8 +5,7 @@ vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 import { send } from '../public/modules/ws.js';
 import { agents, setActiveSession, setSelf } from '../public/modules/state.js';
 import {
-  normalizeTranscript, deliverToActivePty,
-  collectResults, interimTail, recognitionErrorMessage, onEndAction,
+  normalizeTranscript, deliverToActivePty, encodeWav,
   mediaErrorMessage, appendTranscript, stopVoice, voiceTarget,
 } from '../public/modules/voice.js';
 
@@ -26,56 +25,13 @@ describe('normalizeTranscript (voice input)', () => {
   });
 });
 
-describe('collectResults (recognition result batch)', () => {
-  const final = (t) => ({ isFinal: true, 0: { transcript: t } });
-  const partial = (t) => ({ isFinal: false, 0: { transcript: t } });
-
-  it('separates normalized finals from concatenated interim text', () => {
-    const { finals, interim } = collectResults([final(' fix  the bug '), partial('and then'), partial(' run tests')], 0);
-    expect(finals).toEqual(['fix the bug ']);
-    expect(interim).toBe('and then run tests');
-  });
-
-  it('respects the start index (already-processed results are skipped)', () => {
-    const { finals, interim } = collectResults([final('old'), final('new')], 1);
-    expect(finals).toEqual(['new ']);
-    expect(interim).toBe('');
-  });
-
-  it('drops finals that normalize to nothing', () => {
-    const { finals } = collectResults([final('   \n ')], 0);
-    expect(finals).toEqual([]);
-  });
-});
-
-describe('interimTail (indicator shows the words being spoken now)', () => {
-  it('passes short interim text through unchanged', () => {
-    expect(interimTail('hello world')).toBe('hello world');
-  });
-
-  it('keeps only the tail of long interim text, prefixed with an ellipsis', () => {
-    const long = 'x'.repeat(100) + 'the end';
-    const tail = interimTail(long);
-    expect(tail.startsWith('…')).toBe(true);
-    expect(tail.endsWith('the end')).toBe(true);
-    expect(tail.length).toBe(81); // '…' + last 80 chars
-  });
-});
-
-describe('recognitionErrorMessage (error code → user message)', () => {
-  it('ignores normal-operation codes (silence timeout, own abort)', () => {
-    expect(recognitionErrorMessage('no-speech')).toBeNull();
-    expect(recognitionErrorMessage('aborted')).toBeNull();
-  });
-
-  it('maps permission and hardware failures to specific messages', () => {
-    expect(recognitionErrorMessage('not-allowed')).toMatch(/access denied/);
-    expect(recognitionErrorMessage('service-not-allowed')).toMatch(/access denied/);
-    expect(recognitionErrorMessage('audio-capture')).toMatch(/No microphone/);
-  });
-
-  it('falls back to a generic message naming the code', () => {
-    expect(recognitionErrorMessage('network')).toBe('Voice input error: network');
+describe('encodeWav (what whisper.cpp is sent)', () => {
+  it('writes 16 kHz 16-bit mono WAV', () => {
+    const buf = encodeWav(new Float32Array([0, 1, -1]));
+    const v = new DataView(buf);
+    expect(String.fromCharCode(...new Uint8Array(buf, 0, 4))).toBe('RIFF');
+    expect([v.getUint32(24, true), v.getUint16(22, true), v.getUint16(34, true)]).toEqual([16000, 1, 16]);
+    expect([v.getInt16(46, true), v.getInt16(48, true)]).toEqual([32767, -32768]);
   });
 });
 
@@ -98,27 +54,6 @@ describe('mediaErrorMessage (getUserMedia rejection → guidance)', () => {
   it('treats true denials — including nameless rejections — as denial', () => {
     expect(mediaErrorMessage('NotAllowedError')).toMatch(/access denied/);
     expect(mediaErrorMessage(undefined)).toMatch(/access denied/);
-  });
-});
-
-describe('onEndAction (bounded-mic bookkeeping)', () => {
-  it('restarts while the silence budget and session cap allow', () => {
-    expect(onEndAction(1, 1000)).toBe('restart');
-    expect(onEndAction(7, 1000)).toBe('restart');
-  });
-
-  it('pauses once the silence budget (8 restarts) is spent', () => {
-    expect(onEndAction(8, 1000)).toBe('pause');
-    expect(onEndAction(9, 1000)).toBe('pause');
-  });
-
-  it('expires past the 5-minute session cap', () => {
-    expect(onEndAction(1, 5 * 60 * 1000 + 1)).toBe('expire');
-    expect(onEndAction(1, 5 * 60 * 1000)).toBe('restart'); // boundary: cap is exclusive
-  });
-
-  it('spent silence budget wins over an expired session', () => {
-    expect(onEndAction(8, 10 * 60 * 1000)).toBe('pause');
   });
 });
 

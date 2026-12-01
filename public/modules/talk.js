@@ -13,21 +13,17 @@
 // Speaking while Billion talks stops it (and drops the pieces not yet played);
 // stopping playback never cancels Billion's work.
 //
-// The owner's audio stays on the machine running Agent 007 when it has
-// whisper.cpp; replies are spoken by ElevenLabs (streamed, played as they
-// arrive) when it is set up there, else by `say`. Without whisper.cpp the
-// browser's own speech recognition is the fallback, after a one-time notice
-// that it may send audio to the browser's maker; with neither voice, the
-// browser's speechSynthesis.
+// Everything runs on the computer running Agent 007: whisper.cpp hears the
+// owner, and Kokoro speaks the replies, a piece at a time (each WAV played
+// while the next is fetched). Without either, the bar says so in one line
+// with the setup command, and no conversation starts.
 import { chatMessages, billionStatus } from './state.js';
-import { stopVoice } from './voice.js';
-import { stopReading, plainForSpeech, chunkForSpeech, pickVoice, progressPhrase, progressSpeech } from './readaloud.js';
+import { stopVoice, loadVad } from './voice.js';
+import { stopReading, progressPhrase, progressSpeech, voiceChoice } from './readaloud.js';
 import { createTurns, pickAck } from './talk-turns.js';
 
 const HEADERS = { 'X-Agent007-Talk': '1' };
-const SETUP_DOCS = 'https://github.com/bill10/agent-007/blob/main/docs/BILLION.md#voice';
 const STORE_KEY = 'agent007-talk';              // sessionStorage: survives a server restart's reload
-const CONSENT_KEY = 'agent007-talk-browser-stt'; // localStorage: the one-time notice was accepted
 const OUTPUT_KEY = 'agent007-talk-output';       // localStorage: 'speaker' or 'earpiece' (iPhone)
 export const IDLE_END_MS = 10 * 60 * 1000;
 // Progress updates while a turn waits: the first after a short quiet, then
@@ -86,7 +82,6 @@ export function progressWait(phrase, p, now) {
 // The one word the bar shows, from what is going on.
 export function talkState(s) {
   if (!s.on) return 'off';
-  if (s.consent) return 'consent';
   if (s.starting) return 'starting';
   if (!s.connected) return 'disconnected';
   if (s.playing) return 'speaking';
@@ -97,7 +92,6 @@ export function talkState(s) {
 }
 
 const LABELS = {
-  consent: 'Before you talk',
   starting: 'Starting the microphone…',
   disconnected: 'Reconnecting…',
   speaking: 'Speaking',
@@ -111,14 +105,10 @@ const LABELS = {
 
 let on = false;
 let starting = false;
-let consent = false;
 let muted = false;
 let hidden = false;
 let connected = true;
-let mode = null;          // 'whisper' (VAD + server) or 'browser' (SpeechRecognition)
-let tts = 'say';          // 'elevenlabs' or 'say' (the server speaks), or 'browser' (speechSynthesis)
 let vad = null;
-let rec = null;
 let uploads = 0;
 let playing = null;       // id of the reply being spoken, 'status' for a progress update, 'ack-<n>' for an acknowledgment
 let playingReply = null;  // that reply's message, to play again after a hidden tab
@@ -127,14 +117,13 @@ let stopPlay = null;      // ends the piece playing now
 let fetches = null;       // AbortController for the pieces being fetched
 let replyQueue = [];
 let echoOf = null;        // the reply or acknowledgment that was playing when the owner started speaking
-let acks = [];            // [{ text, blob }]: what is said the moment a turn ends
+let acks = [];            // [{ text, blob }]: what is said the moment a turn ends, in this voice
 let lastAck = -1;
 let lastTurn = null;      // the turn sent latest whose reply has not come: more words continue it
 let sending = Promise.resolve();   // turns go one after another, so a continuation knows its turn
 const continues = new Map();       // turn id → the turn it adds to
 let hearing = false;      // the detector hears the owner speaking now: no update talks over them
 let note = '';
-let noteLink = false;
 let audioEl = null;
 let micStream = null;     // the detector's mic: open for the whole call, muted by disabling it
 let output = 'speaker';   // where replies play on an iPhone: 'speaker' or 'earpiece'
@@ -213,7 +202,7 @@ export function talkButton() {
   return b;
 }
 
-// Above the composer row: the notices (consent, setup, errors) and, during a
+// Above the composer row: the notices (setup, errors) and, during a
 // conversation, the call bar that stands in for the row.
 export function talkBar() {
   const bar = el('div', 'talk-bar');
@@ -254,11 +243,11 @@ function tick() {
 function paint() {
   const bar = document.getElementById('talk-bar');
   if (!bar) return;
-  const s = talkState({ on, consent, starting, connected, playing, muted, hidden, uploads, awaiting: thinkingFor() });
+  const s = talkState({ on, starting, connected, playing, muted, hidden, uploads, awaiting: thinkingFor() });
   bar.dataset.state = s;
   const q = (c) => bar.querySelector(c);
   // The call bar stands in for the text box row while a conversation runs.
-  const inCall = on && !consent;
+  const inCall = on;
   q('.talk-call').hidden = !inCall;
   const row = document.getElementById('chat-compose-row');
   const wasHidden = row?.hidden;
@@ -273,8 +262,8 @@ function paint() {
     phone.setAttribute('aria-label', resumable ? 'Resume talking' : 'Talk to Billion');
   }
   const start = q('.talk-start');
-  start.hidden = !(consent || (resumable && !on));
-  start.textContent = consent ? 'Continue' : 'Resume talking';
+  start.hidden = !(resumable && !on);
+  start.textContent = 'Resume talking';
   const stateEl = q('.talk-state');
   stateEl.textContent = inCall ? LABELS[s] : '';
   const detail = q('.talk-detail');
@@ -282,13 +271,6 @@ function paint() {
   const working = s === 'thinking' && billionStatus?.text ? `Still working: ${billionStatus.text}` : '';
   const text = note || working;
   if (text) detail.append(text);
-  if (noteLink) {
-    const a = el('a', null, 'How to set up whisper.cpp');
-    a.href = SETUP_DOCS;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    detail.append(' ', a);
-  }
   detail.hidden = !detail.textContent;
   q('.talk-skip').hidden = s !== 'speaking';
   const mute = q('.talk-mute');
@@ -305,10 +287,7 @@ function paint() {
   out.title = speaker ? 'Replies play on the loudspeaker; tap for the earpiece' : 'Replies play on the earpiece; tap for the loudspeaker';
   out.setAttribute('aria-label', `Output: ${speaker ? 'Speaker' : 'Earpiece'}`);
   const privacy = q('.talk-privacy');
-  privacy.textContent = !on ? '' : consent
-    ? 'whisper.cpp is not set up on the computer running Agent 007, so this browser\'s own speech recognition would hear you. It may send your audio to the browser\'s maker (Chrome: Google).'
-    : `${mode === 'browser' ? 'Your browser recognises your speech and may send the audio to its maker (Chrome: Google).' : 'Your voice is transcribed on the computer running Agent 007 (whisper.cpp); no audio leaves it.'}`
-      + ` ${tts === 'elevenlabs' ? 'Replies are spoken by ElevenLabs: their text is sent there.' : tts === 'say' ? 'Replies are spoken by that computer\'s voice.' : 'Replies are spoken by this browser.'}`;
+  privacy.textContent = on ? 'Heard and spoken on the computer running Agent 007 (whisper.cpp, Kokoro); no audio leaves it.' : '';
   privacy.hidden = !on;
   bar.querySelector('.talk-notes').hidden = !(detail.textContent || !start.hidden || !privacy.hidden);
   clearInterval(clockTimer);
@@ -319,10 +298,17 @@ function paint() {
   }
 }
 
-function setNote(text, link = false) {
+function setNote(text) {
   note = text;
-  noteLink = link;
   paint();
+}
+
+// Another voice feature's one line (Read aloud's missing setup) in the same
+// place, between calls; '' clears it if it is still showing that line.
+let lent = '';
+export function voiceNote(text) {
+  if (on) return;
+  if (text) { lent = text; setNote(text); } else if (note && note === lent) { lent = ''; setNote(''); }
 }
 
 // --- Start and end ---
@@ -333,20 +319,12 @@ async function serverSetup() {
   return res.json();
 }
 
-const recognitionCtor = () => window.SpeechRecognition || window.webkitSpeechRecognition || null;
-
-// The tap on "Talk to Billion" (or "Continue", or "Resume talking"). Audio
-// must be unlocked inside the tap, so that happens before anything awaits.
+// The tap on "Talk to Billion" (or "Resume talking"). Audio must be
+// unlocked inside the tap, so that happens before anything awaits.
 export async function startTalk() {
-  if (on && !consent) return;
+  if (on) return;
   unlockAudio();
-  if (consent) {
-    try { localStorage.setItem(CONSENT_KEY, '1'); } catch {}
-    consent = false;
-    return beginBrowserRecognition();
-  }
   note = '';
-  noteLink = false;
   if (!window.isSecureContext) return setNote('Talking needs HTTPS or localhost — see docs/REMOTE.md (tailscale serve or a reverse proxy).');
   if (!navigator.mediaDevices?.getUserMedia) return setNote('This browser has no microphone API, so it cannot talk to Billion.');
   stopVoice();
@@ -368,45 +346,32 @@ export async function startTalk() {
     return current() && failStart(`Could not start: ${err.message}`);
   }
   if (!current()) return;
-  tts = setup.tts === 'elevenlabs' || setup.tts === 'say' ? setup.tts : 'browser';
+  // No fallback: without whisper.cpp or Kokoro there, one line on how.
+  if (setup.stt !== 'whisper') return failStart(setup.sttMissing || 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.');
+  if (setup.tts !== 'kokoro') return failStart(setup.ttsMissing || 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.');
   loadAcks(setup.acks, gen);
-  if (tts === 'browser' && !window.speechSynthesis) return failStart(`Billion cannot speak here: ${setup.ttsMissing}, and this browser has no speech synthesis.`);
-  if (setup.stt === 'whisper') {
-    try {
-      await startVad(current);
-      if (!current()) return;
-      mode = 'whisper';
-      starting = false;
-      if (tts === 'browser') note = `Replies are spoken by this browser: ${setup.ttsMissing}.`;
-      applyOutput();
-      return ready();
-    } catch (err) {
-      console.warn('[talk] voice detector failed:', err);
-      if (!current()) return;
-      const v = vad;
-      vad = null;
-      v?.destroy?.().catch?.(() => {});
-      micStream?.getTracks().forEach(t => t.stop());
-      micStream = null;
-      if (/NotAllowed|Permission|denied/i.test(`${err?.name} ${err?.message}`)) return failStart('Microphone access denied — allow it in your browser settings, then tap Talk to Billion again.');
-      if (!recognitionCtor()) return failStart('The voice detector could not start in this browser.');
-    }
+  try {
+    await startVad(current);
+    if (!current()) return;
+    starting = false;
+    applyOutput();
+    return ready();
+  } catch (err) {
+    console.warn('[talk] voice detector failed:', err);
+    if (!current()) return;
+    const v = vad;
+    vad = null;
+    v?.destroy?.().catch?.(() => {});
+    micStream?.getTracks().forEach(t => t.stop());
+    micStream = null;
+    if (/NotAllowed|Permission|denied/i.test(`${err?.name} ${err?.message}`)) return failStart('Microphone access denied — allow it in your browser settings, then tap Talk to Billion again.');
+    return failStart('The voice detector could not start in this browser.');
   }
-  if (!recognitionCtor()) return failStart(`${setup.sttMissing || 'Talking needs whisper.cpp on the computer running Agent 007.'} This browser has no speech recognition to fall back on.`, true);
-  mode = 'browser';
-  starting = false;
-  let accepted = false;
-  try { accepted = localStorage.getItem(CONSENT_KEY) === '1'; } catch {}
-  if (!accepted) {
-    consent = true;
-    return setNote(setup.sttMissing || '', true);
-  }
-  beginBrowserRecognition();
 }
 
-function failStart(text, link = false) {
+function failStart(text) {
   endTalk({ keepNote: true });
-  setNote(text, link);
+  setNote(text);
 }
 
 // Leaving the tab, End, or a failure: the mic stops and nothing more is spoken.
@@ -416,7 +381,6 @@ export function endTalk({ keepNote = false, notice } = {}) {
   on = false;
   startGen++;
   starting = false;
-  consent = false;
   muted = false;
   hearing = false;
   turns.reset();
@@ -434,12 +398,11 @@ export function endTalk({ keepNote = false, notice } = {}) {
   const ctx = audioCtx;
   audioCtx = null;
   ctx?.close().catch(() => {});
-  stopRecognition();
   awaiting.clear();
   restored.clear();
   resumable = false;
   try { sessionStorage.removeItem(STORE_KEY); } catch {}
-  if (!keepNote) { note = notice && wasOn ? notice : ''; noteLink = false; }
+  if (!keepNote) note = notice && wasOn ? notice : '';
   paint();
 }
 
@@ -454,7 +417,6 @@ function unlockAudio() {
     audioEl.src = silentUrl;
     audioEl.play().catch(() => {});
   } catch {}
-  try { window.speechSynthesis?.resume(); } catch {}
   try {
     audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
     audioCtx.resume().catch(() => {});
@@ -473,8 +435,7 @@ const routable = () => typeof navigator !== 'undefined' && 'audioSession' in nav
 // the receiver (setSinkId with the receiver's id); when the mic stops it
 // falls back, so the route used to flip mid-call. The session type is pinned
 // for the call, the mic stays open (mute disables it), and the choice is set
-// on the one audio element replies play through. The browser's own voice
-// (speechSynthesis) cannot be routed.
+// on the one audio element replies play through.
 async function applyOutput() {
   if (!on || !routable()) return;
   try { navigator.audioSession.type = 'play-and-record'; } catch {}
@@ -502,24 +463,12 @@ function armIdle() {
 
 // --- Listening: the voice detector ---
 
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    if (document.querySelector(`script[src="${src}"]`)) return resolve();
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = resolve;
-    s.onerror = () => reject(new Error(`could not load ${src}`));
-    document.head.appendChild(s);
-  });
-}
-
 // current: false once End (or another start) came while this one awaited.
 const MIC = { channelCount: 1, echoCancellation: true, autoGainControl: true, noiseSuppression: true };
 async function startVad(current) {
-  if (!window.ort) await loadScript('/vendor/ort/ort.wasm.min.js');
-  if (!window.vad) await loadScript('/vendor/vad/bundle.min.js');
+  const lib = await loadVad();
   let self = null;
-  const v = await window.vad.MicVAD.new({
+  const v = await lib.MicVAD.new({
     getStream: async () => (micStream = await navigator.mediaDevices.getUserMedia({ audio: MIC })),
     // Mute only disables the track: stopping it would end iOS's
     // play-and-record session and move the sound to another speaker
@@ -586,9 +535,8 @@ async function startVad(current) {
 }
 
 function startMic() {
-  if (!on || muted || hidden || consent || starting) return;
-  if (mode === 'whisper') vad?.start().catch(err => console.warn('[talk] mic restart failed', err));
-  else if (mode === 'browser' && !playing) startRecognition();
+  if (!on || muted || hidden || starting) return;
+  vad?.start().catch(err => console.warn('[talk] mic restart failed', err));
 }
 
 function stopMic() {
@@ -598,8 +546,7 @@ function stopMic() {
   turns.speechMisfire();
   // A muted mic is only disabled; a hidden tab closes it (start opens it again).
   if (hidden) micStream?.getTracks().forEach(t => t.stop());
-  if (mode === 'whisper') vad?.pause().catch(() => {});
-  else stopRecognition();
+  vad?.pause().catch(() => {});
 }
 
 export function setMuted(value) {
@@ -609,62 +556,11 @@ export function setMuted(value) {
   paint();
 }
 
-// --- Listening: the browser's recognition (no whisper.cpp) ---
-
-function beginBrowserRecognition() {
-  note = '';
-  noteLink = false;
-  applyOutput();
-  ready();
-}
-
 // Listening. Replies that came while the page reloaded (a restart) play now.
 function ready() {
   armIdle();
   afterSpeech();
   talkHeardAll(chatMessages);
-}
-
-function startRecognition() {
-  if (rec) return;
-  const Ctor = recognitionCtor();
-  const r = new Ctor();
-  rec = r;
-  r.continuous = true;
-  r.interimResults = false;
-  r.lang = navigator.language || 'en-US';
-  r.onresult = (event) => {
-    if (rec !== r) return;
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const result = event.results[i];
-      if (result.isFinal && result[0].transcript.trim()) turns.segment(result[0].transcript.trim());
-    }
-  };
-  r.onerror = (event) => {
-    if (rec !== r) return;
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-      endTalk({ keepNote: true });
-      setNote('Microphone or speech recognition access denied — allow it in your browser settings.');
-    } else if (event.error === 'audio-capture') {
-      endTalk({ keepNote: true });
-      setNote('No microphone found.');
-    }
-  };
-  r.onend = () => {
-    if (rec !== r) return;
-    rec = null;
-    // Browsers end recognition after a silence; it goes on while talking is on.
-    setTimeout(startMic, 250);
-  };
-  try { r.start(); } catch { rec = null; }
-}
-
-function stopRecognition() {
-  const r = rec;
-  rec = null;
-  if (!r) return;
-  r.onresult = r.onerror = r.onend = null;
-  try { r.abort(); } catch {}
 }
 
 // --- Sending ---
@@ -753,16 +649,21 @@ async function submitted(request, mark) {
 
 // --- Acknowledgments ---
 
+// The voice and speed chosen in Settings, as the audio URLs' query.
+function voiceQuery() {
+  const q = new URLSearchParams(voiceChoice()).toString();
+  return q ? `?${q}` : '';
+}
+
 // The acknowledgments' audio, fetched once at the start so one plays the
 // moment a turn ends. gen: the start this belongs to.
 async function loadAcks(phrases, gen) {
   acks = (Array.isArray(phrases) ? phrases : []).map(text => ({ text, blob: null }));
-  if (tts === 'browser') return;
-  // One at a time: ElevenLabs allows only a few requests at once.
+  // One at a time: Kokoro makes one piece at a time anyway.
   for (const [i, a] of acks.entries()) {
     if (gen !== startGen) return;
     try {
-      const res = await fetch(`/api/talk/audio/ack-${i}/0`, { headers: HEADERS });
+      const res = await fetch(`/api/talk/audio/ack-${i}/0${voiceQuery()}`, { headers: HEADERS });
       if (res.ok && gen === startGen) a.blob = await res.blob();
     } catch {}
   }
@@ -773,7 +674,7 @@ async function loadAcks(phrases, gen) {
 function sayAck(mark) {
   if (!acks.length || playing || hidden) return;
   const i = pickAck(acks.length, lastAck);
-  if (tts !== 'browser' && !acks[i].blob) return;
+  if (!acks[i].blob) return;
   lastAck = i;
   speak(`ack-${i}`, acks[i].text, null, mark);
 }
@@ -857,24 +758,13 @@ function sayProgress() {
 async function speak(id, text, replyTo, mark) {
   const mine = ++playGen;
   playing = id;
-  // The browser's recognition would hear the reply: it waits for the end.
-  if (mode === 'browser') stopRecognition();
   vad?.setOptions({ positiveSpeechThreshold: SPEECH_THRESHOLD_PLAYING });
   paint();
   const started = () => { if (mark) mark.ack = performance.now(); else if (replyTo) logLatency(replyTo); };
   const ack = mark && acks[lastAck]?.blob;
   try {
-    // A progress update the server no longer has (the status moved on) is
-    // just skipped; only a reply it cannot speak means its voice is gone.
-    if (ack && tts !== 'browser') {
-      await playBlob(ack, mine, started);
-    } else if (tts !== 'browser' && !(await speakFromServer(id, mine, started)) && mine === playGen && !filler(id)) {
-      tts = 'browser';
-      setNote('This computer could not speak the reply; using the browser\'s voice.');
-      await speakInBrowser(text, mine, started);
-    } else if (tts === 'browser') {
-      await speakInBrowser(text, mine, started);
-    }
+    if (ack) await playBlob(ack, mine, started);
+    else await speakFromServer(id, mine, started);
   } finally {
     if (mine === playGen) {
       playing = null;
@@ -883,34 +773,34 @@ async function speak(id, text, replyTo, mark) {
   }
 }
 
-// The reply's pieces from the server, each fetched while the one before
-// plays, each played as it streams in where the browser can. false when the
-// first piece could not be had. started(): its first sound.
+// The reply's pieces from the server (WAVs Kokoro made there), each fetched
+// while the one before plays. A reply it cannot speak says why, in one line;
+// a progress update the server no longer has (the status moved on) is just
+// skipped. started(): its first sound.
 async function speakFromServer(id, mine, started) {
   fetches = new AbortController();
   const signal = fetches.signal;
-  const piece = (i) => fetch(`/api/talk/audio/${encodeURIComponent(id)}/${i}`, { headers: HEADERS, signal })
-    .then(res => (res.ok ? res : null))
+  const query = voiceQuery();
+  const piece = (i) => fetch(`/api/talk/audio/${encodeURIComponent(id)}/${i}${query}`, { headers: HEADERS, signal })
+    .then(async res => (res.ok ? res : { error: (await res.json().catch(() => ({}))).error || `HTTP ${res.status}`, status: res.status }))
     .catch(() => null);
   let next = piece(0);
   for (let i = 0, count = 1; i < count; i++) {
     const res = await next;
-    if (mine !== playGen) return true;
-    if (!res) return i > 0;
+    if (mine !== playGen) return;
+    if (!res || res.error) {
+      if (res?.status === 503 && !filler(id)) setNote(res.error);
+      // Nothing to go on for the first piece, and Kokoro gone stays gone;
+      // any other failed piece is skipped and the next one asked for.
+      if (i === 0 || res?.status === 503) return;
+      next = i + 1 < count ? piece(i + 1) : null;
+      continue;
+    }
     count = Number(res.headers.get('X-Pieces')) || 1;
     next = i + 1 < count ? piece(i + 1) : null;
-    const first = i === 0 ? started : null;
-    const type = res.headers.get('Content-Type') || '';
-    if (streamable(type) && res.body) await playStream(res, type, mine, first);
-    else await playBlob(await res.blob().catch(() => null), mine, first);
+    await playBlob(await res.blob().catch(() => null), mine, i === 0 ? started : null);
   }
-  return true;
 }
-
-// Media Source Extensions (ManagedMediaSource on iPhone) play MP3 as it
-// arrives; elsewhere a piece plays once it is all here.
-const mediaSource = () => (typeof window !== 'undefined' && (window.ManagedMediaSource || window.MediaSource)) || null;
-const streamable = (type) => /^audio\/mpeg/.test(type) && !!mediaSource()?.isTypeSupported?.('audio/mpeg');
 
 // started(): called as the first sound plays.
 function playBlob(blob, mine, started) {
@@ -932,81 +822,6 @@ function playBlob(blob, mine, started) {
   });
 }
 
-function playStream(res, type, mine, started) {
-  return new Promise(resolve => {
-    if (mine !== playGen) return resolve();
-    const MS = mediaSource();
-    const source = new MS();
-    const url = URL.createObjectURL(source);
-    const reader = res.body.getReader();
-    let finished = false;
-    const done = () => {
-      if (finished) return;
-      finished = true;
-      audioEl.onended = audioEl.onerror = null;
-      reader.cancel().catch(() => {});
-      URL.revokeObjectURL(url);
-      if (stopPlay === done) stopPlay = null;
-      resolve();
-    };
-    stopPlay = done;
-    audioEl.onended = done;
-    audioEl.onerror = done;
-    audioEl.volume = 1;
-    // ManagedMediaSource plays only with AirPlay off.
-    if (MS === window.ManagedMediaSource) audioEl.disableRemotePlayback = true;
-    source.addEventListener('sourceopen', async () => {
-      try {
-        const buffer = source.addSourceBuffer('audio/mpeg');
-        const append = (chunk) => new Promise((ok, fail) => {
-          const settle = (e) => {
-            buffer.removeEventListener('updateend', settle);
-            buffer.removeEventListener('error', settle);
-            (e.type === 'error' ? fail : ok)(e);
-          };
-          buffer.addEventListener('updateend', settle);
-          buffer.addEventListener('error', settle);
-          buffer.appendBuffer(chunk);
-        });
-        let playingNow = false;
-        for (;;) {
-          const { value, done: end } = await reader.read();
-          if (finished || mine !== playGen) return;
-          if (end) break;
-          await append(value);
-          if (!playingNow) {
-            playingNow = true;
-            audioEl.play().then(() => started?.()).catch(done);
-          }
-        }
-        if (source.readyState === 'open') source.endOfStream();
-        if (!playingNow) done();
-      } catch (err) {
-        console.warn('[talk] streamed audio failed', err);
-        done();
-      }
-    }, { once: true });
-    audioEl.src = url;
-  });
-}
-
-function speakInBrowser(text, mine, started) {
-  const synth = window.speechSynthesis;
-  const chunks = chunkForSpeech(plainForSpeech(text));
-  const voice = pickVoice(synth.getVoices(), null);
-  return chunks.reduce((before, chunk, i) => before.then(() => new Promise(resolve => {
-    if (mine !== playGen) return resolve();
-    const u = new SpeechSynthesisUtterance(chunk);
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
-    const done = () => { if (stopPlay === done) stopPlay = null; resolve(); };
-    stopPlay = done;
-    u.onend = done;
-    u.onerror = done;
-    if (i === 0 && started) u.onstart = () => started();
-    synth.speak(u);
-  })), Promise.resolve());
-}
-
 // The owner spoke (or tapped Stop speaking): playback stops now, the pieces
 // not yet played are dropped, and so are replies queued behind it. Billion's
 // work goes on; the replies stay in the thread.
@@ -1016,7 +831,6 @@ export function interrupt() {
   fetches?.abort();
   fetches = null;
   try { audioEl?.pause(); if (audioEl) audioEl.volume = 1; } catch {}
-  try { window.speechSynthesis?.cancel(); } catch {}
   const stop = stopPlay;
   stopPlay = null;
   stop?.();
@@ -1049,7 +863,7 @@ function logLatency(id) {
 // A hidden tab cannot show the mic is on: it stops, playback too, and both
 // come back when the tab does. Replies that came meanwhile play then.
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on && !consent) endTalk(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on) endTalk(); });
   document.addEventListener('visibilitychange', () => {
     if (!on) return;
     hidden = document.hidden;
@@ -1077,9 +891,7 @@ export function _resetTalk() {
   acks = [];
   lastAck = -1;
   sending = Promise.resolve();
-  tts = 'say';
-  mode = null;
   connected = true;
   hidden = false;
 }
-export const _talkInternals = () => ({ on, mode, tts, playing, progress: { ...progress }, awaiting: [...awaiting], spoken: [...spoken], replyQueue: replyQueue.map(m => m.id) });
+export const _talkInternals = () => ({ on, playing, progress: { ...progress }, awaiting: [...awaiting], spoken: [...spoken], replyQueue: replyQueue.map(m => m.id) });

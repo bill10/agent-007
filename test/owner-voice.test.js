@@ -1,11 +1,12 @@
 // Telegram voice both ways (server/voice.js, server/owner.js): when Billion
 // speaks, the sendVoice upload, falling back to text, and the owner's voice
 // notes transcribed by whisper.cpp. fetch, spawn and the PATH lookup are all
-// mocked: nothing here talks to Telegram or runs say, ffmpeg or whisper.
+// mocked, and Kokoro is a stand-in: nothing here talks to Telegram or runs
+// Kokoro, ffmpeg or whisper.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
-import { writeFileSync, readFileSync, rmSync, mkdtempSync } from 'fs';
+import { writeFileSync, readFileSync, rmSync, mkdtempSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -19,8 +20,6 @@ vi.mock('child_process', async (importOriginal) => ({
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
     process.nextTick(() => {
-      if (cmd === 'say' && args[1] === '?') child.stdout.emit('data', tools.voices || '');
-      else if (cmd === 'say') tools.said.push(readFileSync(args[args.indexOf('-f') + 1], 'utf8'));
       if (cmd === 'ffmpeg') writeFileSync(args[args.length - 1], 'OGGDATA');
       if (cmd.includes('whisper')) child.stdout.emit('data', `\n ${tools.whisperOut}\n`);
       child.emit('close', cmd.includes('whisper') ? tools.exit : 0);
@@ -36,12 +35,20 @@ vi.mock('../server/command-path.js', async (importOriginal) => ({
 const { notifyOwner, sendToOwner, handleUpdate, lastOwnerMode, OWNER_VOICE_PREFIX, NOTIFY_WINDOW_MS, chatMessages } = await import('../server/owner.js');
 const { chooseMode, textOnlyReason, whisperSetup, MAX_NOTE_SECONDS, MAX_NOTE_BYTES } = await import('../server/voice.js');
 const { sessions, CONFIG_DIR } = await import('../server/state.js');
+const { _setTts, wavFromFloat, kokoroModelDir, KOKORO_FILES, kokoroSetup } = await import('../server/tts.js');
+// Kokoro, standing in: each piece it says is 0.1 s of silence, and it notes the text.
+// kokoro-js stands in as installed (CI may leave the optional package out); the model is the temp config's.
+_setTts({ setup: (env) => kokoroSetup(env, '/fake/kokoro-js'), speak: async (text, opts) => { tools.said.push(text); tools.voiceOpts.push(opts); return { wav: wavFromFloat(new Float32Array(2400)) }; }, close() {} });
 const { dropMessages } = await import('../server/messages.js');
 
 const TOKEN = '123456:SECRET-token';
 const model = join(mkdtempSync(join(tmpdir(), 'a007-whisper-')), 'ggml-base.en.bin');
 writeFileSync(model, 'model');
-const ENV = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '42', WHISPER_MODEL: model };
+// A config dir with the Kokoro files in place (their contents never read here).
+const cfg = mkdtempSync(join(tmpdir(), 'a007-kokoro-'));
+mkdirSync(join(kokoroModelDir({ AGENT007_CONFIG_DIR: cfg }), 'onnx'), { recursive: true });
+for (const f of [...KOKORO_FILES, 'onnx/model.onnx']) writeFileSync(join(kokoroModelDir({ AGENT007_CONFIG_DIR: cfg }), f), '{}');
+const ENV = { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '42', WHISPER_MODEL: model, AGENT007_CONFIG_DIR: cfg };
 const reply = (result) => ({ ok: true, json: async () => ({ ok: true, result }), arrayBuffer: async () => new TextEncoder().encode('OPUS').buffer });
 let fetchMock;
 let clock = 2e12;
@@ -60,9 +67,10 @@ const voiceUpdate = (chat, note) => ({ update_id: 1, message: { chat: { id: chat
 beforeEach(() => {
   fetchMock = vi.fn(async (url) => reply(url.endsWith('/getFile') ? { file_path: 'voice/file_1.oga', file_size: 1000 } : true));
   vi.stubGlobal('fetch', fetchMock);
-  tools.available = new Set(['say', 'ffmpeg', 'whisper-cli']);
+  tools.available = new Set(['ffmpeg', 'whisper-cli']);
   tools.calls = [];
   tools.said = [];
+  tools.voiceOpts = [];
   tools.exit = 0;
   tools.whisperOut = 'Yes, buy the domain.';
   rmSync(join(CONFIG_DIR, 'telegram-voice.json'), { force: true });
@@ -110,23 +118,32 @@ describe('when Billion speaks', () => {
     expect(voice.type).toBe('audio/ogg');
     expect(voice.name).toBe('billion.ogg');
     expect(Buffer.from(await voice.arrayBuffer()).toString()).toBe('OGGDATA');
-    const [say, ffmpeg] = tools.calls.filter(c => c[1][1] !== '?');   // say -v '?' found no voices: no -v
-    expect(say[0]).toBe('say');
-    expect(say[1]).toEqual(['-o', expect.stringMatching(/say\.aiff$/), '-f', expect.stringMatching(/say\.txt$/)]);
-    expect(ffmpeg[1]).toEqual(expect.arrayContaining(['-c:a', 'libopus', '-b:a', '32k']));
+    // Kokoro says it (no `say` anywhere), ffmpeg makes the OGG/Opus.
+    expect(tools.calls.map(c => c[0])).toEqual(['ffmpeg']);
+    expect(tools.calls[0][1]).toEqual(expect.arrayContaining(['-c:a', 'libopus', '-b:a', '32k']));
     expect(tools.calls.flatMap(c => c[1]).join(' ')).not.toContain('domain');
-    expect(tools.said).toEqual([expect.stringMatching(/^Q\d+: Buy the domain\? See link for the price, I recommend yes\.$/)]);
+    expect(tools.said.join(' ')).toMatch(/^question \d+: Buy the domain\? See link for the price, I recommend yes\.$/);
+    expect(tools.voiceOpts[0]).toEqual({ voice: 'af_heart', speed: 1 });
   });
 
-  it('sends text, and says why once, when say or ffmpeg is missing or this is not macOS', async () => {
+  it('speaks in KOKORO_VOICE at KOKORO_SPEED; an unknown voice is the default', async () => {
+    setMode('voice');
+    await sendToOwner('Billion: merged.', { env: { ...ENV, KOKORO_VOICE: 'bm_george', KOKORO_SPEED: '1.2' } });
+    await sendToOwner('Billion: merged again.', { env: { ...ENV, KOKORO_VOICE: 'nobody', KOKORO_SPEED: 'fast' } });
+    expect(tools.voiceOpts).toEqual([{ voice: 'bm_george', speed: 1.2 }, { voice: 'af_heart', speed: 1 }]);
+  });
+
+  it('sends text, and says why once, when the Kokoro model or ffmpeg is missing', async () => {
     setMode('voice');
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     tools.available.delete('ffmpeg');
-    expect(await sendToOwner('Billion: hello there', { env: ENV, platform: 'darwin' })).toEqual({ ok: true });
-    expect(await sendToOwner('Billion: hello again', { env: ENV, platform: 'linux' })).toEqual({ ok: true });
+    expect(await sendToOwner('Billion: hello there', { env: ENV })).toEqual({ ok: true });
+    tools.available.add('ffmpeg');
+    expect(await sendToOwner('Billion: hello again', { env: { ...ENV, AGENT007_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'a007-nokokoro-')) } })).toEqual({ ok: true });
     expect(methods()).toEqual(['sendMessage', 'sendMessage']);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ chat_id: '42', text: 'Billion: hello there' });
     expect(tools.calls).toEqual([]);
+    expect(tools.said).toEqual([]);
     expect(log.mock.calls.filter(c => /not voice/.test(c[0]))).toEqual([[expect.stringMatching(/ffmpeg is not installed/)]]);
   });
 
@@ -230,8 +247,8 @@ describe('when the owner speaks', () => {
     tools.available.add('whisper-cli');
     expect(await handleUpdate(voiceUpdate(42), { env: { ...ENV, WHISPER_MODEL: '/no/such/model.bin' } })).toBe('no-whisper');
     const replies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).text);
-    expect(replies[0]).toMatch(/brew install whisper-cpp.*send text instead/);
-    expect(replies[1]).toMatch(/WHISPER_MODEL.*send text instead/);
+    expect(replies[0]).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there. Send text instead.');
+    expect(replies[1]).toBe('Voice input needs a whisper.cpp model on the computer running Agent 007: run `agent007 install --voice` there. Send text instead.');
     expect(methods()).toEqual(['sendMessage', 'sendMessage']);
     expect(b.pty.write).not.toHaveBeenCalled();
     expect(tools.calls).toEqual([]);

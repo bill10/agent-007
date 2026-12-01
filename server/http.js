@@ -28,6 +28,8 @@ import { setBillionNotice } from './billion.js';
 import { agentAccounts, refreshAgentAccounts } from './agent-accounts.js';
 import { cliUpdates, startCliUpdate } from './cli-update.js';
 import { talkSetup, voiceUtterance, voiceSegment, voiceSays, voiceAudio, MAX_UTTERANCE_BYTES } from './talk.js';
+import { tts } from './tts.js';
+import { whisperSetup } from './voice.js';
 import { updateInfo, startUpdate, updateNotes } from './self-update.js';
 import { readStoreState, writeStoreState, syncSkillStore, summarize, codexBusy } from './skill-store.js';
 import { busyWorkers } from './control.js';
@@ -393,6 +395,29 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   // --- People only, from here down ---
   app.use('/api', requireUser);
 
+  // Voice on this computer (server/voice.js, server/tts.js): what is set up,
+  // the mic's speech transcribed by whisper.cpp, and Read aloud's pieces
+  // spoken by Kokoro. The X-Agent007-Voice header is one no form or <audio>
+  // can send, so only this app's own fetch reaches the POSTs.
+  const voiceGate = (req, res, next) => (req.get('X-Agent007-Voice') === '1' ? next() : res.status(403).json({ error: 'Forbidden' }));
+  app.get('/api/voice', (req, res) => {
+    const hearing = whisperSetup();
+    res.json({ stt: hearing.missing ? null : 'whisper', ...(hearing.missing ? { sttMissing: hearing.missing } : {}), ...tts().state() });
+  });
+  app.post('/api/voice/transcribe', voiceGate, express.raw({ type: 'audio/wav', limit: MAX_UTTERANCE_BYTES }), async (req, res) => {
+    const result = await voiceSegment(Buffer.isBuffer(req.body) ? req.body : null, { segment: req.get('X-Segment-Id') });
+    res.status(result.noWhisper ? 503 : result.error ? 400 : 200).json(result);
+  });
+  app.post('/api/voice/speak', voiceGate, async (req, res) => {
+    const { text, voice, speed } = req.body || {};
+    let gone = false;
+    res.on('close', () => { if (!res.writableEnded) gone = true; });
+    const result = await tts().speak(text, { voice, speed, gone: () => gone });
+    if (result.error) return res.status(result.status).json({ error: result.error, ...(result.noTts ? { noTts: true } : {}) });
+    res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.send(result.wav);
+  });
+
   // A card's attached file, for the link on the card. Served sandboxed: an
   // uploaded HTML file must not run as this origin, where the token lives.
   // The link carries the token in its query, so no-referrer keeps a page
@@ -443,7 +468,12 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     if (req.get('X-Agent007-Talk') !== '1') return res.status(403).json({ error: 'Forbidden' });
     return next();
   };
-  app.get('/api/talk', talkGate, (req, res) => res.json(talkSetup()));
+  app.get('/api/talk', talkGate, (req, res) => {
+    const setup = talkSetup();
+    // Talk is starting: load Kokoro now, so the first acknowledgment is quick.
+    if (setup.tts) tts().warm();
+    res.json(setup);
+  });
   // One recorded utterance (WAV), transcribed here and sent to Billion once.
   app.post('/api/talk/utterance', talkGate, express.raw({ type: 'audio/wav', limit: MAX_UTTERANCE_BYTES }), async (req, res) => {
     const result = await voiceUtterance(Buffer.isBuffer(req.body) ? req.body : null, {
@@ -466,21 +496,12 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       .catch(err => ({ error: `Could not send that to Billion: ${err.message}` }));
     res.status(result.error ? 400 : 200).json(result);
   });
-  // One spoken piece of a voice reply, streamed as it is made.
+  // One spoken piece of a voice reply (a WAV made by Kokoro here).
   app.get('/api/talk/audio/:id/:index', talkGate, async (req, res) => {
-    const result = await voiceAudio(req.params.id, Number(req.params.index));
-    if (result.error) return res.status(result.status).json({ error: result.error });
+    const result = await voiceAudio(req.params.id, Number(req.params.index), { voice: req.query.voice || undefined, speed: req.query.speed || undefined });
+    if (result.error) return res.status(result.status).json({ error: result.error, ...(result.noTts ? { noTts: true } : {}) });
     res.set({ 'Content-Type': result.type, 'X-Pieces': String(result.count), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    try {
-      for await (const chunk of result.stream) {
-        if (res.destroyed) return;   // the page stopped it (the owner spoke)
-        if (!res.write(chunk)) await new Promise(resolve => { res.once('drain', resolve); res.once('close', resolve); });
-      }
-      res.end();
-    } catch (err) {
-      console.error('Talk: a reply\'s audio broke off:', err.message);
-      res.destroy();
-    }
+    res.send(result.audio);
   });
 
   // Settings → Accounts: the last scan, or a fresh one on POST (Refresh).

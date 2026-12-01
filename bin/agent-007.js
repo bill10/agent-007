@@ -52,10 +52,12 @@ Run it as a service (macOS and Linux):
                    --dry-run prints what it would write. In a terminal it then
                    asks whether to set up voice, and remote access when
                    Tailscale is installed
-  install --voice  Voice only, no service: whisper.cpp + ffmpeg (Homebrew on
-                   macOS; instructions on Linux and Windows), a speech model
-                   downloaded to ~/.agent-007/whisper (asks first), and
-                   WHISPER_MODEL in ~/.agent-007/.env. Works on Windows too
+  install --voice  Voice only, no service, all on this computer: whisper.cpp
+                   + ffmpeg (Homebrew on macOS; instructions on Linux and
+                   Windows) and a speech model in ~/.agent-007/whisper to hear
+                   you, the Kokoro-82M voice model in ~/.agent-007/models/kokoro
+                   to speak. Each download shows its size and asks first, and
+                   is checked; WHISPER_MODEL goes in ~/.agent-007/.env
   install --remote Remote access only, no service: tailscale serve --bg
                    <port> (kept across reboots) and this machine's ts.net
                    name added to ALLOWED_ORIGINS in ~/.agent-007/.env, then a
@@ -109,18 +111,13 @@ Settings (default in brackets):
   TELEGRAM_BOT_TOKEN      Bot token for Billion's questions on your phone [off]
   TELEGRAM_CHAT_ID        Your chat with that bot; only it reaches Billion [none]
   TELEGRAM_VOICE          mirror, always or never: Billion's messages as
-                          voice (macOS say + ffmpeg) [mirror]
-  SAY_VOICE               macOS voice for that, from say -v '?' [best
-                          installed English Premium/Enhanced voice]
-  SAY_RATE                How fast it speaks, words per minute, 120-300
-                          [unset: the voice's own system speed]
-  WHISPER_MODEL           whisper.cpp model file; your voice notes are
-                          transcribed locally [off]
+                          voice (Kokoro + ffmpeg) [mirror]
+  KOKORO_VOICE            Kokoro voice for Telegram, and Read aloud's and
+                          Talk's default (af_heart, am_michael...) [af_heart]
+  KOKORO_SPEED            Its speed: 0.9, 1, 1.1, 1.2, 1.3 or 1.5 [1]
+  WHISPER_MODEL           whisper.cpp model file; your speech is transcribed
+                          locally [off]
   WHISPER_CPP_BIN         whisper.cpp CLI if not on PATH [whisper-cli]
-  ELEVENLABS_API_KEY      Talk to Billion speaks with ElevenLabs, streamed
-                          [off: macOS say]
-  ELEVENLABS_VOICE        Its voice: a name on your account or an id [Eric]
-  ELEVENLABS_MODEL        Its model [eleven_flash_v2_5]
   TRUST_BOARD_WORKTREES   0 keeps Claude Code's and Codex's folder-trust
                           prompt for job board workers [on]
   SKILL_FAMILIES          0 lists every skill in full for the Claude Code
