@@ -20,7 +20,7 @@ import { CONFIG_PATH, WORKTREE_DIR, PORT, HOST, WILDCARD_BIND_HOSTS, originHost,
 import { refreshAgentAccounts } from './agent-accounts.js';
 import { commandPath, INSTALL_HINTS } from './command-path.js';
 import { billionAgent, billionRuns } from './billion.js';
-import { codexHooksSupport, MIN_CODEX_HOOKS } from './billion-codex-hooks.js';
+import { billionCodexHooks, MIN_CODEX_HOOKS } from './billion-codex-hooks.js';
 import { ghAccounts, ghAccountFor, ghAgentEnv, parseGithubRemote } from './jobs.js';
 import { telegramGetMe } from './owner.js';
 import { gitExec, resolveBaseBranch, commitsNotInBase } from './git.js';
@@ -104,8 +104,9 @@ export function defaultProbes({ env = process.env, settingsLine = null, installC
     scanAgents: () => refreshAgentAccounts().then(s => s.agents),
     billionAgent: () => billionAgent(env),
     billionRuns: () => billionRuns(env),
-    // Whether this Codex takes Billion's hooks: its version and hooks feature.
-    codexHooks: () => codexHooksSupport({ env }),
+    // Whether this Codex takes Billion's hooks, as a start finds out: its
+    // version, its hooks feature and the hooks/list answer.
+    codexHooks: () => billionCodexHooks({ env }),
     ghAccounts,
     ghAccountFor: (repoPath) => ghAccountFor(repoPath),
     git: (args, timeout, env) => gitExec(args, { timeout, env }),
@@ -224,7 +225,7 @@ export async function checkClis(p, board) {
 export async function checkBillionHooks(p) {
   if (!p.billionRuns() || p.billionAgent() !== 'codex' || !p.which('codex')) return [];
   const can = await p.codexHooks();
-  if (can.ok) return [ok(`Billion on Codex ${can.version}: its steps and replies come from Codex's hooks`)];
+  if (can.args) return [ok(`Billion on Codex ${can.version}: its steps and replies come from Codex's hooks`)];
   return [na(`Billion on Codex: no hooks (${can.why}), so its steps are read off its screen and it answers with tell_owner; Codex ${MIN_CODEX_HOOKS} or newer with hooks on (codex update) reports them as on Claude Code`)];
 }
 

@@ -139,8 +139,10 @@ export function stepLine(tool, input = {}, home = homedir(), { cli } = {}) {
   const { key, value: raw } = stepInput(name, input) || extra || {};
   let line;
   if (key && SAYS_ITSELF.has(key)) line = raw;
-  else if (key === 'command' && codex) {
-    const cmd = shortCommand(home ? raw.split(`${home}/`).join('~/') : raw);
+  else if (key === 'command' && codex && name === 'Bash') {
+    // Masked whole before it is cut: a credential cut short would no longer
+    // look like one.
+    const cmd = shortCommand(maskSecrets(redact(home ? raw.split(`${home}/`).join('~/') : raw)));
     line = `Running ${cmd}`;
   }
   else if (key) {
@@ -356,7 +358,10 @@ export function noteIdle(billion, now = Date.now(), { broadcast } = {}) {
   // Codex repaints its pane in place inside synchronized frames, so its raw
   // output's last lines can still hold a status row it has since cleared: its
   // last frame (pty.js lastFrame) is the screen as it is now.
-  const frame = billion.agent === 'codex' && typeof billion.lastFrame === 'string' && billion.lastFrame ? billion.lastFrame : null;
+  // Only while no whole line was printed outside a frame since (as
+  // owner.js screenText and detectState read it).
+  const frame = billion.agent === 'codex' && typeof billion.lastFrame === 'string' && billion.lastFrame
+    && (billion.lastFrameAt || 0) >= (billion.lastLineAt || 0) ? billion.lastFrame : null;
   const tail = frame ? screenTail(frame, SCREEN_LINES) : screenTail(billion.ringBuffer?.getAll?.().join('') || '', SCREEN_LINES);
   // WAITING or IDLE at the prompt; never MESSAGE, a dialog inside the turn.
   const resting = (billion.state === 'WAITING' || billion.state === 'IDLE') && !WORKING_MARK.test(tail);

@@ -12,7 +12,8 @@
 // its replies its tell_owner calls (server/billion-status.js).
 import { execFile } from 'child_process';
 import { billionHookCommand, HOOK_TIMEOUT_S } from './billion-hook.js';
-import { codexHooksList } from './agent-mcp.js';
+import { join } from 'path';
+import { codexHooksList, BILLION_HOOK_DIR } from './agent-mcp.js';
 import { commandExists, resolveExecutable } from './command-path.js';
 
 // Codex's hooks went stable in 0.172 (`codex features list`: hooks stable true).
@@ -85,22 +86,24 @@ const atLeast = (have, want) => {
 // feature: { ok: true, version } or { ok: false, version, why }. Doctor and
 // the start both ask it.
 export async function codexHooksSupport({ env = process.env, timeoutMs = 10_000, exec = run } = {}) {
-  const version = codexVersionOf(await exec(env, ['--version'], timeoutMs));
+  // Both at once: a start waits on them.
+  const [versionOut, featuresOut] = await Promise.all([exec(env, ['--version'], timeoutMs), exec(env, ['features', 'list'], timeoutMs)]);
+  const version = codexVersionOf(versionOut);
   if (!version) return { ok: false, version: null, why: 'its version could not be read' };
   if (!atLeast(version, MIN_CODEX_HOOKS)) return { ok: false, version, why: `Codex ${version} is older than ${MIN_CODEX_HOOKS}, which has hooks` };
-  const on = hooksFeatureOn(await exec(env, ['features', 'list'], timeoutMs));
+  const on = hooksFeatureOn(featuresOut);
   if (on === false) return { ok: false, version, why: 'Codex\'s hooks feature is turned off' };
   if (on === null) return { ok: false, version, why: 'Codex lists no hooks feature' };
   return { ok: true, version };
 }
 
-// At a Codex Billion's start: { args } (the hook flags with their trust, for
+// At a Codex Billion's start, and for doctor: { args } (the hook flags with their trust, for
 // billionCommand) or { why } (no hooks, Billion runs as before).
-export async function billionCodexHooks({ config, spool, env = process.env, support = codexHooksSupport, list = codexHooksList } = {}) {
+export async function billionCodexHooks({ config = join(BILLION_HOOK_DIR, 'hook.json'), spool = join(BILLION_HOOK_DIR, 'spool'), env = process.env, support = codexHooksSupport, list = codexHooksList } = {}) {
   const can = await support({ env });
-  if (!can.ok) return { why: can.why };
+  if (!can.ok) return { version: can.version, why: can.why };
   const command = codexBillionCommand({ config, spool });
   const hashes = pickBillionHashes(await list(codexHookFlags(command), { env }), command);
-  if (!hashes) return { why: 'Codex did not list its hooks as expected' };
-  return { args: codexHookArgs(command, hashes) };
+  if (!hashes) return { version: can.version, why: 'Codex did not list its hooks as expected' };
+  return { version: can.version, args: codexHookArgs(command, hashes) };
 }

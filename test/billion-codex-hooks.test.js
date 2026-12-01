@@ -93,6 +93,10 @@ describe('the step line on Codex', () => {
     expect(line('Bash', { command: 'curl -H "Authorization: Bearer abc123def456" https://api.example.com' })).not.toContain('abc123def456');
     expect(line('Bash', { command: 'git push https://sam:hunter2@example.com/r.git' })).toBe('Running git push https://•••@example.com/r.git');
     expect(line('Bash', { command: 'export API_KEY=sk-live-0000aaaa1111bbbb' })).toBe('Running export API_KEY=•••');
+    // A long credential past the cut is masked before the line is cut, not left half shown.
+    const signed = line('Bash', { command: 'curl -s "https://api.example.com/v1/download?file=report.pdf&sig=Zq9xK2mP7vR4tY8wB3nL6hJ1cF5dG0sA"' });
+    expect(signed).not.toMatch(/Zq9x/);
+    expect(signed).toContain('•••');
   });
 
   it('apply_patch is "Editing" its files; an MCP tool its phrase or name and main input', () => {
@@ -105,6 +109,8 @@ describe('the step line on Codex', () => {
     expect(line('mcp__agent_007_board__set_status', { input: 'x' })).toBeNull();
     expect(line('mcp__agent_007_board__tell_owner', { input: 'x' })).toBeNull();
     expect(line('update_plan', {})).toBe('Planning the steps');
+    // Only the shell's command reads as one Billion ran.
+    expect(line('mcp__x__run', { command: 'ls' })).toBe('run: ls');
   });
 
   it("leaves Claude Code's lines as they were", () => {
@@ -170,6 +176,15 @@ describe('a Codex turn through the same pipeline', () => {
     expect(noteIdle(at('■Conversationinterrupted-use/feedbackifsomethingwentwrong › '), T0 + 2000 + IDLE_CLOSE_MS)).toBe(true);
   });
 
+  it('a frame older than the last whole line printed outside one does not speak for the screen', async () => {
+    ownerMessage('Is the docs site build green again?');
+    await billionHookEvent(trimmed()[1], { now: T0 });
+    const b = (ring, frame, frameAt, lineAt) => codexBillion({ state: 'WAITING', ringBuffer: { getAll: () => [ring] }, lastFrame: frame, lastFrameAt: frameAt, lastLineAt: lineAt });
+    // The stale frame still shows the status row; the newer lines say it is at its prompt.
+    expect(noteIdle(b('■ Conversation interrupted\n› ', '• Working (3s • esc to interrupt)', 100, 200), T0 + 1000)).toBe(false);
+    expect(noteIdle(b('■ Conversation interrupted\n› ', '• Working (3s • esc to interrupt)', 100, 200), T0 + 1000 + IDLE_CLOSE_MS)).toBe(true);
+  });
+
   it('a Codex Billion started with hooks keeps an open turn for the spool and the retype; one without closes it', async () => {
     ownerMessage('Is the docs site build green again?');
     await billionHookEvent(trimmed()[1], { now: T0 });
@@ -210,7 +225,7 @@ describe('a Codex too old for hooks keeps today\'s behaviour', () => {
 
     let listed = false;
     const old = await billionCodexHooks({ config: '/c/hook.json', spool: '/c/spool', support: async () => ({ ok: false, why: 'too old' }), list: async () => { listed = true; } });
-    expect(old).toEqual({ why: 'too old' });
+    expect(old).toEqual({ version: undefined, why: 'too old' });
     expect(listed).toBe(false);
     const cmd = billionCommand({ agent: 'codex', created: false, dir: '/b', projectsHint: null, codexHookArgs: old.args });
     expect(cmd).toMatch(/^codex --dangerously-bypass-approvals-and-sandbox /);
@@ -219,11 +234,13 @@ describe('a Codex too old for hooks keeps today\'s behaviour', () => {
 
   it('doctor says which', async () => {
     const probes = (can, over = {}) => ({ billionRuns: () => true, billionAgent: () => 'codex', which: () => '/bin/codex', codexHooks: async () => can, ...over });
-    const [on] = await checkBillionHooks(probes({ ok: true, version: '0.172.0' }));
+    const [on] = await checkBillionHooks(probes({ version: '0.172.0', args: ['-c', 'x'] }));
     expect(on).toEqual({ status: 'ok', text: "Billion on Codex 0.172.0: its steps and replies come from Codex's hooks" });
-    const [off] = await checkBillionHooks(probes({ ok: false, version: '0.150.0', why: 'Codex 0.150.0 is older than 0.172.0, which has hooks' }));
+    const [off] = await checkBillionHooks(probes({ version: '0.150.0', why: 'Codex 0.150.0 is older than 0.172.0, which has hooks' }));
     expect(off.status).toBe('na');
     expect(off.text).toMatch(/no hooks \(Codex 0\.150\.0 is older.*read off its screen and it answers with tell_owner/);
+    const [unlisted] = await checkBillionHooks(probes({ version: '0.173.0', why: 'Codex did not list its hooks as expected' }));
+    expect(unlisted).toMatchObject({ status: 'na', text: expect.stringContaining('did not list its hooks') });
     expect(await checkBillionHooks(probes(null, { billionAgent: () => 'claude' }))).toEqual([]);
     expect(await checkBillionHooks(probes(null, { which: () => null }))).toEqual([]);
   });
@@ -284,7 +301,7 @@ describe("the hooks on Billion's codex command line", () => {
     const found = await billionCodexHooks({ ...cfg, support, list: async (flags) => { asked = flags; return listedFor(own); } });
     expect(asked).toEqual(codexHookFlags(own));
     expect(found.args.at(-1)).toMatch(/^hooks\.state=/);
-    expect(await billionCodexHooks({ ...cfg, support, list: async () => null })).toEqual({ why: 'Codex did not list its hooks as expected' });
+    expect(await billionCodexHooks({ ...cfg, support, list: async () => null })).toEqual({ version: '0.172.0', why: 'Codex did not list its hooks as expected' });
     function listedFor(cmd) {
       return { data: [{ hooks: CODEX_EVENTS.map(([, snake, eventName]) => ({ key: codexHookKey(snake), eventName, source: 'sessionFlags', command: cmd, timeoutSec: HOOK_TIMEOUT_S, statusMessage: null, currentHash: hash(7) })) }] };
     }

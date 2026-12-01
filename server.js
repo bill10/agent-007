@@ -246,11 +246,16 @@ async function killSession(sessionId, { discardChanges = false, force = false, l
 // Returns the running one if there is one. On whichever CLI billionAgent()
 // says; `handover` starts it fresh after a switch, with `carried` the mail the
 // last one had waiting.
-// Async only for the model lists its prompt names: the first discovery is
-// waited for, at most 15 s. Everything after that wait is synchronous, so two
-// starts at once still find each other's session.
+// Async only for the model lists its prompt names (the first discovery is
+// waited for, at most 15 s) and, alongside, whether a Codex Billion takes its
+// hooks (server/billion-codex-hooks.js). Everything after that wait is
+// synchronous, so two starts at once still find each other's session.
 async function startBillion({ handover = false, carried = null } = {}) {
-  const modelsIn = await modelsReady();
+  const live = [...sessions.values()].some(s => s.isBillion && !s.exited);
+  const codexHooks = !live && billionAgent() === 'codex' && commandExists('codex', process.env, process.platform, billionDir())
+    ? billionCodexHooks({ config: hookConfigPath(), spool: hookSpoolDir() }).catch((err) => ({ why: `the lookup failed: ${err.message}` }))
+    : null;
+  const [modelsIn, codexFound] = await Promise.all([modelsReady(), codexHooks]);
   for (const [id, s] of sessions) {
     if (!s.isBillion) continue;
     if (s.rotationResume) return { error: `Retry the paused ${CLI_LABEL[s.agent] || 'Claude'} conversations in Settings before starting Billion.` };
@@ -297,13 +302,8 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // from the spool), typed in again below once the new one is up.
   const cut = currentTurn()?.replyTo || null;
   if (hasCli && agent === 'codex') {
-    try {
-      const found = await billionCodexHooks({ config: hookConfigPath(), spool: hookSpoolDir() });
-      codexHookArgs = found.args || null;
-      if (!codexHookArgs) console.log(`  Billion on Codex: no hooks (${found.why}); its steps are read off its screen and it answers with tell_owner`);
-    } catch (err) {
-      console.error('Billion: could not look up its Codex hooks:', err.message);
-    }
+    codexHookArgs = codexFound?.args || null;
+    if (!codexHookArgs) console.log(`  Billion on Codex: no hooks (${codexFound?.why || 'not looked up'}); its steps are read off its screen and it answers with tell_owner`);
   }
   billionStarted(agent, { hooks: agent === 'claude' || !!codexHookArgs });
   if (hasCli && (agent === 'claude' || codexHookArgs)) {
