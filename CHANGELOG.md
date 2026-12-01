@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.81.1.0] - 2026-12-01
+
+### Changed
+
+- **`doctor` no longer fails on a missing ship skill.** Workers without one open their pull requests with `gh pr create`, so it is now a note: "No ship skill for claude: workers open pull requests with gh pr create." (or `codex`). It does not affect the exit code or the check at startup. Broken skill links are still ✗.
+
 ## [0.81.0.0] - 2026-12-01
 
 ### Changed
