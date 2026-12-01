@@ -2,8 +2,8 @@
 // server/http.js): an utterance's audio transcribed by a stub whisper.cpp and
 // sent to Billion once as [Owner via app, voice], a retry or revised
 // transcript never a second message, Billion's own voice dropped as echo, and
-// a stub `say` speaking only a tell_owner reply bound to a voice turn.
-// spawn and the PATH lookup are mocked: nothing runs say, ffmpeg or whisper.
+// a stand-in Kokoro speaker saying only a tell_owner reply bound to a voice
+// turn. spawn and the PATH lookup are mocked: nothing runs ffmpeg or whisper.
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { EventEmitter } from 'events';
@@ -22,8 +22,6 @@ vi.mock('child_process', async (importOriginal) => ({
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
     setTimeout(() => {
-      if (cmd === 'say' && args[1] === '?') child.stdout.emit('data', '');
-      else if (cmd === 'say') tools.said.push(readFileSync(args[args.indexOf('-f') + 1], 'utf8'));
       if (cmd === 'ffmpeg') writeFileSync(args[args.length - 1], 'AUDIO');
       if (cmd.includes('whisper')) child.stdout.emit('data', `\n ${tools.whisperOut}\n`);
       child.emit('close', 0);
@@ -38,7 +36,7 @@ vi.mock('../server/command-path.js', async (importOriginal) => ({
 
 const { ownerSays, tellOwner, notifyOwner, chatMessages, pendingOwnerMessages, addChat, NOTIFY_WINDOW_MS } = await import('../server/owner.js');
 const { talkSetup, voiceUtterance, voiceSegment, voiceSays, voiceAudio, voiceAudioBuffer, looksLikeEcho, speechPieces, ACKS, _resetTalk, MAX_UTTERANCE_BYTES, UTTERANCE_LIMIT } = await import('../server/talk.js');
-const { _resetEleven } = await import('../server/elevenlabs.js');
+const { _setTts, VOICES, SPEEDS } = await import('../server/tts.js');
 const { setupRoutes } = await import('../server/http.js');
 const { setBillionStatus, _resetStatus } = await import('../server/billion-status.js');
 const { sessions, CONFIG_DIR } = await import('../server/state.js');
@@ -56,10 +54,22 @@ const id = (n) => `utt-${n}-0123456789`;
 // Billion idle again, so what waits in its queue is typed.
 const deliver = () => { b.state = 'WAITING'; b.stateChangedAt = Date.now() + 1; b.messageDeliveredAt = 0; b.messageTyping = false; flushMessages(b); };
 
+// Kokoro, standing in: it says each piece it is asked for as WAV:<text>.
+const speaker = {
+  missing: null, asked: [],
+  state() { return { tts: this.missing ? null : 'kokoro', voices: VOICES, defaultVoice: 'af_heart', speeds: SPEEDS, defaultSpeed: 1, ...(this.missing ? { ttsMissing: this.missing } : {}) }; },
+  setup() { return this.missing ? { missing: this.missing } : { root: '/k', dtype: 'fp32' }; },
+  warm() {},
+  async speak(text, opts = {}) { this.asked.push({ text, ...opts }); tools.said.push(text); return { wav: Buffer.from(`WAV:${text}`) }; },
+};
+_setTts(speaker);
+
 beforeEach(() => {
+  speaker.missing = null;
+  speaker.asked = [];
   rmSync(join(CONFIG_DIR, 'chat.json'), { force: true });
   rmSync(join(CONFIG_DIR, 'waiting.json'), { force: true });
-  tools.available = new Set(['say', 'ffmpeg', 'whisper-cli']);
+  tools.available = new Set(['ffmpeg', 'whisper-cli']);
   tools.calls = [];
   tools.said = [];
   tools.delay = 0;
@@ -123,7 +133,7 @@ describe('an utterance', () => {
     tools.available.delete('whisper-cli');
     const none = await voiceUtterance(WAV, { utterance: id(5), env: ENV });
     expect(none).toMatchObject({ noWhisper: true });
-    expect(none.error).toMatch(/brew install whisper-cpp/);
+    expect(none.error).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.');
     tools.available.add('whisper-cli');
     for (let i = 0; i < UTTERANCE_LIMIT; i++) await voiceUtterance(WAV, { utterance: id(100 + i), env: ENV, now: 1 });
     expect((await voiceUtterance(WAV, { utterance: id(999), env: ENV, now: 2 })).error).toMatch(/Too many/);
@@ -215,24 +225,34 @@ describe('a reply\'s audio', () => {
     return { asked, reply: chatMessages().at(-1) };
   }
 
-  it('is a tell_owner reply bound to the voice turn, spoken by say in pieces, as M4A', async () => {
+  it('is a tell_owner reply bound to the voice turn, spoken by Kokoro in pieces, as WAV, the next made while one plays', async () => {
     const long = 'First, the release. '.repeat(20) + 'Second, the [docs](https://example.com/x) are **done**.';
     const { reply } = await voiceTurnAnswered(long);
     const pieces = speechPieces(reply.text);
-    expect(pieces.length).toBeGreaterThan(1);
-    const first = await voiceAudioBuffer(reply.id, 0, { env: ENV, platform: 'darwin' });
-    expect(first).toEqual({ type: 'audio/mp4', audio: Buffer.from('AUDIO'), count: pieces.length });
-    expect(tools.said[0]).toBe(pieces[0]);
-    const ffmpeg = tools.calls.find(([cmd]) => cmd === 'ffmpeg')[1];
-    expect(ffmpeg).toEqual(expect.arrayContaining(['-c:a', 'aac']));
-    expect(ffmpeg.at(-1)).toMatch(/say\.m4a$/);
-    await voiceAudio(reply.id, pieces.length - 1, { env: ENV, platform: 'darwin' });
+    expect(pieces.length).toBeGreaterThan(2);
+    // The first piece is short, so speech starts fast.
+    expect(pieces[0].length).toBeLessThanOrEqual(80);
+    const first = await voiceAudio(reply.id, 0, { env: ENV });
+    expect(first).toEqual({ type: 'audio/wav', audio: Buffer.from(`WAV:${pieces[0]}`), count: pieces.length });
+    // Piece 1 is already being made while the page plays piece 0.
+    await new Promise(r => setTimeout(r, 0));
+    expect(tools.said).toEqual([pieces[0], pieces[1]]);
+    await voiceAudio(reply.id, pieces.length - 1, { env: ENV });
     expect(tools.said.at(-1)).toContain('Second, the docs are done.');
     expect(tools.said.join(' ')).not.toMatch(/https|\*\*/);
-    // Fetched again (a retry, a prefetch): synthesized once.
-    await voiceAudio(reply.id, 0, { env: ENV, platform: 'darwin' });
-    expect(tools.said).toHaveLength(2);
-    expect((await voiceAudio(reply.id, pieces.length, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    // Fetched again (a retry, a prefetch): made once.
+    const count = tools.said.length;
+    await voiceAudio(reply.id, 0, { env: ENV });
+    await voiceAudio(reply.id, 1, { env: ENV });
+    expect(tools.said).toHaveLength(count);
+    expect((await voiceAudio(reply.id, pieces.length, { env: ENV })).status).toBe(404);
+  });
+
+  it('is said in the page\'s chosen voice and speed, each its own piece', async () => {
+    const { reply } = await voiceTurnAnswered('Merged.');
+    await voiceAudio(reply.id, 0, { env: ENV, voice: 'bm_george', speed: '1.2' });
+    await voiceAudio(reply.id, 0, { env: ENV });
+    expect(speaker.asked).toEqual([{ text: 'Merged.', voice: 'bm_george', speed: '1.2' }, { text: 'Merged.', voice: undefined, speed: undefined }]);
   });
 
   it('is never served for a typed message\'s reply, a question, a server notice or an unknown id', async () => {
@@ -240,33 +260,37 @@ describe('a reply\'s audio', () => {
     await tellOwner('A reply to the typed one.', { env: {}, now: now() });
     const toTyped = chatMessages().at(-1);
     expect(toTyped.replyTo).toBe(typedTurn.id);
-    expect((await voiceAudio(toTyped.id, 0, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    expect((await voiceAudio(toTyped.id, 0, { env: ENV })).status).toBe(404);
     await voiceSays('A spoken one', { utterance: id(11), env: ENV });
     await tellOwner('Account switched.', { env: {}, now: now(), notice: true });
-    expect((await voiceAudio(chatMessages().at(-1).id, 0, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    expect((await voiceAudio(chatMessages().at(-1).id, 0, { env: ENV })).status).toBe(404);
     await notifyOwner('Spend twenty dollars?', { env: {}, now: now(), queue: false });
-    expect((await voiceAudio(chatMessages().at(-1).id, 0, { env: ENV, platform: 'darwin' })).status).toBe(404);
-    expect((await voiceAudio('nope', 0, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    expect((await voiceAudio(chatMessages().at(-1).id, 0, { env: ENV })).status).toBe(404);
+    expect((await voiceAudio('nope', 0, { env: ENV })).status).toBe(404);
     expect(tools.said).toEqual([]);
   });
 
-  it('without say (Linux, Windows) is a 503, so the page speaks it itself', async () => {
+  it('without the Kokoro model is a 503 with the one line on how; no fallback voice', async () => {
     const { reply } = await voiceTurnAnswered('Done.');
-    expect(await voiceAudio(reply.id, 0, { env: ENV, platform: 'linux' })).toMatchObject({ status: 503 });
-    expect(talkSetup(ENV, 'linux')).toMatchObject({ stt: 'whisper', tts: null, ttsMissing: expect.stringMatching(/macOS/) });
-    expect(talkSetup(ENV, 'darwin')).toEqual({ stt: 'whisper', tts: 'say', acks: ACKS });
-    expect(talkSetup({}, 'darwin')).toMatchObject({ stt: null, sttMissing: expect.stringMatching(/^Talking needs a whisper\.cpp model/) });
+    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: line, noTts: true });
+    expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: null, ttsMissing: line });
+    expect(tools.said).toEqual([]);
+    speaker.missing = null;
+    expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: 'kokoro', acks: ACKS, defaultVoice: 'af_heart' });
+    expect(talkSetup({})).toMatchObject({ stt: null, sttMissing: 'Talking needs a whisper.cpp model on the computer running Agent 007: run `agent007 install --voice` there.' });
   });
 
 
   it('a progress update ("status") is Billion\'s status line now, cut short; none without one', async () => {
     _resetStatus();
-    expect((await voiceAudio('status', 0, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    expect((await voiceAudio('status', 0, { env: ENV })).status).toBe(404);
     setBillionStatus('Reading server/talk.js and the progress box code');
-    expect(await voiceAudio('status', 0, { env: ENV, platform: 'darwin' })).toMatchObject({ count: 1 });
-    expect((await voiceAudio('status', 1, { env: ENV, platform: 'darwin' })).status).toBe(404);
+    expect(await voiceAudio('status', 0, { env: ENV })).toMatchObject({ count: 1 });
+    expect((await voiceAudio('status', 1, { env: ENV })).status).toBe(404);
     setBillionStatus('Running the tests');
-    await voiceAudio('status', 0, { env: ENV, platform: 'darwin' });
+    await voiceAudio('status', 0, { env: ENV });
     expect(tools.said).toEqual(['Reading and the progress box code', 'Running the tests']);
     _resetStatus();
   });
@@ -275,7 +299,7 @@ describe('a reply\'s audio', () => {
     _resetStatus();
     setBillionStatus('Running the tests');
     const t = Date.now();
-    await voiceAudio('status', 0, { env: ENV, platform: 'darwin', now: t });
+    await voiceAudio('status', 0, { env: ENV, now: t });
     expect(await voiceSays('Running the tests.', { utterance: id(30), env: ENV, now: t + 1000 })).toEqual({ ok: true, echo: true });
     expect(await voiceSays('the tests', { utterance: id(31), env: ENV, now: t + 1000 })).toEqual({ ok: true, echo: true });
     expect((await voiceSays('Stop and merge the pull request', { utterance: id(32), env: ENV, now: t + 1000 })).id).toEqual(expect.any(String));
@@ -287,7 +311,7 @@ describe('a reply\'s audio', () => {
     _resetStatus();
     setBillionStatus('Running the tests');
     const t = Date.now();
-    await voiceAudio('status', 0, { env: ENV, platform: 'darwin', now: t });
+    await voiceAudio('status', 0, { env: ENV, now: t });
     expect(await voiceSays('Running the best.', { utterance: id(34), env: ENV, now: t + 1000 })).toEqual({ ok: true, echo: true });
     for (const [n, said] of [[35, 'work on the README'], [36, 'stop'], [37, 'what about groceries?']]) {
       expect((await voiceSays(said, { utterance: id(n), env: ENV, now: t + 1000 })).id).toEqual(expect.any(String));
@@ -327,7 +351,7 @@ describe('a turn gathered from segments', () => {
     _resetStatus();
     setBillionStatus('Running the tests');
     const t = Date.now();
-    await voiceAudio('status', 0, { env: ENV, platform: 'darwin', now: t });
+    await voiceAudio('status', 0, { env: ENV, now: t });
     tools.whisperOut = 'the tests';
     expect(await voiceSegment(WAV, { segment: id(48), env: ENV, now: t + 1000 })).toMatchObject({ text: 'the tests' });
     expect(await voiceSays('Stop running the tests and merge.', { utterance: id(49), env: ENV, now: t + 1000 })).toMatchObject({ ok: true, id: expect.any(String) });
@@ -373,7 +397,7 @@ describe('a turn gathered from segments', () => {
     expect(tools.calls.filter(([cmd]) => cmd === 'whisper-cli')).toHaveLength(1);
     tools.delay = 0;
     tools.available.delete('whisper-cli');
-    expect(await voiceSegment(WAV, { segment: id(47), env: ENV })).toMatchObject({ noWhisper: true, error: expect.stringMatching(/^Talking needs/) });
+    expect(await voiceSegment(WAV, { segment: id(47), env: ENV })).toMatchObject({ noWhisper: true, error: expect.stringMatching(/^Voice input needs whisper\.cpp .*`agent007 install --voice`/) });
     tools.available.add('whisper-cli');
     for (let i = 0; i < UTTERANCE_LIMIT; i++) await voiceSegment(WAV, { segment: id(200 + i), env: ENV, now: 1 });
     expect((await voiceSegment(WAV, { segment: id(299), env: ENV, now: 2 })).error).toMatch(/Too many/);
@@ -411,158 +435,25 @@ describe('a turn gathered from segments', () => {
   });
 });
 
-describe('ElevenLabs', () => {
-  const ELEVEN = { ...ENV, ELEVENLABS_API_KEY: 'xi-secret-key' };
-  const realFetch = globalThis.fetch;
-  let calls, tts;
-  // ElevenLabs stands in; anything else (the routes' own requests) is real.
-  function stubEleven() {
-    calls = [];
-    tts = (body) => new Response(new ReadableStream({
-      start(c) { c.enqueue(new TextEncoder().encode(`MP3[${body.text}]`)); c.enqueue(new TextEncoder().encode('MORE')); c.close(); },
-    }), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
-    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
-      if (!String(url).startsWith('https://api.elevenlabs.io/')) return realFetch(url, init);
-      calls.push({ url: String(url), init });
-      if (String(url).endsWith('/voices')) return Response.json({ voices: [{ voice_id: 'R'.repeat(20), name: 'Roger - Laid-Back' }] });
-      return tts(JSON.parse(init.body));
-    }));
-  }
-  beforeEach(() => {
-    stubEleven();
-    _resetEleven();
-    rmSync(join(CONFIG_DIR, 'talk-voice'), { recursive: true, force: true });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('speaks with Eric on Flash by default, streamed as MP3, and the page is told', async () => {
-    expect(talkSetup(ELEVEN, 'linux')).toMatchObject({ tts: 'elevenlabs', voice: 'Eric' });
-    expect(talkSetup(ELEVEN, 'linux').ttsMissing).toBeUndefined();
-    const asked = await voiceSays('What is next?', { utterance: id(60), env: ENV });
-    await tellOwner('The release is out.', { env: {}, now: now(), replyTo: asked.id.slice(0, 8) });
-    const reply = chatMessages().at(-1);
-    const got = await voiceAudio(reply.id, 0, { env: ELEVEN, platform: 'linux' });
-    expect(got).toMatchObject({ type: 'audio/mpeg', count: 1 });
-    const chunks = [];
-    for await (const c of got.stream) chunks.push(c.toString());
-    expect(chunks).toEqual(['MP3[The release is out.]', 'MORE']);
-    const call = calls.find(c => c.url.includes('/text-to-speech/'));
-    expect(call.url).toMatch(/\/text-to-speech\/cjVigY5qzO86Huf0OWal\/stream\?output_format=mp3_/);
-    expect(JSON.parse(call.init.body)).toEqual({ text: 'The release is out.', model_id: 'eleven_flash_v2_5' });
-    expect(call.init.headers['xi-api-key']).toBe('xi-secret-key');
+describe('acknowledgments', () => {
+  it('are made once per voice and speed, and never pushed out of the cache', async () => {
+    await voiceAudio('ack-0', 0, { env: ENV });
+    await voiceAudio('ack-0', 0, { env: ENV });
+    await voiceAudio('ack-0', 0, { env: ENV, voice: 'af_bella' });
+    expect(tools.said).toEqual([ACKS[0], ACKS[0]]);
+    // Many reply pieces later, the acknowledgment is still made.
+    for (let i = 0; i < 30; i++) await voiceAudio('status', 0, { env: ENV }).catch(() => {});
+    tools.said = [];
+    await voiceAudio('ack-0', 0, { env: ENV });
     expect(tools.said).toEqual([]);
   });
 
-  it('ELEVENLABS_VOICE names a voice on the account (or is its id); ELEVENLABS_MODEL picks the model', async () => {
-    const env = { ...ELEVEN, ELEVENLABS_VOICE: 'Roger', ELEVENLABS_MODEL: 'eleven_turbo_v2_5' };
-    const got = await voiceAudioBuffer('ack-1', 0, { env, platform: 'linux' });
-    expect(got.audio.toString()).toBe(`MP3[${ACKS[1]}]MORE`);
-    const call = calls.find(c => c.url.includes('/text-to-speech/'));
-    expect(call.url).toContain(`/text-to-speech/${'R'.repeat(20)}/stream`);
-    expect(JSON.parse(call.init.body).model_id).toBe('eleven_turbo_v2_5');
-  });
-
-  it('an acknowledgment is made once per voice and kept on disk across restarts', async () => {
-    await voiceAudioBuffer('ack-2', 0, { env: ELEVEN, platform: 'linux' });
-    await new Promise(r => setTimeout(r, 10));
-    _resetTalk();
-    const again = await voiceAudioBuffer('ack-2', 0, { env: ELEVEN, platform: 'linux' });
-    expect(again.audio.toString()).toBe(`MP3[${ACKS[2]}]MORE`);
-    expect(calls.filter(c => c.url.includes('/text-to-speech/'))).toHaveLength(1);
-    expect((await voiceAudio('ack-99', 0, { env: ELEVEN, platform: 'linux' })).status).toBe(404);
-  });
-
-  it('an acknowledgment that came out far too long (a phrase said twice) is not kept', async () => {
-    const said = ACKS[0];
-    tts = () => new Response(new Uint8Array(40000));
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await voiceAudioBuffer('ack-0', 0, { env: ELEVEN, platform: 'linux' });
-    await new Promise(r => setTimeout(r, 10));
-    expect(log.mock.calls.join(' ')).toMatch(/came out too long/);
-    tts = (body) => new Response(`MP3[${body.text}]`);
-    expect((await voiceAudioBuffer('ack-0', 0, { env: ELEVEN, platform: 'linux' })).audio.toString()).toBe(`MP3[${said}]`);
-    expect(calls.filter(c => c.url.includes('/text-to-speech/'))).toHaveLength(2);
-    log.mockRestore();
-  });
-
-  it('ELEVENLABS_VOICE as an id is used as is; a name not on the account, or a failed lookup, is Eric', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    await voiceAudioBuffer('ack-0', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'A'.repeat(20) }, platform: 'linux' });
-    expect(calls.map(c => c.url)).toEqual([expect.stringContaining(`/text-to-speech/${'A'.repeat(20)}/stream`)]);
-    calls.length = 0;
-    await voiceAudioBuffer('ack-1', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'Nobody' }, platform: 'linux' });
-    expect(calls.find(c => c.url.includes('/text-to-speech/')).url).toContain('/text-to-speech/cjVigY5qzO86Huf0OWal/');
-    expect(log.mock.calls.join(' ')).toMatch(/"Nobody" is not on this account; using Eric/);
-    // The voice list cannot be had: Eric, not an error.
-    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
-      calls.push({ url: String(url), init });
-      if (String(url).endsWith('/voices')) return new Response('down', { status: 500 });
-      return tts(JSON.parse(init.body));
-    }));
-    calls.length = 0;
-    const got = await voiceAudioBuffer('ack-2', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'Someone' }, platform: 'linux' });
-    expect(got.audio.toString()).toBe(`MP3[${ACKS[2]}]MORE`);
-    expect(calls.find(c => c.url.includes('/text-to-speech/')).url).toContain('/text-to-speech/cjVigY5qzO86Huf0OWal/');
-    expect(log.mock.calls.join(' ')).not.toMatch(/"Someone" is not on this account/);
-    // ElevenLabs is back: the name is looked up again, not pinned to Eric.
-    stubEleven();
-    await voiceAudioBuffer('ack-3', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'Roger' }, platform: 'linux' });
-    _resetTalk();
-    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
-      calls.push({ url: String(url), init });
-      if (String(url).endsWith('/voices')) return new Response('down', { status: 500 });
-      return tts(JSON.parse(init.body));
-    }));
-    _resetEleven();
-    await voiceAudioBuffer('ack-4', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'Roger' }, platform: 'linux' });
-    stubEleven();
-    await voiceAudioBuffer('ack-6', 0, { env: { ...ELEVEN, ELEVENLABS_VOICE: 'Roger' }, platform: 'linux' });
-    expect(calls.find(c => c.url.includes('/text-to-speech/')).url).toContain(`/text-to-speech/${'R'.repeat(20)}/`);
-    log.mockRestore();
-  });
-
-  it('no audio back, or an error with no detail, falls back to say', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    tts = () => new Response(new ReadableStream({ start(c) { c.close(); } }));
-    expect(await voiceAudioBuffer('ack-5', 0, { env: ELEVEN, platform: 'darwin' })).toMatchObject({ type: 'audio/mp4', audio: Buffer.from('AUDIO') });
-    expect(errors.mock.calls.join(' ')).toMatch(/no audio came back/);
-    _resetTalk();
-    tts = () => new Response('<html>oops</html>', { status: 500 });
-    expect(await voiceAudioBuffer('ack-6', 0, { env: ELEVEN, platform: 'darwin' })).toMatchObject({ type: 'audio/mp4' });
-    expect(errors.mock.calls.join(' ')).toMatch(/ElevenLabs HTTP 500(?! \()/);
-    errors.mockRestore();
-  });
-
-  it('audio that breaks off after it started throws to the reader, and is made again next time', async () => {
-    let n = 0;
-    tts = (body) => new Response(new ReadableStream({
-      start(c) {
-        c.enqueue(new TextEncoder().encode(`MP3[${body.text}]`));
-        if (n++ === 0) setTimeout(() => c.error(new Error('connection reset')), 5);
-        else c.close();
-      },
-    }));
-    const got = await voiceAudio('ack-7', 0, { env: ELEVEN, platform: 'linux' });
-    expect(got).toMatchObject({ type: 'audio/mpeg' });
-    await expect((async () => { for await (const _ of got.stream); })()).rejects.toThrow(/connection reset/);
-    await new Promise(r => setTimeout(r, 10));
-    expect(existsSync(join(CONFIG_DIR, 'talk-voice'))).toBe(false);
-    const again = await voiceAudioBuffer('ack-7', 0, { env: ELEVEN, platform: 'linux' });
-    expect(again.audio.toString()).toBe(`MP3[${ACKS[7]}]`);
-    expect(calls.filter(c => c.url.includes('/text-to-speech/'))).toHaveLength(2);
-  });
-
-  it('falls back to say when ElevenLabs refuses, and never shows the key', async () => {
-    tts = () => Response.json({ detail: { status: 'quota_exceeded' } }, { status: 401 });
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const got = await voiceAudioBuffer('ack-3', 0, { env: ELEVEN, platform: 'darwin' });
-    expect(got).toMatchObject({ type: 'audio/mp4', audio: Buffer.from('AUDIO') });
-    expect(tools.said).toEqual([ACKS[3]]);
-    expect(errors.mock.calls.join(' ')).toMatch(/so say does: ElevenLabs HTTP 401 \(quota_exceeded\)/);
-    // No say either (Linux): a 503 for the page to speak it itself.
-    expect(await voiceAudio('ack-4', 0, { env: ELEVEN, platform: 'linux' })).toMatchObject({ status: 503 });
-    expect(errors.mock.calls.join(' ')).not.toContain('xi-secret-key');
-    errors.mockRestore();
+  it('a piece Kokoro could not say is not kept, so the next ask tries again', async () => {
+    const real = speaker.speak;
+    speaker.speak = async () => ({ error: 'Could not say that.', status: 500 });
+    expect(await voiceAudio('ack-1', 0, { env: ENV })).toEqual({ status: 500, error: 'Could not speak it' });
+    speaker.speak = real;
+    expect((await voiceAudio('ack-1', 0, { env: ENV })).audio).toEqual(Buffer.from(`WAV:${ACKS[1]}`));
   });
 });
 
@@ -599,19 +490,16 @@ describe('the routes', () => {
     const seg = await fetch(`${base}/api/talk/segment`, { method: 'POST', headers: { ...H, 'Content-Type': 'audio/wav', 'X-Segment-Id': id(70) }, body: WAV }).then(r => r.json());
     expect(seg, JSON.stringify(seg)).toMatchObject({ text: 'Is it done' });
     expect(typed()).toBe('');
-    // ElevenLabs stands in, streaming two chunks.
-    vi.stubEnv('ELEVENLABS_API_KEY', 'k');
-    rmSync(join(CONFIG_DIR, 'talk-voice'), { recursive: true, force: true });
-    const realFetch = globalThis.fetch;
-    vi.stubGlobal('fetch', async (url, init) => (String(url).startsWith('https://api.elevenlabs.io/')
-      ? new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('ID3')); c.enqueue(new TextEncoder().encode('MP3')); c.close(); } }))
-      : realFetch(url, init)));
-    const res = await fetch(`${base}/api/talk/audio/ack-0/0`, { headers: H });
+    const res = await fetch(`${base}/api/talk/audio/ack-0/0?voice=am_michael&speed=1.1`, { headers: H });
     expect(res.status).toBe(200);
-    expect(res.headers.get('Content-Type')).toBe('audio/mpeg');
+    expect(res.headers.get('Content-Type')).toBe('audio/wav');
     expect(res.headers.get('X-Pieces')).toBe('1');
-    expect(await res.text()).toBe('ID3MP3');
-    vi.unstubAllGlobals();
+    expect(await res.text()).toBe(`WAV:${ACKS[0]}`);
+    expect(speaker.asked.at(-1)).toEqual({ text: ACKS[0], voice: 'am_michael', speed: '1.1' });
+    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const off = await fetch(`${base}/api/talk/audio/ack-2/0`, { headers: H });
+    expect(off.status).toBe(503);
+    expect(await off.json()).toEqual({ error: expect.stringMatching(/^Talking needs the Kokoro voice model.*agent007 install --voice/), noTts: true });
     vi.unstubAllEnvs();
   });
 

@@ -1,63 +1,102 @@
 // @vitest-environment happy-dom
-// Settings' "Read aloud" row (public/modules/settings.js renderVoiceSettings):
-// the voice the Billion tab reads in, picked here and remembered by the browser.
+// Settings' "Voice" section (public/modules/settings.js renderVoiceSettings):
+// whether whisper.cpp and Kokoro are set up on the computer running Agent 007
+// (each missing half one line with the setup command), and Kokoro's voice and
+// speed for this browser, remembered across a reload, with a sample.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 import { renderVoiceSettings } from '../public/modules/settings.js';
-import { savedVoiceURI } from '../public/modules/readaloud.js';
+import { savedVoice, savedSpeed, speakingMessage, _resetReadAloud } from '../public/modules/readaloud.js';
 
 const html = readFileSync('public/index.html', 'utf8');
 const section = html.match(/<div class="voice-settings"[\s\S]*?<\/div>\s*<\/div>/)[0];
-const voices = (...names) => names.map((name, i) => ({ name, lang: 'en-US', voiceURI: `v${i}`, localService: true }));
 const box = () => document.getElementById('voice-settings');
 const pick = () => document.getElementById('voice-pick');
+const speed = () => document.getElementById('voice-speed');
+const line = () => document.getElementById('voice-setup-line');
+const VOICES = [
+  { id: 'af_heart', name: 'Heart', accent: 'American', gender: 'female' },
+  { id: 'bm_george', name: 'George', accent: 'British', gender: 'male' },
+];
+const READY = { stt: 'whisper', tts: 'kokoro', ttsModel: 'Kokoro-82M fp32', voices: VOICES, defaultVoice: 'af_heart', speeds: [0.9, 1, 1.2], defaultSpeed: 1 };
+const STT_LINE = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+const TTS_LINE = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
 
 beforeEach(() => {
   localStorage.clear();
+  _resetReadAloud();
   document.body.innerHTML = `<div id="settings-panel">${section}</div>`;
-  window.SpeechSynthesisUtterance = class {};
-  window.speechSynthesis = { speak() {}, cancel() {}, getVoices: () => [] };
 });
 
-describe('the Settings voice row', () => {
-  it('sits in the Settings window under "Read aloud", a select labelled "Voice for reading messages aloud" that is no login field', () => {
+describe('the Settings voice section', () => {
+  it('sits in the Settings window under "Voice": two selects that are no login fields, and a sample button', () => {
     expect(html.indexOf('id="voice-settings"')).toBeGreaterThan(html.indexOf('id="settings-panel"'));
     expect(html.indexOf('id="voice-settings"')).toBeLessThan(html.indexOf('id="theme-toggle"'));
-    expect(box().querySelector('h2').textContent).toBe('Read aloud');
-    expect(pick().closest('label').textContent).toBe('Voice for reading messages aloud');
-    expect(pick().getAttribute('autocomplete')).toBe('off');
+    expect(box().querySelector('h2').textContent).toBe('Voice');
+    expect(pick().closest('label').textContent).toBe('Billion\'s voice');
+    expect(speed().closest('label').textContent).toBe('Speed');
+    for (const s of [pick(), speed()]) expect(s.getAttribute('autocomplete')).toBe('off');
+    expect(document.getElementById('voice-sample').textContent).toBe('Play sample');
     const css = readFileSync('public/style.css', 'utf8');
     expect(css).toMatch(/@media \(max-width: 700px\) \{ \.settings-voice-pick \{ font-size: 16px;/);
   });
 
-  it('shows only when the browser offers a choice of voices', () => {
-    renderVoiceSettings();
-    expect(box().hidden).toBe(true);
-    window.speechSynthesis.getVoices = () => voices('Albert');
-    renderVoiceSettings();
-    expect(box().hidden).toBe(true);
-    window.speechSynthesis.getVoices = () => voices('Albert', 'Samantha');
-    renderVoiceSettings();
-    expect(box().hidden).toBe(false);
-    delete window.speechSynthesis;
-    renderVoiceSettings();
+  it('stays hidden until the server has said what is set up', () => {
+    renderVoiceSettings(null);
     expect(box().hidden).toBe(true);
   });
 
-  it('offers "Auto · <voice>" then each voice, and remembers the pick across a reload', () => {
-    window.speechSynthesis.getVoices = () => voices('Albert', 'Samantha');
-    renderVoiceSettings();
-    expect([...pick().options].map(o => [o.value, o.textContent])).toEqual([['', expect.stringMatching(/^Auto · /)], ['v0', 'Albert'], ['v1', 'Samantha']]);
-    expect(pick().value).toBe('');
-    pick().value = 'v1';
+  it('with both set up: one line saying so, then Kokoro\'s voices and speeds', () => {
+    renderVoiceSettings(READY);
+    expect(box().hidden).toBe(false);
+    expect(line().textContent).toBe('Heard by whisper.cpp and spoken by Kokoro-82M fp32, both on the computer running Agent 007.');
+    expect([...pick().options].map(o => [o.value, o.textContent])).toEqual([
+      ['', 'Default · Heart'], ['af_heart', 'Heart · American female'], ['bm_george', 'George · British male'],
+    ]);
+    expect([...speed().options].map(o => o.textContent)).toEqual(['Default · 1×', '0.9×', '1×', '1.2×']);
+  });
+
+  it('each missing half is its own line with the setup command; without Kokoro there is nothing to pick', () => {
+    renderVoiceSettings({ stt: null, sttMissing: STT_LINE, tts: null, ttsMissing: TTS_LINE, voices: VOICES });
+    expect(line().textContent).toBe(`${STT_LINE} ${TTS_LINE}`);
+    expect(line().classList.contains('settings-voice-missing')).toBe(true);
+    expect(document.getElementById('voice-controls').hidden).toBe(true);
+    renderVoiceSettings({ ...READY, stt: null, sttMissing: STT_LINE });
+    expect(line().textContent).toBe(STT_LINE);
+    expect(document.getElementById('voice-controls').hidden).toBe(false);
+  });
+
+  it('remembers the voice and speed across a reload, and Default forgets them', () => {
+    renderVoiceSettings(READY);
+    pick().value = 'bm_george';
     pick().onchange();
-    expect(savedVoiceURI()).toBe('v1');
+    speed().value = '1.2';
+    speed().onchange();
+    expect([savedVoice(), savedSpeed()]).toEqual(['bm_george', 1.2]);
     document.body.innerHTML = `<div id="settings-panel">${section}</div>`;
-    renderVoiceSettings();
-    expect(pick().value).toBe('v1');
+    renderVoiceSettings(READY);
+    expect([pick().value, speed().value]).toEqual(['bm_george', '1.2']);
     pick().value = '';
     pick().onchange();
-    expect(savedVoiceURI()).toBeNull();
+    speed().value = '';
+    speed().onchange();
+    expect([savedVoice(), savedSpeed()]).toEqual(['', null]);
+  });
+
+  it('Play sample reads a line in the chosen voice, and turns into Stop', () => {
+    window.Audio = class { play() { return Promise.resolve(); } pause() {} };
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    renderVoiceSettings(READY);
+    const sample = document.getElementById('voice-sample');
+    sample.click();
+    expect(speakingMessage()).toBe('__voice-sample__');
+    renderVoiceSettings(READY);
+    expect([sample.textContent, sample.getAttribute('aria-pressed')]).toEqual(['Stop', 'true']);
+    sample.click();
+    renderVoiceSettings(READY);
+    expect(speakingMessage()).toBeNull();
+    expect(sample.textContent).toBe('Play sample');
+    vi.unstubAllGlobals();
   });
 });

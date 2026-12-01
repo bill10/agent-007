@@ -29,6 +29,7 @@ import { installedService, parseServiceFile, remoteLines } from './service.js';
 import { callServer } from './control.js';
 import { tailscaleBin, serveTargets } from './tailscale.js';
 import { whisperSetup } from './voice.js';
+import { kokoroSetup } from './tts.js';
 import { skillHomes, skillsDirs, skillDir } from './skills.js';
 import { readMemory, backPressureOn } from './memory.js';
 import { maxWorkersSetting, workerCap, SWAP_CRITICAL_PCT, DISK_CRITICAL_GB } from '../lib/memory.js';
@@ -402,24 +403,18 @@ export async function checkTelegram(p) {
   return [ok(`Telegram bot @${me.username} answers`)];
 }
 
+// Hearing: whisper.cpp for the mic, Talk to Billion and Telegram voice notes.
 export function checkWhisper(p, { whisperSetupFn = whisperSetup } = {}) {
-  const telegram = (p.env.TELEGRAM_BOT_TOKEN || '').trim();
   const setup = whisperSetupFn(p.env);
-  const hasFFmpeg = p.which('ffmpeg');
+  if (setup.missing) return [na(`whisper.cpp (recommended): not set up, so the mic, Talk to Billion and Telegram voice notes say how instead of listening. ${setup.missing}`)];
+  return [ok(`whisper.cpp (recommended): ${setup.bin}, model ${tilde(setup.model)}; the mic, Talk to Billion and Telegram voice notes are transcribed here`)];
+}
 
-  if (!telegram) {
-    return [na('whisper.cpp (recommended): only used for Telegram voice notes (Telegram not set up)')];
-  }
-
-  if (setup.missing) {
-    return [na(`whisper.cpp (recommended, not required): not set up; voice notes over Telegram get a 'not set up' reply; ${setup.missing}`)];
-  }
-
-  if (!hasFFmpeg) {
-    return [na(`whisper.cpp (recommended): ${setup.bin}, model ${tilde(setup.model)}; ffmpeg not on PATH (brew install ffmpeg to enable transcription)`)];
-  }
-
-  return [ok(`whisper.cpp (recommended): ${setup.bin}, model ${tilde(setup.model)}; voice notes over Telegram are transcribed`)];
+// Speaking: Kokoro-82M for Read aloud, Talk's replies and Telegram's voice.
+export function checkKokoro(p, { kokoroSetupFn = kokoroSetup } = {}) {
+  const setup = kokoroSetupFn(p.env);
+  if (setup.missing) return [na(`Kokoro voice (recommended): not set up, so Read aloud and Talk to Billion say how instead of speaking. ${setup.missing}`)];
+  return [ok(`Kokoro voice (recommended): Kokoro-82M ${setup.dtype} in ${tilde(setup.root)}; Read aloud, Talk and Telegram speak here`)];
 }
 
 // Whether `child` is `dir` or inside it. path.relative, not a string prefix:
@@ -595,6 +590,7 @@ function checks(fast) {
     { title: 'Version', section: 'Settings & service', slow: true, run: (c) => checkVersion(c.p) },
     { title: 'Telegram', section: 'Telegram & voice', slow: true, run: (c) => checkTelegram(c.p) },
     { title: 'Whisper', section: 'Telegram & voice', slow: true, run: (c) => checkWhisper(c.p) },
+    { title: 'Kokoro', section: 'Telegram & voice', slow: true, run: (c) => checkKokoro(c.p) },
     { title: 'Recommended', section: 'Recommended', run: (c) => checkSkills(c.p, c.board).filter(l => l.recommended) },
   ];
   return fast ? all.filter(c => !c.slow) : all;

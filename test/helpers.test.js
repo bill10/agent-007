@@ -756,7 +756,7 @@ describe('ptyEnv', () => {
     const kept = { HOME: '/h', PATH: '/bin', CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/cc', HTTPS_PROXY: 'http://p', ANTHROPIC_API_KEY: 'k', LANG: 'C' };
     const env = ptyEnv({
       ...kept, TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '1', TELEGRAM_VOICE: 'always',
-      WHISPER_MODEL: '/m', SAY_VOICE: 'Ava', AGENT007_USERS_PATH: '/u', AGENT007_CONFIG_DIR: '/a', PORT: '7007', telegram_bot_token: 'x',
+      WHISPER_MODEL: '/m', KOKORO_VOICE: 'af_bella', AGENT007_USERS_PATH: '/u', AGENT007_CONFIG_DIR: '/a', PORT: '7007', telegram_bot_token: 'x',
     });
     expect(env).toEqual({ ...kept, TERM: 'xterm-256color' });
   });

@@ -1,18 +1,29 @@
-// Read aloud: Billion's messages spoken by the browser (speechSynthesis), free
-// and local. A speaker button on each message speaks it (tap again to stop),
-// and "Read new messages aloud" speaks each new one as it arrives, queued so
-// two never overlap. Browsers only let a page speak after a tap on it, so an
-// auto-read left on across a reload waits for one tap on "Resume reading".
+// Read aloud: Billion's messages spoken by Kokoro on the computer running
+// Agent 007 (server/tts.js), and only by it: no browser voice, so it sounds the
+// same everywhere and nothing leaves that computer. A speaker button on each
+// message speaks it (tap again to stop), and "Read new messages aloud" speaks
+// each new one as it arrives, queued so two never overlap. Each piece of a
+// message is fetched as a WAV (POST /api/voice/speak) and played through one
+// audio element, the next fetched while one plays; the first piece is short,
+// so the voice starts quickly. Without Kokoro set up, a tap says so in one
+// line with the setup command, and nothing is spoken. Browsers only let a page
+// play sound after a tap on it, so an auto-read left on across a reload waits
+// for one tap on "Resume reading".
 //
-// The text preparation is pure and exported for tests: markdown stripped,
-// URLs read as "link", Q51 as "question 51", a question's choices read at the
-// end, and long text cut into sentence-sized pieces, since Chrome cuts off an
-// utterance that runs past about 15 seconds.
+// The text preparation is pure and exported for tests (server/talk.js and
+// server/voice.js use it too): markdown stripped, URLs read as "link", Q51 as
+// "question 51", a question's choices read at the end, and long text cut into
+// sentence-sized pieces.
 
 const AUTO_KEY = 'agent007-read-aloud';
-const VOICE_KEY = 'agent007-read-aloud-voice';
-// About 12 s of speech at a normal rate: under Chrome's cut-off.
-const CHUNK_CHARS = 180;
+const VOICE_KEY = 'agent007-voice';          // a Kokoro voice id, from Settings
+const SPEED_KEY = 'agent007-voice-speed';    // Kokoro's speed, from Settings
+const HEADERS = { 'X-Agent007-Voice': '1', 'Content-Type': 'application/json' };
+// Kokoro's pieces: a short first one, made in a fraction of a second, then
+// longer ones (fewer seams in the voice), each made while the one before plays.
+export const FIRST_CHUNK_CHARS = 80;
+const CHUNK_CHARS = 250;
+const PIECE_TIMEOUT_MS = 20_000;   // a piece that has not come by then is skipped
 
 // --- Pure text preparation ---
 
@@ -131,114 +142,190 @@ export function progressSpeech(status) {
   return progressPhrase(status) || (status?.currentRequest ? progressHeading(status, true) : '');
 }
 
-// The best installed English voice: the owner's pick if it is still there,
-// else en-US over other English, the high-quality ones (Premium, Enhanced,
-// Siri, Google, Natural) first.
-export function pickVoice(voices, savedURI) {
-  const list = Array.from(voices || []);
-  if (savedURI) {
-    const saved = list.find(v => v.voiceURI === savedURI);
-    if (saved) return saved;
-  }
-  const score = (v) => {
-    const lang = String(v.lang || '').replace('_', '-').toLowerCase();
-    const name = String(v.name || '');
-    let s = 0;
-    if (lang === 'en-us') s += 20;
-    else if (lang.startsWith('en')) s += 10;
-    else return -1;
-    if (/premium/i.test(name)) s += 8;
-    else if (/enhanced|natural|neural/i.test(name)) s += 6;
-    if (/siri/i.test(name)) s += 5;
-    if (/google/i.test(name)) s += 4;
-    if (v.default) s += 1;
-    return s;
-  };
-  let best = null;
-  let bestScore = -1;
-  for (const v of list) {
-    const s = score(v);
-    if (s > bestScore) { best = v; bestScore = s; }
-  }
-  return best || list[0] || null;
+// Kokoro's pieces of a text: the first at most FIRST_CHUNK_CHARS (on a
+// sentence or clause end where it can), the rest at most CHUNK_CHARS.
+export function speechChunks(text, first = FIRST_CHUNK_CHARS, rest = CHUNK_CHARS) {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const head = chunkForSpeech(t, first)[0];
+  if (!head) return [];
+  return [head, ...chunkForSpeech(t.slice(head.length), rest)];
 }
 
-export const englishVoices = (voices) => Array.from(voices || [])
-  .filter(v => /^en([-_]|$)/i.test(String(v.lang || '')))
-  .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-
-// --- The speaker ---
-
-const synth = () => (typeof window !== 'undefined' && window.speechSynthesis) || null;
-export const readAloudSupported = () => !!synth() && typeof window.SpeechSynthesisUtterance === 'function';
+// --- The voice: what the server can do, and this browser's choice ---
 
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch {} },
 };
 
+let server = null;       // GET /api/voice's answer, once it came
+let loading = null;
+
+// What the computer running Agent 007 can do (whisper.cpp, Kokoro, the voices).
+export function loadVoiceState(fresh = false) {
+  if (loading && !fresh) return loading;
+  loading = fetch('/api/voice', { headers: { 'X-Agent007-Voice': '1' } })
+    .then(res => (res.ok ? res.json() : null))
+    .catch(() => null)
+    .then(state => {
+      if (state) server = state;
+      else loading = null;   // asked again next time
+      changed();
+      return server;
+    });
+  return loading;
+}
+export const voiceState = () => server;
+// One line on why Kokoro cannot speak, or null when it can (or is not known yet).
+export const speechMissing = () => (server && !server.tts ? server.ttsMissing : null);
+
+export const savedVoice = () => store.get(VOICE_KEY) || '';
+export function setVoice(id) { store.set(VOICE_KEY, id || null); changed(); }
+export function savedSpeed() { const n = Number(store.get(SPEED_KEY)); return n > 0 ? n : null; }
+export function setSpeed(n) { store.set(SPEED_KEY, n ? String(n) : null); changed(); }
+// The voice and speed to ask Kokoro for: this browser's pick if the server
+// still offers it, else nothing (the server's default).
+export function voiceChoice() {
+  const voice = savedVoice(), speed = savedSpeed();
+  return {
+    ...(voice && (!server || server.voices?.some(v => v.id === voice)) ? { voice } : {}),
+    ...(speed && (!server || server.speeds?.includes(speed)) ? { speed } : {}),
+  };
+}
+
+// --- The speaker ---
+
+export const readAloudSupported = () => typeof window !== 'undefined' && typeof window.Audio === 'function' && typeof window.fetch === 'function';
+
+// A tenth of a second of silence, played inside a tap so the element may play later.
+let silentUrl = null;
+function silentClip() {
+  if (silentUrl) return silentUrl;
+  const n = 2400, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (at, s) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 24000, true); v.setUint32(28, 48000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, n * 2, true);
+  try { silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); } catch { silentUrl = ''; }
+  return silentUrl;
+}
+
 let speakingId = null;      // the message being spoken now
 let queue = [];             // [{ id, text }] waiting their turn
-let current = [];           // the utterances of the message being spoken (kept: Chrome drops onend of a collected one)
-let gen = 0;                // bumped on every stop, so a stale onend does nothing
-let unlocked = false;       // the page has had a tap that let it speak
+let gen = 0;                // bumped on every stop, so a stale end does nothing
+let unlocked = false;       // the page has had a tap that let it play sound
+let player = null;          // the one audio element the pieces play through
+let fetches = null;         // AbortController for the pieces being fetched
+let problem = null;         // one line on why the last message could not be read
 const listeners = new Set();
 
 export const autoReadOn = () => store.get(AUTO_KEY) === '1';
 export const speakingMessage = () => speakingId;
 export const queuedCount = () => queue.length;
-// Auto-read is on but nothing here has been tapped since the page loaded. Any
-// earlier tap on the page is not enough: iOS lets a page speak only once it
-// has spoken inside a tap, so the unlock is one of ours.
+export const readAloudProblem = () => problem;
+// Auto-read is on but nothing here has been tapped since the page loaded.
 export const needsResume = () => autoReadOn() && !unlocked;
 
 export function onReadAloudChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function changed() { for (const fn of listeners) { try { fn(); } catch (e) { console.warn('[read aloud]', e); } } }
 
-export function savedVoiceURI() { return store.get(VOICE_KEY); }
-export function setVoiceURI(uri) { store.set(VOICE_KEY, uri || null); }
+// Inside a tap: the audio element plays a silent clip, which lets it play the
+// pieces that come later (iOS asks for this).
+function unlock() {
+  unlocked = true;
+  if (typeof window === 'undefined' || typeof window.Audio !== 'function') return;
+  player ??= new window.Audio();
+  try {
+    player.src = silentClip();
+    const p = player.play();
+    p?.catch?.(() => {});
+  } catch {}
+}
 
-function currentVoice() {
-  const s = synth();
-  return s ? pickVoice(s.getVoices(), savedVoiceURI()) : null;
+function fail(line) {
+  problem = line;
+  console.warn('[read aloud]', line);
+}
+
+// One piece as a WAV Blob, or { error, noTts }.
+async function fetchPiece(text, signal) {
+  try {
+    const res = await fetch('/api/voice/speak', {
+      method: 'POST', headers: HEADERS, signal,
+      body: JSON.stringify({ text, ...voiceChoice() }),
+    });
+    if (res.ok) return await res.blob();
+    const body = await res.json().catch(() => ({}));
+    return { error: body.error || `HTTP ${res.status}`, noTts: !!body.noTts };
+  } catch (err) {
+    return { error: err?.name === 'AbortError' ? 'stopped' : 'Could not reach Agent 007.' };
+  }
+}
+
+function playBlob(blob, mine) {
+  return new Promise(resolve => {
+    if (mine !== gen || !player) return resolve(false);
+    const url = URL.createObjectURL(blob);
+    const done = (ok) => {
+      player.onended = player.onerror = null;
+      URL.revokeObjectURL(url);
+      resolve(ok);
+    };
+    player.onended = () => done(true);
+    player.onerror = () => done(false);
+    player.src = url;
+    const p = player.play();
+    if (p?.catch) p.catch(() => done(false));
+  });
 }
 
 // Speak one message now, after anything already speaking is stopped.
-function speakNow(id, text) {
-  const s = synth();
-  const chunks = chunkForSpeech(text);
-  if (!s || !chunks.length) { next(); return; }
+async function speakNow(id, text) {
   const mine = ++gen;
+  if (speechMissing()) { fail(speechMissing()); speakingId = null; queue = []; changed(); return; }
+  const pieces = speechChunks(text);
+  if (!pieces.length) { next(); return; }
   speakingId = id;
-  const voice = currentVoice();
-  current = chunks.map((chunk, i) => {
-    const u = new window.SpeechSynthesisUtterance(chunk);
-    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-US';
-    if (i === chunks.length - 1) {
-      u.onend = () => { if (gen === mine) finish(); };
-    }
-    u.onerror = (e) => {
-      if (gen !== mine) return;
-      // "interrupted"/"canceled" are our own cancel(); anything else, move on.
-      if (e?.error !== 'interrupted' && e?.error !== 'canceled') console.warn('[read aloud] speech error:', e?.error);
-      // The message's later pieces are still queued in the browser: drop them,
-      // so they never play over the next message.
-      gen++;
-      try { s.cancel(); } catch {}
-      finish();
-    };
-    return u;
-  });
-  // Safari can be left paused by an earlier cancel.
-  try { s.resume(); } catch {}
-  for (const u of current) s.speak(u);
+  problem = null;
+  fetches = new AbortController();
+  const signal = fetches.signal;
+  const timed = (piece) => {
+    const timer = AbortSignal.any && AbortSignal.timeout ? AbortSignal.any([signal, AbortSignal.timeout(PIECE_TIMEOUT_MS)]) : signal;
+    return fetchPiece(piece, timer);
+  };
   changed();
+  let nextPiece = timed(pieces[0]);
+  let misses = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const got = await nextPiece;
+    if (mine !== gen) return;
+    nextPiece = i + 1 < pieces.length ? timed(pieces[i + 1]) : null;
+    if (!(got instanceof Blob)) {
+      if (got.noTts) {
+        server = { ...(server || {}), tts: null, ttsMissing: got.error };
+        fail(got.error);
+        queue = [];
+        break;
+      }
+      if (++misses >= 2) { fail(`Read aloud stopped: ${got.error}`); break; }
+      continue;
+    }
+    if (!(await playBlob(got, mine))) {
+      if (mine !== gen) return;
+      if (++misses >= 2) { fail('Read aloud stopped: this browser could not play the audio.'); break; }
+      continue;
+    }
+    misses = 0;
+  }
+  if (mine !== gen) return;
+  finish();
 }
 
 function finish() {
   gen++;
   speakingId = null;
-  current = [];
+  fetches = null;
   next();
 }
 
@@ -253,17 +340,20 @@ export function stopReading() {
   gen++;
   queue = [];
   speakingId = null;
-  current = [];
-  try { synth()?.cancel(); } catch {}
+  fetches?.abort();
+  fetches = null;
+  try { player?.pause(); } catch {}
   changed();
 }
 
 // The speaker button: speak this message, or stop it if it is the one
-// speaking. A tap is a user gesture, so it unlocks auto-read too.
+// speaking. A tap lets the page play sound, so it unlocks auto-read too.
 export function toggleSpeak(id, text) {
-  unlocked = true;
+  unlock();
   if (speakingId === id) { stopReading(); return; }
   stopReading();
+  problem = null;
+  if (!server) loadVoiceState();
   speakNow(id, text);
 }
 
@@ -271,7 +361,7 @@ export function toggleSpeak(id, text) {
 // whatever is speaking, if auto-read is on. Before the page's first tap it
 // waits in the queue behind "Resume reading".
 export function readNew(id, text) {
-  if (!autoReadOn() || !readAloudSupported()) return;
+  if (!autoReadOn() || !readAloudSupported() || speechMissing()) return;
   if (speakingId === id || queue.some(q => q.id === id)) return;
   queue.push({ id, text });
   if (needsResume()) { changed(); return; }
@@ -279,12 +369,17 @@ export function readNew(id, text) {
   else changed();
 }
 
-// The toggle in the tab's header. Turning it on is a tap, so it can speak.
+// The toggle in the tab's header. Turning it on is a tap, so it can play,
+// and it says so out loud, which also shows the voice works.
 export function setAutoRead(on) {
+  if (on && speechMissing()) {
+    fail(speechMissing());
+    changed();
+    return;
+  }
   store.set(AUTO_KEY, on ? '1' : null);
   if (on) {
-    unlocked = true;
-    // Speaking something right away inside the tap is what unlocks iOS.
+    unlock();
     if (speakingId === null && !queue.length) speakNow('__auto__', 'Reading new messages aloud.');
     else changed();
   } else {
@@ -292,9 +387,9 @@ export function setAutoRead(on) {
   }
 }
 
-// "Resume reading" after a reload: the tap that lets the page speak again.
+// "Resume reading" after a reload: the tap that lets the page play again.
 export function resumeReading() {
-  unlocked = true;
+  unlock();
   if (speakingId !== null) { changed(); return; }
   if (queue.length) next();
   else speakNow('__auto__', 'Reading new messages aloud.');
@@ -305,6 +400,11 @@ export function _resetReadAloud() {
   gen++;
   speakingId = null;
   queue = [];
-  current = [];
   unlocked = false;
+  player = null;
+  problem = null;
+  server = null;
+  loading = null;
+  fetches = null;
 }
+export function _setVoiceState(state) { server = state; loading = Promise.resolve(state); }

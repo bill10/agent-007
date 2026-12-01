@@ -1,9 +1,13 @@
-// `agent007 install --voice`: whisper.cpp, ffmpeg and a ggml speech model, so
-// "Talk to Billion" and Telegram voice notes work (docs/BILLION.md, "Voice").
+// `agent007 install --voice`: everything Agent 007's voice runs on, all of it
+// on this computer (docs/BILLION.md, "Voice"). To hear the owner: whisper.cpp,
+// ffmpeg and a ggml speech model (the mic, Talk to Billion, Telegram voice
+// notes). To speak: the Kokoro-82M voice model in ~/.agent-007/models/kokoro/
+// (Read aloud, Talk's replies, Telegram's spoken messages; server/tts.js).
 // Nothing is installed or downloaded unless the person ran the command, and
-// the download is confirmed first (--yes accepts it). Everything that touches
-// the machine goes through ctx, so the tests stub brew, whisper and fetch and
-// use a temp HOME.
+// each download shows its size and is confirmed first (--yes accepts it), then
+// checked against the size and sha256 Hugging Face publishes. Everything that
+// touches the machine goes through ctx, so the tests stub brew, whisper,
+// Kokoro and fetch and use a temp HOME.
 
 import { createHash } from 'crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
@@ -11,6 +15,7 @@ import { dirname, join } from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { configDir, tilde } from './settings.js';
+import { KOKORO_FILES, KOKORO_MODELS, KOKORO_REPO, KOKORO_REVISION, RATE, defaultVoice, kokoroModelDir, kokoroPackage, kokoroProcess, kokoroSetup } from './tts.js';
 
 const REPO = 'ggerganov/whisper.cpp';
 export const MODELS = [
@@ -19,7 +24,9 @@ export const MODELS = [
 ];
 const WHISPER_NAMES = ['whisper-cli', 'whisper-cpp', 'main'];
 const modelUrl = (file) => `https://huggingface.co/${REPO}/resolve/main/${file}`;
+export const kokoroUrl = (file) => `https://huggingface.co/${KOKORO_REPO}/resolve/${KOKORO_REVISION}/${file}`;
 const TEMPLATE = new URL('../.env.example', import.meta.url);
+const TEST_SENTENCE = 'Testing one two three.';
 
 // 1 s of 16 kHz mono silence: enough to prove whisper loads the model.
 function silentWav() {
@@ -48,7 +55,7 @@ export function setEnvLine(file, key, value) {
   return true;
 }
 
-// The published size and sha256 of a model, or null.
+// The published size and sha256 of a whisper model, or null.
 async function published(ctx, file) {
   try {
     const res = await ctx.fetch(`https://huggingface.co/api/models/${REPO}/tree/main`);
@@ -57,12 +64,13 @@ async function published(ctx, file) {
   } catch { return null; }
 }
 
-async function download(ctx, file, dest) {
+// url into dest.part, checked, then renamed: a broken download never looks
+// like a model. want: { size, sha256? } as published, or null.
+async function download(ctx, url, dest, want) {
   const part = `${dest}.part`;
-  mkdirSync(join(dest, '..'), { recursive: true });
+  mkdirSync(dirname(dest), { recursive: true });
   try {
-    const want = await published(ctx, file);
-    const res = await ctx.fetch(modelUrl(file));
+    const res = await ctx.fetch(url);
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
     const total = want?.size || Number(res.headers.get('content-length')) || 0;
     const hash = createHash('sha256');
@@ -71,16 +79,16 @@ async function download(ctx, file, dest) {
       for await (const chunk of src) {
         hash.update(chunk); got += chunk.length;
         const pct = total ? Math.floor(got / total * 10) * 10 : -1;
-        if (ctx.tty && pct !== shown) { shown = pct; ctx.write(`\r  ${pct < 0 ? `${Math.round(got / 1e6)} MB` : `${pct}%`}`); }
+        if (ctx.tty && total > 1e6 && pct !== shown) { shown = pct; ctx.write(`\r  ${pct < 0 ? `${Math.round(got / 1e6)} MB` : `${pct}%`}`); }
         yield chunk;
       }
     }
     await pipeline(Readable.fromWeb(res.body), count, createWriteStream(part));
-    if (ctx.tty) ctx.write('\n');
+    if (ctx.tty && total > 1e6) ctx.write('\n');
     if (total && got !== total) throw new Error(`got ${got} of ${total} bytes`);
-    if (want && hash.digest('hex') !== want.sha256) throw new Error('checksum does not match the one Hugging Face publishes');
+    if (want?.sha256 && hash.digest('hex') !== want.sha256) throw new Error('checksum does not match the one Hugging Face publishes');
     renameSync(part, dest);
-    return want ? 'size and sha256 verified' : 'size checked (no checksum published to verify)';
+    return want?.sha256 ? 'size and sha256 verified' : want?.size ? 'size verified' : 'size checked (no checksum published to verify)';
   } catch (err) {
     rmSync(part, { force: true });
     throw err;
@@ -117,7 +125,7 @@ async function tools(ctx) {
   return bin() || null;
 }
 
-// Step 2: the model's path once it is on disk, or null.
+// Step 2: the whisper model's path once it is on disk, or null.
 async function model(ctx, dir) {
   const have = MODELS.find(m => existsSync(join(dir, m.file)));
   if (have) { ctx.log(`✓ Model ${tilde(join(dir, have.file))} is already there; skipping the download.`); return join(dir, have.file); }
@@ -132,7 +140,7 @@ async function model(ctx, dir) {
   ctx.log(`Downloading ${pick.file} (${pick.size}) from ${modelUrl(pick.file)}`);
   const dest = join(dir, pick.file);
   try {
-    ctx.log(`✓ Downloaded to ${tilde(dest)}: ${await download(ctx, pick.file, dest)}.`);
+    ctx.log(`✓ Downloaded to ${tilde(dest)}: ${await download(ctx, modelUrl(pick.file), dest, await published(ctx, pick.file))}.`);
     return dest;
   } catch (err) {
     ctx.err(`✗ Download failed: ${err.message}. Nothing was kept; run ${ctx.cmd('install --voice')} again.`);
@@ -140,45 +148,131 @@ async function model(ctx, dir) {
   }
 }
 
-// Step 4: say a sentence (macOS) or feed silence to the model, and print what whisper heard.
-async function verify(ctx, bin, modelPath) {
+// Each Kokoro file's published size (and sha256 for the large ones) at the
+// pinned revision, by path; {} when it cannot be read.
+async function kokoroPublished(ctx) {
+  const out = {};
+  for (const sub of ['', '/onnx']) {
+    try {
+      const res = await ctx.fetch(`https://huggingface.co/api/models/${KOKORO_REPO}/tree/${KOKORO_REVISION}${sub}`);
+      for (const f of await res.json()) if (f.type !== 'directory') out[f.path] = { size: f.lfs?.size ?? f.size, sha256: f.lfs?.oid };
+    } catch {}
+  }
+  return out;
+}
+
+// Step 3: the Kokoro voice model on disk, or null.
+async function kokoroModel(ctx) {
+  const dir = kokoroModelDir(ctx.env);
+  const have = KOKORO_MODELS.find(m => existsSync(join(dir, m.file)));
+  if (have && KOKORO_FILES.every(f => existsSync(join(dir, f)))) { ctx.log(`✓ Kokoro's ${have.dtype} voice model is already in ${tilde(dir)}; skipping the download.`); return have; }
+  let pick = have || KOKORO_MODELS[0];
+  if (!ctx.yes && !have) {
+    if (!ctx.tty) { ctx.err(`! Not downloading the Kokoro voice model without a confirmation. Run this in a terminal, or add --yes to take the ${pick.dtype} model (${pick.size}).`); return null; }
+    const a = (await ctx.ask(`Which Kokoro-82M voice model, for Billion's voice?\n${KOKORO_MODELS.map((m, i) => `  ${i + 1}) ${m.dtype} ${m.size}, ${m.about}`).join('\n')}\n[1]: `)).trim();
+    pick = KOKORO_MODELS[Number(a) - 1] || KOKORO_MODELS[0];
+    const ok = (await ctx.ask(`Download Kokoro-82M (${pick.dtype}, ${pick.size}, Apache 2.0) from https://huggingface.co/${KOKORO_REPO} to ${tilde(dir)}? [Y/n] `)).trim().toLowerCase();
+    if (ok.startsWith('n')) { ctx.log('Skipped the Kokoro download.'); return null; }
+  }
+  ctx.log(`Downloading Kokoro-82M (${pick.dtype}, ${pick.size}) from https://huggingface.co/${KOKORO_REPO}`);
+  const want = await kokoroPublished(ctx);
+  try {
+    let how = '';
+    for (const f of [...KOKORO_FILES.filter(f => !existsSync(join(dir, f))), pick.file]) {
+      if (!want[f]) throw new Error(`Hugging Face does not list ${f} (could not read the file list?)`);
+      how = await download(ctx, kokoroUrl(f), join(dir, f), want[f]);
+    }
+    ctx.log(`✓ Downloaded to ${tilde(dir)}: ${how}.`);
+    return pick;
+  } catch (err) {
+    ctx.err(`✗ The Kokoro download failed: ${err.message}. Nothing broken was kept; run ${ctx.cmd('install --voice')} again.`);
+    return null;
+  }
+}
+
+// Kokoro, for real, in its child (server/tts-worker.js), once:
+// { wav, loadMs, ms } for text.
+async function speakForReal(setup, text, env) {
+  const proc = kokoroProcess({ env, idleMs: 60_000, log: { error: () => {} } });
+  try {
+    let t = Date.now();
+    await proc.warm(setup);
+    const loadMs = Date.now() - t;
+    t = Date.now();
+    const wav = await proc.speak(setup, text, defaultVoice(env));
+    return { wav, loadMs, ms: Date.now() - t };
+  } finally { proc.close(); }
+}
+
+// Step 4: Kokoro says the test sentence. The WAV, or null when it failed.
+async function verifyKokoro(ctx) {
+  const pkg = 'pkg' in ctx ? ctx.pkg : kokoroPackage();
+  const setup = kokoroSetup(ctx.env, pkg);
+  if (setup.missing) { ctx.err(`✗ ${setup.missing}`); return null; }
+  try {
+    const r = await (ctx.speak || speakForReal)(setup, TEST_SENTENCE, ctx.env);
+    const seconds = (r.wav.length - 44) / 2 / RATE;
+    ctx.log(`✓ Kokoro ran the model: ${seconds.toFixed(1)} s of speech in ${(r.ms / 1000).toFixed(1)} s (loaded in ${(r.loadMs / 1000).toFixed(1)} s).`);
+    return r.wav;
+  } catch (err) {
+    ctx.err(`✗ Kokoro could not run the model: ${err.message}. Delete ${tilde(kokoroModelDir(ctx.env))} and run ${ctx.cmd('install --voice')} again.`);
+    return null;
+  }
+}
+
+// Step 5: whisper.cpp hears what Kokoro said (or a silent clip without it).
+async function verifyWhisper(ctx, bin, modelPath, spoken) {
   const dir = join(configDir(ctx.env), 'whisper');
-  const wav = join(dir, 'verify.wav');
+  const raw = join(dir, 'verify-24k.wav'), wav = join(dir, 'verify.wav');
   try {
     mkdirSync(dir, { recursive: true });
     writeFileSync(wav, silentWav());
     let said = false;
-    if (ctx.platform === 'darwin' && ctx.has('say')) said = !(await ctx.run('say', ['-o', wav, '--data-format=LEI16@16000', 'Testing one two three.'])).code;
+    if (spoken && ctx.has('ffmpeg')) {
+      writeFileSync(raw, spoken);
+      said = !(await ctx.run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav])).code;
+    }
     const r = await ctx.run(bin, ['-m', modelPath, '-f', wav, '-nt', '-np'], { timeout: 120_000 });
     if (r.code) throw new Error((r.stderr || '').trim().split('\n').pop() || `exit ${r.code}`);
     const text = r.stdout.replace(/\[[^\]]*\]/g, ' ').split('\n').map(l => l.trim()).filter(Boolean).join(' ');
-    ctx.log(`✓ whisper.cpp ran the model${said ? ` and heard: "${text}"` : ' (on a silent test clip, so no words expected)'}.`);
+    ctx.log(`✓ whisper.cpp ran the model${said ? ` and heard Kokoro say: "${text}"` : ' (on a silent test clip, so no words expected)'}.`);
     return true;
   } catch (err) {
     ctx.err(`✗ whisper.cpp could not run the model: ${err.message}. Check the model file is a complete ggml .bin (delete it and run ${ctx.cmd('install --voice')} again) and that ${bin} runs by itself.`);
     return false;
-  } finally { rmSync(wav, { force: true }); }
+  } finally { rmSync(wav, { force: true }); rmSync(raw, { force: true }); }
 }
 
-// ctx: platform, env, run, fetch, has(name), tty, yes, ask(q), log, err, write, cmd.
-// server: { running(), restart() } for step 5. Resolves 0 when voice works.
+// ctx: platform, env, run, fetch, has(name), tty, yes, ask(q), log, err,
+// write, cmd; for the tests also pkg (kokoro-js's path or null) and
+// speak(setup, text, env) -> { wav, loadMs, ms }.
+// server: { running(), restart() } for the last step. Resolves 0 when both
+// hearing and speaking work.
 export async function setupVoice(ctx, server = {}) {
-  ctx.log('Setting up voice (whisper.cpp, ffmpeg, a speech model).');
+  ctx.log('Setting up voice on this computer: whisper.cpp and ffmpeg to hear you, Kokoro-82M to speak.');
   const bin = await tools(ctx);
   const dir = join(configDir(ctx.env), 'whisper');
   const path = await model(ctx, dir);
-  if (!path) {
-    ctx.err(`! Voice is not set up yet: no model. Run ${ctx.cmd('install --voice')} again.`);
-    return 1;
+  let code = 0;
+  if (path) {
+    if (setEnvLine(join(configDir(ctx.env), '.env'), 'WHISPER_MODEL', path)) ctx.log(`✓ Set WHISPER_MODEL=${tilde(path)} in ${tilde(join(configDir(ctx.env), '.env'))}.`);
+    else ctx.log('✓ WHISPER_MODEL is already set to it; skipping.');
+  } else {
+    ctx.err(`! Hearing is not set up yet: no whisper.cpp model. Run ${ctx.cmd('install --voice')} again.`);
+    code = 1;
   }
-  if (setEnvLine(join(configDir(ctx.env), '.env'), 'WHISPER_MODEL', path)) ctx.log(`✓ Set WHISPER_MODEL=${tilde(path)} in ${tilde(join(configDir(ctx.env), '.env'))}.`);
-  else ctx.log('✓ WHISPER_MODEL is already set to it; skipping.');
-  if (!bin) {
-    ctx.err(`✗ Voice is not working yet: whisper.cpp is not installed (see above). The model and setting are in place; run ${ctx.cmd('install --voice')} again after installing it.`);
-    return 1;
+  const spoken = (await kokoroModel(ctx)) ? await verifyKokoro(ctx) : null;
+  if (!spoken) {
+    ctx.err(`! Speaking is not set up yet: no working Kokoro voice model. Run ${ctx.cmd('install --voice')} again.`);
+    code = 1;
   }
-  if (!(await verify(ctx, bin, path))) return 1;
+  if (path && !bin) {
+    ctx.err(`✗ Hearing is not working yet: whisper.cpp is not installed (see above). The model and setting are in place; run ${ctx.cmd('install --voice')} again after installing it.`);
+    code = 1;
+  } else if (path && !(await verifyWhisper(ctx, bin, path, spoken))) code = 1;
+  if (code) return code;
   if (await server.running?.()) {
+    // Kokoro is found without a restart; WHISPER_MODEL is read at start.
     const now = ctx.yes || (ctx.tty && !(await ctx.ask('Agent 007 is running; restart it now so voice takes effect? [Y/n] ')).trim().toLowerCase().startsWith('n'));
     if (now) await server.restart();
     else ctx.log(`Agent 007 is running; restart it so voice takes effect: ${ctx.cmd('restart')}`);

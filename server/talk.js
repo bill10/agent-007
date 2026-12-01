@@ -3,9 +3,9 @@
 // Voice only turns audio into an owner message and Billion's tell_owner reply
 // into audio; Billion stays the only brain. The owner's audio stays on this
 // machine: each stretch of speech is transcribed by whisper.cpp, the same
-// tool and limits as Telegram voice (server/voice.js). Replies are spoken by
-// ElevenLabs, streamed as they are made, when ELEVENLABS_API_KEY is set
-// (server/elevenlabs.js: only the reply's text goes there), else by `say`.
+// tool and limits as Telegram voice (server/voice.js). Replies are spoken
+// here too, by Kokoro (server/tts.js), a piece at a time: the page plays one
+// while it fetches the next, and the next is already being made.
 //
 // The page gathers a turn from one or more stretches of speech (segments,
 // transcribed here as they end, sent nowhere), then sends the whole turn once:
@@ -16,21 +16,14 @@
 // voice turns, a short acknowledgment from ACKS, or a progress line: never a
 // question, a server notice or terminal output.
 
-import { whisperSetup, transcribe, speechUnavailable, synthesize, MAX_NOTE_SECONDS } from './voice.js';
-import { elevenSetup, elevenStream, MIME as ELEVEN_MIME } from './elevenlabs.js';
+import { whisperSetup, transcribe, MAX_NOTE_SECONDS } from './voice.js';
+import { tts, missingLine } from './tts.js';
 import { chatMessages, ownerSays, byUtterance } from './owner.js';
-import { CONFIG_DIR } from './state.js';
-import { createHash } from 'crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { join } from 'path';
-import { plainForSpeech, chunkForSpeech, progressSpeech } from '../public/modules/readaloud.js';
+import { plainForSpeech, speechChunks, progressSpeech } from '../public/modules/readaloud.js';
 import { statusPayload } from './billion-status.js';
 
 // The page sends 16 kHz 16-bit mono WAV: Telegram's five minutes of it.
 export const MAX_UTTERANCE_BYTES = MAX_NOTE_SECONDS * 16000 * 2 + 44;
-// Pieces of a reply spoken one at a time, so playback starts after the first
-// sentence and an interruption drops the rest.
-export const SPEECH_CHUNK_CHARS = 300;
 // Segments a minute: a turn with pauses in it is several.
 export const UTTERANCE_LIMIT = 60;
 export const AUDIO_LIMIT = 120;         // audio pieces a minute
@@ -51,7 +44,7 @@ function allow(kind, limit, now = Date.now()) {
 
 // What the page says the moment a turn ends, while Billion works on the
 // reply: short, varied (the page never picks the same one twice in a row),
-// and made once per voice (kept on disk for ElevenLabs). The page gets their
+// and made once per voice and speed. The page gets their
 // words from talkSetup, their audio as reply id `ack-<n>`.
 export const ACKS = [
   'Got it, one sec.',
@@ -66,18 +59,17 @@ export const ACKS = [
 const ACK_RE = /^ack-(\d+)$/;
 const ackPhrase = (id) => ACKS[Number(ACK_RE.exec(id ?? '')?.[1] ?? -1)] ?? null;
 
-// What the page can use: whisper.cpp here (stt), and ElevenLabs or `say` here
-// (tts), or why not.
-export function talkSetup(env = process.env, platform = process.platform) {
+// What the page can use: whisper.cpp here (stt) and Kokoro here (tts), or
+// one line each on why not, with the command that sets it up.
+export function talkSetup(env = process.env, speaker = tts()) {
   const whisper = whisperSetup(env);
-  const eleven = elevenSetup(env);
-  const speech = eleven ? null : speechUnavailable(env, platform);
+  const state = speaker.state();
   return {
     stt: whisper.missing ? null : 'whisper',
-    ...(whisper.missing ? { sttMissing: whisper.missing.replace(/; send text instead\.$/, '.').replace(/^Voice notes need/, 'Talking needs') } : {}),
-    tts: eleven ? 'elevenlabs' : speech ? null : 'say',
-    ...(eleven ? { voice: eleven.voice } : {}),
-    ...(speech ? { ttsMissing: speech } : {}),
+    ...(whisper.missing ? { sttMissing: whisper.missing.replace(/^Voice input needs/, 'Talking needs') } : {}),
+    tts: state.tts,
+    ...(state.tts ? {} : { ttsMissing: missingLine('Talking') }),
+    voices: state.voices, defaultVoice: state.defaultVoice, speeds: state.speeds, defaultSpeed: state.defaultSpeed,
     acks: ACKS,
   };
 }
@@ -112,7 +104,7 @@ function voiceReply(id) {
   return messages.some(m => m.id === reply.replyTo && m.from === 'owner' && m.via === 'app' && m.voice) ? reply : null;
 }
 
-export const speechPieces = (text) => chunkForSpeech(plainForSpeech(text), SPEECH_CHUNK_CHARS);
+export const speechPieces = (text) => speechChunks(plainForSpeech(text));
 
 // Whether what was heard is what was playing when the owner started
 // speaking: the reply (six of its words in order), or the acknowledgment
@@ -184,7 +176,7 @@ export function voiceSegment(audio, { segment, echoOf, env = process.env, now = 
   if (!Buffer.isBuffer(audio) || !audio.length) return Promise.resolve({ error: 'No audio arrived.' });
   if (audio.length > MAX_UTTERANCE_BYTES) return Promise.resolve({ error: `An utterance can be up to ${MAX_NOTE_SECONDS / 60} minutes.` });
   const setup = whisperSetup(env);
-  if (setup.missing) return Promise.resolve({ error: talkSetup(env).sttMissing, noWhisper: true });
+  if (setup.missing) return Promise.resolve({ error: setup.missing, noWhisper: true });
   if (!allow('utterance', UTTERANCE_LIMIT, now)) return Promise.resolve({ error: 'Too many utterances this minute; wait a moment.' });
   const job = (async () => {
     const started = Date.now();
@@ -213,7 +205,7 @@ export function voiceUtterance(audio, { utterance, echoOf, broadcast, env = proc
   if (!Buffer.isBuffer(audio) || !audio.length) return Promise.resolve({ error: 'No audio arrived.' });
   if (audio.length > MAX_UTTERANCE_BYTES) return Promise.resolve({ error: `An utterance can be up to ${MAX_NOTE_SECONDS / 60} minutes.` });
   const setup = whisperSetup(env);
-  if (setup.missing) return Promise.resolve({ error: talkSetup(env).sttMissing, noWhisper: true });
+  if (setup.missing) return Promise.resolve({ error: setup.missing, noWhisper: true });
   if (!allow('utterance', UTTERANCE_LIMIT, now)) return Promise.resolve({ error: 'Too many utterances this minute; wait a moment.' });
   // Never rejects: the route awaits it, and Express 4 would not catch a rejection.
   const job = (async () => {
@@ -235,130 +227,51 @@ export function voiceUtterance(audio, { utterance, echoOf, broadcast, env = proc
   return job;
 }
 
-// One piece of audio, made once: { type, first, read() }. read() yields its
-// chunks from the start, those still being made as they come, so a page can
-// play a piece while ElevenLabs is still making it.
-function made(type, source) {
-  const chunks = [];
-  let done = false, failed = null, wake = [];
-  const woken = () => { for (const w of wake.splice(0)) w(); };
-  let gotFirst;
-  const first = new Promise((resolve, reject) => { gotFirst = { resolve, reject }; });
-  const whole = (async () => {
-    try {
-      for await (const c of source) {
-        chunks.push(c);
-        if (chunks.length === 1) gotFirst.resolve();
-        woken();
-      }
-      if (!chunks.length) throw new Error('no audio came back');
-    } catch (err) { failed = err; }
-    done = true;
-    gotFirst.reject(failed || new Error('no audio'));   // a no-op once resolved
-    woken();
-    if (failed) throw failed;
-    return Buffer.concat(chunks);
-  })();
-  whole.catch(() => {});
-  async function* read() {
-    for (let i = 0; ; ) {
-      if (i < chunks.length) { yield chunks[i++]; continue; }
-      if (failed) throw failed;
-      if (done) return;
-      await new Promise(r => wake.push(r));
-    }
-  }
-  return { type, first: first.then(() => undefined), read, whole };
-}
-const once = async function* (buf) { yield await buf; };
-
-const cache = new Map();   // `${id}:${index}`, `status:${phrase}` or `ack:${n}` -> Promise<made>
-function cached(key, make) {
-  if (!cache.has(key)) {
+// Made pieces, by `${id}:${index}:${voice}:${speed}` (or `status:${phrase}:…`):
+// Promise<{ wav } | { error, status }>. The acknowledgments are kept apart
+// and never pushed out, so each is made once per voice and speed.
+const cache = new Map();
+const ackCache = new Map();
+function cached(key, make, ack) {
+  const store = ack ? ackCache : cache;
+  if (!store.has(key)) {
     const piece = make();
-    piece.then(p => p.whole.then(() => { if (p.tooLong) cache.delete(key); })).catch(() => cache.delete(key));
-    cache.set(key, piece);
+    piece.then(r => { if (r.error) store.delete(key); });
+    store.set(key, piece);
     while (cache.size > CACHE_PIECES) cache.delete(cache.keys().next().value);
   }
-  return cache.get(key);
+  return store.get(key);
 }
 
-// The acknowledgments in ElevenLabs' voice, kept on disk: made once per
-// voice and model, not once per server start.
-const ackDir = () => join(CONFIG_DIR, 'talk-voice');
-// Flash now and then says a short phrase twice ("just a sec, just a sec"):
-// audio far longer than the words is not kept, so the next start makes it
-// again. 64 kb/s MP3 is 8 KB a second; a second plus 0.15 s a character is
-// generous for a few words.
-export const ackTooLong = (text, bytes) => bytes > (1 + 0.15 * text.length) * 8000;
-const ackFile = (text, eleven) => join(ackDir(), `${createHash('sha256').update(`${eleven.voice}\n${eleven.model}\n${text}`).digest('hex').slice(0, 24)}.mp3`);
-
-let elevenFailLogged = false;
-// text → a made piece: ElevenLabs when it is set up, `say` when it is not or
-// fails before its first byte (the log says why, once).
-async function speakPiece(text, { env, platform, ack = false }) {
-  const eleven = elevenSetup(env);
-  if (eleven) {
-    const file = ack ? ackFile(text, eleven) : null;
-    if (file) { try { return made(ELEVEN_MIME, once(readFileSync(file))); } catch {} }
-    const piece = made(ELEVEN_MIME, elevenStream(text, eleven));
-    try {
-      await piece.first;
-      if (file) {
-        piece.whole.then(buf => {
-          if (ackTooLong(text, buf.length)) {
-            console.log(`Talk: ElevenLabs' "${text}" came out too long; it is made again next time.`);
-            piece.tooLong = true;
-            return;
-          }
-          mkdirSync(ackDir(), { recursive: true });
-          writeFileSync(file, buf);
-        }).catch(() => {});
-      }
-      return piece;
-    } catch (err) {
-      if (!elevenFailLogged) console.error(`Talk: ElevenLabs could not speak, so say does: ${err.message}`);
-      elevenFailLogged = true;
-      if (speechUnavailable(env, platform)) throw err;
-    }
-  }
-  const piece = made('audio/mp4', once(synthesize(text, env, 'm4a')));
-  await piece.first;
-  return piece;
-}
-
-// Piece `index` of a voice reply, spoken: { type, count, audio } (all of it),
-// { type, count, stream } (an async iterable of chunks, as they are made), or
-// { status, error }. Reply id 'status' is a short progress update made from
-// Billion's status line now; 'ack-<n>' is acknowledgment n.
-export async function voiceAudio(id, index, { env = process.env, platform = process.platform, now = Date.now() } = {}) {
+// Piece `index` of a voice reply, spoken: { type, count, audio } (a WAV), or
+// { status, error, noTts? }. Reply id 'status' is a short progress update made
+// from Billion's status line now; 'ack-<n>' is acknowledgment n. voice and
+// speed: the page's Settings choice (Kokoro's defaults when unset). The piece
+// after this one starts being made at once, while the page plays this one.
+export async function voiceAudio(id, index, { voice, speed, env = process.env, speaker = tts(), now = Date.now() } = {}) {
   const phrase = id === 'status' ? progressSpeech(statusPayload(now)) : '';
   const ack = ackPhrase(id);
   const pieces = id === 'status' ? (phrase ? [phrase] : []) : ack ? [ack] : speechPieces(voiceReply(id)?.text ?? '');
   if (!pieces.length) return { status: 404, error: 'No such reply.' };
   if (!(Number.isInteger(index) && index >= 0 && index < pieces.length)) return { status: 404, error: 'No such piece.' };
   if (phrase) progressSpoken.push({ at: now, words: words(phrase).join(' ') });
-  const off = elevenSetup(env) ? null : speechUnavailable(env, platform);
-  if (off) return { status: 503, error: off };
+  const setup = speaker.setup();
+  if (setup.missing) return { status: 503, error: missingLine('Talking'), noTts: true };
   if (!allow('audio', AUDIO_LIMIT, now)) return { status: 429, error: 'Too much audio this minute.' };
-  const key = phrase ? `status:${phrase}` : ack ? `ack:${id}` : `${id}:${index}`;
-  try {
-    const piece = await cached(key, () => speakPiece(pieces[index], { env, platform, ack: !!ack }));
-    return { type: piece.type, count: pieces.length, stream: piece.read() };
-  } catch (err) {
-    console.error('Talk: could not speak a reply:', err.message);
-    return { status: 503, error: 'Could not speak it' };
+  const tail = `${voice || ''}:${speed || ''}`;
+  const keyOf = (i) => (phrase ? `status:${phrase}:${tail}` : ack ? `${id}:${tail}` : `${id}:${i}:${tail}`);
+  const make = (i) => cached(keyOf(i), () => speaker.speak(pieces[i], { voice, speed }), !!ack);
+  const result = await make(index);
+  if (index + 1 < pieces.length) make(index + 1);
+  if (result.error) {
+    if (result.status >= 500) console.error('Talk: could not speak a reply:', result.error);
+    return { status: result.status, error: result.status === 500 ? 'Could not speak it' : result.error };
   }
+  return { type: 'audio/wav', count: pieces.length, audio: result.wav };
 }
 
-// voiceAudio's whole piece as one Buffer, for the tests.
-export async function voiceAudioBuffer(id, index, opts) {
-  const result = await voiceAudio(id, index, opts);
-  if (result.error) return result;
-  const chunks = [];
-  for await (const c of result.stream) chunks.push(c);
-  return { type: result.type, count: result.count, audio: Buffer.concat(chunks) };
-}
+// For the tests (the old name).
+export const voiceAudioBuffer = voiceAudio;
 
 // For the tests: a fresh run.
 export function _resetTalk() {
@@ -366,6 +279,6 @@ export function _resetTalk() {
   recent.audio = [];
   inflight.clear();
   cache.clear();
+  ackCache.clear();
   progressSpoken.length = 0;
-  elevenFailLogged = false;
 }

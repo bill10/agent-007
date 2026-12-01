@@ -94,7 +94,7 @@ agent007 install --public-url https://agent.example.com  # the service behind yo
 agent007 install --all     # the service, voice and remote access (--yes also accepts the default model's download)
 ```
 
-Voice is whisper.cpp, ffmpeg and a speech model, so Talk to Billion and Telegram voice notes are transcribed on your machine. `install --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB), downloads it to `~/.agent-007/whisper/` after you confirm, sets `WHISPER_MODEL` in `~/.agent-007/.env` and checks it by transcribing a test clip. Steps already done are skipped. From a clone, `npm start -- install --voice`.
+Voice runs only on models downloaded to the computer running Agent 007: nothing is sent to a cloud service, and there is no browser fallback. **Hearing** is whisper.cpp, ffmpeg and a speech model, for the mic, Talk to Billion and Telegram voice notes. **Speaking** is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (open weights, Apache 2.0), for Read aloud, Talk's replies and Telegram's spoken messages. `install --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which speech model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB) and which Kokoro model (full precision, about 330 MB, or 8-bit, about 90 MB), downloads each to `~/.agent-007/whisper/` and `~/.agent-007/models/kokoro/` after you confirm, checks each against the size and sha256 Hugging Face publishes, sets `WHISPER_MODEL` in `~/.agent-007/.env`, then has Kokoro say a test sentence and whisper.cpp transcribe it. Steps already done are skipped. From a clone, `npm start -- install --voice`. Until it has run, the mic, Talk and Read aloud say so in one line with that command.
 
 ```bash
 agent007 status      # running or not, as a service or in a terminal, pid, version, port, uptime, workers, remote access
@@ -284,12 +284,11 @@ ALLOWED_ORIGINS=mac-mini.tailXXXX.ts.net npm start   # Allow a remote browser or
 | `BILLION_AUTO_SWITCH` | *(on)* | `0` keeps Billion on its CLI at a usage limit. On, a hard limit on Billion's screen switches it to the other CLI (never back on a timer), a warning past 75% tells it to update `STATE.md` first, and if both are spent you are told. With [account rotation](#rotating-accounts) on for that CLI, Billion first moves to its next Claude or Codex login and switches CLI only once every one is unavailable; rotation works with this set to `0` too. See [docs/BILLION.md](docs/BILLION.md#claude-code-or-codex) |
 | `TELEGRAM_BOT_TOKEN` | *(off)* | A Telegram bot's token. Billion's blocking `notify_owner` questions (or ones it marks `telegram`) are sent through it, and replies come back into Billion's terminal. See [docs/BILLION.md](docs/BILLION.md#telegram) |
 | `TELEGRAM_CHAT_ID` | *(none)* | Your chat with the bot. The only chat whose messages reach Billion. Usually left unset: message the bot and press *Use this chat* in the Billion tab instead; when set, it wins over that |
-| `TELEGRAM_VOICE` | `mirror` | Voice on Telegram: `mirror` answers in the mode of your last message, `always` speaks, `never` is text. Speaking needs macOS `say` and ffmpeg. See [Voice](docs/BILLION.md#voice) |
-| `WHISPER_MODEL` | *(none)* | Full path to a whisper.cpp ggml model (e.g. `ggml-base.en.bin`); with `whisper-cli` installed, your voice notes are transcribed locally for Billion |
+| `TELEGRAM_VOICE` | `mirror` | Voice on Telegram: `mirror` answers in the mode of your last message, `always` speaks, `never` is text. Speaking needs the Kokoro model and ffmpeg. See [Voice](docs/BILLION.md#voice) |
+| `KOKORO_VOICE` | `af_heart` | The Kokoro voice Telegram speaks with, and Read aloud's and Talk's default until a browser picks its own in Settings → Voice (e.g. `af_bella`, `am_michael`, `bf_emma`, `bm_george`) |
+| `KOKORO_SPEED` | `1` | Its speed: `0.9`, `1`, `1.1`, `1.2`, `1.3` or `1.5` |
+| `WHISPER_MODEL` | *(none)* | Full path to a whisper.cpp ggml model (e.g. `ggml-base.en.bin`); with `whisper-cli` installed, the mic, Talk to Billion and your voice notes are transcribed locally |
 | `WHISPER_CPP_BIN` | *(on PATH)* | whisper.cpp's CLI, when `whisper-cli`/`whisper-cpp`/`main` is not on `PATH` |
-| `ELEVENLABS_API_KEY` | *(off)* | Talk to Billion speaks its replies with ElevenLabs, streamed as they are made; only the reply's text is sent. Off, macOS `say` speaks them. See [Talk to Billion](docs/BILLION.md#talk-to-billion) |
-| `ELEVENLABS_VOICE` | `Eric` | The ElevenLabs voice: a name on your account or a voice id |
-| `ELEVENLABS_MODEL` | `eleven_flash_v2_5` | The ElevenLabs model (Flash is the fastest) |
 | `SKILL_FAMILIES` | *(on)* | `0` (or `false`/`off`/`no`) lists every skill in full for the Claude Code agents the app starts, as Claude Code does on its own. See [Skill families](#skill-families-every-agent-sees-a-short-index-and-a-card-picks-what-it-needs) |
 | `TRUST_BOARD_WORKTREES` | *(on)* | Board-dispatched Claude Code and Codex workers skip the workspace-trust dialog, so queued jobs start unattended. That also lets the repo's own `.claude/settings.json` (or Codex project config, hooks and exec policies) apply without asking. `0` (or `false`/`off`/`no`) keeps the dialog. Hand-started agents always keep it |
 
@@ -476,8 +475,8 @@ server/
   codex-login.js   The Codex side of rotation: capture and activate auth.json, stop Codex's background server
   claude-rotation-sessions.js  Resume exact Claude or Codex conversations after a shared login switch
   claude-processes.js  Detect Claude or Codex processes outside the app before a login switch
-  talk.js          Talk to Billion: each stretch of speech transcribed (whisper.cpp), a turn sent once (or added to), acknowledgments, the voice reply spoken (ElevenLabs or say), /api/talk routes
-  elevenlabs.js    ElevenLabs streaming text-to-speech for Talk to Billion (on with ELEVENLABS_API_KEY)
+  talk.js          Talk to Billion: each stretch of speech transcribed (whisper.cpp), a turn sent once (or added to), acknowledgments, the voice reply spoken (Kokoro, a piece at a time), /api/talk routes
+  tts.js           Billion's voice: Kokoro-82M in a warm child process (tts-worker.js), loaded from ~/.agent-007/models/kokoro, given back when idle, restarted after a crash
   approvals.js     Hands a worker's permission request to Billion and waits for its answer
   permission-hook.js  PermissionRequest hook (Claude Code and Codex) a worker on Billion's cards runs
   agent-mcp.js     Per-session MCP config + the flags that connect Claude Code and Codex to it
@@ -498,13 +497,13 @@ public/
     explorer.js    File tree, diff viewer, repo management
     jobs.js        Job board UI (columns, cards, the job form)
     waiting.js     The Billion tab: your chat with Billion (its replies and questions, your messages, a text box, its mic, pasted/dropped files)
-    readaloud.js   Read aloud in the Billion tab (speechSynthesis: a speaker button per message, read new messages aloud)
+    readaloud.js   Read aloud in the Billion tab (Kokoro on the server, a WAV per piece: a speaker button per message, read new messages aloud)
     talk.js        Talk to Billion: hands-free voice turns in the Billion tab (VAD, segment upload, acknowledgments, barge-in, streamed spoken replies)
     talk-turns.js  Talk to Billion's turn-taking: when you have finished speaking (adaptive end-of-turn pause)
     ws.js          WebSocket client: reconnects in place, reloads on a server restart
     state.js       Shared client state (agents, repos, viewer identity, server platform, the panel a phone shows)
     shortcuts.js   Keyboard shortcuts
-    voice.js       Voice input (Web Speech API dictation into the terminal or the Billion tab's text box)
+    voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Billion tab's text box)
     auth.js        Login tokens, presence, HTML escaping
     settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)

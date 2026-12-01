@@ -1258,8 +1258,11 @@ you at most five times a minute. No library: the server long-polls
 ### Read aloud and dictation in the tab
 
 For the car, or anywhere reading a wall of text is not an option. All of it
-runs in the browser (`speechSynthesis` and the Web Speech API's
-`SpeechRecognition`): free, no server work, no API key.
+runs on models downloaded to the computer running Agent 007 (see
+[Voice](#voice)): Kokoro-82M speaks, whisper.cpp hears. No audio or text goes
+to a cloud service or to the browser's maker, and there is no browser
+fallback: until `agent007 install --voice` has run there, the speaker and the
+mic say so in one line with that command and do nothing else.
 
 - **Read aloud**: every message from Billion in the thread (questions,
   `tell_owner` replies, server notices) has a speaker button. Tap it to hear
@@ -1267,11 +1270,13 @@ runs in the browser (`speechSynthesis` and the Web Speech API's
   stops it. It reads plain words: markdown is dropped, links are read as
   "link", `Q51` as "question 51", `#160` as "number 160", a code block as
   "code block", and an open question ends with its choices ("Choices: Done,
-  Not yet; recommended: Done"). Long messages are spoken sentence by sentence,
-  so Chrome's cut-off after about 15 seconds of one utterance never truncates
-  them. The voice is the best English one the browser lists (en-US first,
-  Premium, Enhanced, Siri or Google voices before the rest); the picker in the
-  Settings window (the gear, *Voice for reading messages aloud* under *Read aloud*) changes it, and the browser remembers the choice.
+  Not yet; recommended: Done"). The message goes to the server a piece at a
+  time (`POST /api/voice/speak`), Kokoro makes each piece a WAV, and the page
+  plays it while it fetches the next: the first piece is a short sentence, so
+  the voice starts in well under a second once Kokoro is warm. The voice and
+  speed are picked in the Settings window (the gear, *Voice*: *Billion's
+  voice* and *Speed*, with *Play sample*), remembered by the browser; until
+  then they are `KOKORO_VOICE` and `KOKORO_SPEED` (Heart at normal speed).
 - **Read new messages aloud**: the speaker button in the bar at the top of the tab ("Read aloud" beside it when the tab is wide enough), one tap on and one off, with a brief "Read aloud: on" or "Read aloud: off" to confirm (accent while on; off by
   default, remembered by the browser). While it is on and the tab is showing,
   each new message from Billion is spoken as it arrives, one after another,
@@ -1282,21 +1287,22 @@ runs in the browser (`speechSynthesis` and the Web Speech API's
   Billion tab (or the phone's Billion view) stops reading.
 - **On a phone**: reading goes on while the screen is on and the Billion view
   is showing. With the screen locked or the browser in the background, mobile
-  browsers pause or drop page speech, so it is not reliable there; for that,
+  browsers pause or drop page audio, so it is not reliable there; for that,
   use Telegram voice notes ([Voice](#voice)), which play like any audio
   message.
 - **Dictate a reply**: the mic beside the text box. Tap it, allow the
-  microphone the first time, and speak: the words being heard show greyed
-  above the box, and each finished phrase is added to the box as text. Nothing
-  is sent until you tap Send, so you can check or fix it first. If the box says
-  "Answers Q3", the dictated text answers Q3 exactly like typed text. The mic
-  has the terminal mic's limits: it stops after about a minute with no speech,
-  always after 5 minutes, when the page is hidden and when you leave the tab;
-  a red dot and the pulsing mic show while it listens. `Cmd+D` in the Billion
-  tab toggles this mic. It needs HTTPS or localhost (see
-  [REMOTE.md](REMOTE.md)), and most browsers do the recognition on their
-  vendor's servers (Chrome and Edge: Google and Microsoft; Safari may do it on
-  the device), so don't dictate secrets. The terminal's own mic is unchanged.
+  microphone the first time, and speak: the voice detector in the page (the
+  one Talk to Billion uses) hears each phrase end, whisper.cpp on the
+  computer running Agent 007 transcribes it (`POST /api/voice/transcribe`;
+  the pill says *Transcribing…* meanwhile), and it is added to the box as
+  text. Nothing is sent until you tap Send, so you can check or fix it first.
+  If the box says "Answers Q3", the dictated text answers Q3 exactly like
+  typed text. The mic has the terminal mic's limits: it stops after a minute
+  with nothing transcribed, always after 5 minutes, when the page is hidden
+  and when you leave the tab; a red dot and the pulsing mic show while it
+  listens. `Cmd+D` in the Billion tab toggles this mic. It needs HTTPS or
+  localhost (see [REMOTE.md](REMOTE.md)). The terminal's mic works the same
+  way, typing what it hears into the agent's prompt.
 
 ### Talk to Billion
 
@@ -1314,8 +1320,7 @@ usual.
 On an iPhone the bar also has **Speaker** / **Earpiece**: where replies play
 for the whole call, remembered by that browser (Speaker by default). Mute
 silences the mic without closing it, so iOS no longer moves the sound between
-the loudspeaker and the earpiece mid-call. The browser's own voice (when the
-computer has no `say`) cannot be routed and goes where iOS sends it.
+the loudspeaker and the earpiece mid-call.
 
 - **Pauses are yours**: a small voice detector in the browser (Silero VAD,
   served by Agent 007 itself) hears each stretch of speech end, and each is
@@ -1331,25 +1336,23 @@ computer has no `say`) cannot be routed and goes where iOS sends it.
 - **A fast first response**: the moment a turn ends, a short acknowledgment
   plays ("Got it, one sec.", "Okay, let me check.", ..., never the same one
   twice in a row), fetched when the conversation starts, while Billion works
-  on the reply. The reply streams in as soon as `tell_owner` sends it.
+  on the reply. The reply is spoken as soon as it comes, a piece at a time.
   The browser console logs each turn's `[talk] latency`: end of turn to the
   acknowledgment's first sound (`ackMs`), to the reply arriving
   (`billionMs`), and to its first sound (`totalMs`).
-- **Billion's voice**: with `ELEVENLABS_API_KEY` set in
-  `~/.agent-007/.env`, replies are spoken by ElevenLabs (voice
-  `ELEVENLABS_VOICE`, a name on your account or a voice id, default Eric;
-  model `ELEVENLABS_MODEL`, default `eleven_flash_v2_5`), streamed and
-  played as they arrive. Only the reply's text goes to ElevenLabs; each
-  acknowledgment is made once per voice and kept in
-  `~/.agent-007/talk-voice/`. If ElevenLabs fails, `say` speaks instead and
-  the server log says why. Without the key, replies are spoken by `say` on
-  the computer running Agent 007, with your `SAY_VOICE` and `SAY_RATE`.
+- **Billion's voice**: replies are spoken by Kokoro-82M on the computer
+  running Agent 007, in the voice and speed picked in Settings → Voice (else
+  `KOKORO_VOICE` and `KOKORO_SPEED`). Kokoro is loaded when a call starts and
+  kept warm; each reply goes as pieces (a short first one, so speech starts
+  fast), the page plays one while it fetches the next, and the server is
+  already making the next while one is fetched. Each acknowledgment is made
+  once per voice and speed and kept in memory.
 - **Your audio stays on this machine**: what you say is transcribed on the
-  computer running Agent 007 by whisper.cpp. Set it up as in
-  [Voice](#voice). Without it, the browser's own speech recognition is
-  used after a one-time notice that it may send the audio to the browser's
-  maker (Chrome: Google); without ElevenLabs or `say` (Linux, Windows), the
-  browser speaks the replies. The bar always says which.
+  computer running Agent 007 by whisper.cpp, and the reply is spoken there by
+  Kokoro; the bar says so. Set both up as in [Voice](#voice). Without either,
+  tapping Talk to Billion says so in one line with the setup command
+  (`agent007 install --voice`) and no conversation starts: there is no
+  browser fallback for hearing or speaking.
 - **Only its own replies are spoken**: each turn is a message of its own,
   typed into Billion as `[Owner via app, voice #3f9a0c1e] ...`, and Billion
   answers it with `tell_owner` and `reply_to: "3f9a0c1e"`, which binds the
@@ -1369,8 +1372,7 @@ computer has no `say`) cannot be routed and goes where iOS sends it.
   answer arrives, an update still playing stops and the answer plays next.
   The detector's raised bar while Billion talks covers updates too, and an
   update is never treated as a reply you might be echoing.
-- **Interrupting**: start talking while Billion speaks, or tap **Stop
-  speaking**, and it stops at once (it drops in volume the moment the
+- **Interrupting**: start talking while Billion speaks, or tap **Interrupt**, and it stops at once (it drops in volume the moment the
   detector hears what may be speech, and stops a few frames in); the rest of
   that reply is dropped (it is still in the thread), and what you say is
   sent as usual. A reply that comes while you are speaking, or pausing
@@ -1397,47 +1399,63 @@ computer has no `say`) cannot be routed and goes where iOS sends it.
 
 ### Voice
 
-A poor man's audio chat, free and on your own machine: nothing is sent
-anywhere but Telegram, and there is no paid transcription.
+Agent 007's voice runs only on models downloaded to the computer running it:
+nothing is sent to a cloud service, nothing is fetched at runtime, and there
+is no browser speech, no macOS speech command and no paid cloud voice. Two halves, both set up by
+one command:
 
-- **Billion speaks** on macOS with ffmpeg installed (`brew install ffmpeg`):
-  `say` reads the message, ffmpeg encodes it as OGG/Opus, and the bot sends it
-  as a voice message with the same text as its caption, so links stay
-  tappable. Links are read out as "link". Without `say` or ffmpeg (Linux,
-  Windows) it sends text, and the server log says once why.
-- **Which voice**: `SAY_VOICE` names one from `say -v '?'` (e.g.
-  `SAY_VOICE=Ava (Premium)`; a bare `Ava` takes the best Ava installed, and
-  `Samantha` matches `Samantha (English (US))`). Unset, the server picks the best English voice
-  installed: a Premium one, then Enhanced, en_US before en_GB, else `say`'s
-  old default. The Premium and Enhanced voices sound far more natural and are
-  free: System Settings → Accessibility → Spoken Content → System voice →
-  Manage Voices, open English, and download one (Premium voices are a few
-  hundred MB). Restart the server to pick it up; the log says which voice it
-  chose when Telegram starts. A `SAY_VOICE` that is not installed is logged
-  once and the automatic pick is used.
-- **How fast**: `SAY_RATE` in words per minute, 120 to 300 (outside that is
-  clamped, anything but a whole number is logged once and ignored). Unset, no
-  `-r` is passed to `say` at all, so each voice speaks at its own system
-  default speed. The startup line gives both:
-  `Telegram: speaking with the Ava (Premium) voice at 205 wpm` (or "...at the
-  system default speed" when `SAY_RATE` is unset).
+```bash
+agent007 install --voice   # voice only, no service (npm start -- install --voice in a clone)
+agent007 install           # the service, then asks whether to set up voice too
+agent007 install --all     # both, no questions (--yes accepts the default models' downloads)
+```
+
+- **Hearing: whisper.cpp** (the terminal and text-box mics, Talk to Billion,
+  Telegram voice notes). `install --voice` installs whisper.cpp and ffmpeg
+  (Homebrew on macOS; on Linux and Windows it prints the steps), asks which
+  speech model, downloads it to `~/.agent-007/whisper/` after you confirm and
+  sets `WHISPER_MODEL`.
+- **Speaking: Kokoro-82M** (Read aloud, Talk's replies, Telegram's spoken
+  messages), open weights under Apache 2.0, run through the kokoro-js package
+  (transformers.js on onnxruntime-node). `install --voice` asks which model
+  (full precision, about 330 MB, the faster one on Apple Silicon; or 8-bit,
+  about 90 MB), shows its size, downloads it from Hugging Face at a pinned
+  revision to `~/.agent-007/models/kokoro/` after you confirm, and checks
+  every file against the size and sha256 Hugging Face publishes; a broken
+  download is never kept. The voices ship inside kokoro-js.
+- **Checked at the end**: Kokoro says a test sentence and whisper.cpp
+  transcribes it ("heard Kokoro say: Testing 1 2 3"), then it offers to
+  restart a running server (Kokoro itself is found without a restart). Each
+  step already done is skipped. `agent007 doctor` has a line for each half.
+- **How Kokoro runs**: in a child process of the server, loaded on first use
+  (or when a Talk call starts) and kept warm, so a piece takes a fraction of a
+  second; after 10 minutes with nothing to say it is stopped and its memory
+  given back. A crash there never takes the server down: the piece it cut off
+  is tried once in a fresh child, and the next piece starts one anyway. Its
+  phonemizer runs there too, so it never stalls the server. One piece at a
+  time, a few waiting at most.
+- **Which voice**: Settings → Voice picks Kokoro's voice and speed for that
+  browser (Read aloud and Talk), with *Play sample*. `KOKORO_VOICE` (a voice
+  id: `af_heart`, `af_bella`, `af_nicole`, `am_michael`, `am_fenrir`,
+  `bf_emma`, `bm_george`, ...; default `af_heart`) and `KOKORO_SPEED` (`0.9`,
+  `1`, `1.1`, `1.2`, `1.3` or `1.5`; default `1`) in `~/.agent-007/.env` are
+  what Telegram speaks with and the default until a browser picks its own.
+- **Until it is set up**: the mic, Talk to Billion, Read aloud and Telegram
+  voice notes each say so in one line with `agent007 install --voice`, and do
+  nothing else. Telegram's spoken messages go as text, and the server log
+  says once why.
+- **Billion speaks on Telegram**: Kokoro reads the message, ffmpeg encodes it
+  as OGG/Opus, and the bot sends it as a voice message with the same text as
+  its caption, so links stay tappable. Links are read out as "link". The
+  startup line says the voice: `Telegram: speaking with Kokoro's af_heart
+  voice at 1x`.
 - **You speak**: send the bot a voice note (or an audio file) and it is
   transcribed on this machine by [whisper.cpp](https://github.com/ggml-org/whisper.cpp),
   then typed into Billion's terminal as `[Owner via Telegram, voice] <transcript>`.
   A caption you type on the note follows as `(caption: ...)`. Whisper's
   markers like `[BLANK_AUDIO]` are dropped, and a note with no words left
-  gets a reply asking you to send it again. Set up with one command:
-
-  ```bash
-  agent007 install --voice   # voice only, no service (npm start -- install --voice in a clone)
-  agent007 install           # the service, then asks whether to set up voice too
-  agent007 install --all     # both, no questions (--yes accepts the default model's download)
-  ```
-
-  It installs whisper.cpp and ffmpeg (Homebrew on macOS; on Linux and Windows it
-  prints the steps), asks which model, downloads it after you confirm, sets
-  `WHISPER_MODEL`, tests it on a clip and offers to restart a running server;
-  each step is skipped if already done. Or by hand:
+  gets a reply asking you to send it again. `agent007 install --voice` sets
+  it up (above); or whisper.cpp by hand:
 
   ```bash
   brew install whisper-cpp ffmpeg
@@ -1452,8 +1470,8 @@ anywhere but Telegram, and there is no paid transcription.
   server looks for `whisper-cli`, `whisper-cpp` or `main` on `PATH`;
   `WHISPER_CPP_BIN` points at one elsewhere. Until it is set up, a voice note
   gets a one-line reply saying so, and nothing reaches Billion. Notes over 5
-  minutes or 20 MB are refused, and `say`, ffmpeg or whisper.cpp running
-  longer than 5 minutes is stopped (text instead, or a reply to send text).
+  minutes or 20 MB are refused, and ffmpeg or whisper.cpp running longer
+  than 5 minutes is stopped (text instead, or a reply to send text).
 - **When Billion uses voice**: `TELEGRAM_VOICE=mirror` (the default) answers in
   the mode of your last message, voice for a voice note and text for text, and
   Billion's own new questions follow it too; text until you have sent

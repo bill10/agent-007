@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'fs';
 import { join, resolve, sep, basename } from 'path';
 import { randomUUID } from 'crypto';
+import { defaultVoice, defaultSpeed } from './tts.js';
 import { CONFIG_DIR, config } from './state.js';
 import { liveBillion } from './billion.js';
 import { sendText, cancelQueuedText, editQueuedText, isQueuedKey } from './messages.js';
@@ -22,7 +23,7 @@ import { ownerTurnMessage, noteTold } from './billion-turns.js';
 import { MAX_REPLY_CHARS } from './billion-hook.js';
 import { uploadName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import {
-  chooseMode, voiceSetting, speechUnavailable, synthesize, sayVoice, sayRate, whisperSetup, transcribe, MAX_NOTE_SECONDS, MAX_NOTE_BYTES,
+  chooseMode, voiceSetting, speechUnavailable, synthesize, whisperSetup, transcribe, MAX_NOTE_SECONDS, MAX_NOTE_BYTES,
 } from './voice.js';
 
 export const MAX_NOTIFY_CHARS = 3000;          // Telegram's own limit is 4096
@@ -217,7 +218,7 @@ let voiceOffLogged = false;
 // A message to the owner, as voice or text by TELEGRAM_VOICE (docs/BILLION.md, "Voice").
 export async function sendToOwner(text, { env = process.env, platform = process.platform, extra } = {}) {
   if (chooseMode(text, { env, lastMode: lastOwnerMode() }).mode === 'voice') {
-    const off = speechUnavailable(env, platform);
+    const off = speechUnavailable(env);
     const result = off ? { error: off } : await sendVoice(text, { env, extra });
     if (!result.error) return result;
     if (!voiceOffLogged) {
@@ -247,7 +248,7 @@ async function downloadFile(fileId, env) {
 // The owner's voice note → its transcript, or a reply for the owner.
 async function transcribeNote(note, env) {
   const setup = whisperSetup(env);
-  if (setup.missing) return { reply: setup.missing, result: 'no-whisper' };
+  if (setup.missing) return { reply: `${setup.missing} Send text instead.`, result: 'no-whisper' };
   const limit = `Voice notes can be up to ${MAX_NOTE_SECONDS / 60} minutes and ${MAX_NOTE_BYTES / 1024 / 1024} MB; send a shorter one or text.`;
   if (note.duration > MAX_NOTE_SECONDS || note.file_size > MAX_NOTE_BYTES) return { reply: limit, result: 'too-big' };
   try {
@@ -1515,10 +1516,7 @@ export function startTelegram({ broadcast, env = process.env } = {}) {
   if (!chatId) console.log('  Telegram: send any message to your bot, then press "Use this chat" in the Billion tab (the chat id is shown here too when it arrives)');
   else console.log('  Telegram: on');
   if (voiceSetting(env) !== 'never' && !speechUnavailable(env)) {
-    sayVoice(env).then(v => {
-      const rate = sayRate(env);
-      console.log(`  Telegram: speaking with ${v ? `the ${v} voice` : "say's default voice"} at ${rate ? `${rate} wpm` : 'the system default speed'}`);
-    });
+    console.log(`  Telegram: speaking with Kokoro's ${defaultVoice(env)} voice at ${defaultSpeed(env)}x`);
   }
   const controller = new AbortController();
   stopper = controller;
