@@ -26,6 +26,7 @@ import { trustDialogKey, liveBillion } from './billion.js';
 import { codexTrustArgs } from './claude-trust.js';
 import { dropApprovals } from './approvals.js';
 import { waitingOn } from './asks.js';
+import { publishStatus } from './billion-status.js';
 
 // The CLI whose accounts are switching ('claude' or 'codex'), or null.
 let spawnBlocked = null;
@@ -496,7 +497,9 @@ export function lookForWaitEnd(session, broadcast, now = Date.now()) {
   let ended = false;
   if (waitingOn(session)) {
     const tail = screenTail(session.ringBuffer?.getAll?.().join('') || '', WAIT_SCREEN_LINES);
-    ended = session.asks.look(tail, now);
+    ended = session.asks.look(tail, now, session.lastOutputAt || 0);
+    // Billion's status line says it is stuck: told when that ends.
+    if (ended && session.isBillion && broadcast) publishStatus(broadcast);
   }
   noteCardAsk(session, broadcast);
   return ended;

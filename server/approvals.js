@@ -167,8 +167,9 @@ export function answerApproval(id, choice, reason) {
   // Billion saw only part of it: a deny stands, an allow goes to the owner.
   const given = choice === 'allow' && entry.cut ? 'owner' : choice;
   logWait(entry, given);
-  // Billion answered the dialog Claude Code's notice was about.
-  if (given !== 'owner' && entry.worker.asks?.current?.type === 'permission_prompt') entry.worker.asks.clear();
+  // Billion answered the dialog Claude Code's notice was about: the last one
+  // it held from this worker.
+  if (given !== 'owner' && entry.worker.asks?.current?.type === 'permission_prompt' && !approvalPendingFor(entry.worker)) entry.worker.asks.clear();
   entry.resolve(given === 'owner' ? NO_DECISION : decision(given, typeof reason === 'string' ? reason.trim() : ''));
   return { worker: entry.worker.name, choice: given, cut: given !== choice };
 }

@@ -249,30 +249,40 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
 const samePrompt = (t, p) => !t?.promptId || t.promptId === p.prompt_id;
 const otherTurn = (p) => !samePrompt(turn, p);
 
+// A spooled payload from before the live Billion started (a server restart
+// starts a new one) is about a Billion that is gone. One the hook spooled
+// in a busy moment (billion-hook.js stamps spooled_at) is the live one's.
+function staleFor(billion, p, spooled) {
+  if (!spooled) return false;
+  return !(typeof p?.spooled_at === 'number' && billion && p.spooled_at >= (billion.createdAt || 0));
+}
+
 // A question Billion waits on (server/asks.js) is over: a turn event of its
-// own shows it moving again. Not one taken from the spool, which is from
-// before this server's start and so from a Billion that is gone.
-function endWait(spooled) {
-  if (!spooled) liveBillion()?.asks?.clear();
+// own shows it moving again.
+function endWait(p, spooled) {
+  const billion = liveBillion();
+  if (billion && !staleFor(billion, p, spooled)) billion.asks?.clear();
 }
 
 // One hook payload (billion-hook.js's trimPayload of it). Returns what it did,
 // for the route and the tests. Async only for the reply's Telegram send.
-// spooled: taken from the spool (receiveHook).
+// spooled: taken from the spool (receiveHook); see staleFor.
 export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), env = process.env, spooled = false } = {}) {
   load();
   const event = p?.hook_event_name;
   // Claude Code's word that Billion waits on a question (server/asks.js): the
-  // status line says so until the wait ends. A spooled one is stale.
+  // status line says so until the wait ends. One spooled before this Billion
+  // started is stale.
   if (event === 'Notification') {
     const billion = liveBillion();
-    if (spooled || !billion || billion.exited) return { ignored: spooled ? 'spooled notice' : 'no Billion' };
+    if (!billion || billion.exited) return { ignored: 'no Billion' };
+    if (staleFor(billion, p, spooled)) return { ignored: 'stale notice' };
     const asks = asksOf(billion);
     const changed = asks.notify(p, now);
     return { notice: String(p.notification_type ?? ''), waiting: !!asks.current, changed };
   }
   if (event === 'UserPromptSubmit') {
-    endWait(spooled);
+    endWait(p, spooled);
     const replyTo = openingMessage(p.prompt, now);
     // The same message again (typed in after a restart cut its turn short):
     // the bubbles already shown in the cut turn still count (turnReply).
@@ -303,8 +313,9 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     if (otherTurn(p)) return { ignored: 'another turn' };
     if (event === 'PostToolUse') {
       // Past the tool's permission dialog, if it had one. Not PreToolUse,
-      // which comes before the dialog does.
-      endWait(spooled);
+      // which comes before the dialog does, nor a subagent's tool, which
+      // can finish while the main agent's dialog is still open.
+      if (!p.agent_id) endWait(p, spooled);
       if (step && p.tool_use_id && step.id === p.tool_use_id) step.doneAt = now;
       return { done: true };
     }
@@ -316,7 +327,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
   }
   if (event === 'Stop') {
     if (p.agent_id) return { ignored: 'subagent' };
-    endWait(spooled);
+    endWait(p, spooled);
     let t = turn;
     if (!t && closedIdle && closedIdle.promptId && closedIdle.promptId === p.prompt_id) t = closedIdle;
     if (!t) return { ignored: 'no turn' };

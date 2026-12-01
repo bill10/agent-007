@@ -20,6 +20,7 @@ import { sendNotice } from './messages.js';
 import { autoContinueTick } from './auto-continue.js';
 import { liveBillion } from './billion.js';
 import { waitingOn } from './asks.js';
+import { redact } from './owner.js';
 import { approvalPendingFor } from './approvals.js';
 import {
   createJob, selectDispatchableJobs, countInFlightByRepo, countInFlight, buildJobCommand, deriveJobStatus,
@@ -129,7 +130,7 @@ export function allJobs() {
 export function cardAsk(session) {
   const q = waitingOn(session);
   if (!q || (q.type === 'permission_prompt' && approvalPendingFor(session))) return null;
-  return q;
+  return { ...q, message: redact(q.message) };
 }
 // Sends the board again when the question a session's card shows changed
 // since it was last sent. True when it did.

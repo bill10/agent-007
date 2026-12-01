@@ -332,6 +332,7 @@ describe('the hook script with --cli codex', () => {
     expect(JSON.parse(readFileSync(join(spool, file), 'utf8'))).toEqual({
       hook_event_name: 'PreToolUse', session_id: FIXTURE[4].session_id, prompt_id: FIXTURE[4].turn_id, cli: 'codex',
       tool_name: 'apply_patch', tool_use_id: 'exec-0002', tool_input: { files: ['STATE.md', 'notes/docs-build.md'] },
+      spooled_at: expect.any(Number),
     });
   });
 });

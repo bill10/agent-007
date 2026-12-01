@@ -215,7 +215,9 @@ export async function runHook(argv, stdin) {
   if (config?.url && config?.token && await postPayload(config.url, config.token, payload)) return 'posted';
   const spool = arg('--spool');
   if (!spool) return 'dropped';
-  try { spoolPayload(spool, payload); return 'spooled'; } catch { return 'dropped'; }
+  // When it was spooled: a question or its end from before this Billion
+  // started is stale; one spooled in a busy moment is not (billion-turns.js).
+  try { spoolPayload(spool, { ...payload, spooled_at: Date.now() }); return 'spooled'; } catch { return 'dropped'; }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === HOOK_SCRIPT) {

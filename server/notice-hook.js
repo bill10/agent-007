@@ -38,6 +38,14 @@ export function trimNotice(p = {}) {
   return out;
 }
 
+// The fields a cut-short payload still shows, or null.
+export function headOf(text) {
+  const event = text.match(/"hook_event_name"\s*:\s*"(\w+)"/)?.[1];
+  if (!event) return null;
+  const agent = text.match(/"agent_id"\s*:\s*"([^"\\]{1,128})"/)?.[1];
+  return { hook_event_name: event, ...(agent ? { agent_id: agent } : {}) };
+}
+
 export function noticeTarget(configPath) {
   try {
     const server = JSON.parse(readFileSync(configPath, 'utf8')).mcpServers[SERVER_NAME];
@@ -49,7 +57,12 @@ export function noticeTarget(configPath) {
 
 export async function runNoticeHook(argv, stdin, { timeoutMs = POST_TIMEOUT_MS } = {}) {
   let payload;
-  try { payload = trimNotice(JSON.parse(stdin.subarray(0, MAX_STDIN).toString('utf8'))); } catch { return 'unreadable'; }
+  try { payload = trimNotice(JSON.parse(stdin.subarray(0, MAX_STDIN).toString('utf8'))); } catch {
+    // Past MAX_STDIN (a Stop's long closing text): its event and agent id
+    // still say whether the turn ended.
+    payload = stdin.length > MAX_STDIN ? headOf(stdin.subarray(0, 64 * 1024).toString('utf8')) : null;
+    if (!payload) return 'unreadable';
+  }
   if (!NOTICE_EVENTS.includes(payload.hook_event_name)) return 'ignored';
   const target = noticeTarget(argv[0]);
   if (!target) return 'no config';

@@ -1030,14 +1030,21 @@ Claude Code board worker get it (`server/asks.js`):
   question in its terminal: …", the status dot goes orange, and
   `billion-status` carries `question: { type, message, since }`.
 - **A wait ends** on the agent's own `Stop` (not a subagent's), for
-  Billion also on `UserPromptSubmit` and `PostToolUse` (not `PreToolUse`,
-  which comes before the dialog), on a settle notice, or once the end of its
-  screen shows "esc to interrupt" again after a quiet look. Two guards keep
-  it from ending early: a working look counts only after a quiet one, since
-  the footer of the turn that asked can still be on the screen when the
-  notice lands; and a quiet look counts only once the screen held still for
-  a second and had something on it, so a blank repaint or one frame between
-  spinner ticks does not.
+  Billion also on `UserPromptSubmit` and its own `PostToolUse` (not a
+  subagent's, and not `PreToolUse`, which comes before the dialog), on a
+  settle notice, or once the end of its screen shows "esc to interrupt"
+  again. Two guards keep it from ending early: a working look counts only
+  after a quiet one, or once the agent printed output a second or more after
+  the notice, since the footer of the turn that asked can still be on the
+  screen when the notice lands and prints nothing; and a quiet look counts
+  only once the screen held still for a second and had something on it, so
+  a blank repaint or one frame between spinner ticks does not. When the
+  screen ends Billion's wait, the tab is told at once.
+- **Billion's spool.** A payload the hook could not post carries when it
+  was spooled. A notice, or the turn event that ends one, spooled before the
+  live Billion started is about a Billion that is gone and is ignored; one
+  spooled in a busy moment counts. A worker's card shows the message
+  redacted, as Billion's status line does.
 - **Codex** has no `Notification` hook (0.172), so a Codex Billion or
   worker has no wait: its dialogs are read off its screen as before.
 - **The screen still reads** what no hook reports: the trust dialog, the

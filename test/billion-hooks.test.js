@@ -508,7 +508,7 @@ describe('the hook script', () => {
     expect(res.stderr).toBe('');
     const files = readdirSync(spool);
     expect(files).toHaveLength(1);
-    expect(JSON.parse(readFileSync(join(spool, files[0]), 'utf8'))).toEqual({ hook_event_name: 'Stop', prompt_id: 'p1', session_id: 's1', last_assistant_message: 'Done.' });
+    expect(JSON.parse(readFileSync(join(spool, files[0]), 'utf8'))).toEqual({ hook_event_name: 'Stop', prompt_id: 'p1', session_id: 's1', last_assistant_message: 'Done.', spooled_at: expect.any(Number) });
   });
 
   it('with no config, bad input or no spool: still silent and 0', () => {

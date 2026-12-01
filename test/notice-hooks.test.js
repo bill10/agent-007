@@ -20,7 +20,7 @@ const { dropMessages } = await import('../server/messages.js');
 const { cardAsk, noteCardAsk, jobsPayload } = await import('../server/jobs.js');
 const { sessionState, lookForWaitEnd } = await import('../server/pty.js');
 const { withApprovalHook, withBoardWorkerSettings, withMcpConfig, noticeHooks } = await import('../server/agent-mcp.js');
-const { trimNotice, runNoticeHook, NOTICE_EVENTS } = await import('../server/notice-hook.js');
+const { trimNotice, runNoticeHook, headOf, NOTICE_EVENTS } = await import('../server/notice-hook.js');
 const { trimPayload, billionHookSettings } = await import('../server/billion-hook.js');
 const { billionHookEvent, receiveHook, _resetTurns } = await import('../server/billion-turns.js');
 const { statusPayload, setStatusFacts, _resetStatus, STUCK_PREFIX } = await import('../server/billion-status.js');
@@ -108,6 +108,13 @@ describe('a wait ends', () => {
     w.notify({ notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }, 0);
     return w;
   };
+
+  it('on output under a working footer after the notice, when it was answered before a quiet look', () => {
+    const w = ask();
+    expect(w.look(working, 300, 0)).toBe(false);            // the asking turn's footer, nothing printed since
+    expect(w.look(working, 600, QUIET_MS - 1)).toBe(false); // output too close to the notice
+    expect(w.look(working, 2500, 2400)).toBe(true);         // a spinner printing well after it
+  });
 
   it('on the agent working again after a quiet look', () => {
     const w = ask();
@@ -241,6 +248,14 @@ describe('workers\' hooks', () => {
       expect(seen).toEqual([{ url: '/hook/notice', auth: 'Bearer tok', body: { hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' } }]);
     });
 
+    it('still reports a Stop too long to parse whole', async () => {
+      const huge = Buffer.from(JSON.stringify({ hook_event_name: 'Stop', session_id: 's', last_assistant_message: 'x'.repeat(1.2 * 1024 * 1024) }));
+      expect(await runNoticeHook([cfg], huge)).toBe('posted');
+      expect(seen.at(-1).body).toEqual({ hook_event_name: 'Stop' });
+      expect(headOf('{"hook_event_name":"Stop","agent_id":"sub-1","last_assistant_message":"')).toEqual({ hook_event_name: 'Stop', agent_id: 'sub-1' });
+      expect(headOf('{"last_assistant_message":"')).toBeNull();
+    });
+
     it('ignores other hooks, and gives up quietly without a config or a server', async () => {
       expect(await runNoticeHook([cfg], Buffer.from(JSON.stringify({ hook_event_name: 'PreToolUse' })))).toBe('ignored');
       expect(await runNoticeHook([cfg], Buffer.from('not json'))).toBe('unreadable');
@@ -345,6 +360,27 @@ describe('a permission ask Billion holds shows once', () => {
     expect(sent.map(m => m.type)).toEqual(['jobs-list']);
   });
 
+  it('stays while Billion still holds another of the worker\'s requests', async () => {
+    const first = requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
+    const firstId = idOf();
+    requestApproval(worker, { tool_name: 'Edit', tool_input: { file_path: '/y' } });
+    noteNotice(worker, notice);
+    answerApproval(firstId, 'allow');
+    await first;
+    expect(worker.asks.current).not.toBeNull();
+  });
+
+  it('is redacted on the card, as on Billion\'s status line', () => {
+    const token = '123456789:AAHfakefakefakefakefakefakefakefake';
+    process.env.TELEGRAM_BOT_TOKEN = token;
+    try {
+      noteNotice(worker, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog', message: `Paste ${token} here` });
+      expect(cardAsk(worker).message).toBe('Paste <token> here');
+    } finally {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    }
+  });
+
   it('and gone once Billion answers it', async () => {
     const answer = requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
     noteNotice(worker, notice);
@@ -408,6 +444,27 @@ describe('Billion\'s Notification hook', () => {
     expect(statusPayload().question).toBeNull();
   });
 
+  it('takes a notice and its end the hook spooled in a busy moment, from this Billion', async () => {
+    billion.createdAt = 1000;
+    const spool = mkdtempSync(join(tmpdir(), 'a007-nt-busy-'));
+    writeFileSync(join(spool, '000000000000001-1-aa.json'), JSON.stringify({ ...ask, spooled_at: 2000 }));
+    await receiveHook(null, { spool });
+    expect(billion.asks.current).not.toBeNull();
+    writeFileSync(join(spool, '000000000000002-1-bb.json'), JSON.stringify({ hook_event_name: 'Stop', spooled_at: 3000 }));
+    await receiveHook(null, { spool });
+    expect(billion.asks.current).toBeNull();
+    writeFileSync(join(spool, '000000000000003-1-cc.json'), JSON.stringify({ ...ask, spooled_at: 500 }));
+    await receiveHook(null, { spool });
+    expect(billion.asks.current).toBeNull();   // from the Billion before this one
+  });
+
+  it('a subagent\'s tool finishing leaves the main agent\'s question up', async () => {
+    await billionHookEvent({ hook_event_name: 'UserPromptSubmit', prompt: 'go', prompt_id: 'p3' });
+    await billionHookEvent(ask);
+    await billionHookEvent({ hook_event_name: 'PostToolUse', prompt_id: 'p3', tool_name: 'Read', agent_id: 'sub-1' });
+    expect(statusPayload().question).not.toBeNull();
+  });
+
   it('takes no notice from the spool: it is from a Billion that is gone', async () => {
     const spool = mkdtempSync(join(tmpdir(), 'a007-nt-spool-'));
     writeFileSync(join(spool, '000000000000001-1-aa.json'), JSON.stringify(ask));
@@ -417,6 +474,17 @@ describe('Billion\'s Notification hook', () => {
     writeFileSync(join(spool, '000000000000002-1-bb.json'), JSON.stringify({ hook_event_name: 'Stop' }));
     await receiveHook(null, { spool });
     expect(billion.asks.current).not.toBeNull();
+  });
+
+  it('tells the tab when the screen ends Billion\'s wait', () => {
+    noteNotice(billion, ask, 0);
+    billion.ringBuffer.push(dialog);
+    lookForWaitEnd(billion, () => {}, 1000);
+    lookForWaitEnd(billion, () => {}, 1000 + QUIET_MS);
+    billion.ringBuffer.push(`\n${working}\n`);
+    const sent = [];
+    expect(lookForWaitEnd(billion, m => sent.push(m), 3000)).toBe(true);
+    expect(sent.find(m => m.type === 'billion-status')?.question).toBeNull();
   });
 
   it('reads as MESSAGE while Billion waits, so nothing is typed into it', () => {

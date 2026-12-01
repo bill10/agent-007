@@ -91,9 +91,13 @@ export function createWaiting({ who = 'An agent', log = console, logged = LOGGED
       return false;
     },
     clear() { const had = !!w; w = null; return had; },
-    // The end of its screen (screenTail's text). Returns whether the wait
-    // ended.
-    look(tail, now = Date.now()) {
+    // The end of its screen (screenTail's text), and when it last printed
+    // real output (pty.js lastOutputAt). Returns whether the wait ended.
+    // A working look ends it after a quiet one, or once output came at least
+    // QUIET_MS after the notice: a footer left over from the turn that asked
+    // prints nothing, a working spinner does, and a person who answered
+    // before the screen was seen quiet is not left waiting all turn.
+    look(tail, now = Date.now(), outputAt = 0) {
       if (!w) return false;
       const text = String(tail ?? '');
       if (!text.trim()) return false;
@@ -102,7 +106,7 @@ export function createWaiting({ who = 'An agent', log = console, logged = LOGGED
         if (now - w.quietSince >= QUIET_MS) w.sawQuiet = true;
         return false;
       }
-      if (w.sawQuiet) return waiting.clear();
+      if (w.sawQuiet || outputAt >= w.since + QUIET_MS) return waiting.clear();
       w.quietSince = 0;
       return false;
     },
