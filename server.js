@@ -18,7 +18,7 @@ import { WebSocketServer } from 'ws';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { isDirectRun } from './server/direct-run.js';
 import { dirname, join, basename } from 'path';
-import { mkdirSync, readFileSync } from 'fs';
+import { mkdirSync, readFileSync, rmSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 import {
@@ -281,6 +281,10 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // with a token of their own, new for each start, in a 0600 file. Best effort:
   // without them Billion still runs, with no steps and no reply from its turns.
   let hookSettings = null;
+  // Only this start's hooks report turns: no older token stays good, and an
+  // old token's file goes (written again below for a Claude Code start).
+  setHookToken(null);
+  try { rmSync(hookConfigPath(), { force: true }); } catch {}
   // An owner's turn the last Billion never finished (no Stop came, nor one
   // from the spool), typed in again below once the new one is up.
   const cut = currentTurn()?.replyTo || null;

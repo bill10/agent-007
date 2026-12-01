@@ -1,6 +1,6 @@
 // Billion's turns, from Claude Code's own hooks (server/billion-hook.js sends
 // each payload to POST /billion-hook): what it is doing, and what it said at
-// the end. docs/BILLION.md, "Status line", has the owner's side.
+// the end. docs/BILLION.md, "Turns from Claude Code's hooks", has the owner's side.
 //
 // - A turn opens on UserPromptSubmit and closes on Stop. Claude Code gives one
 //   turn's hooks one prompt_id, so a hook naming another is from an earlier
@@ -59,10 +59,13 @@ const MASK = '•••';
 // and a long run of letters and digits.
 const SECRET_VALUE = /(\bauthorization\s*[:=]\s*(?:bearer\s+|basic\s+|token\s+)?|\bbearer\s+|\b(?:[a-z0-9]+[_-])*(?:token|password|passwd|api[_-]?key|secret)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
 const URL_LOGIN = /(:\/\/)[^\s/?#@]+@/g;
+// curl -u user:pass, --user user:pass, --password pw, sshpass -p pw.
+const FLAG_SECRET = /((?:^|\s)(?:-u|--user|--password|--pass|sshpass\s+-p)\s*[= ]\s*)\S+/gi;
 const LONG_RUN = /[A-Za-z0-9+/_=-]{32,}/g;
 export function maskSecrets(text) {
   return String(text)
     .replace(URL_LOGIN, `$1${MASK}@`)
+    .replace(FLAG_SECRET, (_, head) => head + MASK)
     .replace(SECRET_VALUE, (_, head) => head + MASK)
     .replace(LONG_RUN, run => (/[A-Za-z]/.test(run) && /\d/.test(run) && !run.includes('/') ? MASK : run));
 }
@@ -173,7 +176,7 @@ export function noteTold(id) {
   keep();
 }
 
-const OWNER_PROMPT = /^\s*\[Owner via (?:app|Telegram)\b[^\]]*\]/;
+const OWNER_PROMPT = /^\s*\[Owner via (?:app|Telegram)\b(?:[^\][]|\[[^\]]*\])*\]/;
 const VOICE_ID = /\[Owner via app, voice #([0-9a-f]{8})/;
 const words = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -197,7 +200,10 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
   return recent.at(-1)?.id ?? null;
 }
 
-const otherTurn = (p) => turn?.promptId && p.prompt_id && turn.promptId !== p.prompt_id;
+// Strict: once a turn has a prompt_id, a hook without the same one (a stale
+// copy, or a file someone else dropped into the spool) is not this turn's.
+const samePrompt = (t, p) => !t?.promptId || t.promptId === p.prompt_id;
+const otherTurn = (p) => !samePrompt(turn, p);
 
 // One hook payload (billion-hook.js's trimPayload of it). Returns what it did,
 // for the route and the tests. Async only for the reply's Telegram send.
@@ -205,7 +211,11 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
   load();
   const event = p?.hook_event_name;
   if (event === 'UserPromptSubmit') {
-    turn = { promptId: p.prompt_id ?? null, at: now, replyTo: openingMessage(p.prompt, now), told: [] };
+    const replyTo = openingMessage(p.prompt, now);
+    // The same message again (typed in after a restart cut its turn short):
+    // the bubbles already shown in the cut turn still count (turnReply).
+    const told = replyTo && turn?.replyTo === replyTo ? turn.told : [];
+    turn = { promptId: p.prompt_id ?? null, at: now, replyTo, told };
     step = null;
     closedIdle = null;
     idleSince = 0;
@@ -213,6 +223,9 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     return { turn: turn.replyTo ? 'owner' : 'background' };
   }
   if (event === 'PreToolUse' || event === 'PostToolUse') {
+    // The idle check closed a turn that was still going (a dialog in it):
+    // its own tool calls open it again.
+    if (!turn && closedIdle?.promptId && closedIdle.promptId === p.prompt_id) { turn = closedIdle; closedIdle = null; keep(); }
     if (!turn) return { ignored: 'no turn' };
     if (otherTurn(p)) return { ignored: 'another turn' };
     if (event === 'PostToolUse') {
@@ -230,7 +243,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     let t = turn;
     if (!t && closedIdle && closedIdle.promptId && closedIdle.promptId === p.prompt_id) t = closedIdle;
     if (!t) return { ignored: 'no turn' };
-    if (t.promptId && p.prompt_id && t.promptId !== p.prompt_id) return { ignored: 'another turn' };
+    if (!samePrompt(t, p)) return { ignored: 'another turn' };
     if (t === turn) { turn = null; step = null; }
     closedIdle = null;
     keep();
@@ -278,7 +291,8 @@ export function noteIdle(billion, now = Date.now()) {
   if (!billion || billion.exited) { idleSince = 0; return false; }
   if (billion.agent && billion.agent !== 'claude') { closeTurn(); return true; }
   const tail = screenTail(billion.ringBuffer?.getAll?.().join('') || '', SCREEN_LINES);
-  const resting = billion.state !== 'WORKING' && !WORKING_MARK.test(tail);
+  // WAITING or IDLE at the prompt; never MESSAGE, a dialog inside the turn.
+  const resting = (billion.state === 'WAITING' || billion.state === 'IDLE') && !WORKING_MARK.test(tail);
   if (!resting) { idleSince = 0; return false; }
   if (!idleSince) idleSince = now;
   if (now - idleSince < IDLE_CLOSE_MS || now - turn.at < IDLE_CLOSE_MS) return false;
@@ -298,6 +312,7 @@ function closeTurn() {
 // Claude Code one is closed. A Claude Code one keeps it for the spool.
 export function billionStarted(agent) {
   load();
+  step = null;
   if (agent !== 'claude' && turn) closeTurn();
 }
 

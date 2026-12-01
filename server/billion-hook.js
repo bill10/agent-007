@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Billion's Claude Code hooks (docs/BILLION.md, "Status line"): UserPromptSubmit,
+// Billion's Claude Code hooks (docs/BILLION.md, "Turns from Claude Code's hooks"): UserPromptSubmit,
 // PreToolUse, PostToolUse and Stop all run this script, which reads the hook's
 // JSON on stdin, keeps the few fields the server uses (trimPayload), and POSTs
 // them to the server's /billion-hook. server/billion-turns.js makes turns,
@@ -17,8 +17,9 @@
 // The config file ({ url, token }, 0600) is read here rather than passed on
 // the command line, where any process could read the token in `ps`. The token
 // is the hooks' own: it can only report Billion's turns, never call a board
-// tool. Board workers are denied the folder (server/agent-mcp.js,
-// HOOK_DIR_DENY).
+// tool. Board workers' file tools are denied the folder (server/agent-mcp.js,
+// hookDirDeny); their shells run as the same user, so that is a guard rail,
+// as it is for every agent's MCP config, not a wall.
 import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { randomBytes } from 'crypto';
 import { join, resolve } from 'path';

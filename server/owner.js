@@ -758,13 +758,14 @@ function continueVoiceTurn(id, words, utterance, { broadcast, env }) {
 // typing starts, which is when Cancel stops being offered. sendText may type
 // it before addChat has written it, so queued() asks whether that happened.
 // deliveredAt is when Billion was given it: the step log's clock starts there.
-function typedWhen(id, broadcast) {
+function typedWhen(id, broadcast, retyped = false) {
   let typed = null;
   return {
     now: () => {
       typed = new Date().toISOString();
       const messages = chatMessages();
-      const m = messages.find(x => x.id === id && x.queued);
+      // Queued until now; or typed in again after a restart (retypeOwnerMessage).
+      const m = messages.find(x => x.id === id && (x.queued || retyped));
       if (!m) return;
       delete m.queued;
       m.deliveredAt = typed;
@@ -807,7 +808,7 @@ export function retypeOwnerMessage(billion, id, { broadcast } = {}) {
   if (!m || m.cancelled || m.queued || isQueuedKey(m.id) || !pendingOwnerMessages().some(x => x.id === id)) return false;
   const prefix = m.via === 'telegram' ? telegramPrefix(m.name, !!m.voice) : m.voice ? voicePrefix(m.id, m.continues) : APP_PREFIX;
   const paths = (m.files || []).map(f => join(chatFilesDir(), m.id, f.name));
-  const typing = typedWhen(m.id, broadcast);
+  const typing = typedWhen(m.id, broadcast, true);
   return sendText(billion, withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths), undefined, { ...OWNER, key: m.id, onDeliver: typing.now });
 }
 
@@ -1051,9 +1052,12 @@ export async function turnReply(text, { replyTo, told = [], broadcast, env = pro
   publishStatus(broadcast);
   // On the phone too, as tell_owner is, unless it is the copy already sent.
   const { token, chatId } = telegramSettings(env);
+  // Not awaited: the hooks are taken in one at a time, and a slow Telegram
+  // must not hold up the next one past the hook's 2 s.
   if (!same && token && chatId && ownerChannel !== 'app') {
-    const sent = await sendToOwner(reply.text, { env, platform });
-    if (sent.error) console.error('Billion: the reply did not reach Telegram:', sent.error);
+    sendToOwner(reply.text, { env, platform })
+      .then(sent => { if (sent.error) console.error('Billion: the reply did not reach Telegram:', sent.error); })
+      .catch(err => console.error('Billion: the reply did not reach Telegram:', redact(err.message, env)));
   }
   return { id: reply.id };
 }

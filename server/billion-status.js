@@ -160,7 +160,8 @@ export function billionReplied(replyTo) {
 // when that came later: whichever Billion did last.
 function statusText(now) {
   const own = said && now - said.at < STATUS_TTL_MS ? said : null;
-  const step = currentStep();
+  const { billion } = facts() || {};
+  const step = billion && !billion.exited ? currentStep() : null;
   return (step && (!own || step.at > own.at) ? step : own)?.text || '';
 }
 

@@ -917,8 +917,9 @@ and POSTs it to `/billion-hook` on this server. `server/billion-turns.js`
 makes turns of them:
 
 - A **turn** opens on `UserPromptSubmit` and closes on `Stop`. Claude Code
-  gives one turn's hooks one `prompt_id`, so a hook with another (a late or
-  repeated one) changes nothing. The turn is the **owner's** when its prompt
+  gives one turn's hooks one `prompt_id`, so a hook with another or with
+  none (a late or repeated one, or a file dropped into the spool) changes
+  nothing. The turn is the **owner's** when its prompt
   is one of their messages typed in by the server (`[Owner via app] …`,
   `[Owner via Telegram …] …`) that still waits for a reply, matched by its
   voice `#id`, else by its words; every other turn (a cycle, a board notice,
@@ -939,9 +940,10 @@ makes turns of them:
   Empty closing text with no `tell_owner` posts nothing: the message keeps
   waiting, as below.
 - **A turn with no Stop** (Esc, an API error, a crash) is closed once
-  Billion has rested at its prompt for 8 seconds: no output, and the end of
-  its screen without Claude Code's "esc to interrupt". That is all the
-  screen is read for. Nothing is posted; the message keeps waiting (and
+  Billion has rested at its prompt for 8 seconds: no output, no dialog
+  showing, and the end of its screen without Claude Code's "esc to
+  interrupt". That is all the screen is read for. If the turn was still
+  going after all, its next tool call opens it again. Nothing is posted; the message keeps waiting (and
   stops showing as worked on after an hour). If the Stop still comes, its
   reply is still delivered.
 - **The hooks' token.** The script authenticates with a token of its own,
