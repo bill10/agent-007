@@ -86,6 +86,17 @@ export function renderTelegramSettings(state) {
 const SAMPLE_ID = '__voice-sample__';
 const SAMPLE_TEXT = 'Hi, I am Billion. This is how I will sound when I read to you and talk with you.';
 const speedLabel = (n) => `${n}×`;
+// Both halves missing: one sentence, the setup command once. Each line is
+// "<What> needs <thing> on the computer running Agent 007: run `...` there."
+// from the server; anything else is shown as it came.
+export function joinMissing(lines) {
+  if (lines.length < 2) return lines.join(' ');
+  const parts = lines.map(l => l.match(/^(.+?) on the computer running Agent 007: (.+)$/));
+  if (parts.some(m => !m) || parts[0][2] !== parts[1][2]) return lines.join(' ');
+  const second = parts[1][1].charAt(0).toLowerCase() + parts[1][1].slice(1);
+  return `${parts[0][1]}, and ${second}, on the computer running Agent 007: ${parts[0][2]}`;
+}
+
 export function renderVoiceSettings(state = voiceState()) {
   const box = document.getElementById('voice-settings');
   const line = document.getElementById('voice-setup-line');
@@ -95,7 +106,7 @@ export function renderVoiceSettings(state = voiceState()) {
   if (!state) return;
   const missing = [state.sttMissing, state.ttsMissing].filter(Boolean);
   const problem = readAloudProblem();
-  line.textContent = missing.length ? missing.join(' ')
+  line.textContent = missing.length ? joinMissing(missing)
     : problem || `Heard by whisper.cpp and spoken by ${state.ttsModel || 'Kokoro-82M'}, both on the computer running Agent 007.`;
   line.classList.toggle('settings-voice-missing', missing.length > 0 || !!problem);
   controls.hidden = !state.tts;

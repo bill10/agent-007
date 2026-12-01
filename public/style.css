@@ -339,6 +339,9 @@ body {
   color: var(--state-disconnected);
   border-color: var(--state-disconnected);
 }
+/* An error names its fix (the setup command): wrap it, never cut it off. */
+.voice-indicator.error .voice-indicator-text,
+.chat-voice.error .voice-indicator-text { white-space: normal; overflow-wrap: anywhere; }
 /* The dot means "recording" — never show it on post-stop notices or errors */
 .voice-indicator.error .voice-indicator-dot,
 .voice-indicator.notice .voice-indicator-dot { display: none; }
@@ -754,13 +757,14 @@ body {
 .settings-voice-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .settings-voice-row[hidden] { display: none; }
 .settings-voice-row .settings-voice { flex: 1 1 140px; }
-.settings-voice-row .settings-voice-speed { flex: 0 1 110px; }
+.settings-voice-row .settings-voice-speed { flex: 0 0 auto; }
 .settings-voice-sample { min-height: 32px; }
 @media (max-width: 700px) { .settings-voice-sample { min-height: 44px; } }
 .settings-voice { display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); }
 .settings-voice-pick {
   min-width: 0;
   min-height: 32px;
+  padding: 0 18px 0 4px;
   font: inherit;
   color: var(--text);
   background: var(--bg-dark);
@@ -769,7 +773,7 @@ body {
 }
 .settings-voice-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 16px, or iOS zooms the page when the picker is tapped. */
-@media (max-width: 700px) { .settings-voice-pick { font-size: 16px; min-height: 40px; } }
+@media (max-width: 700px) { .settings-voice-pick { font-size: 16px; min-height: 44px; } }
 .settings-telegram { line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .account-intro { margin-bottom: 8px; line-height: 1.4; }
 .account-body { display: flex; flex-direction: column; gap: 8px; }

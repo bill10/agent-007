@@ -57,9 +57,9 @@ describe('the Settings voice section', () => {
     expect([...speed().options].map(o => o.textContent)).toEqual(['Default · 1×', '0.9×', '1×', '1.2×']);
   });
 
-  it('each missing half is its own line with the setup command; without Kokoro there is nothing to pick', () => {
+  it('each missing half is said with the setup command, once when both are; without Kokoro there is nothing to pick', () => {
     renderVoiceSettings({ stt: null, sttMissing: STT_LINE, tts: null, ttsMissing: TTS_LINE, voices: VOICES });
-    expect(line().textContent).toBe(`${STT_LINE} ${TTS_LINE}`);
+    expect(line().textContent).toBe('Voice input needs whisper.cpp, and speaking needs the Kokoro voice model, on the computer running Agent 007: run `agent007 install --voice` there.');
     expect(line().classList.contains('settings-voice-missing')).toBe(true);
     expect(document.getElementById('voice-controls').hidden).toBe(true);
     renderVoiceSettings({ ...READY, stt: null, sttMissing: STT_LINE });
