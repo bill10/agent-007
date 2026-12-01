@@ -2874,12 +2874,7 @@ select.job-mode-danger {
   border-radius: 10px;
   font-variant-numeric: tabular-nums;
 }
-/* Local: a fact about where the work lands, so it reads as a quiet accent
-   outline rather than another muted setting pill. */
-.job-card-type.job-card-local {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
+
 .job-card-pr:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .job-card-error {

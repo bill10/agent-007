@@ -638,6 +638,16 @@ progress card saying "needs you" instead of a schedule silently losing firings.
   with nothing reviewing the agent and it otherwise reads as just another entry
   in a list of six. The colour sits on the closed select, not on the `<option>`
   (Safari ignores option colours), so the warning survives the dropdown closing.
+- A local job (no GitHub: no remote, a remote elsewhere, gh signed out) wears
+  a muted **Local** chip after the agent·model pill, with why in its tooltip.
+  Muted like "no PR", not gold: gold is for what can be clicked, and the PR
+  pill above it is a link. In Review, where a PR pill would be, a local card
+  shows a neutral, non-link pill with its branch against the base ("3 commits
+  · +86 −9 · 4 files", tabular numerals, a true minus), and its actions open
+  with **Merge into <base>**, the one action with the gold outline
+  (`.job-card-btn.primary`). In Finished it reads "merged into main as
+  4e1c9a2 · 2h ago". A refused merge reports in the top bar like any board
+  error, and the card stays where it was.
 - Card actions are hidden until hover/focus-within, so a full board stays scannable.
   A touch screen (`hover: none`) has no hover, so there they always show, and
   under 700px they are 40px tall for a thumb.
