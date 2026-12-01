@@ -592,7 +592,7 @@ and `list_jobs` / `read_job` say "local".
 - **Nothing GitHub-shaped runs for it:** no PR lookup, merge sweep, CI notice
   or `merge_check` (which answers that a local card has nothing to check).
   doctor shows a repo with no remote, and gh missing on a board with no GitHub
-  repo, as "–", not ✗; a local card needs no ship skill.
+  repo, as "–", not ✗, as it does a missing ship skill for any card.
 
 ## GitHub accounts
 
