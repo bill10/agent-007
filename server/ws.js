@@ -27,6 +27,7 @@ import {
   addJob, updateJob, deleteJob, moveJob, updateSettings, setJobPaused, releaseJobHold, archiveJob,
   jobsPayload, broadcastJobs, runScan, relinkSessionToJob, allJobs,
   orphanResumePlan, findJobForBranch, returnJobsOfRemovedRepo, repoAtCap, boardGate, boardSettings, ghEnvForRepo,
+  mergeLocalJob,
 } from './jobs.js';
 import { memoryStatus } from './memory.js';
 
@@ -1002,6 +1003,12 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         }
         case 'job-move': {
           const result = await moveJob(msg.jobId, msg.state, broadcast, { killSession });
+          if (result.error) ws.send(JSON.stringify({ type: 'notification', level: 'error', message: result.error }));
+          break;
+        }
+        // The owner's Merge button on a local card in Review (server/jobs.js mergeLocalJob).
+        case 'job-merge': {
+          const result = await mergeLocalJob({ owner: true, id: msg.jobId }, broadcast, { killSession });
           if (result.error) ws.send(JSON.stringify({ type: 'notification', level: 'error', message: result.error }));
           break;
         }

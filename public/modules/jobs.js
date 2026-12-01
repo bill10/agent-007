@@ -257,7 +257,7 @@ function renderFinishedList(finished) {
     const empty = document.createElement('div');
     empty.className = 'job-column-empty';
     empty.dataset.key = 'empty';
-    empty.textContent = 'No finished jobs yet — a card lands here once its pull request merges or is closed, or you mark it done.';
+    empty.textContent = 'No finished jobs yet — a card lands here once its pull request merges or is closed, its local branch is merged, or you mark it done.';
     patchChildren(cards, [empty]);
     return;
   }
@@ -276,7 +276,7 @@ function renderFinishedToggle(count) {
     : `View finished jobs${count ? ` (${count})` : ''}`;
   btn.title = showingFinished
     ? 'Back to the To do / In progress / Review columns'
-    : 'Jobs whose pull request merged or was closed, or that were marked done. They leave the board but are kept here.';
+    : 'Jobs whose pull request or local branch merged, whose pull request was closed, or that were marked done. They leave the board but are kept here.';
   btn.setAttribute('aria-pressed', String(showingFinished));
   btn.classList.toggle('showing', showingFinished);
 }
@@ -295,6 +295,13 @@ const ORDER = {
   review: ['title', 'state', 'where', 'agent', 'chips', 'result', 'notes', 'errors', 'meta', 'detail', 'files', 'run', 'sched', 'actions'],
 };
 ORDER.done = ORDER.review;
+
+// Why a job is local, for the Local tag's tooltip (server/jobs.js isLocalRepo).
+const LOCAL_REASON = {
+  'no-remote': 'This repo has no remote',
+  'not-github': 'This repo\'s remote is not on GitHub',
+  'gh-signed-out': 'gh is not signed in on this machine',
+};
 
 function renderCard(job) {
   const card = document.createElement('div');
@@ -389,6 +396,16 @@ function renderCard(job) {
     chip.title = 'Finishes with a summary from its agent instead of a pull request';
     chips.appendChild(chip);
   }
+  // A local job: its repo has no GitHub (no remote, a remote elsewhere, or gh
+  // signed out), so nothing is pushed and a code change merges on this machine.
+  if (job.local) {
+    const chip = document.createElement('span');
+    chip.className = 'job-card-type job-card-local';
+    chip.textContent = 'Local';
+    chip.title = `${LOCAL_REASON[job.localReason] || 'No GitHub for this repo'}, so nothing is pushed`
+      + (job.requiresPr === false ? '.' : ` and no pull request is opened: its branch is reviewed and merged into ${job.baseBranch || 'the base branch'} on this machine.`);
+    chips.appendChild(chip);
+  }
   // Skill families the card switches on for its worker (README, "Skill families").
   if (Array.isArray(job.skills) && job.skills.length) {
     const chip = document.createElement('span');
@@ -446,6 +463,20 @@ function renderCard(job) {
     pr.rel = 'noopener noreferrer';
     pr.textContent = job.prNumber ? `PR #${job.prNumber}` : 'View PR';
     stateRow.appendChild(pr);
+  }
+
+  // A local job's answer to the PR link: what its branch adds to the base.
+  // Read off git when the job finished; read_job and git diff have the rest.
+  if (job.local && !prHref && job.branchName && job.requiresPr !== false && (job.state === 'review' || job.state === 'in-progress')) {
+    const d = job.localDiff;
+    const branch = document.createElement('span');
+    branch.className = 'job-card-branch-diff';
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    branch.textContent = d
+      ? [plural(d.ahead, 'commit'), d.files ? `+${d.insertions} \u2212${d.deletions}` : null, d.files ? plural(d.files, 'file') : null].filter(Boolean).join(' \u00b7 ')
+      : `on ${job.baseBranch || 'its base'}`;
+    branch.title = `Local branch ${job.branchName}${job.baseBranch ? `, to be merged into ${job.baseBranch}` : ''}. Its diff: git diff ${job.baseBranch || '<base>'}...${job.branchName}`;
+    if (d) stateRow.appendChild(branch);
   }
 
   if (stateRow.childElementCount) put('state', stateRow);
@@ -622,20 +653,14 @@ function renderCard(job) {
   } else if (job.state === 'done') {
     const fin = document.createElement('div');
     fin.className = 'job-card-finished';
-    fin.textContent = job.prMergedAt
+    fin.textContent = job.mergeCommit
+      ? `merged into ${job.baseBranch || 'its base'} as ${job.mergeCommit} ${relativeTime(job.localMergedAt || job.doneAt)}`
+      : job.prMergedAt
       ? `merged ${relativeTime(job.prMergedAt)}`
       : job.prClosedAt
         ? `PR closed without merging ${relativeTime(job.prClosedAt)}`
         : `finished ${relativeTime(job.doneAt)}`;
     put('notes', fin);
-  }
-
-  // Moot once the card has its pull request.
-  if (job.noGithubRemote && !prHref) {
-    const err = document.createElement('div');
-    err.className = 'job-card-error';
-    err.textContent = "This repo has no GitHub remote, so the job can't open a pull request; add one, or set its Pull request to Not required";
-    put('errors', err);
   }
 
   if (job.noShipSkill && !prHref) {
@@ -803,6 +828,17 @@ function renderCardActions(job) {
         send({ type: 'job-move', jobId: job.id, state: 'todo' });
       }
     }));
+  }
+  // A local job has no pull request to merge on GitHub: the board squashes its
+  // branch onto the base in the repo's own checkout. The server refuses, and
+  // changes nothing, on a conflict or anything uncommitted in the way.
+  if (job.state === 'review' && job.local && job.requiresPr !== false && !job.prUrl) {
+    const base = job.baseBranch || 'the base branch';
+    actions.appendChild(mk(`Merge into ${base}`, `Squash ${job.branchName || 'its branch'} onto ${base} in the repo's own checkout, as one commit titled like the card, and file the job as done`, () => {
+      if (confirm(`Merge "${job.title}" into ${base}?\n\nIts branch is squashed onto ${base} in the repo's own checkout, as one commit titled "${job.title}", and the card moves to Finished jobs. Nothing is merged if the branch conflicts, or if either checkout has uncommitted changes.`)) {
+        send({ type: 'job-merge', jobId: job.id });
+      }
+    }, 'primary'));
   }
   if (job.state === 'review' && !isScheduled(job)) {
     actions.appendChild(mk('← In progress', 'Send back to In progress', () => send({ type: 'job-move', jobId: job.id, state: 'in-progress' })));

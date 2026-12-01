@@ -136,6 +136,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     const wtResult = await createWorktree(resolvedRepoPath, agentName, customBranch, {
       suffixOnCollision: !!meta.branchSuffixOnCollision,
       startPoint: meta.startPoint || null,
+      local: meta.local === true,
     });
     if (wtResult.error) {
       codenamePool.recycle(agentName);
@@ -162,7 +163,8 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     // engineering for an agent someone starts in a repo.
     skills: meta.skills || (resolvedRepoPath ? ['engineering'] : []),
     // A board worker gets its repo's GitHub account (server/jobs.js).
-    ghEnv: meta.spawnedBy === 'board' ? await ghEnvForRepo(resolvedRepoPath) : {},
+    // A local job has no GitHub to reach, so it gets none.
+    ghEnv: meta.spawnedBy === 'board' && meta.local !== true ? await ghEnvForRepo(resolvedRepoPath) : {},
   }, broadcast);
 
   if (result.error) {

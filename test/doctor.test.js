@@ -449,11 +449,26 @@ describe('doctor review follow-ups', () => {
     expect(lines).toEqual([{ status: 'na', text: 'gh installed (no GitHub repo on the board)' }]);
   });
 
-  // Value: protects=local-only repos pass unless a PR card needs a remote; fails_when=every local repo fails doctor; why_new=reviewers found it; seam=none
-  it('repos: no origin is – unless a card on it needs a pull request', async () => {
+  // Value: protects=local-only repos pass, PR cards included (they run as local jobs); fails_when=a repo with no remote fails doctor; why_new=local jobs; seam=none
+  it('repos: no origin is –, even with a card that changes code: its jobs are local', async () => {
     const none = async () => null;
     expect((await checkRepos(probes(), board({ jobs: [{ state: 'todo', repoPath: '/r/app', requiresPr: false }] }), none))[1].status).toBe('na');
-    expect((await checkRepos(probes(), board({ jobs: [{ state: 'todo', repoPath: '/r/app' }] }), none))[1]).toMatchObject({ status: 'fail', text: expect.stringContaining('needs a pull request') });
+    expect((await checkRepos(probes(), board({ jobs: [{ state: 'todo', repoPath: '/r/app' }] }), none))[1]).toMatchObject({ status: 'na', text: expect.stringContaining('local jobs') });
+  });
+
+  // Value: protects=gh missing is not a failure on a board with no GitHub repo; fails_when=doctor shows ✗ for gh when nothing needs it; why_new=local jobs; seam=none
+  it('gh: missing is "not needed" without a GitHub repo, and ✗ with one (its jobs go local)', async () => {
+    const noGh = probes({ which: (cmd) => (cmd === 'gh' ? null : `/usr/bin/${cmd}`) });
+    expect(await checkGh(noGh, board(), async () => null)).toEqual([{ status: 'na', text: expect.stringContaining('not needed') }]);
+    const lines = await checkGh(noGh, board(), async () => 'git@github.com:acme/app.git');
+    expect(lines[0]).toMatchObject({ status: 'fail', text: expect.stringContaining('local jobs') });
+  });
+
+  // Value: protects=no ship skill is not a failure when every code card is local; fails_when=doctor demands gstack for a local-only board; why_new=local jobs; seam=none
+  it('skills: a local card that changes code needs no ship skill', async () => {
+    const p = probes({ ...skillHome({ claude: false, codex: false }), billionRuns: () => false });
+    expect(checkSkills(p, { jobs: [{ state: 'todo', agent: 'codex', local: true }] })[1].status).toBe('na');
+    expect(checkSkills(p, { jobs: [{ state: 'todo', agent: 'codex' }] })[1].status).toBe('fail');
   });
 
   // Value: protects=fix lines that paste into a shell, and the right place to remove a repo; fails_when=a spaced path splits, or a card-only repo points at the Explorer; why_new=reviewers found it; seam=none

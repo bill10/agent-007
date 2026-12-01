@@ -225,6 +225,8 @@ export async function mergeCheck(ref, {
   if (!PR_URL.test(text)) {
     const job = jobs.find(j => j.id === text);
     if (!job) return { error: `"${text}" is neither a pull request URL nor a card id on the board.` };
+    // A local job merges on this machine (merge_job): no GitHub, no workflows.
+    if (!job.prUrl && job.local === true) return { error: `Card "${job.title}" is a local job: it has no pull request and merges on this machine with merge_job, which runs no GitHub workflow. There is nothing to check.` };
     if (!job.prUrl) return { error: `Card "${job.title}" has no pull request yet.` };
     url = job.prUrl;
     repoPath = job.repoPath || null;

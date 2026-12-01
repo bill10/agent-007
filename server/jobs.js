@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync 
 import { basename, dirname, join, resolve, sep } from 'path';
 import { config, sessions, orphans, adoptingOrphans, codenamePool, CONFIG_DIR } from './state.js';
 import { saveConfig, syncOrphansToConfig } from './config.js';
-import { gitExec, removeWorktree, hasGithubRemote } from './git.js';
+import { gitExec, removeWorktree, localBaseBranch, localBranchDiff, mergeLocalBranch, uncommittedFiles, currentBranch } from './git.js';
 import { transcriptsFor, codexSessionIdFor } from './agent-transcripts.js';
 import { safeFilename, expandHome } from '../lib/helpers.js';
 import { sendNotice } from './messages.js';
@@ -29,7 +29,7 @@ import {
   scheduleHold, supersededRuns, createRunJob, runsToPrune, defaultRequiresPr, isJobDue, STATE_LABELS,
   jobAgent, jobAgentFromCommand, resolveJobAgent, resumeCommand, isValidJobAgent, recordedPermissionFlags,
   BILLION_NAME, envPermissionMode, resolveJobModel, REQUEUE_HOLD_MS,
-  spentOneDateSchedules, isPendingOnceSchedule, parseRunAt,
+  spentOneDateSchedules, isPendingOnceSchedule, parseRunAt, isLocalJob, isLocalMerge,
 } from '../lib/jobs.js';
 import { availableModels } from './models.js';
 import { nextCronIso, describeCron, parseCron } from '../lib/cron.js';
@@ -138,10 +138,11 @@ export function jobsPayload() {
       scheduleWords: job.schedule ? describeCron(job.schedule) : null,
       agentState: session ? session.state : null,
       agentAlive: !!(session && !session.exited),
-      // Only a card that has to open a pull request cares.
-      noGithubRemote: !!job.noGithubRemote && jobRequiresPr(job),
+      // A local job (no GitHub: isLocalRepo), resolved as the card's Local tag reads it.
+      local: isLocalJob(job),
       // The CLI that has no ship skill, when that is what stops the pull request.
-      noShipSkill: job.noShipSkill && jobRequiresPr(job) ? jobAgent(job) : null,
+      // A local job opens none, so it never needs one.
+      noShipSkill: job.noShipSkill && jobRequiresPr(job) && !isLocalJob(job) ? jobAgent(job) : null,
     };
   });
   // The .env defaults ride along, so the toolbar can show the mode workers
@@ -351,20 +352,25 @@ export function addJob({ title, detail, repoPath, type, schedule, runAt, permiss
 }
 
 // Written on the card when it is posted and again when it is dispatched, so a
-// PR job in a repo with no GitHub remote, or whose CLI has no ship skill to
-// open the pull request with, says so up front rather than stalling at its
-// last step. The job still runs. Returns the promise for tests; callers don't
-// wait on it.
-export async function noteGithubRemote(job, broadcast, { homes = skillHomes() } = {}) {
+// PR job whose CLI has no ship skill to open the pull request with says so up
+// front rather than stalling at its last step. The job still runs.
+//
+// While the card waits in To do it also says whether it will be a local job
+// (isLocalRepo), so the Local tag shows from the start. Dispatch decides it
+// again for real (dispatchOnce) and the card keeps that answer from then on.
+// Returns the promise for tests; callers don't wait on it.
+export async function noteGithubRemote(job, broadcast, { homes = skillHomes(), detect = isLocalRepo } = {}) {
   const noShip = !skillDir(homes, jobAgent(job), 'ship');
   if (!!job.noShipSkill !== noShip) {
     job.noShipSkill = noShip;
     persist(broadcast);
   }
-  const has = await hasGithubRemote(job.repoPath);
-  if (has === null || !allJobs().includes(job)) return;
-  if (!!job.noGithubRemote === !has) return;
-  job.noGithubRemote = !has;
+  if (job.state !== 'todo' || isScheduled(job)) return;
+  const mode = await detect(job.repoPath);
+  if (!mode || !allJobs().includes(job) || job.state !== 'todo') return;
+  if (job.local === mode.local && (job.localReason || null) === (mode.reason || null)) return;
+  job.local = mode.local;
+  job.localReason = mode.reason || null;
   persist(broadcast);
 }
 
@@ -565,6 +571,9 @@ function jobSummary(job) {
     scheduleStatus: scheduleStatus(job, allJobs(), sessions, boardSettings()),
     agentName: job.agentName || null,
     prUrl: job.prUrl || null,
+    // A local job ends in a merge on this machine (merge_job), not a PR.
+    local: isLocalJob(job),
+    baseBranch: isLocalJob(job) ? job.baseBranch || null : null,
     postedByName: job.postedByName || null,
     postedByAgent: job.postedByAgent || null,
     postedAt: job.postedAt || null,
@@ -605,6 +614,16 @@ export function listJobsForAgent({ state, repo } = {}) {
   };
 }
 
+// A local job's branch against its base, read off git each time so the
+// reviewer sees the branch as it is now: { base, branch, ahead, commits, stat,
+// files, insertions, deletions }, or null for any other card.
+export async function localDiffForJob(jobId) {
+  const job = allJobs().find(j => j.id === jobId);
+  if (!job || !isLocalMerge(job) || !job.branchName || !job.baseBranch || job.state === 'done' || job.state === 'todo') return null;
+  return localBranchDiff({ repoPath: job.repoPath, base: job.baseBranch, branch: job.branchName });
+}
+
+// read_job's card. Sync; a local job's live diff is added by readJobWithDiff.
 export function readJobForAgent(jobId) {
   const job = allJobs().find(j => j.id === jobId);
   if (!job) return { error: `No job with id "${jobId}" — list the board to see the ids.` };
@@ -620,6 +639,10 @@ export function readJobForAgent(jobId) {
       startedAt: job.startedAt || null,
       prMergedAt: job.prMergedAt || null,
       prClosedAt: job.prClosedAt || null,
+      localDiff: null,
+      localReason: isLocalJob(job) ? job.localReason || null : null,
+      mergeCommit: job.mergeCommit || null,
+      localMergedAt: job.localMergedAt || null,
       resultSummary: job.resultSummary || null,
       editedAt: job.editedAt || null,
       lastRunAt: job.lastRunAt || null,
@@ -766,7 +789,7 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
     // PR on the same branch. It is the card's PR of record if it is that
     // branch's open PR, checked the same way as a first finish.
     const norm = u => String(u).trim().replace(/\/+$/, '').toLowerCase();
-    if (jobRequiresPr(job) && prUrl && prUrl.trim() && (!job.prUrl || norm(prUrl) !== norm(job.prUrl))) {
+    if (jobRequiresPr(job) && !isLocalMerge(job) && typeof prUrl === 'string' && prUrl.trim() && (!job.prUrl || norm(prUrl) !== norm(job.prUrl))) {
       const askedBranch = job.branchName;
       const found = await findPr(job.repoPath, askedBranch);
       if (found.pr && norm(found.pr.url) === norm(prUrl) && job.state === 'review' && job.branchName === askedBranch) {
@@ -783,6 +806,7 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
     return { error: `"${job.title}" is in ${STATE_LABELS[job.state] || job.state} already, so there is nothing to finish.` };
   }
   if (prUrl != null && typeof prUrl !== 'string') return { error: 'pr_url must be a string' };
+  if (isLocalMerge(job)) return finishLocalJob(job, { session, summary, prUrl }, broadcast);
   const text = String(summary || '').trim().slice(0, MAX_DETAIL_LEN);
   const requiresPr = jobRequiresPr(job);
   // The same skill under each CLI's spelling, as the prompt names it.
@@ -836,6 +860,66 @@ export async function finishJobForAgent({ session, summary, prUrl }, broadcast, 
   return { job: jobSummary(job) };
 }
 
+// read_job with a local job's branch read live (localDiffForJob).
+export async function readJobWithDiff(jobId) {
+  const result = readJobForAgent(jobId);
+  if (result.job) result.job.localDiff = await localDiffForJob(jobId);
+  return result;
+}
+
+// A local job reaches Review with a summary and everything committed on its
+// branch: nothing pushed, no PR. Refused, with the card left in In progress,
+// while its worktree has changes not committed (new files included: only
+// committed work is merged) or its HEAD is off the job's branch.
+const listPaths = (files) => (files.length > 5 ? `${files.slice(0, 5).join(', ')} and ${files.length - 5} more` : files.join(', '));
+async function finishLocalJob(job, { session, summary, prUrl }, broadcast) {
+  if (typeof prUrl === 'string' && prUrl.trim()) {
+    return { error: 'This job is local: no pull request and no push. Call finish_job with a summary only.' };
+  }
+  const text = String(summary || '').trim().slice(0, MAX_DETAIL_LEN);
+  if (!text) {
+    return { error: 'This job is local, so the summary is what is read before your branch is merged: pass what you changed, the commits, what your review found and fixed, and how you tested it as summary.' };
+  }
+  const { worktreePath, branchName } = job;
+  if (worktreePath && existsSync(worktreePath)) {
+    const dirty = await uncommittedFiles(worktreePath);
+    if (dirty === null) return { error: 'Not moved to Review: git could not read your worktree. Check `git status`, then call finish_job again.' };
+    if (dirty.length) {
+      return { error: `Not moved to Review: your worktree has changes that are not committed (${listPaths(dirty)}), and only committed work is merged. Commit the ones the change needs with their tests; delete scratch files, or add build output to .gitignore. Then re-run the fast tests and call finish_job again.` };
+    }
+    const on = await currentBranch(worktreePath);
+    if (branchName && on !== branchName) {
+      return { error: `Not moved to Review: you are ${on ? `on ${on}` : 'not on a branch (a detached HEAD, or a rebase under way)'}, not this job's branch ${branchName}, which is the one that is merged. Put your commits on ${branchName}, then call finish_job again.` };
+    }
+  }
+  const diff = await localBranchDiff({ repoPath: job.repoPath, base: job.baseBranch, branch: branchName });
+  if (!allJobs().includes(job) || job.state !== 'in-progress' || job.branchName !== branchName) {
+    return { error: `"${job.title}" moved while it was being checked, so it was left as it is now.` };
+  }
+  job.state = 'review';
+  job.reviewAt = new Date().toISOString();
+  job.resultSummary = text;
+  // The card's diff line; read_job reads the branch afresh.
+  job.localDiff = diff ? { ahead: diff.ahead, files: diff.files, insertions: diff.insertions, deletions: diff.deletions } : null;
+  job.lastError = null;
+  job.lastErrorAt = null;
+  clearPrCheckError(job);
+  persist(broadcast);
+  requestDispatch();
+  if (broadcast) {
+    broadcast({ type: 'notification', level: 'info', message: `Job "${job.title}" moved to Review — ${session.name} finished (local)` });
+  }
+  notifyBillion(job);
+  return { job: jobSummary(job) };
+}
+
+// "Branch b, 2 commits ahead of main (+10 −2 in 3 files)", for a local job.
+function localDiffText(job) {
+  const d = job.localDiff;
+  const n = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+  return `Branch ${job.branchName}${d ? `, ${n(d.ahead, 'commit')} ahead of ${job.baseBranch}${d.files ? ` (+${d.insertions} −${d.deletions} in ${n(d.files, 'file')})` : ''}` : ''}`;
+}
+
 // A card Billion posted tells Billion the moment it lands in Review, so a
 // finished result is picked up now rather than at its next wake-up. Billion
 // only: any other agent that posted a card may be mid-conversation with a
@@ -850,6 +934,7 @@ export function notifyBillion(job) {
   const summary = job.resultSummary || '';
   const lines = [
     job.prUrl ? `Pull request: ${job.prUrl}` : null,
+    isLocalMerge(job) ? `Local: no pull request. ${localDiffText(job)}. read_job shows its commits and diff stat; merge_job merges it into ${job.baseBranch || 'its base'} here, or close_job sends it back.` : null,
     summary ? `Summary: ${summary.length > NOTICE_SUMMARY_CHARS ? `${summary.slice(0, NOTICE_SUMMARY_CHARS)}… (read_job for the rest)` : summary}` : null,
   ].filter(Boolean);
   return sendNotice(billion, `"${job.title}" (card ${job.id}, ${basename(job.repoPath || '')}) is in Review.`, lines);
@@ -888,6 +973,7 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
   if (job.state !== 'review') {
     return { error: `"${job.title}" is in ${STATE_LABELS[job.state] || job.state}; only a card in Review or To do can be closed. Wait for its worker to finish_job, or read_agent_screen to see where it is.` };
   }
+  if (merging.has(job.id)) return { error: `"${job.title}" is being merged by merge_job right now; nothing changed.` };
   if (accept) {
     if (job.prUrl) return { error: `"${job.title}" has a pull request (${job.prUrl}). Merge it, or close it to drop the work: either way the board files the card away on its own.` };
     const result = await moveJob(job.id, 'done', broadcast, { killSession });
@@ -901,7 +987,10 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
   const oldDetail = job.detail;
   // The note always fits: it is the old detail that gives way.
   // Capped well short of the card's limit, so the task itself always survives.
-  const sentBack = `Sent back by ${closer}: ${reason}`.slice(0, SENT_BACK_CHARS);
+  // A local job's branch is kept (its commits were never pushed anywhere), so
+  // the next worker is told where the last attempt is.
+  const kept = isLocalMerge(job) && job.branchName ? ` (its branch ${job.branchName} has the last worker's commits)` : '';
+  const sentBack = `Sent back by ${closer}: ${reason}${kept}`.slice(0, SENT_BACK_CHARS);
   const room = MAX_DETAIL_LEN - sentBack.length - 2;
   job.detail = job.detail && room > 0 ? `${job.detail.slice(0, room)}\n\n${sentBack}` : sentBack;
   const result = await moveJob(job.id, 'todo', broadcast, { killSession });
@@ -910,6 +999,54 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
     return result;
   }
   return { job: jobSummary(job), accepted: false, oldPrUrl };
+}
+
+// merge_job: a local job's branch squashed onto its base in the owner's
+// checkout, with the card's title as the message, then the card filed as Done
+// and its worker retired (its worktree goes, as its content is now on the
+// base). Every refusal changes nothing (mergeLocalBranch says which).
+//
+// Who may: Billion on its own cards, the poster over HTTP (POST
+// /api/jobs/:id/merge), and the owner from the board (`owner`), as with
+// close_job and the board's own Done button.
+const merging = new Set();   // card ids merge_job is at work on
+export async function mergeLocalJob({ session, poster, owner = false, id }, broadcast, { killSession } = {}) {
+  if (!owner && !session?.isBillion && !poster) return { error: 'Only Billion can merge cards.', forbidden: true };
+  const job = allJobs().find(j => j.id === id);
+  if (!job) return { error: `No card with id "${id}". list_jobs shows the ids.`, notFound: true };
+  const mine = owner || (session?.isBillion && job.postedByBillion) || (poster && job.postedById === poster);
+  if (!mine) return { error: `"${job.title}" was not posted by you, so it is not yours to merge. Ask the owner.`, forbidden: true };
+  if (job.prUrl) return { error: `"${job.title}" has a pull request (${job.prUrl}): merge it on GitHub (gh pr merge), and the board files the card away on its own.` };
+  if (!isLocalMerge(job)) {
+    return { error: `"${job.title}" is not a local job, so there is nothing to merge here${jobRequiresPr(job) ? ': it ends in a pull request' : ': it ends in a summary; close_job accepts it'}.` };
+  }
+  if (job.state !== 'review') return { error: `"${job.title}" is in ${STATE_LABELS[job.state] || job.state}: only a local job in Review is merged.` };
+  if (merging.has(job.id)) return { error: `"${job.title}" is being merged already.` };
+  merging.add(job.id);
+  try {
+    const branch = job.branchName;
+    const base = job.baseBranch || await localBaseBranch(job.repoPath);
+    const ahead = job.localDiff?.ahead;
+    const result = await mergeLocalBranch({
+      repoPath: job.repoPath, base, branch, worktreePath: job.worktreePath, message: job.title,
+      body: `Squash-merged by Agent 007 from ${branch} (card ${job.id}${ahead ? `, ${ahead} commit${ahead === 1 ? '' : 's'}` : ''}).`,
+    });
+    if (result.error) return result;
+    if (!allJobs().includes(job) || job.state !== 'review' || job.branchName !== branch) {
+      return { error: `"${job.title}" changed while it was being merged: ${base} has the merge commit ${result.short}, and the card was left as it is.` };
+    }
+    job.mergeCommit = result.short;
+    job.localMergedAt = new Date().toISOString();
+    job.baseBranch = base;
+    const moved = await moveJob(job.id, 'done', broadcast, { killSession });
+    if (moved.error) return { error: `${base} has the merge commit ${result.short}, but the card could not be filed: ${moved.error}` };
+    if (broadcast) {
+      broadcast({ type: 'notification', level: 'info', message: `Job "${job.title}" is done — merged into ${base} (${result.short}). It moved to Finished jobs.` });
+    }
+    return { job: jobSummary(job), commit: result.short, base, ahead: result.ahead };
+  } finally {
+    merging.delete(job.id);
+  }
 }
 
 // A card stops being editable the moment it leaves To do, whoever is asking.
@@ -1229,6 +1366,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
     job.prNumber = null;
     job.reviewAt = null;
     job.resultSummary = null;   // the last attempt's result, not this one's
+    job.localDiff = null;       // and so is a local job's branch
     // Coming BACK to To do: held so its text can be edited before re-dispatch.
     if (fromState !== 'todo') {
       job.holdUntil = new Date(Date.now() + REQUEUE_HOLD_MS).toISOString();
@@ -1452,7 +1590,7 @@ function availableRepos() {
 // sessionPayload() here would close a cycle. Without it a board agent would run
 // invisibly — a PTY with no tab, which is precisely the thing the user must be
 // able to reach to answer a question.
-export async function dispatchOnce(createSession, broadcast, { onSessionCreated, killSession, memory = memoryStatus } = {}) {
+export async function dispatchOnce(createSession, broadcast, { onSessionCreated, killSession, memory = memoryStatus, detectLocal = isLocalRepo } = {}) {
   // Snapshot the queue, not reservations: a failed spawn must leave room for
   // the next card in this pass. A finite snapshot also tries each card at most
   // once, even if it fails or is edited while its spawn is in flight.
@@ -1486,6 +1624,15 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     }
     marked = noteMemoryWait(job, null) || marked;
     attempted = true;
+    // Local or GitHub, decided now for this attempt (isLocalRepo) and kept on
+    // the card: the prompt is built from it. One that could not be told (gh
+    // offline) stays a GitHub job, so a passing hiccup never turns one local.
+    const mode = await detectLocal(job.repoPath);
+    const base = mode?.local ? await localBaseBranch(job.repoPath) : null;
+    if (!allJobs().includes(job) || job.state !== 'todo') continue;
+    job.local = !!mode?.local;
+    job.localReason = mode?.local ? mode.reason || null : null;
+    job.baseBranch = base;
     const command = buildJobCommand(job, { permissionMode: boardModeFor(jobAgent(job)) });
     // Kept so the recheck below can tell whether the card still dispatches
     // into the same repo as the session it is about to be handed.
@@ -1499,6 +1646,8 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     // of whatever they are typing every few minutes would be unusable.
     const result = await createSession(command, null, job.repoPath, branch, job.postedBy || null, {
       spawnedBy: 'board', jobId: job.id, branchSuffixOnCollision: true,
+      // A local job branches from its local base, with no fetch and no GitHub account.
+      local: job.local === true, startPoint: job.local && base ? base : null,
       // Billion's cards ask Billion before they ask a person (part 4).
       approvalsToBillion: job.postedByBillion === true,
       skills: jobSkillFamilies(job, jobRequiresPr(job)),
@@ -1924,6 +2073,93 @@ export function ghAgentEnv(token, env = process.env) {
   };
 }
 
+// --- Local jobs: a repo with no GitHub ---
+//
+// A job is local when its repo has no GitHub to open a pull request on: no
+// remote, a remote that is not on github.com, or gh missing or signed out on
+// this machine. A local job's worker commits on its branch and never pushes;
+// the branch is merged here, into the base in the owner's checkout, with
+// merge_job (mergeLocalJob). Decided when the job is dispatched and kept on
+// the card (job.local), so the worker's prompt and the review path agree.
+
+// gh's own words for being signed out (or never signed in), as against a check
+// that failed for another reason (offline, a timeout): only these make a
+// GitHub repo's job local, so a passing hiccup never turns one.
+const GH_SIGNED_OUT = /not logged in|not logged into|no oauth token|gh auth login|token .*(invalid|expired)|authentication failed|bad credentials/i;
+
+// 'signed-in' or 'signed-out' for github.com; throws when gh could not tell.
+// gh not installed counts as signed out: nothing could open a pull request.
+export async function ghSignInState({ gh = runGh } = {}) {
+  const signedOut = (err) => err?.code === 'ENOENT' || GH_SIGNED_OUT.test(`${err?.message || ''}\n${err?.stderr || ''}`);
+  let out;
+  try {
+    out = await gh(['auth', 'status', '--json', 'hosts', '--hostname', 'github.com'], { timeout: 10_000 });
+  } catch (err) {
+    if (signedOut(err)) return 'signed-out';
+    // An older gh with no --json on auth status: its exit code says it.
+    try { await gh(['auth', 'status', '--hostname', 'github.com'], { timeout: 10_000 }); return 'signed-in'; } catch (err2) {
+      if (signedOut(err2)) return 'signed-out';
+      throw err2;
+    }
+  }
+  let entries;
+  try { entries = JSON.parse(out)?.hosts?.['github.com'] || []; } catch { throw new Error('gh auth status said something unreadable'); }
+  if (entries.some(e => e?.state === 'success')) return 'signed-in';
+  if (!entries.length) return 'signed-out';
+  if (entries.every(e => e?.state === 'error' && GH_SIGNED_OUT.test(String(e.error || '')))) return 'signed-out';
+  throw new Error(`gh could not check its sign-in (${entries.map(e => e?.error || e?.state).join('; ')})`);
+}
+const ghSignInCached = () => ghCached('signin', () => ghSignInState());
+
+// The host of a remote URL, and whether it is reached over ssh. null for a
+// local path or file:// remote, which has no host at all.
+export function remoteHost(url) {
+  const u = String(url || '').trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\/(?:[^@/]*@)?([^/:]*)/i.exec(u);
+  if (scheme) return scheme[2] ? { host: scheme[2].toLowerCase(), ssh: /^ssh$/i.test(scheme[1]) } : null;
+  const scp = /^(?:[^@/]+@)?([^/:]+):/.exec(u);   // git@host:owner/repo
+  return scp ? { host: scp[1].toLowerCase(), ssh: true } : null;
+}
+
+// An ssh alias's real host (`ssh -G`: Host github.com-work / HostName
+// github.com in ~/.ssh/config), or null.
+function sshRealHost(host) {
+  return new Promise(done => execFile('ssh', ['-G', '--', host], { timeout: 5000, maxBuffer: 1024 * 1024 },
+    (err, out) => done(err ? null : (String(out).match(/^hostname\s+(\S+)$/m)?.[1] || '').toLowerCase() || null)));
+}
+
+const GITHUB_HOSTS = new Set(['github.com', 'ssh.github.com']);
+
+async function remoteNames(repoPath) {
+  return (await gitExec(['-C', repoPath, 'remote'])).split('\n').map(r => r.trim()).filter(Boolean);
+}
+
+// { local: true, reason } when the repo's jobs are local, { local: false } when
+// it is on GitHub with gh signed in, or null when it could not be told (not a
+// git repo, or gh could not answer), which keeps a job as it would have been.
+// reason: 'no-remote' | 'not-github' | 'gh-signed-out'. The remote is origin,
+// else the first one.
+export async function isLocalRepo(repoPath, {
+  remotes = remoteNames, remoteUrl = async (repo, name) => (await gitExec(['-C', repo, 'remote', 'get-url', name])).trim(),
+  signIn = ghSignInCached, sshHost = sshRealHost,
+} = {}) {
+  // No .git here (a folder that is not a repo's top level): nothing to tell,
+  // and no git to spawn for it.
+  if (!repoPath || !existsSync(join(repoPath, '.git'))) return null;
+  let names;
+  try { names = await remotes(repoPath); } catch { return null; }
+  if (!names.length) return { local: true, reason: 'no-remote' };
+  let url = '';
+  try { url = await remoteUrl(repoPath, names.includes('origin') ? 'origin' : names[0]); } catch {}
+  const where = remoteHost(url);
+  let github = !!where && GITHUB_HOSTS.has(where.host);
+  if (where && !github && where.ssh) github = GITHUB_HOSTS.has(await sshHost(where.host).catch(() => null));
+  if (!github) return { local: true, reason: 'not-github' };
+  try {
+    return (await signIn()) === 'signed-out' ? { local: true, reason: 'gh-signed-out' } : { local: false };
+  } catch { return null; }
+}
+
 export async function ghEnvForRepo(repoPath, opts) {
   try { return ghAgentEnv((await ghAccountFor(repoPath, opts))?.token); } catch { return {}; }
 }
@@ -2169,7 +2405,8 @@ async function retireAgentForJob(job, askedBranch, askedSessionId, killSession, 
 // agent reports its own finish, and a PR on one proves nothing about that.
 // The agent is kept, as finish_job keeps it; Done is what retires it.
 export async function checkPullRequests(broadcast, { findPr = findPrForBranch } = {}) {
-  const inProgress = allJobs().filter(j => j.state === 'in-progress' && j.branchName && jobRequiresPr(j));
+  // A local job has no PR to find (and no GitHub to ask).
+  const inProgress = allJobs().filter(j => j.state === 'in-progress' && j.branchName && jobRequiresPr(j) && !isLocalJob(j));
   if (inProgress.length === 0) return [];
   const moved = [];
   let noted = false;   // a PR-check failure was recorded on some card
@@ -2272,6 +2509,7 @@ export async function checkMergedPullRequests(broadcast, { killSession, findMerg
   const recleared = clearFinishedAttachments();
   const candidates = allJobs().filter(j =>
     (j.state === 'review' || j.state === 'in-progress') && j.branchName && !j.prMergedAt && jobRequiresPr(j)
+    && !isLocalJob(j)   // merged here by merge_job, never on GitHub
     && (!only || only.includes(j)));
   if (candidates.length === 0) {
     if (recleared) persist(broadcast);
@@ -2437,7 +2675,8 @@ export function notifyBillionCi(job, ci) {
 }
 
 export async function checkReviewCi(broadcast, { killSession, viewCi = findPrCi, sweep = checkMergedPullRequests, now = Date.now() } = {}) {
-  const cards = allJobs().filter(j => j.state === 'review' && j.prNumber != null && j.branchName && jobRequiresPr(j));
+  // A local job has no PR, so no CI and no notice.
+  const cards = allJobs().filter(j => j.state === 'review' && j.prNumber != null && j.branchName && jobRequiresPr(j) && !isLocalJob(j));
   for (const id of ciBackoff.keys()) if (!cards.some(j => j.id === id)) ciBackoff.delete(id);
   const notified = [];
   const ended = [];

@@ -24,7 +24,7 @@ import { ghAccounts, ghAccountFor, ghAgentEnv, parseGithubRemote } from './jobs.
 import { telegramGetMe } from './owner.js';
 import { gitExec, resolveBaseBranch, commitsNotInBase } from './git.js';
 import { configDir, tilde } from './settings.js';
-import { jobAgent, jobRequiresPr, JOB_AGENTS } from '../lib/jobs.js';
+import { jobAgent, jobRequiresPr, isLocalJob, JOB_AGENTS } from '../lib/jobs.js';
 import { installedService, parseServiceFile, remoteLines } from './service.js';
 import { callServer } from './control.js';
 import { tailscaleBin, serveTargets } from './tailscale.js';
@@ -224,14 +224,17 @@ export async function checkGh(p, board, origin, { fast = false, account = accoun
     const slug = parseGithubRemote(await origin(repo));
     return slug && { repo, slug: `${slug.owner}/${slug.name}` };
   }))).filter(Boolean);
+  // Without gh, or signed out, jobs still run: as local jobs, merged on this
+  // machine (README "Works without GitHub"). It is needed only for pull
+  // requests on the GitHub repos the board has.
   if (!gh) {
     return [github.length
-      ? fail(`gh is not installed; the board finds pull requests with it (${github.length} GitHub repo${github.length === 1 ? '' : 's'})`, INSTALL_HINTS.gh)
-      : na('gh not installed (no GitHub repo on the board)')];
+      ? fail(`gh is not installed, so jobs on ${github.length} GitHub repo${github.length === 1 ? '' : 's'} run as local jobs (no pull requests)`, INSTALL_HINTS.gh)
+      : na('gh not installed: not needed (no GitHub repo on the board; jobs are local)')];
   }
   if (!github.length) return [na('gh installed (no GitHub repo on the board)')];
   const accounts = await p.ghAccounts();
-  if (!accounts.length) return [fail('gh is installed but signed in to no account (or GitHub is not reachable)', 'gh auth login')];
+  if (!accounts.length) return [fail('gh is installed but signed in to no account (or GitHub is not reachable); jobs on GitHub repos run as local jobs until it is', 'gh auth login')];
   // The walk takes an account named like the repo's owner on trust; the repo
   // check's ls-remote, run as that account, is what proves it can reach it.
   return [ok(`gh signed in as ${[...new Set(accounts)].join(', ')}`), ...await Promise.all(github.map(async ({ repo, slug }) => {
@@ -258,10 +261,8 @@ export async function checkRepos(p, board, origin, account = accountOf(p, new Ma
       return fail(`${name} is not a git repository`, `git -C ${sh} status`);
     }
     if (!await origin(repo)) {
-      // Worktrees need no remote; only a card that ends in a pull request does.
-      return board.jobs.some(j => j.repoPath === repo && jobRequiresPr(j))
-        ? fail(`${name} has no origin remote; a card on it needs a pull request`, `git -C ${sh} remote add origin <url>`)
-        : na(`${name}: no origin remote (local only)`);
+      // Worktrees need no remote, and its jobs are local: merged on this machine.
+      return na(`${name}: no origin remote (local jobs, merged on this machine)`);
     }
     // null: no origin/HEAD and no local main or master; the board then
     // branches from HEAD, so any branch on the remote will do.
@@ -469,7 +470,8 @@ export function checkSkills(p, board) {
   for (const cli of JOB_AGENTS.filter(c => c === 'claude' || c === 'codex')) {
     const uses = [
       p.billionRuns() && p.billionAgent() === cli && 'Billion runs on it',
-      board.jobs.some(j => jobAgent(j) === cli && jobRequiresPr(j)) && 'a board card that needs a pull request uses it',
+      // A local job opens no pull request, so it needs no ship skill.
+      board.jobs.some(j => jobAgent(j) === cli && jobRequiresPr(j) && !isLocalJob(j)) && 'a board card that needs a pull request uses it',
     ].filter(Boolean);
     const stack = join(p.claudeDir, 'skills', 'gstack');
     const fix = `install gstack (https://github.com/garrytan/gstack), then: ${shellPath(p.exists(stack) ? stack : join(p.claudeDir, 'skills', 'gstack'))}/setup --host ${cli}`;
