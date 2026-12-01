@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { config, sessions, orphans, adoptingOrphans } from '../server/state.js';
-import { dispatchOnce, addJob, updateJob, moveJob, deleteJob, updateSettings, boardSettings, allJobs, jobsPayload, checkPullRequests, checkMergedPullRequests, runScan, relinkSessionToJob, attachmentPath, finishJobForAgent, postJobForAgent, editJobForAgent, releasePushedOrphans, releaseJobHold, noteGithubRemote } from '../server/jobs.js';
+import { dispatchOnce, addJob, updateJob, moveJob, deleteJob, updateSettings, boardSettings, allJobs, jobsPayload, checkPullRequests, checkMergedPullRequests, runScan, relinkSessionToJob, attachmentPath, finishJobForAgent, postJobForAgent, editJobForAgent, releasePushedOrphans, releaseJobHold, noteGithubRemote, isLocalRepo } from '../server/jobs.js';
 import { parseCommand } from '../lib/helpers.js';
 import { buildJobCommand as buildCommand, buildJobPrompt, jobRequiresPr, DEFAULT_PERMISSION_MODE } from '../lib/jobs.js';
 
@@ -2209,22 +2209,19 @@ describe('red team regressions', () => {
 describe('a PR job in a repo with no GitHub remote', () => {
   beforeEach(resetBoard);
 
-  it('says so on the card, and stops once a GitHub remote is added', async () => {
+  it('marks a To do card Local while its repo has no GitHub, and not once it has', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'a007-noremote-'));
     execFileSync('git', ['init', '-q', repo]);
     config.repos.push({ path: repo });
     const { job } = addJob({ title: 'x', repoPath: repo }, noopBroadcast);
     await noteGithubRemote(job, noopBroadcast);
-    expect(jobsPayload().jobs[0].noGithubRemote).toBe(true);
+    expect(jobsPayload().jobs[0]).toMatchObject({ local: true, localReason: 'no-remote' });
 
-    // A card that needs no pull request is not told.
-    updateJob(job.id, { requiresPr: false }, noopBroadcast);
-    expect(jobsPayload().jobs[0].noGithubRemote).toBe(false);
-    updateJob(job.id, { requiresPr: true }, noopBroadcast);
-
+    // GitHub with gh signed in: a PR job again. The detector is injected so the
+    // test never asks this machine's gh.
     execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git']);
-    await noteGithubRemote(job, noopBroadcast);
-    expect(jobsPayload().jobs[0].noGithubRemote).toBe(false);
+    await noteGithubRemote(job, noopBroadcast, { detect: (path) => isLocalRepo(path, { signIn: async () => 'signed-in' }) });
+    expect(jobsPayload().jobs[0].local).toBe(false);
     rmSync(repo, { recursive: true, force: true });
   });
 

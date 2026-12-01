@@ -185,6 +185,7 @@ export const READ_JOB_TOOL = {
   description:
     'Read one card on the Agent 007 job board in full, including the detail the '
     + 'job agent is given, its branch and pull request, and any error the board hit. '
+    + 'For a local job (no GitHub) in Review it also shows the branch, its commits ahead of the base and a diff stat. '
     + 'Use this when the user asks what a card says or how it is going. Ids come '
     + 'from list_jobs.',
   inputSchema: {
@@ -271,7 +272,8 @@ export const FINISH_JOB_TOOL = {
     + 'moves its card to Review. Only for an agent the board dispatched, and only '
     + 'once the work is done. If the job requires a pull request, run your ship skill (/ship, or $ship in Codex) first, '
     + 'wait for it to open the PR, and pass its URL as pr_url. If it does not, pass '
-    + 'a summary of what you did or found — that is what the reviewer reads.',
+    + 'a summary of what you did or found — that is what the reviewer reads. A local job '
+    + '(your prompt says so) passes a summary only, with everything committed on its branch and nothing pushed.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -363,13 +365,15 @@ export const ADD_REPO_TOOL = {
   name: 'add_repo',
   description:
     'Add a git repository to the Agent 007 board, so job cards can be posted in it '
-    + 'and it shows in the owner\'s left panel. Use it after creating a new '
-    + 'project\'s repo (with its remote and a pushed main). Adding one already '
-    + 'on the board does nothing.',
+    + 'and it shows in the owner\'s left panel. With create: true it first makes a new '
+    + 'local repo there (the folder must be absent or empty): git init on main, a README '
+    + 'and a first commit, no remote. Its jobs are local until it gets a GitHub remote. '
+    + 'Adding one already on the board does nothing.',
   inputSchema: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Absolute path to the repository on this machine (~/ is allowed).' },
+      create: { type: 'boolean', description: 'Make a new local repo at path first (main, a README, a first commit).' },
     },
     required: ['path'],
     additionalProperties: false,
@@ -382,7 +386,8 @@ export const CLOSE_JOB_TOOL = {
     'Close one of your own cards, finished one way or the other. On a card in '
     + 'Review it is your verdict on the work: accept: true files a card with no '
     + 'pull request as Done (a card with a PR is filed away when you merge the PR, '
-    + 'or close it to drop the work); accept: false sends it back to To do with '
+    + 'or close it to drop the work; a local job is merged with merge_job, and accept '
+    + 'files it without merging); accept: false sends it back to To do with '
     + 'your note added to its detail, for a fresh worker to redo (if it had a pull '
     + 'request, close that one afterwards); either way its worker is closed. On a '
     + 'card still in To do (a schedule whose date has passed or is no longer '
@@ -680,6 +685,27 @@ export const SET_NEXT_WAKE_TOOL = {
   },
 };
 
+// Billion's: a local job (no GitHub) has no pull request, so the board merges
+// its branch here (server/jobs.js mergeLocalJob).
+export const MERGE_JOB_TOOL = {
+  name: 'merge_job',
+  description:
+    'Merge one of your local cards (no GitHub: no pull request) that is in Review: its branch is '
+    + 'squashed onto its base in the owner\'s checkout, as one commit with the card\'s title as the message, '
+    + 'and the card is filed as Done. Read its summary and `git -C <repo> diff <base>...<branch>` first '
+    + '(read_job names both). It refuses and changes nothing when the branch conflicts with the base, the '
+    + 'card\'s worktree has uncommitted changes, or the owner\'s checkout has uncommitted changes or is on '
+    + 'another branch; it never stashes, resets or forces. On a conflict, send the card back with close_job.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', description: 'The card id, as list_jobs reports it.' },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+};
+
 // Billion's: it merges with `gh pr merge` itself, so this is the check it runs
 // first (server/merge-check.js, issue #192).
 export const MERGE_CHECK_TOOL = {
@@ -705,7 +731,7 @@ export const MERGE_CHECK_TOOL = {
 
 export const TOOLS = [POST_JOB_TOOL, LIST_JOBS_TOOL, READ_JOB_TOOL, EDIT_JOB_TOOL, FINISH_JOB_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WITHDRAW_MESSAGE_TOOL];
 const BILLION_TOOLS = [BILLION_READY_TOOL, ADD_REPO_TOOL, CLOSE_JOB_TOOL, ANSWER_PERMISSION_TOOL, READ_APPROVAL_TOOL, NOTIFY_OWNER_TOOL,
-  LIST_ROUND_QUEUE_TOOL, DROP_QUEUED_TOOL, SET_ROUND_BRIEF_TOOL, SET_STATUS_TOOL, TELL_OWNER_TOOL, RESOLVE_QUESTION_TOOL, REOPEN_QUESTION_TOOL, READ_AGENT_SCREEN_TOOL, RESPAWN_AGENT_TOOL, SET_NEXT_WAKE_TOOL, MERGE_CHECK_TOOL];
+  LIST_ROUND_QUEUE_TOOL, DROP_QUEUED_TOOL, SET_ROUND_BRIEF_TOOL, SET_STATUS_TOOL, TELL_OWNER_TOOL, RESOLVE_QUESTION_TOOL, REOPEN_QUESTION_TOOL, READ_AGENT_SCREEN_TOOL, RESPAWN_AGENT_TOOL, SET_NEXT_WAKE_TOOL, MERGE_CHECK_TOOL, MERGE_JOB_TOOL];
 
 // `models` is { claude: [...], codex: [...] } as server/models.js last found them.
 // The agent field also says which CLI the caller runs on, the default it falls to.
@@ -736,6 +762,8 @@ const toolText = (text, isError = false) => ({ content: [{ type: 'text', text }]
 // loopback, so that is the reader's clock too). The stored value is ISO; an
 // agent reporting "next 2026-09-04T09:00:00.000Z" to a person is making them do
 // the conversion.
+// Why a job is local, in words (server/jobs.js isLocalRepo).
+const LOCAL_REASONS = { 'no-remote': 'its repo has no remote', 'not-github': 'its remote is not on GitHub', 'gh-signed-out': 'gh is not signed in on this machine' };
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : null);
 
 // The cron and its next firing, built once: four builders used to spell this
@@ -764,7 +792,62 @@ function summaryLine(job) {
   // So an agent can tell its own cards apart without a read_job per card.
   if (job.postedByAgent) bits.push(`posted by ${job.postedByAgent}`);
   if (job.prUrl) bits.push(job.prUrl);
+  // No GitHub: merged here with merge_job rather than through a PR.
+  if (job.local) bits.push(job.requiresPr === false ? 'local' : `local, merges into ${job.baseBranch || 'its base'} here`);
   return `  ${job.id}  ${job.title}\n    ${bits.filter(Boolean).join(' · ')}`;
+}
+
+// read_job's reply, from the card readJob returned.
+function readJobText(result) {
+  if (result.error) return toolText(result.error, true);
+  const job = result.job;
+  const lines = [
+    `${job.title}`,
+    `id: ${job.id}`,
+    `column: ${STATE_LABELS[job.state] || job.state}${job.status ? ` (${job.status})` : ''}`,
+    `repo: ${job.repo}`,
+    // Only when it is not the default, the way the card's chip works.
+    job.agent === 'codex' ? 'runs on: codex' : null,
+    `model: ${job.model || 'CLI default'}`,
+    job.skills ? `skill families: ${job.skills.join(', ')}` : null,
+    job.type === 'scheduled'
+      ? `schedule: ${scheduleText(job, ' — next ')}`
+        + `${job.runCount ? ` — posted ${job.runCount} run(s), last ${when(job.lastRunAt)}` : ''}`
+        + `${job.requiresPr ? ', each run opens a pull request' : ''}`
+        + `${job.lastSkipReason ? ` — last held off: ${job.lastSkipReason}` : ''}`
+      : `schedule: runs once${job.runAt ? `, starting ${when(job.runAt)}` : ''}${job.requiresPr ? '' : ', no pull request'}`
+        + `${job.scheduleId ? ` (a run of schedule ${job.scheduleId})` : ''}`,
+    job.scheduleStatus ? `schedule status: ${JSON.stringify(job.scheduleStatus)}` : null,
+    `posted: ${when(job.postedAt)}`
+      + `${job.postedByName ? ` by ${job.postedByName}` : ''}`
+      + `${job.postedByAgent ? ` (typed by ${job.postedByAgent})` : ''}`,
+    job.agentName ? `agent: ${job.agentName}, started ${when(job.startedAt)}` : null,
+    job.branchName ? `branch: ${job.branchName}${job.local && job.baseBranch ? ` (local job: merged into ${job.baseBranch} here with merge_job, no pull request)` : ''}` : null,
+    job.local && !job.branchName ? `local job: no GitHub${job.localReason ? ` (${LOCAL_REASONS[job.localReason] || job.localReason})` : ''}, so it ends without a pull request` : null,
+    job.mergeCommit ? `merged into ${job.baseBranch || 'its base'} as ${job.mergeCommit}${job.localMergedAt ? ` ${when(job.localMergedAt)}` : ''}` : null,
+    ...(job.localDiff ? [
+      `${job.localDiff.ahead} commit(s) ahead of ${job.localDiff.base}; review with: git diff ${job.localDiff.base}...${job.localDiff.branch}`,
+      ...job.localDiff.commits.map(c => `  ${c}`),
+      job.localDiff.stat ? `diff stat:\n${job.localDiff.stat}` : null,
+    ] : []),
+    job.prUrl ? `pull request: ${job.prUrl}${job.prMergedAt ? ` (merged ${when(job.prMergedAt)})` : job.prClosedAt ? ` (closed without merging ${when(job.prClosedAt)})` : ''}` : null,
+    job.resultSummary ? `result: ${job.resultSummary}` : null,
+    job.attachments.length ? `attachments: ${job.attachments.join(', ')}` : null,
+    // Whoever last changed the text, so a card an agent rewrote never reads
+    // as if the person who queued it wrote what is there now.
+    job.editedByAgent ? `edited by ${job.editedByAgent}${job.editedAt ? ` on ${when(job.editedAt)}` : ''}` : null,
+    // Surfaced, not swallowed: a card that failed to dispatch looks identical
+    // to one waiting its turn unless the reason is said out loud.
+    job.archivedReason ? `archived: ${job.archivedReason}` : null,
+    job.lastError ? `last error: ${job.lastError}` : null,
+    job.prCheckError ? `pull request check: ${job.prCheckError}` : null,
+    // Kept in step by hand with editableInPlace in server/jobs.js and with
+    // EDIT_JOB_TOOL's description above: three statements of one rule.
+    job.state === 'todo' ? null : 'This card has left To do, so edit_job can no longer change it.',
+    '',
+    job.detail || '(no detail on this card)',
+  ];
+  return toolText(lines.filter(line => line !== null).join('\n'));
 }
 
 const CALLS = {
@@ -829,50 +912,11 @@ const CALLS = {
     return toolText(`${head}\n\n${groups.join('\n\n')}${archive}`);
   },
 
+  // The server's readJob is async (a local job's branch is read off git);
+  // a plain value is answered as it comes.
   [READ_JOB_TOOL.name]: (args, ctx) => {
     const result = ctx.readJob(args.id);
-    if (result.error) return toolText(result.error, true);
-    const job = result.job;
-    const lines = [
-      `${job.title}`,
-      `id: ${job.id}`,
-      `column: ${STATE_LABELS[job.state] || job.state}${job.status ? ` (${job.status})` : ''}`,
-      `repo: ${job.repo}`,
-      // Only when it is not the default, the way the card's chip works.
-      job.agent === 'codex' ? 'runs on: codex' : null,
-      `model: ${job.model || 'CLI default'}`,
-      job.skills ? `skill families: ${job.skills.join(', ')}` : null,
-      job.type === 'scheduled'
-        ? `schedule: ${scheduleText(job, ' — next ')}`
-          + `${job.runCount ? ` — posted ${job.runCount} run(s), last ${when(job.lastRunAt)}` : ''}`
-          + `${job.requiresPr ? ', each run opens a pull request' : ''}`
-          + `${job.lastSkipReason ? ` — last held off: ${job.lastSkipReason}` : ''}`
-        : `schedule: runs once${job.runAt ? `, starting ${when(job.runAt)}` : ''}${job.requiresPr ? '' : ', no pull request'}`
-          + `${job.scheduleId ? ` (a run of schedule ${job.scheduleId})` : ''}`,
-      job.scheduleStatus ? `schedule status: ${JSON.stringify(job.scheduleStatus)}` : null,
-      `posted: ${when(job.postedAt)}`
-        + `${job.postedByName ? ` by ${job.postedByName}` : ''}`
-        + `${job.postedByAgent ? ` (typed by ${job.postedByAgent})` : ''}`,
-      job.agentName ? `agent: ${job.agentName}, started ${when(job.startedAt)}` : null,
-      job.branchName ? `branch: ${job.branchName}` : null,
-      job.prUrl ? `pull request: ${job.prUrl}${job.prMergedAt ? ` (merged ${when(job.prMergedAt)})` : job.prClosedAt ? ` (closed without merging ${when(job.prClosedAt)})` : ''}` : null,
-      job.resultSummary ? `result: ${job.resultSummary}` : null,
-      job.attachments.length ? `attachments: ${job.attachments.join(', ')}` : null,
-      // Whoever last changed the text, so a card an agent rewrote never reads
-      // as if the person who queued it wrote what is there now.
-      job.editedByAgent ? `edited by ${job.editedByAgent}${job.editedAt ? ` on ${when(job.editedAt)}` : ''}` : null,
-      // Surfaced, not swallowed: a card that failed to dispatch looks identical
-      // to one waiting its turn unless the reason is said out loud.
-      job.archivedReason ? `archived: ${job.archivedReason}` : null,
-      job.lastError ? `last error: ${job.lastError}` : null,
-      job.prCheckError ? `pull request check: ${job.prCheckError}` : null,
-      // Kept in step by hand with editableInPlace in server/jobs.js and with
-      // EDIT_JOB_TOOL's description above: three statements of one rule.
-      job.state === 'todo' ? null : 'This card has left To do, so edit_job can no longer change it.',
-      '',
-      job.detail || '(no detail on this card)',
-    ];
-    return toolText(lines.filter(line => line !== null).join('\n'));
+    return typeof result?.then === 'function' ? result.then(readJobText) : readJobText(result);
   },
 
   [EDIT_JOB_TOOL.name]: (args, ctx) => {
@@ -914,9 +958,16 @@ const CALLS = {
   },
 
   [ADD_REPO_TOOL.name]: async (args, ctx) => {
-    const result = await ctx.addRepo(args.path);
+    const result = await ctx.addRepo(args.path, { create: args.create === true });
     if (result.error) return toolText(result.error, true);
-    return toolText(`${result.path} is on the board as "${result.slug}". post_job can use it now.`);
+    return toolText(`${result.created ? `Created a local repo at ${result.path} (main, README, first commit; no remote). ` : ''}`
+      + `${result.path} is on the board as "${result.slug}". post_job can use it now.`);
+  },
+
+  [MERGE_JOB_TOOL.name]: async (args, ctx) => {
+    const result = ctx.mergeJob ? await ctx.mergeJob({ id: args.id }) : { error: 'Only Billion merges cards.' };
+    if (result.error) return toolText(result.error, true);
+    return toolText(`"${result.job.title}" is merged into ${result.base} as ${result.commit} (${result.ahead} commit(s) squashed) and filed as Done; its worker is closed.`);
   },
 
   [CLOSE_JOB_TOOL.name]: async (args, ctx) => {

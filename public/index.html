@@ -175,7 +175,7 @@
               <button class="job-run-now" id="btn-dispatch-now" title="Scan the board now instead of waiting for the next interval">Run now</button>
               <span class="job-dispatcher-status" id="job-dispatcher-status"></span>
             </span>
-            <button class="job-finished-btn" id="btn-finished-jobs" aria-pressed="false" title="Jobs whose pull request merged or was closed, or that were marked done. They leave the board but are kept here.">View finished jobs</button>
+            <button class="job-finished-btn" id="btn-finished-jobs" aria-pressed="false" title="Jobs whose pull request or local branch merged, whose pull request was closed, or that were marked done. They leave the board but are kept here.">View finished jobs</button>
             <label class="job-cap-label" title="Maximum agents the board will run at once per repository">
               max/repo
               <input type="number" id="job-max-per-repo" min="1" max="10" step="1">
@@ -232,7 +232,7 @@
                   <option value="plan" data-claude-only>plan — read-only</option>
                 </select>
               </label>
-              <label id="job-pr-field" title="Whether the work ends in a pull request. Choose Not required for research, investigations or chores that change no code: the agent reports a summary instead. On a schedule this is what each run gets, and it starts at Not required."><span class="job-form-label">Pull request</span>
+              <label id="job-pr-field" title="Whether the work ends in a pull request. Choose Not required for research, investigations or chores that change no code: the agent reports a summary instead. On a schedule this is what each run gets, and it starts at Not required. In a repo with no GitHub, Required means the branch is reviewed and merged on this machine instead."><span class="job-form-label">Pull request</span>
                 <select id="job-requires-pr">
                   <option value="yes">Required</option>
                   <option value="no">Not required</option>

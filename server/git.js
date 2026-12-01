@@ -1,7 +1,7 @@
 // Git operations — exec, worktree management, file tree scanning, diffs
 
 import { execFile as execFileCb } from 'child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, statSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'fs';
 import { rm } from 'fs/promises';
 import { mkdirSync } from 'fs';
 import { basename, isAbsolute, join, resolve, sep } from 'path';
@@ -46,6 +46,7 @@ export function gitExec(args, opts = {}) {
     execFileCb('git', [...GIT_SAFE_ARGS, ...args], { timeout, maxBuffer: opts.maxBuffer || 1024 * 1024, cwd, env }, (err, stdout, stderr) => {
       if (err) {
         err.stderr = stderr;
+        err.stdout = stdout;   // merge-tree reports its conflicts there, with exit 1
         reject(err);
       } else {
         resolve(stdout);
@@ -181,6 +182,221 @@ async function resolveStartPoint(repoPath, explicit) {
   return { ref: null };
 }
 
+// --- Local jobs ---
+//
+// A job whose repo has no GitHub (server/jobs.js isLocalRepo) never pushes and
+// never opens a pull request: its worker commits on its branch, and the branch
+// is squash-merged into the base here, in the owner's checkout (merge_job).
+
+// A local job's base: the repo's own default branch, never a remote's, since
+// nothing is fetched. origin's default by name when there is a local branch of
+// it, else main or master, else the branch the checkout has out. null for a
+// repo with no commits.
+export async function localBaseBranch(repoPath) {
+  const has = async (b) => {
+    try { await gitExec(['-C', repoPath, 'rev-parse', '--verify', '--quiet', `refs/heads/${b}^{commit}`]); return true; } catch { return false; }
+  };
+  let named = null;
+  try { named = (await gitExec(['-C', repoPath, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])).trim().replace(/^origin\//, ''); } catch {}
+  for (const b of [named, 'main', 'master']) if (b && !b.startsWith('-') && await has(b)) return b;
+  const head = await currentBranch(repoPath);
+  return head && !head.startsWith('-') && await has(head) ? head : null;
+}
+
+// The branch a checkout has out, or null (detached, or not a repo).
+export async function currentBranch(dir) {
+  try { return (await gitExec(['-C', dir, 'symbolic-ref', '--short', '-q', 'HEAD'])).trim() || null; } catch { return null; }
+}
+
+// Paths with changes not committed in a checkout: tracked ones, and new files
+// unless untracked is false (.gitignore'd ones never count). null when git
+// cannot say, which every caller treats as "not clean".
+export async function uncommittedFiles(dir, { untracked = true } = {}) {
+  try {
+    const out = await gitExec(['-C', dir, 'status', '--porcelain=v1', '-z', `--untracked-files=${untracked ? 'normal' : 'no'}`]);
+    const parts = out.split('\0');
+    const files = [];
+    for (let i = 0; i < parts.length; i++) {
+      const entry = parts[i];
+      if (!entry) continue;
+      files.push(entry.slice(3));
+      if (entry[0] === 'R' || entry[0] === 'C') i++;   // -z puts a rename's old path next
+    }
+    return files;
+  } catch { return null; }
+}
+
+const listFiles = (files, max = 5) => (files.length > max ? `${files.slice(0, max).join(', ')} and ${files.length - max} more` : files.join(', '));
+
+// A local branch against its base, for the card and read_job: how many commits
+// it is ahead, their subjects (newest first, up to 30), the diff stat and its
+// totals. null when either branch is missing or git fails.
+export async function localBranchDiff({ repoPath, base, branch }) {
+  if (!repoPath || !base || !branch || base.startsWith('-') || branch.startsWith('-')) return null;
+  const run = (args) => gitExec(['-C', repoPath, ...args]);
+  try {
+    const range = `refs/heads/${base}..refs/heads/${branch}`;
+    const ahead = parseInt((await run(['rev-list', '--count', range])).trim(), 10);
+    const commits = (await run(['log', '--oneline', '--no-decorate', '--no-color', '-n', '30', range])).split('\n').filter(Boolean);
+    const three = `refs/heads/${base}...refs/heads/${branch}`;
+    const lines = (await run(['diff', '--stat=100', '--no-color', three])).trimEnd().split('\n').filter(Boolean);
+    const short = (await run(['diff', '--shortstat', three])).trim();
+    const num = (re) => Number((re.exec(short) || [])[1] || 0);
+    return {
+      base, branch,
+      ahead: Number.isFinite(ahead) ? ahead : 0,
+      commits,
+      stat: (lines.length > 60 ? [...lines.slice(0, 59), `… and ${lines.length - 60} more files`, lines.at(-1)] : lines).join('\n'),
+      files: num(/(\d+) files? changed/),
+      insertions: num(/(\d+) insertions?\(\+\)/),
+      deletions: num(/(\d+) deletions?\(-\)/),
+    };
+  } catch { return null; }
+}
+
+// Fallback identity for a commit the board makes in a repo with no user.name
+// or user.email set anywhere, so the merge is not refused for that alone.
+async function commitIdentityEnv(repoPath) {
+  const cfg = async (key) => { try { return (await gitExec(['-C', repoPath, 'config', key])).trim(); } catch { return ''; } };
+  const env = {};
+  if (!await cfg('user.name')) Object.assign(env, { GIT_AUTHOR_NAME: 'Agent 007', GIT_COMMITTER_NAME: 'Agent 007' });
+  if (!await cfg('user.email')) Object.assign(env, { GIT_AUTHOR_EMAIL: 'agent-007@localhost', GIT_COMMITTER_EMAIL: 'agent-007@localhost' });
+  return env;
+}
+
+// A local job's branch squashed onto its base in the owner's checkout (the
+// repo's own folder), as one commit with `message` as its subject.
+//
+// It refuses, and changes nothing, when: the base or the branch is gone; the
+// job's worktree has changes not committed (new files included: only what is
+// committed is merged); the branch has nothing the base lacks; the branch
+// conflicts with the base; the owner's checkout is on another branch, has
+// tracked changes not committed, or is in the middle of a merge. Never
+// stashes, resets, discards or forces: the commit is built off to the side
+// (merge-tree, commit-tree) and the checkout only fast-forwards to it, which
+// git itself refuses if the base moved meanwhile or a file is in the way.
+//
+// The merge and the checkout run no program a worker could have set up: a
+// worker can write the repo's own .git/config, and a custom merge driver or
+// filter named there (picked by the branch's .gitattributes) would run as the
+// server. So any merge driver or filter set in the repo's own config (local
+// or worktree scope; the owner's global and system config are theirs) refuses.
+// body: a string, or (ahead) => string for the commit's second paragraph.
+// Returns { commit, short, ahead, base, tip } or { error }.
+export async function mergeLocalBranch({ repoPath, base, branch, worktreePath, message, body }) {
+  const nothing = 'Nothing was merged.';
+  if (!base || !branch || base.startsWith('-') || branch.startsWith('-')) return { error: `This job has no branch to merge. ${nothing}` };
+  const at = async (ref, cwd = repoPath) => {
+    try { return (await gitExec(['-C', cwd, 'rev-parse', '--verify', '--quiet', ref])).trim() || null; } catch { return null; }
+  };
+  const baseTip = await at(`refs/heads/${base}^{commit}`);
+  const tip = await at(`refs/heads/${branch}^{commit}`);
+  if (!baseTip) return { error: `The base branch ${base} is gone from ${repoPath}. ${nothing}` };
+  if (!tip) return { error: `The job's branch ${branch} is gone from ${repoPath}. ${nothing}` };
+
+  if (worktreePath && existsSync(worktreePath)) {
+    const dirty = await uncommittedFiles(worktreePath);
+    if (dirty === null) return { error: `git could not read the job's worktree at ${worktreePath}. ${nothing}` };
+    if (dirty.length) {
+      return { error: `The job's worktree has changes that are not committed (${listFiles(dirty)}). ${nothing} Send it back (close_job accept: false) so a worker commits or drops them.` };
+    }
+    // The worktree's HEAD is the work; a branch ref behind it would merge less.
+    if (await at('HEAD', worktreePath) !== tip) {
+      return { error: `The job's worktree is not at the tip of ${branch} (a detached HEAD, or commits on another branch). ${nothing} Send it back so a worker puts its commits on ${branch}.` };
+    }
+  }
+
+  let ahead = 0;
+  try { ahead = parseInt((await gitExec(['-C', repoPath, 'rev-list', '--count', `${baseTip}..${tip}`])).trim(), 10) || 0; } catch {}
+  if (!ahead) return { error: `${branch} has no commits that ${base} lacks. ${nothing} If that is the right result, close_job accept: true files it.` };
+
+  const programs = await repoMergePrograms(repoPath);
+  if (programs === null) return { error: `git could not read ${repoPath}'s config. ${nothing}` };
+  if (programs.length) {
+    return { error: `The repo's own git config sets ${listFiles(programs)}, which a merge would run. ${nothing} Ask the owner to check those settings in ${repoPath}/.git/config (a worker can write that file) and merge by hand.` };
+  }
+
+  let tree;
+  try {
+    tree = (await gitExec(['-C', repoPath, 'merge-tree', '--write-tree', '--name-only', '--no-messages', baseTip, tip])).split('\n')[0].trim();
+  } catch (err) {
+    if (/usage: git merge-tree|unknown option.*write-tree/i.test(String(err.stderr || ''))) {
+      return { error: `merge_job needs Git 2.38 or later (git merge-tree --write-tree), and this machine's git is older. ${nothing} Update git, or merge ${branch} into ${base} by hand.` };
+    }
+    if (err.code === 1 && err.stdout) {
+      const files = [...new Set(String(err.stdout).split('\n').slice(1).map(l => l.trim()).filter(Boolean))];
+      return { error: `${branch} conflicts with ${base} (${base} has moved on since the job began) in ${listFiles(files, 8)}. ${nothing} Send it back (close_job accept: false) asking for the work on top of the current ${base}, with the conflicts resolved.`, conflict: files };
+    }
+    return { error: `git could not merge it: ${String(err.stderr || err.message).trim().slice(0, 300)}. ${nothing}` };
+  }
+  if (tree === await at(`${baseTip}^{tree}`)) return { error: `${base} already has every change on ${branch}. ${nothing} close_job accept: true files it.` };
+
+  // The owner's checkout: it fast-forwards with its files, so it must have the
+  // base out and nothing of the owner's in the way.
+  const head = await currentBranch(repoPath);
+  if (head !== base) {
+    return { error: `The checkout at ${repoPath} is on ${head || 'a detached HEAD'}, not ${base}. ${nothing} Ask the owner to check out ${base} there first; never switch it yourself.` };
+  }
+  const dirty = await uncommittedFiles(repoPath, { untracked: false });
+  if (dirty === null) return { error: `git could not read the checkout at ${repoPath}. ${nothing}` };
+  if (dirty.length) {
+    return { error: `The checkout at ${repoPath} has ${base} out with changes that are not committed (${listFiles(dirty)}). ${nothing} Ask the owner to commit or put those aside first; never discard them yourself.` };
+  }
+  for (const marker of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
+    if (await at(marker)) return { error: `The checkout at ${repoPath} is in the middle of a ${marker.split('_')[0].toLowerCase().replace('cherry', 'cherry-pick')}. ${nothing} Ask the owner to finish or abort it first.` };
+  }
+
+  let commit;
+  try {
+    const args = ['-C', repoPath, 'commit-tree', tree, '-p', baseTip, '-m', message];
+    const text = typeof body === 'function' ? body(ahead) : body;
+    if (text) args.push('-m', text);
+    commit = (await gitExec(args, { env: await commitIdentityEnv(repoPath) })).trim();
+  } catch (err) {
+    return { error: `git could not make the merge commit: ${String(err.stderr || err.message).trim().slice(0, 300)}. ${nothing}` };
+  }
+  try {
+    await gitExec(['-C', repoPath, 'merge', '--ff-only', '--quiet', commit], { timeout: GIT_USER_TIMEOUT });
+  } catch (err) {
+    return { error: `${base} could not be moved to the merge (it may have moved meanwhile, or a new file in ${repoPath} is in the way): ${String(err.stderr || err.message).trim().slice(0, 300)}. ${nothing} Try merge_job again.` };
+  }
+  return { commit, short: commit.slice(0, 7), ahead, base, tip };
+}
+
+// Merge drivers and filters set in the repo's own config (local or worktree
+// scope), as "merge.x.driver" names; null when git cannot read the config.
+async function repoMergePrograms(repoPath) {
+  try {
+    const out = await gitExec(['-C', repoPath, 'config', '--show-scope', '--get-regexp', '^(merge\\..+\\.driver|filter\\..+\\.(clean|smudge|process))$']);
+    return out.split('\n').filter(Boolean).map(line => line.split(/\s+/))
+      .filter(([scope]) => scope === 'local' || scope === 'worktree').map(([, key]) => key);
+  } catch (err) {
+    return err.code === 1 ? [] : null;   // exit 1: no such setting
+  }
+}
+
+// A brand-new local repo for add_repo's create: the folder (absent or empty),
+// `git init` on main, a README and a first commit. No remote: one is added
+// only if the owner wants the project on GitHub.
+export async function createLocalRepo(repoPath) {
+  if (!repoPath || typeof repoPath !== 'string' || !isAbsolute(repoPath)) return { error: 'Path must be absolute' };
+  if (existsSync(repoPath)) {
+    let entries;
+    try { entries = readdirSync(repoPath); } catch { return { error: `${repoPath} exists and is not a folder` }; }
+    if (entries.length) return { error: `${repoPath} already exists and is not empty. To put an existing repo on the board, call add_repo without create.` };
+  }
+  try {
+    mkdirSync(repoPath, { recursive: true });
+    await gitExec(['init', '--quiet', '-b', 'main', repoPath]);
+    writeFileSync(join(repoPath, 'README.md'), `# ${basename(repoPath)}\n`);
+    await gitExec(['-C', repoPath, 'add', 'README.md']);
+    await gitExec(['-C', repoPath, 'commit', '--quiet', '-m', 'Initial commit'], { env: await commitIdentityEnv(repoPath) });
+  } catch (err) {
+    return { error: `Could not create the repo at ${repoPath}: ${String(err.stderr || err.message).trim().slice(0, 300)}` };
+  }
+  return { ok: true, path: repoPath };
+}
+
 // The `${gitUser}` half of every branch this app creates, e.g. `bill/vesper`.
 // Falls back to `agent` when the repo has no user.name configured.
 async function branchPrefix(repoPath) {
@@ -302,7 +518,9 @@ export async function inWorktreeAddTurn(repoPath, fn) {
 //
 // `customBranch` never retries — the user asked for that specific name, so a
 // collision is an error to report, not a cue to silently pick something else.
-export async function createWorktree(repoPath, agentName, customBranch, { suffixOnCollision = false, startPoint = null } = {}) {
+// local: a local job's (server/jobs.js isLocalRepo). Its repo has no GitHub
+// remote to collide with and nothing it pushes to, so no remote is asked.
+export async function createWorktree(repoPath, agentName, customBranch, { suffixOnCollision = false, startPoint = null, local = false } = {}) {
   const dirName = repoDirName(repoPath);
   const gitUser = await branchPrefix(repoPath);
   const worktreePath = join(WORKTREE_DIR, dirName, agentName);
@@ -338,7 +556,7 @@ export async function createWorktree(repoPath, agentName, customBranch, { suffix
     // branch, so a collision is something to report, not to silently rename.
     if (suffixOnCollision) {
       const MAX_TRIES = 10;
-      const remote = await remoteBranchNames(repoPath);
+      const remote = local ? new Set() : await remoteBranchNames(repoPath);
       for (let n = 0; n < MAX_TRIES; n++) {
         const candidate = n === 0 && remote !== null ? customBranch : `${customBranch}-${randomUUID()}`;
         // Skip names already taken on the remote, not just locally.
@@ -460,7 +678,13 @@ export async function commitsNotInBase({ repoPath, branchName, worktreePath }, {
     n = await ahead();
     if (n <= 0) return n;
   }
-  return await filesLanded(repoPath, baseRef, branchRef) ? 0 : n;
+  if (await filesLanded(repoPath, baseRef, branchRef)) return 0;
+  // A local job is squash-merged into the LOCAL base (mergeLocalBranch), which
+  // origin/<base> lacks when the repo has a remote but gh is signed out.
+  // Content on this machine's base is not lost either.
+  const localBase = `refs/heads/${base}`;
+  if (baseRef !== localBase && await sha(localBase) && await filesLanded(repoPath, localBase, branchRef)) return 0;
+  return n;
 }
 
 // One fetch of origin/<base> per repo at a time, shared by every caller in
@@ -523,7 +747,12 @@ function parseRaw(out, all = false) {
 // are still protected; only the status check is skipped.
 // force: the owner was told the lot will be lost (removing a repo), so nothing
 // is kept: no status check, no unpushed check, a broken worktree deleted too.
-export async function removeWorktree(session, { discardChanges = false, force = false } = {}) {
+// landed: { tip } from a local job merge_job just merged (server/jobs.js
+// mergeLocalJob). Its commits are on the base as a squash, which the
+// unpushed test cannot always see (a base it does not know by name, or a file
+// both sides changed), so it counts as pushed while the branch and the
+// worktree's HEAD are still exactly that tip.
+export async function removeWorktree(session, { discardChanges = false, force = false, landed = null } = {}) {
   if (!session.worktreePath || !session.repoPath) return { orphaned: false };
   if (!existsSync(join(session.worktreePath, '.git'))) {
     if (!existsSync(session.worktreePath)) return { orphaned: false };
@@ -534,7 +763,7 @@ export async function removeWorktree(session, { discardChanges = false, force = 
     if (!force) {
       const risk = await worktreeRisk(session);
       if (risk.uncommitted && !discardChanges) reason = 'uncommitted';
-      else if (risk.unpushed) reason = 'unpushed';
+      else if (risk.unpushed && !await stillAt(session, landed?.tip)) reason = 'unpushed';
     }
     if (reason) return { orphaned: true, reason };
     if (!await discardWorktree(session.repoPath, session.worktreePath)) return { orphaned: true, reason: 'cleanup-failed' };
@@ -544,6 +773,17 @@ export async function removeWorktree(session, { discardChanges = false, force = 
     console.error('Worktree cleanup error:', err.message);
     return { orphaned: true, reason: 'cleanup-failed' };
   }
+}
+
+// The branch and the worktree's HEAD both still at `tip` (nothing committed
+// since): only a definite yes is true.
+async function stillAt({ repoPath, worktreePath, branchName }, tip) {
+  if (!tip || !branchName || branchName.startsWith('-')) return false;
+  try {
+    const branch = (await gitExec(['-C', repoPath, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`])).trim();
+    const head = (await gitExec(['-C', worktreePath, 'rev-parse', 'HEAD'])).trim();
+    return branch === tip && head === tip;
+  } catch { return false; }
 }
 
 // Delete a worktree the caller has already decided to throw away, and drop

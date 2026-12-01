@@ -338,21 +338,55 @@ describe('live status badge', () => {
   });
 });
 
-describe('a repo with no GitHub remote', () => {
-  it('says on the card that the job cannot open its pull request', () => {
-    handleJobsList({ jobs: [JOB({ noGithubRemote: true })], settings: {} });
-    expect(document.querySelector('.job-card .job-card-error').textContent).toMatch(/no GitHub remote, so the job can't open a pull request/);
-    handleJobsList({ jobs: [JOB()], settings: {} });
-    expect(document.querySelector('.job-card .job-card-error')).toBeNull();
+describe('a local job (no GitHub)', () => {
+  const REVIEW = JOB({
+    state: 'review', local: true, localReason: 'no-remote', baseBranch: 'main', branchName: 'demo/scale-recipes',
+    localDiff: { ahead: 3, files: 4, insertions: 86, deletions: 9 },
   });
 
-  it('says so too when its CLI has no ship skill, naming the CLI and gstack', () => {
+  it('wears a Local tag saying why, and no "can\'t open a pull request" error', () => {
+    handleJobsList({ jobs: [JOB({ local: true, localReason: 'gh-signed-out', noGithubRemote: true })], settings: {} });
+    const tag = document.querySelector('.job-card .job-card-local');
+    expect(tag.textContent).toBe('Local');
+    expect(tag.title).toMatch(/gh is not signed in on this machine/);
+    expect(document.querySelector('.job-card .job-card-error')).toBeNull();
+    handleJobsList({ jobs: [JOB()], settings: {} });
+    expect(document.querySelector('.job-card .job-card-local')).toBeNull();
+  });
+
+  it('shows its branch against the base in Review, and a Merge button that sends job-merge', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    send.mockClear();
+    handleJobsList({ jobs: [REVIEW], settings: {} });
+    expect(document.querySelector('.job-card .job-card-branch-diff').textContent).toBe('3 commits \u00b7 +86 \u22129 \u00b7 4 files');
+    expect(document.querySelector('.job-card .job-card-pr')).toBeNull();
+    const merge = [...document.querySelectorAll('.job-card .job-card-btn')].find(b => b.textContent === 'Merge into main');
+    merge.click();
+    expect(send).toHaveBeenCalledWith({ type: 'job-merge', jobId: 'job-1' });
+    confirm.mockRestore();
+  });
+
+  it('offers no Merge on a GitHub card or a local card with no pull request to make', () => {
+    handleJobsList({ jobs: [JOB({ state: 'review', prUrl: 'https://github.com/o/r/pull/4', prNumber: 4 }), { ...REVIEW, id: 'j2', requiresPr: false }], settings: {} });
+    expect([...document.querySelectorAll('.job-card .job-card-btn')].some(b => /^Merge/.test(b.textContent))).toBe(false);
+  });
+
+  it('says in Finished which commit it was merged as', () => {
+    handleJobsList({ jobs: [JOB({ state: 'done', local: true, baseBranch: 'main', mergeCommit: '4e1c9a2', localMergedAt: new Date().toISOString(), doneAt: new Date().toISOString() })], settings: {} });
+    document.getElementById('btn-finished-jobs').click();
+    expect(document.querySelector('#job-finished-cards .job-card-finished').textContent).toMatch(/^merged into main as 4e1c9a2/);
+    document.getElementById('btn-finished-jobs').click();
+  });
+});
+
+describe('a card whose CLI has no ship skill', () => {
+  it('says so, naming the CLI and gstack', () => {
     handleJobsList({ jobs: [JOB({ noShipSkill: 'codex' })], settings: {} });
     expect(document.querySelector('.job-card .job-card-error').textContent).toMatch(/^Codex has no ship skill, so the job can't open a pull request; install gstack/);
   });
 
-  it('drops both once the card has its pull request', () => {
-    handleJobsList({ jobs: [JOB({ noGithubRemote: true, noShipSkill: 'claude', prUrl: 'https://github.com/o/r/pull/4', prNumber: 4 })], settings: {} });
+  it('drops it once the card has its pull request', () => {
+    handleJobsList({ jobs: [JOB({ noShipSkill: 'claude', prUrl: 'https://github.com/o/r/pull/4', prNumber: 4 })], settings: {} });
     expect(document.querySelector('.job-card .job-card-error')).toBeNull();
   });
 });

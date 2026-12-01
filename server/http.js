@@ -10,9 +10,9 @@ import {
   tokenFromRequest, tokenFromAuthHeader, userById,
 } from './auth.js';
 import {
-  postJobForAgent, listJobsForAgent, readJobForAgent, editJobForAgent, finishJobForAgent, closeJobForAgent, attachmentPath, allJobs, posterId,
+  postJobForAgent, listJobsForAgent, readJobForAgent, readJobWithDiff, editJobForAgent, finishJobForAgent, closeJobForAgent, mergeLocalJob, attachmentPath, allJobs, posterId,
 } from './jobs.js';
-import { addRepo } from './git.js';
+import { addRepo, createLocalRepo } from './git.js';
 import { expandHome } from '../lib/helpers.js';
 import { requestApproval, answerApproval, readApproval } from './approvals.js';
 import { mergeCheck } from './merge-check.js';
@@ -147,7 +147,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
         models: availableModels(),
         postJob: (fields) => postJobForAgent({ ...fields, user: userById(req.agentSession.ownerId) }, broadcast),
         listJobs: listJobsForAgent,
-        readJob: readJobForAgent,
+        readJob: readJobWithDiff,
         // The session and its owner, like postJob: an edit is refused on another
         // person's card and stamped with the agent's name when it lands.
         editJob: (fields) => editJobForAgent({
@@ -162,11 +162,20 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
         finishJob: (fields) => finishJobForAgent({ ...fields, session: req.agentSession }, broadcast),
         // Billion's own tools: toolsFor() lists them only for its session, and
         // each checks again here.
-        addRepo: async (path) => {
+        addRepo: async (path, { create = false } = {}) => {
           if (!req.agentSession.isBillion) return { error: 'Only Billion can add repositories.' };
-          return addRepo(expandHome(path), broadcast);
+          const where = expandHome(String(path || ''));
+          if (create) {
+            const made = await createLocalRepo(where);
+            if (made.error) return made;
+          }
+          const added = await addRepo(where, broadcast);
+          return added.error ? added : { ...added, created: create };
         },
         closeJob: (fields) => closeJobForAgent({ ...fields, session: req.agentSession }, broadcast, { killSession }),
+        mergeJob: ({ id }) => (req.agentSession.isBillion
+          ? mergeLocalJob({ id, session: req.agentSession }, broadcast, { killSession })
+          : { error: 'Only Billion merges cards.' }),
         answerPermission: ({ id, decision, reason }) => (req.agentSession.isBillion
           ? answerApproval(id, decision, reason)
           : { error: 'Only Billion answers permission requests.' }),
@@ -319,10 +328,10 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     return worker && !worker.exited ? worker : null;
   };
 
-  app.get('/api/jobs/:id', requireIdentity, (req, res) => {
+  app.get('/api/jobs/:id', requireIdentity, async (req, res) => {
     const job = posterCard(req, res);
     if (!job) return;
-    return res.json({ ...readJobForAgent(job.id), workerAlive: !!liveWorker(job) });
+    return res.json({ ...await readJobWithDiff(job.id), workerAlive: !!liveWorker(job) });
   });
 
   app.post('/api/jobs/:id/close', requireIdentity, async (req, res) => {
@@ -342,6 +351,23 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     } catch (err) {
       console.error('Close failed:', err);
       return res.status(500).json({ error: 'Close failed' });
+    }
+  });
+
+  // A local job's branch merged into its base by whoever posted it, as
+  // close_job is (server/jobs.js mergeLocalJob).
+  app.post('/api/jobs/:id/merge', requireIdentity, async (req, res) => {
+    try {
+      const result = await mergeLocalJob({
+        session: req.agentSession || null,
+        poster: callerId(req),
+        id: req.params.id,
+      }, broadcast, { killSession });
+      if (result.error) return res.status(result.forbidden ? 403 : result.notFound ? 404 : 409).json({ error: result.error });
+      return res.json(result);
+    } catch (err) {
+      console.error('Merge failed:', err);
+      return res.status(500).json({ error: 'Merge failed' });
     }
   });
 

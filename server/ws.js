@@ -27,6 +27,7 @@ import {
   addJob, updateJob, deleteJob, moveJob, updateSettings, setJobPaused, releaseJobHold, archiveJob,
   jobsPayload, broadcastJobs, runScan, relinkSessionToJob, allJobs,
   orphanResumePlan, findJobForBranch, returnJobsOfRemovedRepo, repoAtCap, boardGate, boardSettings, ghEnvForRepo,
+  mergeLocalJob,
 } from './jobs.js';
 import { memoryStatus } from './memory.js';
 
@@ -290,7 +291,8 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
       spawnedBy, jobId: card?.id || null, autoTrust,
       approvalsToBillion: card ? card.postedByBillion === true : orphan.approvalsToBillion === true,
       skills: card ? jobSkillFamilies(card, jobRequiresPr(card)) : orphan.repoPath ? ['engineering'] : [],
-      ghEnv: card ? await ghEnvForRepo(orphan.repoPath) : {},
+      // A local job gets no GitHub account, as at its first spawn (server.js).
+      ghEnv: card && card.local !== true ? await ghEnvForRepo(orphan.repoPath) : {},
     }, broadcast);
     if (result.error) return { error: result.error, command };
     const session = result.session;
@@ -1002,6 +1004,12 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         }
         case 'job-move': {
           const result = await moveJob(msg.jobId, msg.state, broadcast, { killSession });
+          if (result.error) ws.send(JSON.stringify({ type: 'notification', level: 'error', message: result.error }));
+          break;
+        }
+        // The owner's Merge button on a local card in Review (server/jobs.js mergeLocalJob).
+        case 'job-merge': {
+          const result = await mergeLocalJob({ owner: true, id: msg.jobId }, broadcast, { killSession });
           if (result.error) ws.send(JSON.stringify({ type: 'notification', level: 'error', message: result.error }));
           break;
         }

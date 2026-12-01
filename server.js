@@ -138,6 +138,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     const wtResult = await createWorktree(resolvedRepoPath, agentName, customBranch, {
       suffixOnCollision: !!meta.branchSuffixOnCollision,
       startPoint: meta.startPoint || null,
+      local: meta.local === true,
     });
     if (wtResult.error) {
       codenamePool.recycle(agentName);
@@ -164,7 +165,8 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     // engineering for an agent someone starts in a repo.
     skills: meta.skills || (resolvedRepoPath ? ['engineering'] : []),
     // A board worker gets its repo's GitHub account (server/jobs.js).
-    ghEnv: meta.spawnedBy === 'board' ? await ghEnvForRepo(resolvedRepoPath) : {},
+    // A local job has no GitHub to reach, so it gets none.
+    ghEnv: meta.spawnedBy === 'board' && meta.local !== true ? await ghEnvForRepo(resolvedRepoPath) : {},
   }, broadcast);
 
   if (result.error) {
@@ -189,7 +191,8 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   return { session };
 }
 
-async function killSession(sessionId, { discardChanges = false, force = false } = {}) {
+// landed: a local job merge_job just merged (removeWorktree in server/git.js).
+async function killSession(sessionId, { discardChanges = false, force = false, landed = null } = {}) {
   // Board retirement must complete after rotation, not report a silent success
   // while the same worker is about to resume under its original session id.
   if (sessions.get(sessionId)?.accountRotating && switching) {
@@ -206,7 +209,7 @@ async function killSession(sessionId, { discardChanges = false, force = false } 
   killSessionProcesses(session);
 
   removeActiveSession(session.worktreePath, broadcast);
-  const { orphaned, reason } = await removeWorktree(session, { discardChanges, force });
+  const { orphaned, reason } = await removeWorktree(session, { discardChanges, force, landed });
 
   if (orphaned) {
     const orphanId = `orphan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

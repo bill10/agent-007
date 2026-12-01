@@ -2861,6 +2861,20 @@ select.job-mode-danger {
   border-radius: 10px;
 }
 .job-card-pr::after { content: '\00a0\2197'; }
+/* A local job's branch against its base, where a PR link would be. Not a
+   link, so it wears the neutral border and stays tabular. */
+.job-card-branch-diff {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .job-card-pr:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .job-card-error {
@@ -2893,6 +2907,9 @@ select.job-mode-danger {
   cursor: pointer;
 }
 .job-card-btn:hover { color: var(--accent); border-color: var(--accent); }
+/* The one forward step on a local card in Review: merge it. */
+.job-card-btn.primary { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.job-card-btn.primary:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .job-card-btn.danger:hover { color: var(--state-disconnected); border-color: var(--state-disconnected); }
 /* One ring for everything on a card that takes focus. */
 .job-card-btn:focus-visible,
