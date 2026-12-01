@@ -398,14 +398,15 @@ Principles (the charter gives these, not procedures):
 
 - **Every project is a repo, from the first research onwards.** Research,
   drafts and code for a project all live in its repo; Billion's own repo holds
-  only its memory. A new repo needs a remote and a pushed `main` before its
-  first card (workers branch from the remote base; PRs need a remote), and
-  `add_repo` so the board knows it (today `post_job` rejects unknown repos,
-  `server/jobs.js:333`; `add_repo` wraps `addRepo`, `server/git.js:173`).
-  Private by default.
+  only its memory. A new repo starts local: `add_repo` with `create: true`
+  makes it (git on `main`, a README, a first commit, no remote) and puts it on
+  the board (`post_job` rejects unknown repos). Its cards are local jobs (see
+  *Works without GitHub* below). It gets a GitHub remote only when the owner
+  wants one and gh is signed in, private by default.
 - **Check results, not claims.**
-- **Billion reviews and merges its PRs**, after `merge_check` says whether
-  the merge deploys (see *Merges that deploy*).
+- **Billion reviews and merges its cards' work**: a GitHub card's PR after
+  `merge_check` says whether the merge deploys (see *Merges that deploy*), a
+  local card's branch with `merge_job` (see *Works without GitHub*).
 - **Escalate** money, missing access, irreversible steps, payments /
   pricing / security / secrets, making a private repo public (its whole git
   history goes public), and strategic forks. Going public is **not** an
@@ -541,6 +542,51 @@ cycle: start agent-cost; drop the browser-extension idea
   tool (e.g. `close_job`: accept → Done, or reject → back to To do with a
   note), or Review fills with idle workers.
 - Recurring work → a schedule card Billion posts once.
+
+## Works without GitHub: local jobs
+
+GitHub is optional. A card is a **local job** when its repo has no remote,
+its remote (origin, else the first) is not on github.com (an ssh alias whose
+`ssh -G` host is github.com counts as GitHub), or gh is missing or signed out
+on this machine (`gh auth status --hostname github.com`). The board decides
+it when a worker picks the card up (`isLocalRepo` in `server/jobs.js`) and
+keeps it on the card (`local`, `localReason`, `baseBranch`); a gh that cannot
+answer (offline, a timeout) keeps a GitHub repo's card a GitHub one. A To do
+card shows its guess from when it was posted. The card wears a **Local** tag,
+and `list_jobs` / `read_job` say "local".
+
+- **The worker** branches from the repo's own base (origin's default by name
+  when there is a local branch of it, else `main`, `master`, or what the
+  checkout has out), with no fetch and no GitHub account in its environment.
+  Its prompt drops the push and gh lines and never names the ship skill: it
+  commits on its branch, never pushes or adds a remote, reviews its own diff
+  (`git diff <base>...HEAD`, with a code review skill when installed), and
+  calls `finish_job` with a summary only: what changed, the commits, what the
+  review fixed, how it was tested. `finish_job` refuses a `pr_url`, a missing
+  summary, anything uncommitted in the worktree (new files included), and a
+  HEAD off the job's branch.
+- **Review.** Billion's Review notice names the branch, its commits ahead of
+  the base and the diff size. `read_job` reads the branch live: its commits
+  (up to 30), a diff stat and the `git diff <base>...<branch>` to run. The
+  board's card shows the same diff size where a PR link would be.
+- **Merge.** `merge_job` (Billion, on its own cards; the owner's **Merge into
+  main** button; `POST /api/jobs/:id/merge` for the card's poster) builds one
+  commit off to the side (`git merge-tree --write-tree`, then `commit-tree`
+  with the card's title as the message and the old base tip as parent) and
+  fast-forwards the owner's checkout to it (`merge --ff-only`). Then the card
+  is Done (`mergeCommit`, `localMergedAt`) and its worker and worktree go,
+  since the branch's content is on the base. It refuses and changes nothing
+  when the branch conflicts with the base, the job's worktree has uncommitted
+  changes or is off its branch, the owner's checkout has tracked changes, has
+  another branch out or is mid-merge, or the base moved meanwhile. It never
+  stashes, resets, switches branches or forces.
+- **Send-back** is `close_job` with `accept: false` as for any card; the note
+  adds which branch has the last worker's commits (it is kept, as unpushed
+  work always is), and a fresh worker starts from the base.
+- **Nothing GitHub-shaped runs for it:** no PR lookup, merge sweep, CI notice
+  or `merge_check` (which answers that a local card has nothing to check).
+  doctor shows a repo with no remote, and gh missing on a board with no GitHub
+  repo, as "–", not ✗; a local card needs no ship skill.
 
 ## GitHub accounts
 

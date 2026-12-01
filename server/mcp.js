@@ -792,6 +792,8 @@ function summaryLine(job) {
   // So an agent can tell its own cards apart without a read_job per card.
   if (job.postedByAgent) bits.push(`posted by ${job.postedByAgent}`);
   if (job.prUrl) bits.push(job.prUrl);
+  // No GitHub: merged here with merge_job rather than through a PR.
+  if (job.local) bits.push(job.requiresPr === false ? 'local' : `local, merges into ${job.baseBranch || 'its base'} here`);
   return `  ${job.id}  ${job.title}\n    ${bits.filter(Boolean).join(' · ')}`;
 }
 
