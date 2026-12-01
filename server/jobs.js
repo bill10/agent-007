@@ -19,6 +19,8 @@ import { safeFilename, expandHome } from '../lib/helpers.js';
 import { sendNotice } from './messages.js';
 import { autoContinueTick } from './auto-continue.js';
 import { liveBillion } from './billion.js';
+import { waitingOn } from './asks.js';
+import { approvalPendingFor } from './approvals.js';
 import {
   createJob, selectDispatchableJobs, countInFlightByRepo, countInFlight, buildJobCommand, deriveJobStatus,
   parsePrList, parseMergedPr, openPrListArgs, mergedPrListArgs, closedPrViewArgs, parseClosedPr, prCiViewArgs, parsePrCi,
@@ -120,6 +122,27 @@ export function allJobs() {
 
 // --- Broadcast ---
 
+// The question its card shows (server/asks.js): what Claude Code said its
+// worker waits on, answered in the worker's terminal. A permission ask that
+// Billion holds (server/approvals.js) shows once, as Billion's: the notice
+// for the same dialog adds nothing. { type, message, since } or null.
+export function cardAsk(session) {
+  const q = waitingOn(session);
+  if (!q || (q.type === 'permission_prompt' && approvalPendingFor(session))) return null;
+  return q;
+}
+// Sends the board again when the question a session's card shows changed
+// since it was last sent. True when it did.
+export function noteCardAsk(session, broadcast) {
+  if (!session?.jobId) return false;
+  const ask = cardAsk(session);
+  const key = ask ? `${ask.type}\n${ask.message}\n${ask.since}` : '';
+  if (key === (session.cardAskKey || '')) return false;
+  session.cardAskKey = key;
+  broadcastJobs(broadcast);
+  return true;
+}
+
 // The wire shape adds `status` (running / needs-input / stalled / gone) and the
 // live agent state, both derived fresh on every send. They are never persisted:
 // they describe a PTY that exists right now, so a stored copy would go stale
@@ -137,6 +160,7 @@ export function jobsPayload() {
       // The schedule in words for the card; null falls back to the raw cron.
       scheduleWords: job.schedule ? describeCron(job.schedule) : null,
       agentState: session ? session.state : null,
+      ask: job.state === 'in-progress' ? cardAsk(session) : null,
       agentAlive: !!(session && !session.exited),
       // A local job (no GitHub: isLocalRepo), resolved as the card's Local tag reads it.
       local: isLocalJob(job),

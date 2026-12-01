@@ -10,11 +10,12 @@ import {
   tokenFromRequest, tokenFromAuthHeader, userById,
 } from './auth.js';
 import {
-  postJobForAgent, listJobsForAgent, readJobForAgent, readJobWithDiff, editJobForAgent, finishJobForAgent, closeJobForAgent, mergeLocalJob, attachmentPath, allJobs, posterId,
+  postJobForAgent, listJobsForAgent, readJobForAgent, readJobWithDiff, editJobForAgent, finishJobForAgent, closeJobForAgent, mergeLocalJob, attachmentPath, allJobs, posterId, noteCardAsk,
 } from './jobs.js';
 import { addRepo, createLocalRepo } from './git.js';
 import { expandHome } from '../lib/helpers.js';
 import { requestApproval, answerApproval, readApproval } from './approvals.js';
+import { noteNotice } from './asks.js';
 import { mergeCheck } from './merge-check.js';
 import { agentSummaries, sendMessage, sendPosterMessage, withdrawMessage, flushMessages, pendingMessages, readAgentScreen } from './messages.js';
 import { handleMcpMessage } from './mcp.js';
@@ -258,6 +259,25 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     } catch (err) {
       console.error('Permission hook failed:', err);
       res.json({});
+    }
+  });
+
+  // A board worker's Notification and Stop hooks (server/notice-hook.js), with
+  // that worker's own agent token: Claude Code's word that it waits on a
+  // question, or that its turn ended (server/asks.js). The token names the
+  // session, so a worker only ever reports on itself and its own card.
+  // Billion's own come through /billion-hook.
+  app.post('/hook/notice', checkOrigin, express.json({ limit: '16kb' }), resolveIdentity, requireAgent, (req, res) => {
+    try {
+      const worker = req.agentSession;
+      if (worker.isBillion || worker.exited) return res.json({ ok: false });
+      const changed = noteNotice(worker, req.body || {});
+      // The card now; the tab's state (MESSAGE, pty.js sessionState) on its next one-second check.
+      if (changed) noteCardAsk(worker, broadcast);
+      res.json({ ok: true, changed });
+    } catch (err) {
+      console.error('Notice hook failed:', err);
+      res.json({ ok: false });
     }
   });
 

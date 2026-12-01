@@ -89,6 +89,8 @@ export function statusLine(status = billionStatus, info = roundInfo, now = Date.
   const lead = !status ? 'Connecting…'
     : s.disconnected ? 'Reconnecting…'
     : !s.running ? 'Billion is not running'
+      // Claude Code's Notification hook: a question in its terminal holds it up.
+      : s.question ? (s.text || 'Stuck on a question in its terminal')
       : s.awaitingReply ? (s.working ? (waiting > 1 ? `Working on your ${waiting} messages…` : 'Working on your message…') : 'Replying shortly…')
         : s.text ? (s.working ? `Working: ${s.text}` : s.text)
           : s.working ? 'Thinking…' : 'Idle';
@@ -104,7 +106,7 @@ export function renderBillionStatus() {
   if (!line) return;
   const s = billionStatus || {};
   const text = statusLine();
-  const mood = !billionStatus ? 'idle' : !s.running ? 'off' : s.working ? 'busy' : 'idle';
+  const mood = !billionStatus ? 'idle' : !s.running ? 'off' : s.question ? 'stuck' : s.working ? 'busy' : 'idle';
   if (line.dataset.text === text && line.dataset.mood === mood) return;
   line.dataset.text = text;
   line.dataset.mood = mood;

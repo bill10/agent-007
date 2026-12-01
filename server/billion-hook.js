@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Billion's hooks (docs/BILLION.md, "Turns from the CLI's hooks"), on Claude
 // Code and on Codex alike: UserPromptSubmit, PreToolUse, PostToolUse and Stop
-// all run this script, which reads the hook's
+// all run this script, and on Claude Code Notification too (a question it
+// waits on, server/asks.js; Codex has no such hook). It reads the hook's
 // JSON on stdin, keeps the few fields the server uses (trimPayload), and POSTs
 // them to the server's /billion-hook. server/billion-turns.js makes turns,
 // steps and the reply out of them.
@@ -32,7 +33,7 @@ import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 export const HOOK_SCRIPT = fileURLToPath(import.meta.url);
-export const HOOK_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'];
+export const HOOK_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'Notification'];
 export const POST_TIMEOUT_MS = 2000;
 export const SPOOL_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Claude Code's own limit for a hook; well past POST_TIMEOUT_MS.
@@ -44,6 +45,8 @@ export const PROMPT_HEAD = 300;
 // A closing text past this is cut (the Billion tab is not a document viewer).
 export const MAX_REPLY_CHARS = 100_000;
 const INPUT_MAX = 300;
+// A Notification's message ("Claude needs your permission to use Bash").
+export const NOTICE_CHARS = 300;
 
 // The tool-input keys a step's line may come from, in order: the first one
 // present as text is the only input value that leaves Billion's machine
@@ -93,7 +96,8 @@ export function codexStepInput(tool, input) {
 }
 
 // What goes to the server: whose turn and which hook, the tool and its one
-// shown input value, the head of the prompt, and Stop's closing text. Never a
+// shown input value, the head of the prompt, Stop's closing text, and a
+// Notification's type and message. Never a
 // tool's result, the rest of its input, or the rest of the prompt. Codex's
 // turn_id goes as prompt_id, its one id for a turn, and the payload says cli.
 export function trimPayload(p = {}, { cli } = {}) {
@@ -111,6 +115,10 @@ export function trimPayload(p = {}, { cli } = {}) {
   }
   if (p.hook_event_name === 'Stop' && typeof p.last_assistant_message === 'string') {
     out.last_assistant_message = p.last_assistant_message.slice(0, MAX_REPLY_CHARS);
+  }
+  if (p.hook_event_name === 'Notification') {
+    if (typeof p.notification_type === 'string') out.notification_type = p.notification_type.slice(0, 64);
+    if (typeof p.message === 'string') out.message = p.message.slice(0, NOTICE_CHARS);
   }
   return out;
 }
@@ -133,7 +141,7 @@ export function billionHookCommand({ config, spool, node = process.execPath, scr
 export function billionHookSettings(opts) {
   const command = billionHookCommand(opts);
   const entry = (matcher) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }] }];
-  return { hooks: { UserPromptSubmit: entry(), PreToolUse: entry('*'), PostToolUse: entry('*'), Stop: entry() } };
+  return { hooks: { UserPromptSubmit: entry(), PreToolUse: entry('*'), PostToolUse: entry('*'), Stop: entry(), Notification: entry() } };
 }
 
 // The hook config, written by the server before Billion starts: 0600, since

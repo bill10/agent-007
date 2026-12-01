@@ -479,6 +479,8 @@ server/
   tts.js           Billion's voice: Kokoro-82M in a warm child process (tts-worker.js), loaded from ~/.agent-007/models/kokoro, given back when idle, restarted after a crash
   approvals.js     Hands a worker's permission request to Billion and waits for its answer
   permission-hook.js  PermissionRequest hook (Claude Code and Codex) a worker on Billion's cards runs
+  notice-hook.js   Notification and Stop hooks for Claude Code board workers (posts to /hook/notice)
+  asks.js          A question Claude Code says an agent waits on: its notification types and when the wait ends
   agent-mcp.js     Per-session MCP config + the flags that connect Claude Code and Codex to it
   agent-mcp-bridge.js  Codex stdio bridge to the board's HTTP endpoint
   agent-transcripts.js  Which CLI last ran in a worktree, read off its transcripts (re-spawn fallback)

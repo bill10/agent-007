@@ -13,7 +13,8 @@
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
-import { currentStep, ownerTurnMessage, reportsTurns } from './billion-turns.js';
+import { currentStep, ownerTurnMessage, reportsTurns, cutLine } from './billion-turns.js';
+import { waitingOn } from './asks.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
@@ -161,11 +162,19 @@ export function billionReplied(replyTo) {
   return { id, missed: false };
 }
 
-// set_status's line, or the newest step of the turn Billion is in (its hooks)
-// when that came later: whichever Billion did last.
+// What the line says while Billion waits on a question in its terminal
+// (Claude Code's Notification hook, server/asks.js).
+export const STUCK_PREFIX = 'Stuck on a question in its terminal';
+export const stuckText = (q) => cutLine(redact(`${STUCK_PREFIX}: ${q.message}`));
+
+// A question Billion waits on, else set_status's line, or the newest step of
+// the turn Billion is in (its hooks) when that came later: whichever Billion
+// did last.
 function statusText(now) {
   const own = said && now - said.at < STATUS_TTL_MS ? said : null;
   const { billion } = facts() || {};
+  const question = waitingOn(billion);
+  if (question) return stuckText(question);
   const step = billion && !billion.exited ? currentStep() : null;
   return (step && (!own || step.at > own.at) ? step : own)?.text || '';
 }
@@ -183,7 +192,8 @@ export function requestFor(awaiting) {
 export function statusPayload(now = Date.now()) {
   const { billion, workers = 0, nextRoundAt = null } = facts() || {};
   const running = !!billion && !billion.exited;
-  const working = running && billion.state === 'WORKING';
+  const question = running ? waitingOn(billion) : null;
+  const working = running && !question && billion.state === 'WORKING';
   const awaiting = pendingOwnerMessages();
   const active = running ? awaiting.filter(m => now - Date.parse(m.at) < AWAIT_REPLY_MS) : [];
   const pending = active.map(m => m.id);
@@ -195,6 +205,8 @@ export function statusPayload(now = Date.now()) {
     workers,
     nextRoundAt,
     awaitingReply: pending.length > 0,
+    // A question it waits on in its terminal: { type, message, since } or null.
+    question: question && { type: question.type, message: redact(question.message), since: question.since },
     // The owner's messages shown as pending, and the step log under each.
     pending,
     // The one the tab shows a placeholder reply for: the message the open

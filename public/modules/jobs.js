@@ -481,6 +481,24 @@ function renderCard(job) {
 
   if (stateRow.childElementCount) put('state', stateRow);
 
+  // What Claude Code said its worker waits on (its Notification hook,
+  // server/asks.js), straight under the badge: the question, and where to
+  // answer it. Claude Code's words, so textContent.
+  if (job.state === 'in-progress' && job.ask?.message) {
+    const ask = document.createElement('div');
+    ask.className = 'job-card-ask';
+    ask.setAttribute('role', 'status');
+    const q = document.createElement('span');
+    q.className = 'job-card-ask-text';
+    q.textContent = job.ask.message;
+    const where = document.createElement('span');
+    where.className = 'job-card-ask-where';
+    where.textContent = 'Answer it in its terminal';
+    ask.append(q, where);
+    ask.title = `${job.agentName || 'Its agent'} is waiting on this in its terminal`;
+    put('state', ask);
+  }
+
   const meta = document.createElement('div');
   meta.className = 'job-card-meta';
   // "Who posted it" is up to three facts: the person it belongs to, the agent

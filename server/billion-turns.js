@@ -41,6 +41,8 @@ import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
 import { screenTail } from './messages.js';
 import { stepInput, readSpool } from './billion-hook.js';
 import { BILLION_HOOK_DIR } from './agent-mcp.js';
+import { WORKING_MARK, asksOf } from './asks.js';
+import { liveBillion } from './billion.js';
 
 export const TURN_FILE = 'billion-turn.json';
 const turnPath = () => join(CONFIG_DIR, TURN_FILE);
@@ -247,12 +249,30 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
 const samePrompt = (t, p) => !t?.promptId || t.promptId === p.prompt_id;
 const otherTurn = (p) => !samePrompt(turn, p);
 
+// A question Billion waits on (server/asks.js) is over: a turn event of its
+// own shows it moving again. Not one taken from the spool, which is from
+// before this server's start and so from a Billion that is gone.
+function endWait(spooled) {
+  if (!spooled) liveBillion()?.asks?.clear();
+}
+
 // One hook payload (billion-hook.js's trimPayload of it). Returns what it did,
 // for the route and the tests. Async only for the reply's Telegram send.
-export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), env = process.env } = {}) {
+// spooled: taken from the spool (receiveHook).
+export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), env = process.env, spooled = false } = {}) {
   load();
   const event = p?.hook_event_name;
+  // Claude Code's word that Billion waits on a question (server/asks.js): the
+  // status line says so until the wait ends. A spooled one is stale.
+  if (event === 'Notification') {
+    const billion = liveBillion();
+    if (spooled || !billion || billion.exited) return { ignored: spooled ? 'spooled notice' : 'no Billion' };
+    const asks = asksOf(billion);
+    const changed = asks.notify(p, now);
+    return { notice: String(p.notification_type ?? ''), waiting: !!asks.current, changed };
+  }
   if (event === 'UserPromptSubmit') {
+    endWait(spooled);
     const replyTo = openingMessage(p.prompt, now);
     // The same message again (typed in after a restart cut its turn short):
     // the bubbles already shown in the cut turn still count (turnReply).
@@ -282,6 +302,9 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     if (!turn) return { ignored: 'no turn' };
     if (otherTurn(p)) return { ignored: 'another turn' };
     if (event === 'PostToolUse') {
+      // Past the tool's permission dialog, if it had one. Not PreToolUse,
+      // which comes before the dialog does.
+      endWait(spooled);
       if (step && p.tool_use_id && step.id === p.tool_use_id) step.doneAt = now;
       return { done: true };
     }
@@ -293,6 +316,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
   }
   if (event === 'Stop') {
     if (p.agent_id) return { ignored: 'subagent' };
+    endWait(spooled);
     let t = turn;
     if (!t && closedIdle && closedIdle.promptId && closedIdle.promptId === p.prompt_id) t = closedIdle;
     if (!t) return { ignored: 'no turn' };
@@ -322,7 +346,7 @@ export const hookSpoolDir = (dir = BILLION_HOOK_DIR) => join(dir, 'spool');
 let chain = Promise.resolve();
 export function receiveHook(payload, { broadcast, spool = hookSpoolDir(), now } = {}) {
   const run = chain.then(async () => {
-    const took = await readSpool(spool, p => billionHookEvent(p, { broadcast }));
+    const took = await readSpool(spool, p => billionHookEvent(p, { broadcast, spooled: true }));
     const result = payload ? await billionHookEvent(payload, { broadcast, ...(now ? { now } : {}) }) : {};
     return took ? { ...result, spooled: took } : result;
   });
@@ -336,11 +360,9 @@ export const reportsTurns = (billion) => !!billion && (billion.agent === 'claude
 
 // --- The turn with no Stop ---
 
-// Claude Code shows this under its spinner for as long as a turn runs, and
-// Codex on its status row ("Working (12s • esc to interrupt)"). Codex's frame
-// is painted as a diff, so its text can lose a space or a letter ("escto
-// intrrupt"): the mark allows for that.
-export const WORKING_MARK = /esc\s*to\s*in?t\w{0,6}pt/i;
+// "esc to interrupt" under Claude Code's spinner or on Codex's status row
+// (server/asks.js, which also reads it to end a wait).
+export { WORKING_MARK };
 export const IDLE_CLOSE_MS = 8000;
 const SCREEN_LINES = 12;
 

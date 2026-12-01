@@ -996,10 +996,59 @@ browser says "Reconnecting…" and shows no activity until the connection
 returns, keeping each pending message and its placeholder reply as last heard.
 It is the owner's, like the chat: sent to the owner's browser only.
 
+**Questions from Claude Code's Notification hook.** The screen patterns
+(`lib/helpers.js` `MESSAGE_PATTERNS`) read the dialogs they know; a new
+Claude Code wording slips past them. Claude Code's own `Notification` hook
+says when it waits on a question whatever the wording, so Billion and every
+Claude Code board worker get it (`server/asks.js`):
+
+- **Who.** Billion's runs the same script as its turn hooks
+  (`server/billion-hook.js`), with the same token and spool. A board
+  worker's runs `server/notice-hook.js` next to its `PermissionRequest`
+  hook (and on every Claude Code board worker, not only Billion's cards),
+  with a `Stop` hook beside it. It reads the worker's own agent token from
+  its 0600 MCP config, as `permission-hook.js` does, and posts to
+  `/hook/notice`, which takes the session from the token: a worker reports
+  on itself and its own card only. Nothing is spooled; a notice from before
+  a restart is about a worker that restart ended.
+- **The types** (Claude Code 2.1.333, its hooks reference and the list in
+  the binary). Asks: `permission_prompt` (sent 6 seconds after the dialog
+  opens, and not at all when it was answered sooner), `elicitation_dialog`,
+  `elicitation_url_dialog`, `worker_permission_prompt` and
+  `agent_needs_input`. Settles, which end a wait: `idle_prompt`,
+  `elicitation_complete`, `elicitation_response`. Known and nothing to
+  show: `auth_success`, `agent_completed` and the other desktop notices. An
+  unknown type is logged once for the server's life and ignored.
+- **What shows.** While a worker waits, its tab reads `MESSAGE` whatever
+  the screen says (the orange dot, the office bubble, the card's "needs
+  you"), messages are held back, and its card shows Claude Code's message
+  with "Answer it in its terminal". A `permission_prompt` while Billion
+  holds the same worker's permission request (*Step 2*) shows once, as
+  Billion's: the card adds no line, and gets one only if Billion hands the
+  request to the owner; Billion's allow or deny ends the wait. While
+  Billion waits, its status line and placeholder reply say "Stuck on a
+  question in its terminal: …", the status dot goes orange, and
+  `billion-status` carries `question: { type, message, since }`.
+- **A wait ends** on the agent's own `Stop` (not a subagent's), for
+  Billion also on `UserPromptSubmit` and `PostToolUse` (not `PreToolUse`,
+  which comes before the dialog), on a settle notice, or once the end of its
+  screen shows "esc to interrupt" again after a quiet look. Two guards keep
+  it from ending early: a working look counts only after a quiet one, since
+  the footer of the turn that asked can still be on the screen when the
+  notice lands; and a quiet look counts only once the screen held still for
+  a second and had something on it, so a blank repaint or one frame between
+  spinner ticks does not.
+- **Codex** has no `Notification` hook (0.172), so a Codex Billion or
+  worker has no wait: its dialogs are read off its screen as before.
+- **The screen still reads** what no hook reports: the trust dialog, the
+  bypass-permissions warning, usage limits, login and compaction.
+
 **Turns from the CLI's hooks.** Billion is started with four hooks, on
 Claude Code in its `--settings` and on Codex as `-c` flags (see *Codex*
 below), both running the same script (`server/billion-hook.js`):
-`UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`. Each runs a
+`UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`; on Claude Code
+a fifth, `Notification` (see *Questions from Claude Code's Notification
+hook* below). Each runs a
 small node script that reads the hook's JSON, keeps only what the server
 uses (whose turn, the tool and its one shown input value, the first 300
 characters of the prompt, and Stop's closing text; never a tool's output),

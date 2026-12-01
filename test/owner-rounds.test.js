@@ -334,7 +334,7 @@ describe('the status line', () => {
     const b = { state: 'WORKING', exited: false };
     setStatusFacts(() => ({ billion: b, workers: 3, nextRoundAt: 123 }));
     expect(setBillionStatus('  reviewing   PR #120 ', 1000)).toEqual({ ok: true, cleared: false });
-    expect(statusPayload(1000)).toEqual({ type: 'billion-status', text: 'reviewing PR #120', running: true, working: true, workers: 3, nextRoundAt: 123, awaitingReply: false, pending: [], currentRequest: null, steps: [], progress: {} });
+    expect(statusPayload(1000)).toEqual({ type: 'billion-status', text: 'reviewing PR #120', running: true, working: true, workers: 3, nextRoundAt: 123, awaitingReply: false, question: null, pending: [], currentRequest: null, steps: [], progress: {} });
     expect(statusPayload(1000 + STATUS_TTL_MS).text).toBe('');
     expect(setBillionStatus('x'.repeat(MAX_STATUS_CHARS + 1)).error).toMatch(/140/);
     expect(setBillionStatus('').cleared).toBe(true);

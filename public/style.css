@@ -1780,6 +1780,8 @@ body {
 .billion-status[data-mood="busy"] .billion-status-dot { background: var(--state-working); animation: billion-status-pulse 1.4s ease-in-out infinite; }
 .billion-status[data-mood="busy"] .billion-status-text { color: var(--text); }
 .billion-status[data-mood="off"] .billion-status-dot { background: var(--state-disconnected); }
+.billion-status[data-mood="stuck"] .billion-status-dot { background: var(--state-message); animation: billion-status-pulse 1.8s ease-in-out infinite; }
+.billion-status[data-mood="stuck"] .billion-status-text { color: var(--text); }
 @keyframes billion-status-pulse { 50% { opacity: 0.35; } }
 
 /* Briefing | Chat: a segmented control, the picked view a lit segment. */
@@ -1973,7 +1975,7 @@ body {
   .round-view { padding: 12px 16px 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .billion-status[data-mood="busy"] .billion-status-dot { animation: none; }
+  .billion-status[data-mood="busy"] .billion-status-dot, .billion-status[data-mood="stuck"] .billion-status-dot { animation: none; }
   .chat-msg.placeholder.active .chat-dots span { animation: none; opacity: 1; }
 }
 
@@ -2661,6 +2663,33 @@ select.job-mode-danger {
   align-items: center;
   gap: 6px;
 }
+
+/* The question Claude Code said its worker waits on, under the badge: its
+   words at body size, where to answer it a tier down. The badge's own tint
+   and hairline, so the two read as one fact; the card's left stripe already
+   carries the status, so no second rule. */
+.job-card-ask {
+  margin-top: 5px;
+  padding: 4px 7px 5px;
+  border: 1px solid color-mix(in srgb, var(--state-message) 45%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--state-message) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.job-card-ask-text {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.job-card-ask-where { font-size: 10px; color: color-mix(in srgb, var(--state-message) 75%, var(--text)); }
 
 /* Card metadata. --text-muted rather than --text-dim: at this size dim
    misses 4.5:1 on the card ground in both themes. The tiers come from size

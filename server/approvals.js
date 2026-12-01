@@ -150,6 +150,13 @@ export function readApproval(id) {
   };
 }
 
+// Whether Billion holds a permission request from this worker. Claude Code's
+// permission_prompt notice for the same dialog (server/asks.js) then says
+// nothing new: the card shows that ask once, as Billion's to answer.
+export function approvalPendingFor(worker) {
+  return [...pending.values()].some(e => e.worker === worker);
+}
+
 /** answer_permission. choice: 'allow' | 'deny' | 'owner'. */
 export function answerApproval(id, choice, reason) {
   const entry = pending.get(id);
@@ -160,6 +167,8 @@ export function answerApproval(id, choice, reason) {
   // Billion saw only part of it: a deny stands, an allow goes to the owner.
   const given = choice === 'allow' && entry.cut ? 'owner' : choice;
   logWait(entry, given);
+  // Billion answered the dialog Claude Code's notice was about.
+  if (given !== 'owner' && entry.worker.asks?.current?.type === 'permission_prompt') entry.worker.asks.clear();
   entry.resolve(given === 'owner' ? NO_DECISION : decision(given, typeof reason === 'string' ? reason.trim() : ''));
   return { worker: entry.worker.name, choice: given, cut: given !== choice };
 }
