@@ -36,7 +36,7 @@ const emit = (socket, data) => socket.onmessage({ data: JSON.stringify(data) });
 const pendingMessage = () => [{ id: 'm1', from: 'owner', text: 'Check the run', at: new Date().toISOString(), awaitsReply: true, workDetails: ['Checking evidence'] }];
 const workingOn = (lines) => ({ type: 'billion-status', running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: lines } });
 
-it('keeps a pending owner message and its progress box through a short drop, shows nothing as active, and reconnects without a reload', async () => {
+it('keeps a pending owner message and its placeholder reply through a short drop, shows nothing as active, and reconnects without a reload', async () => {
   const { connect } = await import('../public/modules/ws.js');
   const state = await import('../public/modules/state.js');
   const { renderWaiting } = await import('../public/modules/waiting.js');
@@ -47,21 +47,24 @@ it('keeps a pending owner message and its progress box through a short drop, sho
   const messages = pendingMessage();
   emit(sockets[0], { type: 'chat-list', messages });
   emit(sockets[0], workingOn(['Checking evidence']));
-  expect(document.querySelector('.chat-progress.active')).not.toBeNull();
+  expect(document.querySelector('.chat-msg.placeholder.active')).not.toBeNull();
 
   receive.mockClear();
   sockets[0].onclose({ code: 1006 });
   expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'billion-status', disconnected: true, working: false }));
-  // The message and its box stay, with the progress last heard; nothing is
-  // shown as active while what Billion is doing is unknown.
+  // The message and its placeholder stay, with the progress last heard;
+  // nothing is shown as active while what Billion is doing is unknown.
   const row = document.querySelector('.chat-msg.mine.pending');
   expect(row?.dataset.id).toBe('m1');
-  expect(row.querySelector('.chat-progress.active')).toBeNull();
-  expect(row.querySelector('.chat-progress-head').textContent).toBe('Reconnecting… your message is kept');
-  expect(row.querySelector('.chat-progress li').textContent).toBe('Checking evidence');
+  const placeholder = document.querySelector('.chat-msg.placeholder');
+  expect(placeholder.dataset.for).toBe('m1');
+  expect(placeholder.classList.contains('active')).toBe(false);
+  expect(placeholder.querySelector('.chat-typing-text').textContent).toBe('Reconnecting… your message is kept');
+  expect(placeholder.querySelector('.chat-step-timer')).toBeNull();
+  expect(placeholder.querySelector('.chat-step').textContent).toContain('Checking evidence');
   expect(document.getElementById('billion-status').textContent).toBe('Reconnecting…');
   expect(state.chatMessages).toEqual(messages);
-  expect(document.querySelector('.chat-work-details')).toBeNull();
+  expect(document.querySelector('.chat-msg:not(.placeholder) .chat-work-details')).toBeNull();
 
   vi.advanceTimersByTime(1000);
   expect(sockets).toHaveLength(2);
@@ -72,8 +75,11 @@ it('keeps a pending owner message and its progress box through a short drop, sho
   expect(location.reload).not.toHaveBeenCalled();
   emit(sockets[1], { type: 'chat-list', messages });
   emit(sockets[1], workingOn(['Checking evidence', 'Reading the log']));
-  expect([...document.querySelectorAll('.chat-progress.active li')].map(li => li.textContent)).toEqual(['Checking evidence', 'Reading the log']);
-  expect(document.querySelector('.chat-work-details')).toBeNull();
+  expect(document.querySelector('.chat-msg.placeholder')).toBe(placeholder);
+  expect(placeholder.classList.contains('active')).toBe(true);
+  expect(placeholder.querySelector('.chat-typing-text').textContent).toBe('Reading the log');
+  expect([...placeholder.querySelectorAll('.chat-step-text')].map(t => t.textContent)).toEqual(['Checking evidence', 'Reading the log']);
+  expect(document.querySelector('.chat-msg:not(.placeholder) .chat-work-details')).toBeNull();
 });
 
 it('the keep-alive: an unanswered ping drops a half-dead socket and reconnects in place, keeping the pending message', async () => {
@@ -101,7 +107,8 @@ it('the keep-alive: an unanswered ping drops a half-dead socket and reconnects i
   // The link goes quiet: no pong. Within one ping past DEAD_MS it is dropped.
   vi.advanceTimersByTime(DEAD_MS + PING_MS);
   expect(sockets[0].close).toHaveBeenCalled();
-  expect(document.querySelector('.chat-msg.mine.pending .chat-progress li')?.textContent).toBe('Checking evidence');
+  expect(document.querySelector('.chat-msg.mine.pending[data-id="m1"]')).not.toBeNull();
+  expect(document.querySelector('.chat-msg.placeholder .chat-step-text')?.textContent).toBe('Checking evidence');
   vi.advanceTimersByTime(1000);
   expect(sockets.length).toBeGreaterThanOrEqual(2);
   const next = sockets.at(-1);

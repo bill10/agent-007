@@ -210,169 +210,257 @@ describe('Start the round now', () => {
   });
 });
 
-describe('the progress box', () => {
-  const owner = id => ({ id, at: new Date().toISOString(), from: 'owner', text: `Question ${id}?` });
-  const row = id => document.querySelector(`.chat-msg[data-id="${id}"]`);
-  it('shows pending → live summaries → collapsed Work details when the answer binds, even before the status arrives', () => {
-    setChatMessages([owner('m1')]);
-    setBillionStatus({ running: true, working: true, pending: ['m1'], progress: { m1: [] } });
-    renderWaiting();
-    expect(row('m1').querySelector('.chat-progress-head').textContent).toMatch(/^Billion is working on this \d+ s$/);
-    setBillionStatus({ running: true, working: true, pending: ['m1'], progress: { m1: ['Checking launch metrics', 'Found two missing runs'] } });
-    renderWaiting();
-    expect(row('m1').querySelectorAll('li').length).toBe(2);
-    setChatMessages([owner('m1'), { id: 'a1', from: 'billion', text: 'Two runs need recovery.', replyTo: 'm1', workDetails: ['Checking launch metrics', 'Found two missing runs'] }]);
-    renderWaiting();
-    expect(document.querySelector('.chat-progress')).toBeNull();
-    expect(row('m1').classList.contains('pending')).toBe(false);
-    const details = row('a1').querySelector('details');
-    expect(details.open).toBe(false);
-    expect(details.querySelector('summary').textContent).toBe('Work details (2 steps)');
-    details.open = true;
-    renderWaiting();
-    expect(row('a1').querySelector('details')).toBe(details);
-    expect(details.open).toBe(true);
-  });
-
-  it('associates rapid messages separately and ignores agent updates and legacy raw steps', () => {
-    setChatMessages([owner('m1'), owner('m2'), { id: 'notice', from: 'billion', text: 'Worker finished.', notice: true }]);
-    setBillionStatus({ running: true, working: true, pending: ['m1', 'm2'], text: 'Global status', steps: ['SECRET_RAW_TOOL_OUTPUT'], progress: { m1: ['Checking first'], m2: [] } });
-    renderWaiting();
-    expect(row('notice').textContent).toContain('System update');
-    expect(row('m1').textContent).toContain('Checking first');
-    expect(row('m2').textContent).not.toContain('Checking first');
-    expect(row('m2').textContent).toContain('answering your earlier message first');
-    expect(document.body.textContent).not.toContain('SECRET_RAW_TOOL_OUTPUT');
-    expect(document.querySelectorAll('.chat-progress.active')).toHaveLength(1);
-    setChatMessages([owner('m1'), owner('m2'), { id: 'a1', from: 'billion', text: 'First answer', replyTo: 'm1' }]);
-    setBillionStatus({ running: true, working: false, pending: ['m2'], progress: { m2: ['Checking second'] } });
-    renderWaiting();
-    expect(row('m1').querySelector('.chat-progress')).toBeNull();
-    expect(row('m2').textContent).toContain('Checking second');
-    expect(document.querySelectorAll('.chat-progress.active')).toHaveLength(0);
-    expect(row('a1').querySelector('details')).toBeNull();
-  });
-
-  it('does not claim to work on a newer message while an expired earlier request still owns the reply', () => {
-    setChatMessages([owner('m1'), owner('m2')]);
-    setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [] } });
-    renderWaiting();
-    expect(row('m1').querySelector('.chat-progress')).toBeNull();
-    expect(row('m2').textContent).toContain('answering your earlier message first');
-    expect(document.querySelector('.chat-progress.active')).toBeNull();
-  });
-
-  it('removes active progress when stopped and restores persisted request summaries after reconnect', () => {
-    const saved = { ...owner('m1'), workDetails: ['Evidence found'] };
-    setChatMessages([saved]);
-    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: ['Evidence found'] } });
-    renderWaiting();
-    expect(row('m1').querySelector('.chat-progress.active')).not.toBeNull();
-    setBillionStatus({ running: false, working: false, pending: [], currentRequest: 'm1', progress: { m1: ['Evidence found'] } });
-    renderWaiting();
-    expect(document.querySelector('.chat-progress')).toBeNull();
-    setBillionStatus(null);
-    renderWaiting();
-    expect(document.querySelector('.chat-progress')).toBeNull();
-    setBillionStatus({ running: true, working: false, pending: ['m1'], currentRequest: 'm1' });
-    renderWaiting();
-    expect(row('m1').querySelector('li').textContent).toBe('Evidence found');
-    expect(row('m1').querySelector('.chat-progress.active')).toBeNull();
-  });
-
-  it('drops blank and non-text summary entries without creating empty answer details', () => {
-    setChatMessages([owner('m1'), { id: 'a2', from: 'billion', replyTo: 'm2', text: 'Done', workDetails: [null, '', '  ', 42] }]);
-    setBillionStatus({ running: true, working: false, pending: ['m1'], progress: { m1: [null, '', '  ', 42] } });
-    renderWaiting();
-    expect(row('m1').querySelector('li')).toBeNull();
-    expect(row('m1').querySelector('.chat-progress-head').textContent).toMatch(/^Billion is working on this/);
-    expect(row('a2').querySelector('details')).toBeNull();
-  });
-
-  it('reconstructs saved details on reconnect, escapes HTML and omits empty details', () => {
-    const text = '<img src=x onerror=alert(1)>';
-    setChatMessages([owner('m1'), { id: 'a1', from: 'billion', text: 'Done', replyTo: 'm1', workDetails: [text] }, { id: 'a2', from: 'billion', text: 'Done', replyTo: 'm2', workDetails: [] }]);
-    setBillionStatus({ running: false, pending: [], progress: {} });
-    renderWaiting();
-    expect(row('a1').querySelector('details').open).toBe(false);
-    expect(row('a1').querySelector('li').textContent).toBe(text);
-    expect(row('a1').querySelector('img')).toBeNull();
-    expect(row('a2').querySelector('details')).toBeNull();
-    setChatMessages([owner('m3')]);
-    setBillionStatus({ running: true, working: true, pending: ['m3'], progress: { m3: [text] } });
-    renderWaiting();
-    expect(row('m3').querySelector('li').textContent).toBe(text);
-    expect(row('m3').querySelector('img')).toBeNull();
-  });
-});
-
-describe('the step log', () => {
+describe('the placeholder reply', () => {
   const owner = (id, extra = {}) => ({ id, at: new Date().toISOString(), from: 'owner', text: `Question ${id}?`, awaitsReply: true, ...extra });
   const row = id => document.querySelector(`.chat-msg[data-id="${id}"]`);
+  const placeholder = () => document.querySelector('.chat-msg.placeholder');
+  const placeholders = () => document.querySelectorAll('.chat-msg.placeholder');
+  const said = () => placeholder().querySelector('.chat-typing-text').textContent;
+  const keys = () => [...document.getElementById('waiting-list').children].map(c => c.dataset.key);
   const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
-  it('lists every step with its time, Billion\'s words and tool phrases apart, the newest highlighted with a running timer', () => {
+  it('appears on Billion\'s side as soon as the message is sent, a polite live region, with no box in the owner\'s bubble', () => {
+    setChatMessages([owner('m1', { deliveredAt: ago(5) })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    const p = placeholder();
+    expect(p.classList.contains('theirs')).toBe(true);
+    expect(p.dataset.for).toBe('m1');
+    expect(keys()).toEqual(['m1', 'turn:m1']);
+    expect(said()).toBe('Working on it');
+    const live = p.querySelector('.chat-typing');
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.textContent).toBe('Billion: Working on it');
+    expect(p.querySelector('.chat-dots').getAttribute('aria-hidden')).toBe('true');
+    // The timer sits outside the live region, so it is never read out each second.
+    expect(live.querySelector('.chat-step-timer')).toBeNull();
+    expect(p.querySelector('.chat-typing-meta').getAttribute('aria-hidden')).toBe('true');
+    expect(p.querySelector('.chat-typing-meta').textContent).toBe('5 s');
+    expect(p.classList.contains('active')).toBe(true);
+    expect(p.querySelector('.chat-work-details').hidden).toBe(true);
+    expect(row('m1').querySelector('.chat-typing, .chat-step')).toBeNull();
+    expect(row('m1').querySelector('.chat-meta').textContent).not.toMatch(/waiting/);
+  });
+
+  it('says the newest step, updated in place, with the steps so far as Work details', () => {
+    setChatMessages([owner('m1', { deliveredAt: ago(20) })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [{ text: 'Listing the folder', at: ago(3), kind: 'tool' }] } });
+    renderWaiting();
+    const p = placeholder();
+    const live = p.querySelector('.chat-typing');
+    expect(said()).toBe('Listing the folder');
+    expect(p.querySelector('.chat-work-details summary').textContent).toBe('Work details (1 step)');
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [
+      { text: 'Listing the folder', at: ago(3), kind: 'tool' },
+      { text: 'Reading …/billion/STATE.md', at: ago(1), kind: 'tool' },
+    ] } });
+    renderWaiting();
+    // The same node and the same live region: only its words changed.
+    expect(placeholder()).toBe(p);
+    expect(p.querySelector('.chat-typing')).toBe(live);
+    expect(said()).toBe('Reading …/billion/STATE.md');
+    expect(p.querySelector('.chat-typing-text wbr')).not.toBeNull();
+    const items = [...p.querySelectorAll('.chat-step')];
+    expect(items.map(li => li.querySelector('.chat-step-text').textContent)).toEqual(['Listing the folder', 'Reading …/billion/STATE.md']);
+    expect(items.map(li => li.classList.contains('current'))).toEqual([false, true]);
+    expect(items.every(li => li.querySelector('time'))).toBe(true);
+    expect(p.querySelectorAll('.chat-step-timer')).toHaveLength(1);
+    // The whole turn's time, from when Billion was given it, beside the live line.
+    expect(p.querySelector('.chat-typing-meta .chat-step-timer').textContent).toBe('20 s');
+    expect(p.querySelector('.chat-typing-row').contains(p.querySelector('.chat-typing-meta'))).toBe(true);
+    expect(p.querySelector('.chat-typing').contains(p.querySelector('.chat-typing-meta'))).toBe(false);
+  });
+
+  it('ticks its timer once a second in place', () => {
     _resetStepTimers();
     vi.useFakeTimers();
     try {
-      setChatMessages([owner('m1')]);
-      setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [
-        { text: 'Checking the release run', at: ago(40), kind: 'status' },
-        { text: 'Running a command', at: ago(30), kind: 'tool' },
-        { text: 'Found two failed jobs', at: ago(12), kind: 'status' },
-      ] } });
+      setChatMessages([owner('m1', { deliveredAt: ago(12) })]);
+      setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [{ text: 'Found two failed jobs', at: ago(2), kind: 'status' }] } });
       renderWaiting();
-      const items = [...row('m1').querySelectorAll('.chat-step')];
-      expect(items.map(li => li.querySelector('.chat-step-text').textContent)).toEqual(['Checking the release run', 'Running a command', 'Found two failed jobs']);
-      expect(items.map(li => li.classList.contains('tool'))).toEqual([false, true, false]);
-      expect(items.every(li => li.querySelector('time'))).toBe(true);
-      expect(items.map(li => li.classList.contains('current'))).toEqual([false, false, true]);
-      expect(row('m1').querySelectorAll('.chat-step-timer')).toHaveLength(1);
-      expect(items[2].querySelector('.chat-step-timer').textContent).toBe('12 s');
+      const timer = placeholder().querySelector('.chat-step-timer');
+      expect(timer.textContent).toBe('12 s');
       vi.advanceTimersByTime(3000);
-      expect(items[2].querySelector('.chat-step-timer').textContent).toBe('15 s');
+      expect(timer.textContent).toBe('15 s');
     } finally { _resetStepTimers(); vi.useRealTimers(); }
   });
 
-  it('follows the newest step while the message waits', () => {
+  it('keeps Work details open through an update, and its log follows the newest step', () => {
     setChatMessages([owner('m1')]);
     const steps = Array.from({ length: 30 }, (_, i) => ({ text: `Step ${i}`, at: ago(60 - i), kind: 'status' }));
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: steps } });
-    const log = () => row('m1').querySelector('.chat-step-log');
     renderWaiting();
-    Object.defineProperty(log(), 'scrollHeight', { configurable: true, value: 900 });
+    const details = placeholder().querySelector('details');
+    details.open = true;
+    const log = details.querySelector('.chat-step-log');
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 900 });
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [...steps, { text: 'Step 30', at: ago(0), kind: 'status' }] } });
     renderWaiting();
-    expect(log().scrollTop).toBe(log().scrollHeight);
+    expect(placeholder().querySelector('details')).toBe(details);
+    expect(details.open).toBe(true);
+    expect(log.scrollTop).toBe(900);
   });
 
-  it('says a queued message waits for Billion to finish its current step, and a delivered one is being worked on', () => {
-    setChatMessages([owner('m1', { deliveredAt: ago(5) }), owner('m2', { queued: true })]);
-    setBillionStatus({ running: true, working: true, pending: ['m1', 'm2'], currentRequest: 'm1', progress: { m1: [], m2: [] } });
+  it('becomes the reply where it stands, with Work details closed (or still open if the owner opened them)', () => {
+    const steps = [{ text: 'Listing the folder', at: ago(9), kind: 'tool' }, { text: 'Reading STATE.md', at: ago(4), kind: 'tool' }];
+    setChatMessages([owner('m1', { workDetails: steps })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: steps } });
     renderWaiting();
-    expect(row('m1').querySelector('.chat-progress-head').textContent).toBe('Billion is working on this 5 s');
-    expect(row('m1').querySelector('.chat-progress.active')).not.toBeNull();
-    expect(row('m2').querySelector('.chat-progress-head').textContent).toBe('Waiting for Billion to finish its current step');
-    expect(row('m2').querySelector('.chat-progress').classList.contains('queued')).toBe(true);
-    expect(row('m2').querySelector('.chat-progress').classList.contains('active')).toBe(false);
-    expect(row('m2').querySelector('.chat-step-timer')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/waiting to start/i);
-    // Billion was given it: the same bubble now says it is being worked on.
-    setChatMessages([owner('m1', { deliveredAt: ago(5) }), owner('m2', { deliveredAt: ago(1) })]);
+    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', at: new Date().toISOString(), from: 'billion', text: 'Seven files; STATE.md says not started.', replyTo: 'm1', workDetails: steps }]);
+    setBillionStatus({ running: true, working: false, pending: [], currentRequest: null, progress: {} });
     renderWaiting();
-    expect(row('m2').querySelector('.chat-progress-head').textContent).toMatch(/^Billion has this, and is answering your earlier message first/);
-  });
-
-  it('collapses the log into Work details with each step\'s time when the answer comes, and no timer', () => {
-    const steps = [{ text: 'Checking the board', at: ago(20), kind: 'status' }, { text: 'Checking the job board', at: ago(10), kind: 'tool' }];
-    setChatMessages([owner('m1', { awaitsReply: false }), { id: 'a1', from: 'billion', text: 'Two cards.', replyTo: 'm1', workDetails: steps }]);
-    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
-    renderWaiting();
-    expect(document.querySelector('.chat-progress')).toBeNull();
+    expect(placeholders()).toHaveLength(0);
+    expect(keys()).toEqual(['m1', 'turn:m1']);
+    expect(row('m1').classList.contains('pending')).toBe(false);
     const details = row('a1').querySelector('details.chat-work-details');
     expect(details.open).toBe(false);
-    expect(details.querySelectorAll('.chat-step time')).toHaveLength(2);
+    expect(details.querySelector('summary').textContent).toBe('Work details (2 steps)');
     expect(details.querySelector('.chat-step-timer')).toBeNull();
     expect(details.querySelector('.current')).toBeNull();
+    details.open = true;
+    renderWaiting();
+    expect(row('a1').querySelector('details')).toBe(details);
+
+    // Opened while Billion worked: still open on the reply.
+    setChatMessages([owner('m2')]);
+    setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm2', progress: { m2: steps } });
+    renderWaiting();
+    placeholder().querySelector('details').open = true;
+    setChatMessages([owner('m2'), { id: 'a2', from: 'billion', text: 'Done.', replyTo: 'm2', workDetails: steps }]);
+    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
+    renderWaiting();
+    expect(row('a2').querySelector('details').open).toBe(true);
+  });
+
+  it('never duplicates a tell_owner shown mid-turn: that bubble stays, the placeholder stays last, and when it binds as the reply the placeholder goes', () => {
+    setChatMessages([owner('m1'), { id: 't1', from: 'billion', text: 'Looking now, one sec.' }]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(keys()).toEqual(['m1', 't1', 'turn:m1']);
+    // The closing text said the same words: that bubble becomes the reply (owner.js turnReply).
+    setChatMessages([owner('m1'), { id: 't1', from: 'billion', text: 'Looking now, one sec.', replyTo: 'm1' }]);
+    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
+    renderWaiting();
+    expect(keys()).toEqual(['m1', 'turn:m1']);
+    expect(placeholders()).toHaveLength(0);
+    expect(document.querySelectorAll('.chat-msg.theirs')).toHaveLength(1);
+    expect(row('t1')).not.toBeNull();
+  });
+
+  it('goes when the turn closes with no reply, and the message reads "no reply"', () => {
+    setChatMessages([owner('m1')]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(1);
+    setChatMessages([owner('m1', { noReply: true })]);
+    setBillionStatus({ running: true, working: false, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+    expect(row('m1').classList.contains('pending')).toBe(true);
+    expect(row('m1').querySelector('.chat-meta').textContent).toContain('no reply');
+  });
+
+  it('shows one placeholder for the message being answered; a queued or later message waits quietly in its own meta line', () => {
+    setChatMessages([owner('m1', { deliveredAt: ago(5) }), owner('m2', { deliveredAt: ago(2) }), owner('m3', { queued: true })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1', 'm2', 'm3'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [], m3: [] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(1);
+    expect(placeholder().dataset.for).toBe('m1');
+    expect(keys()).toEqual(['m1', 'm2', 'm3', 'turn:m1']);
+    expect(said()).toBe('Checking first');
+    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Billion…');
+    expect(row('m3').querySelector('.chat-meta').textContent).toContain('queued');
+    expect(row('m3').classList.contains('queued')).toBe(true);
+    expect(document.body.textContent).not.toMatch(/finish its current step|answering your earlier message/);
+    // m1 answered: the placeholder moves on to m2, after the reply.
+    setChatMessages([owner('m1'), owner('m2', { deliveredAt: ago(2) }), owner('m3', { queued: true }), { id: 'a1', from: 'billion', text: 'First answer', replyTo: 'm1' }]);
+    setBillionStatus({ running: true, working: true, pending: ['m2', 'm3'], currentRequest: 'm2', progress: { m2: ['Checking second'], m3: [] } });
+    renderWaiting();
+    expect(keys()).toEqual(['m1', 'm2', 'm3', 'turn:m1', 'turn:m2']);
+    expect(said()).toBe('Checking second');
+  });
+
+  it('shows none for a queued current message, an expired earlier request, a cancelled message or a stopped Billion', () => {
+    setChatMessages([owner('m1', { queued: true })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: {} });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+    setChatMessages([owner('m1'), owner('m2')]);
+    setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Billion…');
+    setChatMessages([owner('m1', { cancelled: true, awaitsReply: false })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: {} });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+    setChatMessages([owner('m1')]);
+    setBillionStatus({ running: false, working: false, pending: [], currentRequest: 'm1', progress: { m1: ['Evidence'] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+    setBillionStatus(null);
+    renderWaiting();
+    expect(placeholders()).toHaveLength(0);
+  });
+
+  it('comes back after a reload with the steps kept in chat.json, still and not pulsing while Billion is not working', () => {
+    setChatMessages([owner('m1', { workDetails: ['Evidence found'] })]);
+    setBillionStatus({ running: true, working: false, pending: ['m1'], currentRequest: 'm1' });
+    renderWaiting();
+    expect(said()).toBe('Evidence found');
+    expect(placeholder().classList.contains('active')).toBe(false);
+  });
+
+  it('says which message it answers when another of the owner\'s came after it, and the reply keeps that line', () => {
+    setChatMessages([owner('m1')]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholder().querySelector('.chat-re-line')).toBeNull();
+    const before = placeholder();
+    setChatMessages([owner('m1', { text: 'Check the   Fernway inbox' }), owner('m2', { queued: true })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1', 'm2'], currentRequest: 'm1', progress: { m1: [] } });
+    renderWaiting();
+    expect(placeholder()).not.toBe(before);
+    expect(placeholder().querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
+    expect(placeholders()).toHaveLength(1);
+    setChatMessages([owner('m1', { text: 'Check the Fernway inbox' }), owner('m2', { queued: true }), { id: 'a1', from: 'billion', text: 'Three files.', replyTo: 'm1' }]);
+    setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm2', progress: {} });
+    renderWaiting();
+    expect(row('a1').querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
+    // A reply straight under its message needs no such line, even when the
+    // owner wrote again afterwards.
+    setChatMessages([owner('m3'), { id: 'a3', from: 'billion', text: 'Done.', replyTo: 'm3' }, owner('m4', { awaitsReply: false })]);
+    renderWaiting();
+    expect(row('a3').querySelector('.chat-re-line')).toBeNull();
+  });
+
+  it('moves keyboard focus on its Work details to the reply\'s own Work details when the reply replaces it', () => {
+    const steps = [{ text: 'Listing the folder', at: ago(5), kind: 'tool' }];
+    setChatMessages([owner('m1', { workDetails: steps })]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: steps } });
+    renderWaiting();
+    placeholder().querySelector('summary').focus();
+    expect(document.activeElement).toBe(placeholder().querySelector('summary'));
+    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', from: 'billion', text: 'Done.', replyTo: 'm1', workDetails: steps }]);
+    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
+    renderWaiting();
+    expect(document.activeElement).toBe(row('a1').querySelector('.chat-work-details summary'));
+  });
+
+  it('ignores legacy raw steps and blank entries, and keeps step text inert', () => {
+    const text = '<img src=x onerror=alert(1)>';
+    setChatMessages([owner('m1')]);
+    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', steps: ['SECRET_RAW_TOOL_OUTPUT'], progress: { m1: [null, '', '  ', 42, text] } });
+    renderWaiting();
+    expect(document.body.textContent).not.toContain('SECRET_RAW_TOOL_OUTPUT');
+    expect(said()).toBe(text);
+    expect(placeholder().querySelectorAll('.chat-step')).toHaveLength(1);
+    expect(document.querySelector('.chat-msg img')).toBeNull();
+    setChatMessages([owner('m2', { awaitsReply: false }), { id: 'a2', from: 'billion', replyTo: 'm2', text: 'Done', workDetails: [null, '', '  ', 42] }]);
+    setBillionStatus({ running: true, working: false, pending: [], progress: {} });
+    renderWaiting();
+    expect(row('a2').querySelector('details')).toBeNull();
   });
 });
 

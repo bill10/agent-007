@@ -18,7 +18,9 @@
 //   (owner.js turnReply has the one rule for a tell_owner in the same turn).
 // - A turn that opened and got no Stop (Esc, an API error, a crash) is closed
 //   once Billion's screen shows it resting at its prompt (noteIdle). Nothing is
-//   posted then; the message stays waiting, as it does today.
+//   posted then; the message stays waiting, as it does today, marked
+//   noReply so the tab drops its placeholder reply (owner.js markNoReply)
+//   until a turn on it opens again or its Stop still comes.
 //
 // The open turn is kept in billion-turn.json in the config dir, so a Stop the
 // hook spooled while the server was down still finds its turn when the server
@@ -31,7 +33,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { timingSafeEqual } from 'crypto';
 import { CONFIG_DIR } from './state.js';
-import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply } from './owner.js';
+import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply } from './owner.js';
 import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
 import { screenTail } from './messages.js';
 import { stepInput, readSpool } from './billion-hook.js';
@@ -215,17 +217,28 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     // The same message again (typed in after a restart cut its turn short):
     // the bubbles already shown in the cut turn still count (turnReply).
     const told = replyTo && turn?.replyTo === replyTo ? turn.told : [];
+    // A new prompt means the turn before it ended. One on another owner
+    // message with no Stop (an API error, Esc, before the idle check saw it)
+    // answered nothing: marked as the idle close marks it.
+    const cut = turn?.replyTo && turn.replyTo !== replyTo ? turn.replyTo : null;
+    if (cut && pendingOwnerMessages().some(m => m.id === cut)) markNoReply(cut, true, broadcast);
     turn = { promptId: p.prompt_id ?? null, at: now, replyTo, told };
     step = null;
     closedIdle = null;
     idleSince = 0;
     keep();
+    if (replyTo) markNoReply(replyTo, false, broadcast);
     return { turn: turn.replyTo ? 'owner' : 'background' };
   }
   if (event === 'PreToolUse' || event === 'PostToolUse') {
     // The idle check closed a turn that was still going (a dialog in it):
     // its own tool calls open it again.
-    if (!turn && closedIdle?.promptId && closedIdle.promptId === p.prompt_id) { turn = closedIdle; closedIdle = null; keep(); }
+    if (!turn && closedIdle?.promptId && closedIdle.promptId === p.prompt_id) {
+      turn = closedIdle;
+      closedIdle = null;
+      keep();
+      if (turn.replyTo) markNoReply(turn.replyTo, false, broadcast);
+    }
     if (!turn) return { ignored: 'no turn' };
     if (otherTurn(p)) return { ignored: 'another turn' };
     if (event === 'PostToolUse') {
@@ -249,6 +262,10 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     keep();
     if (!t.replyTo) return { reply: null };
     const result = await turnReply(p.last_assistant_message, { replyTo: t.replyTo, told: t.told, broadcast, env });
+    // Answered: no longer marked. Ended with nothing to post: it answered
+    // nothing, so the tab drops its placeholder (owner.js markNoReply).
+    if (result.id) markNoReply(t.replyTo, false, broadcast);
+    else if (result.missing) markNoReply(t.replyTo, true, broadcast);
     return { reply: result.id ?? null, ...(result.skipped ? { skipped: result.skipped } : {}) };
   }
   return { ignored: event || 'unknown' };
@@ -285,7 +302,8 @@ const SCREEN_LINES = 12;
 // end of its screen without Claude Code's "esc to interrupt"). The screen is
 // read for that and nothing else. A Billion that is gone leaves the turn open
 // for the spool (a restart). True when it closed one.
-export function noteIdle(billion, now = Date.now()) {
+// broadcast: the owner's message the closed turn was on is marked noReply.
+export function noteIdle(billion, now = Date.now(), { broadcast } = {}) {
   load();
   if (!turn) { idleSince = 0; return false; }
   if (!billion || billion.exited) { idleSince = 0; return false; }
@@ -296,7 +314,9 @@ export function noteIdle(billion, now = Date.now()) {
   if (!resting) { idleSince = 0; return false; }
   if (!idleSince) idleSince = now;
   if (now - idleSince < IDLE_CLOSE_MS || now - turn.at < IDLE_CLOSE_MS) return false;
+  const replyTo = turn.replyTo;
   closeTurn();
+  if (replyTo && pendingOwnerMessages().some(m => m.id === replyTo)) markNoReply(replyTo, true, broadcast);
   return true;
 }
 

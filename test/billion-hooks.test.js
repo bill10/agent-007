@@ -341,6 +341,90 @@ describe('the turn with no Stop', () => {
     expect(existsSync(join(CONFIG_DIR, TURN_FILE))).toBe(false);
   });
 
+  it('marks the message noReply so the tab drops its placeholder, and a turn on it opening again clears it', async () => {
+    const id = ownerMessage();
+    const sent = [];
+    await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
+    expect(statusPayload(T0).currentRequest).toBe(id);
+    noteIdle(screenWith('> '), T0 + 1000);
+    expect(noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS, { broadcast: m => sent.push(m) })).toBe(true);
+    const marked = chatMessages().find(m => m.id === id);
+    expect(marked.noReply).toBe(true);
+    expect(sent).toEqual([{ type: 'chat-message', message: expect.objectContaining({ id, noReply: true }) }]);
+    expect(pendingIds()).toEqual([id]);   // still unanswered, as before
+    // Its own tool call opens the turn again: the placeholder comes back.
+    await billionHookEvent(pre('Bash', { description: 'Carry on' }), { now: T0 + 20_000, broadcast: m => sent.push(m) });
+    expect(chatMessages().find(m => m.id === id).noReply).toBeUndefined();
+    expect(sent.at(-1)).toEqual({ type: 'chat-message', message: expect.not.objectContaining({ noReply: true }) });
+  });
+
+  it('a Stop that still comes, or the message typed in again, clears noReply', async () => {
+    const id = ownerMessage();
+    await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
+    noteIdle(screenWith('> '), T0 + 1000);
+    noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS);
+    expect(chatMessages().find(m => m.id === id).noReply).toBe(true);
+    await billionHookEvent(ups(prompt('How is the release going?'), 'p2'), { now: T0 + 30_000 });
+    expect(chatMessages().find(m => m.id === id).noReply).toBeUndefined();
+    noteIdle(screenWith('> '), T0 + 31_000);
+    noteIdle(screenWith('> '), T0 + 31_000 + IDLE_CLOSE_MS);
+    expect(chatMessages().find(m => m.id === id).noReply).toBe(true);
+    await billionHookEvent(stop('Late but here.', 'p2'));
+    expect(chatMessages().find(m => m.id === id).noReply).toBeUndefined();
+    expect(replies()[0]).toMatchObject({ text: 'Late but here.', replyTo: id });
+  });
+
+  it('the placeholder moves on: currentRequest is the open turn\'s message, else the oldest one not marked noReply', async () => {
+    const first = ownerMessage('First question');
+    await billionHookEvent(ups(prompt('First question')), { now: T0 });
+    noteIdle(screenWith('> '), T0 + 1000);
+    noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS);
+    const second = ownerMessage('Second question', { deliveredAt: new Date(T0 + 20_000).toISOString() });
+    expect(statusPayload(T0).currentRequest).toBe(second);
+    await billionHookEvent(ups(prompt('Second question'), 'p2'), { now: T0 + 30_000 });
+    expect(statusPayload(T0).currentRequest).toBe(second);
+    expect(statusPayload(T0).pending).toEqual([first, second]);
+  });
+
+  it('a Stop with nothing to post marks the message noReply, as the idle close does', async () => {
+    const id = ownerMessage();
+    await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
+    await billionHookEvent(stop(''));
+    expect(replies()).toEqual([]);
+    expect(chatMessages().find(m => m.id === id).noReply).toBe(true);
+    expect(pendingIds()).toEqual([id]);
+  });
+
+  it('a prompt on another message, with no Stop for the turn before, marks that turn\'s message noReply', async () => {
+    const first = ownerMessage('First question');
+    await billionHookEvent(ups(prompt('First question')), { now: T0 });
+    const second = ownerMessage('Second question', { deliveredAt: new Date(T0 + 3000).toISOString() });
+    await billionHookEvent(ups(prompt('Second question'), 'p2'), { now: T0 + 4000 });
+    expect(chatMessages().find(m => m.id === first).noReply).toBe(true);
+    expect(chatMessages().find(m => m.id === second).noReply).toBeUndefined();
+    expect(statusPayload(T0).currentRequest).toBe(second);
+  });
+
+  it('set_status goes to the message the open turn is on, not an older one that got no reply', async () => {
+    const first = ownerMessage('First question');
+    await billionHookEvent(ups(prompt('First question')), { now: T0 });
+    noteIdle(screenWith('> '), T0 + 1000);
+    noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS);
+    const second = ownerMessage('Second question', { deliveredAt: new Date(T0 + 20_000).toISOString() });
+    await billionHookEvent(ups(prompt('Second question'), 'p2'), { now: T0 + 30_000 });
+    setBillionStatus('Checking the release run', T0 + 31_000);
+    expect(chatMessages().find(m => m.id === second).workDetails.map(s => s.text)).toEqual(['Checking the release run']);
+    expect(chatMessages().find(m => m.id === first).workDetails).toBeUndefined();
+  });
+
+  it('a closed background turn marks nothing', async () => {
+    const id = ownerMessage();
+    await billionHookEvent(ups('A board notice'), { now: T0 });
+    noteIdle(screenWith('> '), T0 + 1000);
+    expect(noteIdle(screenWith('> '), T0 + 1000 + IDLE_CLOSE_MS)).toBe(true);
+    expect(chatMessages().find(m => m.id === id).noReply).toBeUndefined();
+  });
+
   it('leaves the turn open while Billion is gone (a restart: the spool may hold its Stop)', async () => {
     await billionHookEvent(ups(prompt('x')), { now: T0 });
     expect(noteIdle(null, T0 + 60_000)).toBe(false);

@@ -451,6 +451,20 @@ export function updateOwnerProgress(id, step) {
   saveChat(messages);
 }
 
+// A turn on the owner's message ended with no reply (Esc, an API error: the
+// idle close in billion-turns.js), or a turn on it opened again. The tab
+// drops the message's placeholder reply while `noReply` is set and shows the
+// message as unanswered. True when it changed.
+export function markNoReply(id, on, broadcast) {
+  const messages = chatMessages();
+  const message = messages.find(m => m.id === id && m.from === 'owner');
+  if (!message || !!message.noReply === !!on) return false;
+  if (on) message.noReply = true; else delete message.noReply;
+  saveChat(messages);
+  broadcast?.({ type: 'chat-message', message });
+  return true;
+}
+
 export const chatPayload = () => ({ type: 'chat-list', messages: chatMessages() });
 
 export function addChat(message, broadcast, env = process.env) {

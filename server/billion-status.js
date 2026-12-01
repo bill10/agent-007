@@ -12,7 +12,7 @@
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
-import { currentStep } from './billion-turns.js';
+import { currentStep, ownerTurnMessage } from './billion-turns.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
@@ -33,8 +33,8 @@ export function setBillionStatus(text, now = Date.now()) {
   const body = redact(text).replace(/\s+/g, ' ').trim();
   if (body.length > MAX_STATUS_CHARS) return { error: `The status is ${body.length} characters; keep it to ${MAX_STATUS_CHARS}.` };
   said = body ? { text: body, at: now } : null;
-  const first = pendingOwnerMessages()[0];
-  if (first && body) updateOwnerProgress(first.id, { text: body, at: new Date(now).toISOString(), kind: 'status' });
+  const target = requestFor(pendingOwnerMessages());
+  if (target && body) updateOwnerProgress(target, { text: body, at: new Date(now).toISOString(), kind: 'status' });
   return { ok: true, cleared: !body };
 }
 
@@ -153,7 +153,10 @@ export function billionReplied(replyTo) {
     const named = wanted.length >= SHORT_ID_CHARS && pending.find(m => m.id.startsWith(wanted));
     return named ? { id: named.id, missed: false } : { id: null, missed: true };
   }
-  return { id: pending.find(m => !(m.voice && m.via === 'app'))?.id ?? null, missed: false };
+  const typed = pending.filter(m => !(m.voice && m.via === 'app'));
+  const turnOn = ownerTurnMessage();
+  const id = typed.find(m => m.id === turnOn)?.id ?? typed.find(m => !m.noReply)?.id ?? typed[0]?.id ?? null;
+  return { id, missed: false };
 }
 
 // set_status's line, or the newest step of the turn Billion is in (its hooks)
@@ -163,6 +166,16 @@ function statusText(now) {
   const { billion } = facts() || {};
   const step = billion && !billion.exited ? currentStep() : null;
   return (step && (!own || step.at > own.at) ? step : own)?.text || '';
+}
+
+// The owner's message being answered: the one the open turn is on, else the
+// oldest waiting one whose turn did not end with no reply (noReply,
+// billion-turns.js), else the oldest. The placeholder, set_status's steps and
+// a tell_owner without reply_to all go to this one.
+export function requestFor(awaiting) {
+  const turnOn = ownerTurnMessage();
+  if (turnOn && awaiting.some(m => m.id === turnOn)) return turnOn;
+  return (awaiting.find(m => !m.noReply) || awaiting[0])?.id ?? null;
 }
 
 export function statusPayload(now = Date.now()) {
@@ -182,7 +195,10 @@ export function statusPayload(now = Date.now()) {
     awaitingReply: pending.length > 0,
     // The owner's messages shown as pending, and the step log under each.
     pending,
-    currentRequest: awaiting[0]?.id ?? null,
+    // The one the tab shows a placeholder reply for: the message the open
+    // turn is on, else the oldest waiting one whose turn did not end with no
+    // reply (noReply, billion-turns.js noteIdle).
+    currentRequest: requestFor(awaiting),
     steps: [], // Compatibility with older clients; raw screen lines are never sent.
     progress: Object.fromEntries(awaiting.map(m => [m.id, m.workDetails || []])),
   };

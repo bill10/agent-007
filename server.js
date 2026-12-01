@@ -710,7 +710,7 @@ function startRounds() {
     try {
       if (noteScreenSteps().length) publishStatus(broadcast);
       // A turn with no Stop closes once Billion rests at its prompt.
-      if (noteIdle(liveBillion())) publishStatus(broadcast);
+      if (noteIdle(liveBillion(), Date.now(), { broadcast })) publishStatus(broadcast);
       // What the hook spooled while it could not reach the server (a busy
       // moment), taken in now rather than at the next hook.
       receiveHook(null, { broadcast }).then(({ spooled }) => { if (spooled) publishStatus(broadcast); })

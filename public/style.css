@@ -1360,6 +1360,9 @@ body {
   .waiting-choice { min-height: 44px; }
   #chat-input { font-size: 16px; }
   .chat-bubble { max-width: 88%; }
+  .chat-msg.placeholder .chat-bubble { width: 88%; }
+  /* A 44px row to tap: 12px text and 15px above and below. */
+  .chat-work-details summary { padding: 15px 0; }
   /* Overlays sized for desktop */
   .spawn-form-inner, .dir-browser-inner { width: auto; max-width: 100%; }
   .spawn-form-main, .spawn-presets { flex-wrap: wrap; }
@@ -1880,20 +1883,29 @@ body {
 .round-done { color: var(--state-waiting); }
 .round-start { align-self: flex-start; padding: 0 14px; }
 
-/* The step log: what Billion is doing while the owner's message waits. */
-.chat-progress {
-  align-self: flex-start;
-  max-width: 88%;
-  padding: 10px 12px;
-  border: 1px dashed var(--state-working);
-  border-radius: 6px;
-  background: var(--bg-dark);
-  font-size: 12px;
+/* The placeholder reply: Billion's bubble while it works on the owner's
+   message, quiet until the reply takes its place. */
+.chat-msg.placeholder .chat-bubble {
+  width: min(78%, 560px);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-dim) 60%, var(--border));
+  background: transparent;
 }
-.chat-progress-head { margin: 0 0 4px; color: var(--text); font-weight: 700; }
-.chat-progress.active .chat-progress-head::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--state-working); animation: billion-status-pulse 1.4s ease-in-out infinite; }
-.chat-progress.queued { border-color: var(--border); }
-.chat-progress.queued .chat-progress-head { color: var(--text-muted); font-weight: 600; }
+.chat-msg.placeholder.active .chat-bubble { border-color: color-mix(in srgb, var(--state-working) 45%, var(--border)); }
+.chat-typing-row { display: flex; align-items: baseline; gap: 10px; }
+.chat-typing { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.chat-typing-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* On the first line of a step that wraps, not centred on the block. */
+.chat-dots { display: inline-flex; flex: none; gap: 3px; align-self: flex-start; margin-top: 7px; }
+.chat-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-dim); }
+.chat-msg.placeholder.active .chat-dots span { background: var(--state-working); animation: chat-dot 1.2s ease-in-out infinite; }
+.chat-msg.placeholder.active .chat-dots span:nth-child(2) { animation-delay: 0.15s; }
+.chat-msg.placeholder.active .chat-dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chat-dot { 0%, 60%, 100% { opacity: 0.45; } 30% { opacity: 1; } }
+.chat-typing-meta { flex: none; align-self: baseline; color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.chat-typing-meta .chat-step-timer { margin: 0; color: inherit; font-weight: 400; font-size: inherit; }
+.chat-msg.placeholder .chat-work-details[hidden] { display: none; }
+.chat-msg .chat-re-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-progress-steps { margin: 0; padding-left: 16px; color: var(--text-muted); }
 .chat-progress-steps li { overflow-wrap: anywhere; white-space: normal; }
 /* Scrolls on its own once long, so the thread stays put; follows the newest. */
@@ -1903,15 +1915,15 @@ body {
 .chat-step-text { flex: 1 1 8em; min-width: 0; }
 .chat-step.status .chat-step-text { color: var(--text); }
 .chat-step.tool .chat-step-text { font-style: italic; }
-.chat-step.current { background: var(--bg-panel); box-shadow: inset 2px 0 0 var(--state-working); }
+.chat-step.current { background: color-mix(in srgb, var(--state-working) 12%, transparent); }
 .chat-step.current .chat-step-text { color: var(--text); font-weight: 600; }
 .chat-step-timer { flex: none; margin-left: auto; color: var(--state-working); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; }
-.chat-progress-head .chat-step-timer { margin-left: 4px; }
-.chat-bubble .chat-progress { max-width: 100%; margin-top: 8px; text-align: left; }
 .chat-work-details { margin-top: 8px; font-size: 12px; text-align: left; }
 .chat-work-details summary { padding: 8px 0; cursor: pointer; color: var(--text-muted); }
 .chat-work-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.chat-msg.pending .chat-bubble { opacity: 0.8; }
+/* Waiting its turn behind the message being answered: its words quietly
+   dimmed, its Cancel at full contrast. */
+.chat-msg.queued .chat-text, .chat-msg.queued .chat-files { opacity: 0.7; }
 /* Queued, not yet typed into Billion's terminal: Cancel takes it back. */
 .chat-cancel-foot { justify-content: flex-end; }
 .chat-cancel { color: var(--text-muted); }
@@ -1948,7 +1960,7 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .billion-status[data-mood="busy"] .billion-status-dot { animation: none; }
-  .chat-progress.active .chat-progress-head::before { animation: none; }
+  .chat-msg.placeholder.active .chat-dots span { animation: none; opacity: 1; }
 }
 
 body.billion-chat .voice-fab, body.billion-chat .voice-indicator { display: none !important; }
