@@ -2,7 +2,7 @@
 // it reminds an idle worker with an open PR, once, and a worker with no ship
 // skill is told to open its PR with gh instead of /ship.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { config, sessions, orphans } from '../server/state.js';
@@ -134,11 +134,34 @@ describe('the PR poll and an open PR', () => {
     expect(billionTyped.length).toBe(before);
   });
 
-  it('records nothing when neither the worker nor Billion can be told, so a later scan tries again', async () => {
+  it('says on the card and on the board when the worker cannot be reminded, with or without Billion', async () => {
     const { job, session } = await dispatched();
     session.exited = true;
+    const sent = [];
+    await checkPullRequests((m) => sent.push(m), { findPr: openPr() });
+    expect(job.state).toBe('in-progress');
+    expect(job.lastError).toContain(PR.url);
+    expect(job.lastError).toMatch(/Move this card to Review by hand/);
+    expect(sent.some(m => m.type === 'notification' && /open PR \(#12\)/.test(m.message))).toBe(true);
+    expect(job.prNudgedUrl).toBe(PR.url);
+    // finish_job (or the move by hand) clears the note.
+  });
+
+  it('waits for a respawn only when one is coming for a card Billion posted', async () => {
+    const { job } = await dispatched({ postedByBillion: true });
+    sessions.clear();
+    job.agentSessionId = null;   // a restart
+    const worktree = mkdtempSync(join(tmpdir(), 'a007-prpath-wt-'));
+    mkdirSync(join(worktree, '.git'));
+    orphans.set('o1', { id: 'o1', reason: 'server-restart', branchName: job.branchName, repoPath: REPO, worktreePath: worktree });
     await checkPullRequests(noop, { findPr: openPr() });
     expect(job.prNudgedUrl).toBeUndefined();
+    expect(job.lastError || '').not.toContain(PR.url);
+
+    // No worktree left to bring back: nothing will, so the card says so.
+    rmSync(join(worktree, '.git'), { recursive: true });
+    await checkPullRequests(noop, { findPr: openPr() });
+    expect(job.lastError).toContain(PR.url);
   });
 
   it('moves the card to Review only on finish_job with that PR', async () => {

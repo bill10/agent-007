@@ -31,9 +31,22 @@ for (const dir of [join(testHomes.claudeDir, 'skills', 'ship'), join(testHomes.c
 }
 // A test that points CLAUDE_CONFIG_DIR or CODEX_HOME at a home of its own
 // (the skill store's routes) gets that one, as the server would.
+// A caller that passes a home of its own gets exactly what it asked for.
 vi.mock('../server/skills.js', async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, skillHomes: (env = process.env, ...rest) => (env.CLAUDE_CONFIG_DIR || env.CODEX_HOME ? real.skillHomes(env, ...rest) : testHomes) };
+  return {
+    ...real,
+    skillHomes: (env = process.env, ...home) => {
+      if (home.length) return real.skillHomes(env, ...home);
+      const r = real.skillHomes(env);
+      const own = env.CLAUDE_CONFIG_DIR || env.CODEX_HOME;
+      return {
+        claudeDir: env.CLAUDE_CONFIG_DIR ? r.claudeDir : testHomes.claudeDir,
+        codexDir: env.CODEX_HOME ? r.codexDir : testHomes.codexDir,
+        agentsDir: own ? r.agentsDir : testHomes.agentsDir,
+      };
+    },
+  };
 });
 
 // Memory back-pressure reads the real machine's swap and disk; a developer's

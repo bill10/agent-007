@@ -165,8 +165,8 @@ export function jobsPayload() {
       agentAlive: !!(session && !session.exited),
       // A local job (no GitHub: isLocalRepo), resolved as the card's Local tag reads it.
       local: isLocalJob(job),
-      // The CLI that has no ship skill, when that is what stops the pull request.
-      // A local job opens none, so it never needs one.
+      // The CLI that has no ship skill, so its worker opens the PR with gh
+      // (the card notes it). A local job opens none, so it never needs one.
       noShipSkill: job.noShipSkill && jobRequiresPr(job) && !isLocalJob(job) ? jobAgent(job) : null,
     };
   });
@@ -1403,6 +1403,7 @@ export async function moveJob(jobId, state, broadcast, { killSession, findPr = f
     job.prUrl = null;
     job.prNumber = null;
     job.prNudgedUrl = null;     // the last attempt's PR
+    job.prNudgedAt = null;
     job.reviewAt = null;
     job.resultSummary = null;   // the last attempt's result, not this one's
     job.localDiff = null;       // and so is a local job's branch
@@ -2503,7 +2504,7 @@ export async function checkPullRequests(broadcast, { findPr = findPrForBranch, n
     if (clearPrCheckError(job)) noted = true;
 
     if (!pr || job.prNudgedUrl === pr.url) continue;
-    if (nudgePrWorker(job, pr, now)) {
+    if (nudgePrWorker(job, pr, now, broadcast)) {
       noted = true;
       nudged.push(job);
     }
@@ -2516,33 +2517,45 @@ export async function checkPullRequests(broadcast, { findPr = findPrForBranch, n
 // idle without calling finish_job. Typed only while it rests at its prompt,
 // never into a running turn or a dialog: deriveJobStatus says stalled (idle
 // past the quiet window), and the message queue holds it until canDeliver agrees.
+//
 // A worker that cannot be typed into (its CLI exited, or a restart took it
-// and nothing brings it back) has Billion hear about the card instead.
-// Neither possible (no live Billion): nothing is recorded, and the next scan
-// tries again.
+// and nothing brings it back) cannot finish the card, so a person has to: the
+// card says so (lastError, shown on it), every open board gets a notice, and
+// Billion, when it runs, hears about it too.
 export const PR_NUDGE_TEXT = (url) => `Your pull request ${url} is open: call finish_job with it as pr_url.`;
-function nudgePrWorker(job, pr, now) {
+function nudgePrWorker(job, pr, now, broadcast) {
   const session = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
-  // No session on a card Billion posted is a restart that respawnWorkers
-  // undoes later in this scan: it is asked once it is idle again.
-  if (!session && job.postedByBillion) return false;
+  // A restart's worker that respawnWorkers brings back later in this scan
+  // (Billion's cards): it is asked once it is idle again.
+  if (!session && respawnPending(job)) return false;
   const live = session && !session.exited;
   if (live && deriveJobStatus(job, session, { now }) !== 'stalled') return false;
-  let sent = live && sendNotice(session, PR_NUDGE_TEXT(pr.url), [], now);
-  if (sent) {
+  if (live && sendNotice(session, PR_NUDGE_TEXT(pr.url), [], now)) {
     console.log(`${session.name}: reminded to call finish_job with ${pr.url} ("${job.title}")`);
   } else {
-    const billion = liveBillion();
     const worker = session?.name || job.agentName || 'its worker';
-    sent = !!billion && sendNotice(billion,
-      `"${job.title}" (card ${job.id}) has an open pull request, but ${worker} never called finish_job and could not be reminded in its terminal.`,
-      [`Pull request: ${pr.url}`, 'The card stays In progress until finish_job is called or it is moved to Review by hand.'], now);
+    job.lastError = `Its pull request ${pr.url} is open, but ${worker} never called finish_job and cannot be reminded. Move this card to Review by hand.`;
+    job.lastErrorAt = new Date(now).toISOString();
+    if (broadcast) broadcast({ type: 'notification', level: 'info', message: `Job "${job.title}" has an open PR (#${pr.number}) but its worker is gone — move it to Review by hand.` });
+    const billion = liveBillion();
+    if (billion) {
+      sendNotice(billion,
+        `"${job.title}" (card ${job.id}) has an open pull request, but ${worker} never called finish_job and could not be reminded in its terminal.`,
+        [`Pull request: ${pr.url}`, 'The card stays In progress until finish_job is called or it is moved to Review by hand.'], now);
+    }
   }
-  if (sent) {
-    job.prNudgedUrl = pr.url;
-    job.prNudgedAt = new Date(now).toISOString();
-  }
-  return sent;
+  job.prNudgedUrl = pr.url;
+  job.prNudgedAt = new Date(now).toISOString();
+  return true;
+}
+
+// Whether respawnBoardWorkers (server/ws.js) will bring this card's worker
+// back: an orphan a restart made on its branch, with its worktree, while
+// re-spawning is on. Only Billion's cards are re-spawned.
+function respawnPending(job) {
+  if (!job.postedByBillion || process.env.RESPAWN_BOARD_WORKERS === '0') return false;
+  return [...orphans.values()].some(o => o.reason === 'server-restart' && o.branchName === job.branchName
+    && o.repoPath === job.repoPath && o.worktreePath && existsSync(join(o.worktreePath, '.git')));
 }
 
 // -> Done, once the PR has merged.

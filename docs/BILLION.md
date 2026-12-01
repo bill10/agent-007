@@ -1601,7 +1601,7 @@ agent007 install --all     # both, no questions (--yes accepts the default model
    `finish_job` (Billion only: another agent's terminal may be
    mid-conversation with a person), one when a worker on any card opened its
    PR, never called `finish_job` and could not be reminded in its terminal
-   (its CLI exited, or a restart took it), and another once CI on the card's PR
+   (its CLI exited, or a restart took it and no re-spawn is coming), and another once CI on the card's PR
    finishes on its head commit (`CI finished on … : all passed` or `failed:
    <checks>`, once per head commit and again after a re-run, from a 60s poll of Review cards that also files a
    merged or closed PR at once, `checkReviewCi` in `server/jobs.js`); workers on Billion's cards are told they
