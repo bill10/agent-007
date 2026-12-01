@@ -654,7 +654,7 @@ function renderCard(job) {
     const fin = document.createElement('div');
     fin.className = 'job-card-finished';
     fin.textContent = job.mergeCommit
-      ? `merged into ${job.baseBranch || 'its base'} as ${job.mergeCommit} ${relativeTime(job.localMergedAt || job.doneAt)}`
+      ? `merged into ${job.baseBranch || 'its base'} as ${job.mergeCommit} \u00b7 ${relativeTime(job.localMergedAt || job.doneAt)}`
       : job.prMergedAt
       ? `merged ${relativeTime(job.prMergedAt)}`
       : job.prClosedAt
