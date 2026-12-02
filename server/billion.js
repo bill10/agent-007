@@ -283,9 +283,15 @@ export function charterChanges(file, charter) {
 // the introduction while STATE.md still says "not started". A switch between
 // CLIs (`handover`) starts the new one fresh, pointed at STATE.md and
 // HANDOVER.md first; so does the first start after the rename moved its
-// folder (`renamed`, server/rename-agent007.js), which also says its new name. Otherwise its own last conversation resumes when there is
-// one: Claude Code's --continue, Codex's session in this folder by id
+// folder without a conversation to carry (`renamed`,
+// server/rename-agent007.js), which also says its new name. Otherwise its own
+// last conversation resumes when there is one: Claude Code's --continue, or
+// --resume by id (`claudeSessionId`), Codex's session in this folder by id
 // (`codexSessionId`, never --last, which could reach another folder's).
+// `movedFrom`: the first start after the rename carried the conversation over
+// from the old folder, whose prompt says the new name and folder.
+// `codexMoved`: the Codex session began in the old folder, so it is resumed
+// with tui.resume_cwd="current" (Codex would otherwise ask which folder).
 // Every start also says which CLI it runs on and the models a card may name
 // (`models`, null when discovery had not finished): a resumed conversation's
 // post_job may still list none.
@@ -294,7 +300,7 @@ export function charterChanges(file, charter) {
 // `codexHookArgs`: the same hooks for Codex, as -c flags with their trusted
 // hashes (server/billion-codex-hooks.js); null on a Codex without hooks, whose
 // prompt then says to answer the owner with tell_owner.
-export function billionCommand({ agent = 'claude', created, renamed = false, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null, codexHookArgs = null }) {
+export function billionCommand({ agent = 'claude', created, renamed = false, movedFrom = null, hasConversation, claudeSessionId = null, codexSessionId, codexMoved = false, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null, codexHookArgs = null }) {
   const where = `Your folder is ${dir}.`;
   const hint = projectsHint
     ? `Suggest ${projectsHint} as the projects folder: most of the owner's repos are there.`
@@ -310,20 +316,24 @@ export function billionCommand({ agent = 'claude', created, renamed = false, has
       ? `You are now called Agent007 (you were Billion), and your folder moved, so this is a new conversation. Introduce yourself as Agent007 from now on. ${handover ? `Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first.` : 'Read STATE.md first: the end of your last conversation could not be handed over.'} If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
       : handover
       ? `You now run on ${CLI_NAMES[agent]}, moved over from your previous CLI, and this is a new conversation. Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
+      : movedFrom
+      ? `You are now called Agent007 (you were Billion), and your folder moved from ${movedFrom} to ${dir}; this is your conversation from before the move, resumed. Introduce yourself as Agent007 from now on, and use the new folder. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
       : `You were restarted. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`) + ` ${cli} ${list}`;
   const changes = charterNotice ? `\n\n${charterNotice}` : '';
   if (agent === 'codex') {
-    const resume = !created && !handover && isCodexSessionId(codexSessionId) ? `resume ${codexSessionId} ` : '';
+    const resume = !created && !handover && isCodexSessionId(codexSessionId)
+      ? `resume ${codexSessionId} ${codexMoved ? `-c ${quote('tui.resume_cwd="current"')} ` : ''}` : '';
     const hooks = codexHookArgs?.length ? `${codexHookArgs.map(a => (a === '-c' ? a : quote(a))).join(' ')} ` : '';
     const replies = ` ${hooks ? CODEX_HOOKS_ON : CODEX_HOOKS_OFF}`;
     return `codex ${hooks}${resume}--dangerously-bypass-approvals-and-sandbox ${quote(prompt + replies + (resume ? changes : ''))}`;
   }
-  const resumed = !created && !handover && hasConversation;
+  const byId = !created && !handover && isCodexSessionId(claudeSessionId);
+  const resumed = byId || (!created && !handover && hasConversation);
   const stale = resumed && changedTools.length && toolsFile
     ? ` Agent 007 changed these board tools since you last started: ${changedTools.join(', ')}. This conversation keeps the definitions it first loaded, so yours are out of date, and loading them again does not help. Read the current ones in ${toolsFile} and call those tools by it: the board accepts the new fields even where your copy does not list them.`
     : '';
   const settings = hookSettings ? ` --settings ${quote(JSON.stringify(hookSettings))}` : '';
-  return `claude --dangerously-skip-permissions${resumed ? ' --continue' : ''}${settings} ${quote(prompt + stale + (resumed ? changes : ''))}`;
+  return `claude --dangerously-skip-permissions${byId ? ` --resume ${claudeSessionId}` : resumed ? ' --continue' : ''}${settings} ${quote(prompt + stale + (resumed ? changes : ''))}`;
 }
 
 // What a Codex Agent007's prompt says about answering the owner (CHARTER.md,
