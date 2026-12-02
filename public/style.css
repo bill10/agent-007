@@ -1705,6 +1705,7 @@ body {
 .chat-text.md code { padding: 0 3px; border-radius: 3px; background: var(--hover); font-size: 11px; }
 .chat-text.md .md-pre { margin: 0 0 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-terminal); overflow-x: auto; white-space: pre; font-size: 11px; line-height: 1.45; overflow-wrap: normal; }
 .chat-text.md .md-pre code { padding: 0; background: none; }
+.chat-text.md li > .md-pre { margin: 4px 0; }
 .chat-text.md blockquote { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--text-muted); }
 .chat-text.md hr { margin: 8px 0; border: none; border-top: 1px solid var(--border); }
 .chat-text.md .md-table { margin: 0 0 6px; overflow-x: auto; }

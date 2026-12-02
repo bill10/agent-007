@@ -248,6 +248,8 @@ describe('closing an agent keeps the tab in view', () => {
     close('w2');
     expect([activeSessionId, waitingActive]).toEqual([null, false]);
     expect(agents.get('w3').termEl.style.display).toBe('none');
+    // A reload does not look for the closed one.
+    expect(localStorage.getItem('agent007-active-tab')).toBeNull();
   });
 
   it('a session the server closes behind the chat does not take it over', async () => {

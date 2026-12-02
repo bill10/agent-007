@@ -34,12 +34,14 @@ export function inline(text) {
   // `code` first: nothing inside it is markdown.
   s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _ticks, code) => hold(`<code>${escapeHtml(code.trim() || code)}</code>`));
   // [text](address), the text itself inline markdown, else left as written.
-  s = s.replace(/\[([^\]\n]+)\]\(\s*<?([^\s)<>]+)>?(?:\s+"[^"]*")?\s*\)/g, (whole, label, url) => {
+  // The address may hold balanced brackets: …/wiki/Foo_(bar)
+  s = s.replace(/\[([^\]\n]+)\]\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+"[^"]*")?\s*\)/g, (whole, label, url) => {
     const href = safeHref(url);
     return href ? hold(anchor(href, emphasis(escapeHtml(label)))) : whole;
   });
   // A bare address, less the punctuation that ends the sentence around it.
-  s = s.replace(/\bhttps?:\/\/[^\s<>"'`]+/gi, (url) => {
+  // It stops at a held piece (NUL), so a code span or link right after it stays out of the href.
+  s = s.replace(/\bhttps?:\/\/[^\s<>"'`\u0000]+/gi, (url) => {
     const trail = url.match(/[.,;:!?)\]}*_~]+$/)?.[0] || '';
     let core = url.slice(0, url.length - trail.length);
     let rest = trail;
@@ -48,7 +50,10 @@ export function inline(text) {
     return hold(anchor(core, escapeHtml(core))) + rest;
   });
   s = emphasis(escapeHtml(s));
-  return s.replace(new RegExp(`${HOLD}(\\d+)${HOLD}`, 'g'), (_, i) => held[Number(i)]);
+  // A held piece can hold others (a link whose text is `code`): swap until none is left.
+  const placeholder = new RegExp(`${HOLD}(\\d+)${HOLD}`, 'g');
+  while (placeholder.test(s)) s = s.replace(placeholder, (_, i) => held[Number(i)]);
+  return s;
 }
 
 // **bold**, __bold__, *italic*, _italic_, ~~struck~~ over escaped text. An
@@ -63,8 +68,12 @@ function emphasis(html) {
 }
 
 const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
-const FENCE = /^\s{0,3}(```+|~~~+)\s*([\w+-]*)\s*$/;
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+// Any info string after the opening fence (```python3.11, ```js title=x, ```c#).
+const FENCE = /^\s{0,3}(```+|~~~+)([^`]*)$/;
+const LIST_FENCE = /^(\s*)(```+|~~~+)([^`]*)$/;
+const CLOSE_FENCE = /^\s*(```+|~~~+)\s*$/;
+// A closing run of #s only after a space: "## Using C#" keeps its #.
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -73,9 +82,23 @@ const indentOf = (s) => s.replace(/\t/g, '    ').length;
 const cells = (line) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '')
   .split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
 const isTableAt = (lines, i) => lines[i].includes('|') && i + 1 < lines.length
-  && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-') && (lines[i + 1].includes('|') || cells(lines[i]).length > 1);
+  && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-') && lines[i + 1].includes('|');
 const startsBlock = (lines, i) => FENCE.test(lines[i]) || HEADING.test(lines[i]) || RULE.test(lines[i])
   || QUOTE.test(lines[i]) || LIST_ITEM.test(lines[i]) || isTableAt(lines, i);
+
+// A fenced code block from its opening line at `i`, its lines less the
+// fence's own indent, up to the closing fence or the end: [html, next line].
+function readFence(lines, i, fence, indent = 0) {
+  const code = [];
+  i++;
+  const strip = new RegExp(`^ {0,${indent}}`);
+  while (i < lines.length) {
+    const close = lines[i].match(CLOSE_FENCE);
+    if (close && close[1][0] === fence[0] && close[1].length >= fence.length) break;
+    code.push(lines[i++].replace(/\t/g, '    ').replace(strip, ''));
+  }
+  return [`<pre class="md-pre"><code>${escapeHtml(code.join('\n'))}</code></pre>`, i + 1];
+}
 
 // A list item's text: a leading [ ] or [x] is a checkbox, drawn as text.
 function itemText(text) {
@@ -110,6 +133,12 @@ function renderList(lines, i, out) {
       while (j < lines.length && !lines[j].trim()) j++;
       if (j < lines.length && LIST_ITEM.test(lines[j]) && !RULE.test(lines[j])) i = j;
       else break;
+    } else if (stack.length && LIST_FENCE.test(line) && /^\s+/.test(line)) {
+      // A code block indented under the item: inside it, as code.
+      const f = line.match(LIST_FENCE);
+      const [html, next] = readFence(lines, i, f[2], indentOf(f[1]));
+      out.push(html);
+      i = next;
     } else if (/^\s+/.test(line) || !startsBlock(lines, i)) {
       // A continuation of the item: indented, or a lazy line of plain text.
       out.push(`<br>${inline(line.trim())}`);
@@ -147,12 +176,9 @@ export function renderMarkdown(text) {
     let m;
     if (!line.trim()) { i++; continue; }
     if ((m = line.match(FENCE))) {
-      const fence = m[1];
-      const code = [];
-      i++;
-      while (i < lines.length && !(lines[i].trim().startsWith(fence[0].repeat(fence.length)) && /^\s*(```+|~~~+)\s*$/.test(lines[i]))) code.push(lines[i++]);
-      i++; // the closing fence, or past the end
-      out.push(`<pre class="md-pre"><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+      const [html, next] = readFence(lines, i, m[1]);
+      out.push(html);
+      i = next;
     } else if ((m = line.match(HEADING))) {
       // Sized for a chat bubble: # and ## alike are a short bold line.
       const level = Math.min(Math.max(m[1].length + 2, 3), 6);

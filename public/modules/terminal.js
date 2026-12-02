@@ -210,7 +210,11 @@ export async function handleSessionCreated(msg) {
   // spawns open quietly — the tab dot, the office character and the job card
   // still announce them, and clicking any of them jumps here. A window showing
   // nothing takes it, unless that nothing is the job board being worked on.
-  const stealFocus = focus || replacesActive || (!activeSessionId && !boardActive && !waitingActive);
+  // A started, restarted or switched Billion never covers the chat or the
+  // board, even in the window that asked for it (the server marks that one
+  // `focus`): the owner talks to Billion in the chat.
+  const covered = boardActive || waitingActive;
+  const stealFocus = (focus && !(isBillion && covered)) || replacesActive || (!activeSessionId && !covered);
   if (stealFocus) switchToSession(sessionId);
   updateTabs();
   updateStatusBar();
@@ -418,6 +422,8 @@ function land(sessionId, landing) {
   if (!agents.size) document.getElementById('office-empty').style.display = 'flex';
   if (activeSessionId !== sessionId) return;
   setActiveSession(null);
+  // A reload must not look for the closed one (switchToSession and showWaiting set their own).
+  if (localStorage.getItem('agent007-active-tab') === sessionId) localStorage.removeItem('agent007-active-tab');
   if (landing.to === 'tab') switchToSession(landing.id);
   else if (landing.to === 'chat') showWaiting();
 }

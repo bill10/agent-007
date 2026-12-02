@@ -69,6 +69,18 @@ describe('Billion\'s tab', () => {
     setWaitingActive(false);
   });
 
+  it('a Billion the owner switched or started from this window (focus) does not cover the chat or the board', async () => {
+    await created('b1', { isBillion: true });
+    setWaitingActive(true);
+    await created('b2', { isBillion: true, focus: true });
+    expect(activeSessionId).toBe(null);
+    setWaitingActive(false);
+    setBoardActive(true);
+    await created('b3', { isBillion: true, focus: true });
+    expect(activeSessionId).toBe(null);
+    setBoardActive(false);
+  });
+
   it('a restart does not steal focus from another tab', async () => {
     await created('b1', { isBillion: true });
     await created('w1', { focus: true });

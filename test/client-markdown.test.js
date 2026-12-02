@@ -43,6 +43,45 @@ describe('markdown rendering', () => {
   });
 });
 
+describe('markdown edge cases', () => {
+  it('a link whose text is code, and code right after a bare URL', () => {
+    const a = dom('[`npm test`](https://x.com)').querySelector('a');
+    expect([a.getAttribute('href'), a.querySelector('code').textContent]).toEqual(['https://x.com', 'npm test']);
+    const box = dom('see https://example.com/`code`');
+    expect(box.querySelector('a').getAttribute('href')).toBe('https://example.com/');
+    expect(box.querySelector('code').textContent).toBe('code');
+    expect(box.innerHTML).not.toContain('\u0000');
+  });
+
+  it('a code block indented under a list item is code inside it', () => {
+    const box = dom('1. Run:\n   ```bash\n   npm i **x**\n     deeper\n   ```\n2. Next');
+    const pre = box.querySelector('ol > li:first-child pre code');
+    expect(pre.textContent).toBe('npm i **x**\n  deeper');
+    expect(box.querySelectorAll('ol > li').length).toBe(2);
+    expect(box.textContent).not.toContain('```');
+  });
+
+  it('a fence with any info string', () => {
+    for (const info of ['python3.11', 'js title=x', 'c#']) {
+      expect(renderMarkdown(`\`\`\`${info}\nprint(1)\n\`\`\`\nafter`)).toBe('<pre class="md-pre"><code>print(1)</code></pre><p>after</p>');
+    }
+  });
+
+  it('a link address with balanced brackets', () => {
+    const box = dom('[Foo](https://en.wikipedia.org/wiki/Foo_(bar))');
+    expect(box.querySelector('a').getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Foo_(bar)');
+    expect(box.textContent).toBe('Foo');
+  });
+
+  it('a heading ending in # keeps it; a spaced closing run goes', () => {
+    expect(renderMarkdown('## Using C#\n## Closed ##')).toBe('<h4 class="md-h">Using C#</h4><h4 class="md-h">Closed</h4>');
+  });
+
+  it('a pipe in prose over a --- rule is no table', () => {
+    expect(renderMarkdown('Totals a | b\n---')).toBe('<p>Totals a | b</p><hr>');
+  });
+});
+
 describe('markdown safety', () => {
   it('raw HTML shows as text: no element of the message’s own', () => {
     const box = dom('<script>alert(1)</script> <img src=x onerror=alert(1)> **<b>x</b>**\n\n- <iframe src="https://e.com">');
