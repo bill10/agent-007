@@ -6,7 +6,7 @@ import {
   handleSessionCreated, handlePtyOutput, handlePtyActivity, handlePtySize, handleStateChange,
   handleSpawnError, handleSessionEnded, handleSessionRemoved, switchToSession,
   removeSession, updateTabs, updateStatusBar, fitActiveTerminal,
-  setOnSessionChanged, handleUploadComplete, setupUpload,
+  setOnSessionChanged, setOnViewSwitch, handleUploadComplete, setupUpload,
   updateTerminalThemes, updateTopbarAgent, setupTabRow, fitTabRow,
 } from './modules/terminal.js';
 import { applySkyline } from './modules/skyline.js';
@@ -28,8 +28,9 @@ import { handleAccountState, handleAccountError, renderAccount } from './modules
 import { captureTokenFromUrl, authHeaders, showLogin, renderPresence, escapeHtml } from './modules/auth.js';
 
 // Cross-module coordination: when sessions change, re-render the explorer
-// (the tab row re-renders itself). An open diff stays put: it covers the
-// viewport until closed or until a tab is picked (setupTabRow below).
+// (the tab row re-renders itself). An open diff covers the viewport until it
+// is closed or the open view changes (an agent, Billion or Jobs, by any path).
+setOnViewSwitch(() => closeDiffViewer({ back: false }));
 setOnSessionChanged(() => {
   renderExplorer();
   // Agent state drives the board's "needs you" badges, so they refresh on the
@@ -667,7 +668,6 @@ async function init() {
   setupDividers();
   applySkyline();
   setupTabRow();
-  document.getElementById('terminal-tabs').addEventListener('click', () => closeDiffViewer({ back: false }), true);
   setupExplorer();
   setupShortcuts();
   setupResize();

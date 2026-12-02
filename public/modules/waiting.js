@@ -12,7 +12,7 @@
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
 // "Talk to Billion" (talk.js) is a hands-free voice conversation over the same thread.
 import { agents, activeSessionId, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus } from './state.js';
-import { switchToSession } from './terminal.js';
+import { switchToSession, viewSwitched } from './terminal.js';
 import { send, connected } from './ws.js';
 import { hideJobBoard, showJobBoard, attachmentName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import { stopVoice, toggleVoice, appendTranscript } from './voice.js';
@@ -86,6 +86,7 @@ export const openCount = () => waitingItems.filter(item => item.status === 'open
 export function showWaiting() {
   if (billionOff()) return showJobBoard();
   hideJobBoard();
+  viewSwitched();
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   if (agent) agent.termEl.style.display = 'none';
   document.getElementById('terminal-empty').style.display = 'none';

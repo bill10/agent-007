@@ -264,4 +264,72 @@ describe('the station row', () => {
     tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     expect(document.querySelector('.station.active').dataset.sessionId).toBe('w2');
   });
+
+  it('keeps an open menu, and keyboard focus, across a re-render', () => {
+    rightClick(tab('w2'));
+    agents.get('w1').state = 'WAITING';   // a broadcast arrives meanwhile
+    updateTabs();
+    expect(menu().hidden).toBe(false);
+    expect(tab('w2').classList.contains('menu-open')).toBe(true);
+    // Its agent going away closes it.
+    agents.delete('w2');
+    updateTabs();
+    expect(menu().hidden).toBe(true);
+
+    tab('w1').focus();
+    updateTabs();
+    expect(document.activeElement).toBe(tab('w1'));
+  });
+
+  describe('where focus goes after a switch', () => {
+    let frames;
+    beforeEach(() => {
+      frames = [];
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    });
+    const flush = () => { while (frames.length) frames.shift()(); };
+    const click = (el, detail) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+
+    it('a click puts focus in the terminal; the arrow keys keep it on the row', () => {
+      const focus = vi.spyOn(agents.get('w1').term, 'focus');
+      click(tab('w1'), 1);
+      flush();
+      expect(focus).toHaveBeenCalledTimes(1);
+
+      const focus2 = vi.spyOn(agents.get('w2').term, 'focus');
+      tab('w1').focus();
+      tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      flush();
+      expect(focus2).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(tab('w2'));
+    });
+
+    it('a double-click rename is not ended by the first click\'s terminal focus', () => {
+      setSelf('u1', true);
+      agents.get('w1').ownerId = 'u1';
+      const focus = vi.spyOn(agents.get('w1').term, 'focus');
+      click(tab('w1'), 1);
+      click(tab('w1'), 2);
+      tab('w1').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      flush();
+      expect(focus).not.toHaveBeenCalled();
+      expect(tab('w1').querySelector('.station-name').contentEditable).toBe('true');
+    });
+  });
+
+  it('lets the next tap through after a long-press that sent no click', () => {
+    vi.useFakeTimers();
+    try {
+      const t = tab('w2');
+      t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 50, clientY: 50 }));
+      vi.advanceTimersByTime(600);
+      expect(menu().hidden).toBe(false);
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+      // No click came; the next tap on a tab switches as usual.
+      tab('w1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 10, clientY: 10 }));
+      tab('w1').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+      tab('w1').click();
+      expect(document.querySelector('.station.active').dataset.sessionId).toBe('w1');
+    } finally { vi.useRealTimers(); }
+  });
 });

@@ -477,6 +477,9 @@ export function mountStation(canvas, model) {
   const dpr = Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1));
   canvas.width = ART_W * dpr;
   canvas.height = ART_H * dpr;
+  // Tabs are rebuilt on every update; with no clock running (reduced motion)
+  // nothing else drops the old canvases.
+  for (const c of live.keys()) if (!c.isConnected) live.delete(c);
   live.set(canvas, model);
   paint(canvas, model);
   loadSprites().then(() => { if (canvas.isConnected) paint(canvas, model); });

@@ -377,12 +377,24 @@ function disposeAgent(sessionId, { replaced = false } = {}) {
   if (onSessionChanged) onSessionChanged();
 }
 
-export function switchToSession(sessionId) {
+// Bumped by every switch and by an inline rename, so a terminal focus queued
+// by an earlier switch never lands after something else took focus.
+let focusToken = 0;
+// Told whenever the open view changes (an agent, Billion or Jobs): app.js
+// closes an open diff with it.
+let onViewSwitch = null;
+export function setOnViewSwitch(fn) { onViewSwitch = fn; }
+export function viewSwitched() { if (onViewSwitch) onViewSwitch(); }
+
+// focus false: the switch came from the tab row's arrow keys, which keep
+// focus on the tabs.
+export function switchToSession(sessionId, { focus = true } = {}) {
   // Dictation targets the active session — don't let speech begun for one
   // agent land in another's shell after a tab switch (or auto-switch on kill).
   if (sessionId !== activeSessionId) stopVoice({ only: 'terminal', notice: 'Voice input stopped — switched agents' });
   hideJobBoard();
   hideWaiting();
+  viewSwitched();
   if (activeSessionId && agents.has(activeSessionId)) {
     agents.get(activeSessionId).termEl.style.display = 'none';
   }
@@ -394,11 +406,12 @@ export function switchToSession(sessionId) {
   localStorage.setItem('agent007-active-tab', sessionId);
   document.getElementById('terminal-empty').style.display = 'none';
   // Double rAF ensures browser has reflowed after display change
+  const token = ++focusToken;
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       fitAgent(sessionId);
       agent.term.scrollToBottom();
-      agent.term.focus();
+      if (focus && token === focusToken) agent.term.focus();
     });
   });
   updateTabs();
@@ -527,13 +540,22 @@ function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, mo
   return tab;
 }
 
+function stationKey(el) {
+  return el.dataset.sessionId || (el.classList.contains('station-main') ? 'main' : 'jobs');
+}
+
 export function updateTabs() {
   const container = document.getElementById('terminal-tabs');
   if (!container) return;
-  // Re-rendering mid-rename would throw the half-typed name away.
-  if (renaming?.isConnected) return;
+  // Re-rendering mid-rename would throw the half-typed name away; the header
+  // and the text box still follow.
+  if (renaming?.isConnected) { updateTopbarAgent(); renderComposer(); return; }
   renaming = null;
-  closeTabMenu({ refocus: false });
+  // An open menu stays open across a re-render while its agent is still here.
+  if (menuFor && !agents.has(menuFor)) closeTabMenu({ refocus: false });
+  // A keyboard user's focus moves to the rebuilt copy of the tab it was on.
+  const focused = container.contains(document.activeElement) ? document.activeElement.closest('.station') : null;
+  const focusKey = focused ? stationKey(focused) : null;
   const scroll = container.scrollLeft;
   const open = openCount();
   const onAgent = !boardActive && !waitingActive;
@@ -576,6 +598,8 @@ export function updateTabs() {
     }
   }
   container.replaceChildren(...tabs);
+  if (menuFor && !menuEl()?.hidden) container.querySelector(`.station[data-session-id="${CSS.escape(menuFor)}"]`)?.classList.add('menu-open');
+  if (focusKey) tabs.find(t => stationKey(t) === focusKey)?.focus({ preventScroll: true });
   // The open tab is the one Tab lands on; with none open (an empty row), the first.
   if (!container.querySelector('.station[tabindex="0"]') && tabs[0]) tabs[0].tabIndex = 0;
   container.scrollLeft = scroll;
@@ -606,7 +630,9 @@ function agentStation(sessionId, agent, active, container) {
   if (agent.spawnedBy === 'board') tab.classList.add('board-spawned');
   tab.onclick = (e) => {
     if (tab.classList.contains('renaming') || e.target.closest('.close-btn')) return;
-    switchToSession(sessionId);
+    // The second click of a double-click is the start of a rename, and a
+    // switch from the arrow keys keeps focus on the row.
+    switchToSession(sessionId, { focus: !keyboardSwitch && e.detail < 2 });
   };
   // The open tab's small x: the quick way to close what is on screen.
   if (active && (!readOnly || agent.isBillion)) {
@@ -676,6 +702,7 @@ function updateTabFade() {
 
 // --- The tab menu: Rename and Close for an agent tab ---
 let menuFor = null;
+let keyboardSwitch = false;
 function menuEl() { return document.getElementById('tab-menu'); }
 
 export function openTabMenu(sessionId, x, y) {
@@ -717,6 +744,7 @@ export function startRename(sessionId) {
   if (!nameEl) return;
   tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   renaming = nameEl;
+  focusToken++;   // a terminal focus still queued from a click must not end the rename
   tab.classList.add('renaming');
   tab.draggable = false;
   nameEl.contentEditable = 'true';
@@ -728,6 +756,12 @@ export function startRename(sessionId) {
   if (sel) { sel.removeAllRanges(); const range = document.createRange(); range.selectNodeContents(nameEl); sel.addRange(range); }
   let cancelled = false;
   const finish = () => {
+    // Switching to another window blurs the field too: keep editing, and the
+    // browser gives it focus back on return.
+    if (!cancelled && typeof document.hasFocus === 'function' && !document.hasFocus()) {
+      nameEl.addEventListener('blur', finish, { once: true });
+      return;
+    }
     nameEl.removeEventListener('keydown', onKey);
     const value = nameEl.textContent.trim().replace(/\s+/g, ' ').slice(0, 60);
     renaming = null;
@@ -767,6 +801,9 @@ export function setupTabRow() {
   // Long-press on touch (iOS never fires contextmenu for it).
   let press = null, swallowClick = false;
   row.addEventListener('pointerdown', (e) => {
+    // Phones often send no click after a long-press: the flag must not eat
+    // the next real tap.
+    swallowClick = false;
     if (e.pointerType !== 'touch') return;
     const tab = agentTab(e.target);
     if (!tab) return;
@@ -804,7 +841,8 @@ export function setupTabRow() {
     else if (e.key === 'End') n = all.length - 1;
     if (n < 0) return;
     e.preventDefault();
-    all[n].click();
+    keyboardSwitch = true;
+    try { all[n].click(); } finally { keyboardSwitch = false; }
     const id = all[n].dataset.sessionId;
     const sel = id ? `.station[data-session-id="${CSS.escape(id)}"]` : `.station-${all[n].classList.contains('station-main') ? 'main' : 'jobs'}`;
     row.querySelector(sel)?.focus({ preventScroll: false });

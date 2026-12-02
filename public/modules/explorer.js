@@ -1,7 +1,7 @@
 // File explorer panel — repo sections, branch trees, inline diffs
 import { agents, repos, orphans, activeSessionId, setView, billionEnabled, canControlAgent } from './state.js';
 import { send } from './ws.js';
-import { switchToSession, restartAgent, restartPending } from './terminal.js';
+import { switchToSession, restartAgent, restartPending, updateTabs } from './terminal.js';
 
 // Restart, for an agent that is not running (terminal.js restartAgent): the
 // same button on an exited session's row and an orphan's.
@@ -183,6 +183,7 @@ export function handleFileTree(msg) {
   agent.removals = msg.removals || 0;
   fullTreeCache.delete(msg.sessionId); // invalidate stale full tree
   renderExplorer();
+  updateTabs();   // the tab's screen shows the line counts
 }
 
 export function handleFullTree(msg) {
@@ -206,6 +207,7 @@ export function handleConflictsUpdate(msg) {
     }
   }
   renderExplorer();
+  updateTabs();   // and its desk the conflict mark
 }
 
 export function handleFileDiff(msg) {
