@@ -69,3 +69,30 @@ describe('the agent bar', () => {
     expect(bar().querySelector('i, u')).toBeNull();
   });
 });
+
+describe('the agent bar, rebuilt', () => {
+  it('fills a new bar even when the agent shows the same as before', () => {
+    setSelf('u1', true); setBoardActive(false); setWaitingActive(false);
+    for (let i = 0; i < 2; i++) {
+      document.body.innerHTML = '<span id="topbar-agent-info"></span><div id="agent-bar" hidden></div><div id="terminal-panel"></div>';
+      agents.clear();
+      agents.set('s1', { name: 'falcon', state: 'IDLE', ownerId: 'u1', repoSlug: 'acme-widgets', branchName: 'main' });
+      setActiveSession('s1');
+      updateTopbarAgent();
+      expect(document.querySelector('#agent-bar .agent-bar-repo').textContent).toBe('acme-widgets');
+    }
+  });
+
+  it('hands Rename\'s focus to the open tab when the bar hides', () => {
+    document.body.innerHTML = '<div id="terminal-tabs"><button class="station active">falcon</button></div><span id="topbar-agent-info"></span><div id="agent-bar" hidden></div><div id="terminal-panel"></div>';
+    agents.clear();
+    agents.set('s1', { name: 'falcon', state: 'IDLE', ownerId: 'u1', repoSlug: 'acme-widgets', branchName: 'main' });
+    setActiveSession('s1');
+    updateTopbarAgent();
+    document.querySelector('.agent-bar-rename').focus();
+    setBoardActive(true);
+    updateTopbarAgent();
+    expect(document.activeElement).toBe(document.querySelector('.station.active'));
+    setBoardActive(false);
+  });
+});

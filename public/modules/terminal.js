@@ -398,7 +398,9 @@ export function switchToSession(sessionId, { focus = true } = {}) {
   }
   setActiveSession(sessionId);
   const agent = agents.get(sessionId);
-  if (!agent) return;
+  // Gone already (a stale link, a race with its exit): the row and the
+  // header still drop the board they were showing.
+  if (!agent) { updateTabs(); return; }
   agent.termEl.style.display = 'block';
   localStorage.setItem('agent007-active-tab', sessionId);
   document.getElementById('terminal-empty').style.display = 'none';
@@ -853,7 +855,8 @@ export function setupTabRow() {
 // The header names what the open tab shows: Jobs, Agent007 or the agent.
 // An agent tab's project, branch, rename and view-only badge sit in the bar
 // under the tab row (#agent-bar), where the Agent007 tab has its pill bar.
-let barHtml = '';
+// What each bar was last filled with, so a rebuilt bar is filled again.
+const barHtml = new WeakMap();
 export function updateTopbarAgent() {
   const el = document.getElementById('topbar-agent-info');
   const bar = document.getElementById('agent-bar');
@@ -867,9 +870,12 @@ export function updateTopbarAgent() {
   if (el) el.innerHTML = title ? `<strong class="topbar-name">${escapeHtml(title)}</strong>` : '';
   if (!bar) return;
   if (!onAgent) {
+    // Rename had the keyboard: it goes to the open tab, not the page's top.
+    const hadFocus = bar.contains(document.activeElement);
     bar.hidden = true;
     bar.replaceChildren();
-    barHtml = '';
+    barHtml.delete(bar);
+    if (hadFocus) document.querySelector('#terminal-tabs .station.active, #terminal-tabs .station[tabindex="0"]')?.focus({ preventScroll: true });
     return;
   }
   const parts = [];
@@ -893,8 +899,8 @@ export function updateTopbarAgent() {
   const html = parts.join('');
   // Rewritten only on a change: a state update must not flash the bar or
   // knock focus off the pencil.
-  if (html !== barHtml) {
-    barHtml = html;
+  if (html !== barHtml.get(bar)) {
+    barHtml.set(bar, html);
     bar.innerHTML = html;
     const rename = bar.querySelector('.agent-bar-rename');
     if (rename) rename.onclick = () => startRename(activeSessionId);
