@@ -1024,8 +1024,20 @@ terminal panel on this tab.
   (`role="log"`), and the text box, both centred at up to 760px.
 - Bubbles in `--bg-dark` with a hairline border and 8px radius: Billion's on
   the left, the owner's on the right tinted with `--accent`, the corner nearest
-  the speaker squared off. Time in `--text-dim` under the text; text is never
-  rendered as HTML; Telegram voice notes are marked *(voice)*.
+  the speaker squared off. Time in `--text-dim` under the text; the owner's
+  text is shown as typed, never as HTML; Telegram voice notes are marked
+  *(voice)*.
+- Billion's messages render as markdown (`public/modules/markdown.js`, `.chat-text.md`),
+  sized for a bubble: headings a bold 12-13px line, lists with `--text-dim`
+  markers, inline code and code blocks on a quiet panel (`--hover`,
+  `--bg-terminal` with a hairline border), tables with hairline cells that
+  scroll sideways in place, links in `--accent` opening in a new tab. Every
+  character is escaped first; raw HTML shows as text.
+- Under each of Billion's messages, **one row** (`.chat-foot`): *Work details
+  (N steps)* on the left (11px `--text-muted`, a small drawn chevron that
+  turns when open), the time and the speaker on the right. Opened, the steps
+  take the bubble's full width below the row. 24px row on desktop, 44px on
+  phones.
 - While Billion works on the owner's message, a **placeholder reply** sits last
   in the thread on Billion's side, at a fixed width (the bubble's max), with a
   dashed border (`--text-dim` mixed into `--border`; `--state-working` mixed
@@ -1095,7 +1107,7 @@ terminal panel on this tab.
   phones so iOS does not zoom. Hidden while the browser offers one voice or
   none.
 - Each message from Billion has a speaker button (`.chat-speak`, 40px hit
-  area, `--text-dim`) in its time row; it turns accent and becomes a stop
+  area, 44px on phones, `--text-dim`) at the right end of its footer row, after the time; it turns accent and becomes a stop
   square while that message is spoken.
 - `prefers-reduced-motion: reduce` stops the mic pulse and the dot.
 - Empty: "Nothing here yet. Say something to Billion." in `--text-dim`,

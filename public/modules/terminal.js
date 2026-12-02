@@ -1,5 +1,5 @@
 // Terminal (xterm.js) lifecycle, tabs, session switching, file upload
-import { agents, activeSessionId, setActiveSession, stateColor, canControlAgent, boardActive, waitingActive, jobs, billionFirst, billionTabOpen, setBillionTabOpen, billionOff } from './state.js';
+import { agents, activeSessionId, setActiveSession, stateColor, canControlAgent, boardActive, waitingActive, jobs, billionFirst, billionTabOpen, setBillionTabOpen, billionOff, closeLanding } from './state.js';
 import { send } from './ws.js';
 import { escapeHtml, safeColor } from './auth.js';
 import { isGlobalShortcut } from './shortcuts.js';
@@ -155,8 +155,9 @@ export async function handleSessionCreated(msg) {
   if (isBillion) {
     for (const [id, a] of [...agents]) {
       if (!a.isBillion) continue;
-      if (id === activeSessionId) replacesActive = true;
-      disposeAgent(id);
+      // Only when its terminal was on screen: never over the chat or the board.
+      if (id === activeSessionId && !boardActive && !waitingActive) replacesActive = true;
+      disposeAgent(id, { replaced: true });
     }
   }
 
@@ -209,7 +210,11 @@ export async function handleSessionCreated(msg) {
   // spawns open quietly — the tab dot, the office character and the job card
   // still announce them, and clicking any of them jumps here. A window showing
   // nothing takes it, unless that nothing is the job board being worked on.
-  const stealFocus = focus || replacesActive || (!activeSessionId && !boardActive && !waitingActive);
+  // A started, restarted or switched Billion never covers the chat or the
+  // board, even in the window that asked for it (the server marks that one
+  // `focus`): the owner talks to Billion in the chat.
+  const covered = boardActive || waitingActive;
+  const stealFocus = (focus && !(isBillion && covered)) || replacesActive || (!activeSessionId && !covered);
   if (stealFocus) switchToSession(sessionId);
   updateTabs();
   updateStatusBar();
@@ -361,29 +366,15 @@ export function handleSessionRemoved(msg) {
 
 // Tear down a session's terminal locally. Unlike removeSession() this sends no
 // 'kill' — the process is already gone; this only reclaims the client's UI.
-function disposeAgent(sessionId) {
+// A replaced one (a restarted Billion) lands nowhere: its successor takes its place.
+function disposeAgent(sessionId, { replaced = false } = {}) {
   const agent = agents.get(sessionId);
   if (!agent) return;
+  const landing = replaced ? { to: 'stay' } : landingFor(sessionId);
   agent.term.dispose();
   agent.termEl.remove();
   agents.delete(sessionId);
-  if (activeSessionId === sessionId) {
-    setActiveSession(null);
-    const remaining = shownTabs();
-    if (remaining.length > 0) {
-      switchToSession(remaining[remaining.length - 1]);
-    } else if (agents.size) {
-      showWaiting();
-    } else {
-      // Nothing left to show. The board is the sensible landing spot: it is
-      // what dispatched this agent and it explains where the work went. The
-      // office still needs its empty state though — removeSession() sets this
-      // too, and without it the office renders a room with no one in it and no
-      // explanation.
-      document.getElementById('office-empty').style.display = 'flex';
-      showJobBoard();
-    }
-  }
+  land(sessionId, landing);
   updateTabs();
   updateStatusBar();
   if (onSessionChanged) onSessionChanged();
@@ -418,8 +409,24 @@ export function switchToSession(sessionId) {
   if (onSessionChanged) onSessionChanged();
 }
 
-// The sessions with a tab showing: all but a hidden Billion.
-const shownTabs = () => [...agents].filter(([, a]) => !a.isBillion || billionTabOpen).map(([id]) => id);
+// The sessions with a tab showing, in strip order: all but a hidden Billion.
+const shownTabs = () => billionFirst(agents).filter(([, a]) => !a.isBillion || billionTabOpen).map(([id]) => id);
+
+// Where closing this session's tab leaves the owner, worked out before it goes.
+const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: sessionId, active: activeSessionId, boardActive, chatActive: waitingActive });
+
+// After a close: the chat or the board stays as it is (only the remembered
+// terminal behind it is forgotten); a closed terminal on screen gives way to
+// its neighbour, else the chat.
+function land(sessionId, landing) {
+  if (!agents.size) document.getElementById('office-empty').style.display = 'flex';
+  if (activeSessionId !== sessionId) return;
+  setActiveSession(null);
+  // A reload must not look for the closed one (switchToSession and showWaiting set their own).
+  if (localStorage.getItem('agent007-active-tab') === sessionId) localStorage.removeItem('agent007-active-tab');
+  if (landing.to === 'tab') switchToSession(landing.id);
+  else if (landing.to === 'chat') showWaiting();
+}
 
 // Closing Billion's tab only hides it: Billion is never killed from here.
 function closeBillionTab() {
@@ -452,19 +459,11 @@ export function removeSession(sessionId) {
   // An exited one too, or the server keeps it and it comes back on a reload.
   // Its work is kept as an orphan, with Restart, unless there is none.
   send({ type: 'kill', sessionId });
+  const landing = landingFor(sessionId);
   agent.term.dispose();
   agent.termEl.remove();
   agents.delete(sessionId);
-  if (activeSessionId === sessionId) {
-    setActiveSession(null);
-    const remaining = shownTabs();
-    if (remaining.length > 0) {
-      switchToSession(remaining[remaining.length - 1]);
-    } else {
-      if (!agents.size) document.getElementById('office-empty').style.display = 'flex';
-      showWaiting();
-    }
-  }
+  land(sessionId, landing);
   updateTabs();
   updateStatusBar();
   if (onSessionChanged) onSessionChanged();
