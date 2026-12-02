@@ -372,8 +372,10 @@ export const OLD_READY_TOOL = {
 export const ADD_REPO_TOOL = {
   name: 'add_repo',
   description:
-    'Add a git repository to the Agent 007 board, so job cards can be posted in it '
-    + 'and it shows in the owner\'s left panel. With create: true it first makes a new '
+    'Add a project to the Agent 007 board, so job cards can be posted in it '
+    + 'and it shows in the owner\'s left panel. It can be a git repository or a plain folder '
+    + '(no git): in a plain folder its one agent at a time works in the folder itself, with no '
+    + 'branch, merge or pull request, and its cards end with a summary. With create: true it first makes a new '
     + 'local repo there (the folder must be absent or empty): git init on main, a README '
     + 'and a first commit, no remote. Its jobs are local until it gets a GitHub remote. '
     + 'Adding one already on the board does nothing.',
@@ -813,7 +815,7 @@ function readJobText(result) {
     `${job.title}`,
     `id: ${job.id}`,
     `column: ${STATE_LABELS[job.state] || job.state}${job.status ? ` (${job.status})` : ''}`,
-    `repo: ${job.repo}`,
+    `repo: ${job.repo}${job.folder ? ' (a plain folder, no git: its agent works in the folder itself, one at a time; no branch, diff, merge or pull request)' : ''}`,
     // Only when it is not the default, the way the card's chip works.
     job.agent === 'codex' ? 'runs on: codex' : null,
     `model: ${job.model || 'CLI default'}`,
@@ -973,7 +975,8 @@ const CALLS = {
     const result = await ctx.addRepo(args.path, { create: args.create === true });
     if (result.error) return toolText(result.error, true);
     return toolText(`${result.created ? `Created a local repo at ${result.path} (main, README, first commit; no remote). ` : ''}`
-      + `${result.path} is on the board as "${result.slug}". post_job can use it now.`);
+      + `${result.path} is on the board as "${result.slug}"`
+      + `${result.kind === 'folder' ? ' (a plain folder, no git: one agent at a time works in it directly, and its cards need no pull request)' : ''}. post_job can use it now.`);
   },
 
   [MERGE_JOB_TOOL.name]: async (args, ctx) => {

@@ -74,10 +74,19 @@ describe('add_repo', () => {
     expect(config.repos.map(repo => repo.path)).toContain(realpathSync(NEW_REPO));
   });
 
-  it('refuses a folder that is not a repository', async () => {
-    const r = await call('add_repo', { path: mkdtempSync(join(tmpdir(), 'a007-bt-plain-')) });
+  it('adds a plain folder (no git) as a folder project', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'a007-bt-plain-')));
+    const r = await call('add_repo', { path: folder });
+    expect(r.isError).toBeFalsy();
+    expect(r.text).toMatch(/plain folder, no git/);
+    expect(config.repos.find(x => x.path === folder)).toMatchObject({ kind: 'folder' });
+    config.repos = config.repos.filter(x => x.path !== folder);
+  });
+
+  it('refuses a path that does not exist', async () => {
+    const r = await call('add_repo', { path: join(tmpdir(), 'a007-bt-missing-nowhere') });
     expect(r.isError).toBe(true);
-    expect(r.text).toMatch(/Not a git repository/);
+    expect(r.text).toMatch(/does not exist/);
   });
 
   it('is not a tool any other agent has', async () => {

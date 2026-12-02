@@ -86,7 +86,7 @@ export async function handleSessionCreated(msg) {
   // overwritten by it. A re-emit on reconnect clears one this window missed.
   if (msg.isBillion) setBillionNotice(msg.sessionId, msg.notice);
   await waitForXterm();
-  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, changedCount, additions, removals, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
+  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, folder, changedCount, additions, removals, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
 
   if (agents.has(sessionId)) {
     const a = agents.get(sessionId);
@@ -171,6 +171,7 @@ export async function handleSessionCreated(msg) {
     repoPath: repoPath || null,
     repoSlug: repoSlug || null,
     branchName: branchName || null,
+    folder: !!folder,   // in a plain folder (no git): no branch, diff or PR
     changedCount: changedCount || 0,
     additions: additions || 0,
     removals: removals || 0,
@@ -617,7 +618,7 @@ export function updateTabs() {
 function agentStation(sessionId, agent, active, container) {
   const status = stateLabel(agent.state);
   const name = agent.isBillion ? `${agent.name} terminal` : agent.name;
-  const where = [agent.repoSlug, agent.branchName].filter(Boolean).join(' · ');
+  const where = [agent.repoSlug, agent.folder ? 'plain folder, no git' : agent.branchName].filter(Boolean).join(' · ');
   const readOnly = !canControlAgent(agent);
   const owner = readOnly && agent.ownerName ? `\n${agent.ownerName}'s agent · view only` : '';
   const tab = stationEl({
@@ -896,7 +897,10 @@ export function updateTopbarAgent() {
   }
   parts.push(`<strong class="topbar-name">${escapeHtml(agent.isBillion ? `${agent.name} terminal` : agent.name)}</strong>`);
   if (agent.repoSlug) parts.push(`<span class="topbar-sep" aria-hidden="true">/</span><span class="topbar-repo-name" title="Project">${escapeHtml(agent.repoSlug)}</span>`);
-  if (agent.branchName) {
+  if (agent.folder) {
+    // No branch to name: the agent works in the folder itself.
+    parts.push(`<span class="topbar-branch topbar-folder" title="Plain folder, no git: this agent works in the folder itself, the only one there while it runs. Branches, diffs and pull requests need git."><svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z"/></svg><span class="topbar-branch-name">no git</span></span>`);
+  } else if (agent.branchName) {
     parts.push(`<span class="topbar-branch" title="${escapeHtml(agent.branchName)}"><svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="topbar-branch-name">${escapeHtml(agent.branchName)}</span></span>`);
   }
   // Read-only badge when viewing an agent you don't own.

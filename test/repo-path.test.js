@@ -24,7 +24,7 @@ describe('validateRepoPath accepts this platform\'s absolute paths', () => {
     // used to fail.
     expect(isAbsolute(repo)).toBe(true);
     const result = await validateRepoPath(repo);
-    expect(result).toEqual({ valid: true, resolvedPath: repo });
+    expect(result).toEqual({ valid: true, resolvedPath: repo, kind: 'git' });
   });
 
   it('still rejects a relative path, which would resolve against the server cwd', async () => {

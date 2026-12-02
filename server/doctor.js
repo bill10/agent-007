@@ -11,7 +11,7 @@
 // Imported only after the settings files are loaded: state.js reads PORT when
 // it loads.
 
-import { existsSync, readFileSync, readdirSync, readlinkSync } from 'fs';
+import { accessSync, constants as fsConstants, existsSync, readFileSync, readdirSync, readlinkSync } from 'fs';
 import { execFile } from 'child_process';
 import { createServer } from 'net';
 import path, { dirname, join } from 'path';
@@ -117,6 +117,7 @@ export function defaultProbes({ env = process.env, settingsLine = null, installC
     // From local refs only: the doctor never fetches.
     commitsNotInBase: (orphan) => commitsNotInBase(orphan, { fetch: false }),
     exists: existsSync,
+    writable: (path) => { try { accessSync(path, fsConstants.W_OK); return true; } catch { return false; } },
     readFile: (p) => readFileSync(p, 'utf8'),
     port: PORT,
     host: HOST,
@@ -272,7 +273,11 @@ export async function checkRepos(p, board, origin, account = accountOf(p, new Ma
         : 'Edit or archive the board cards that name it, or put the repo back at that path');
     }
     try { await p.git(['-C', repo, 'rev-parse', '--git-dir'], LOCAL_GIT_MS); } catch {
-      return fail(`${name} is not a git repository`, `git -C ${sh} status`);
+      // A plain folder (no git) is a project too: its agents work in it
+      // directly, so all it needs is to be writable.
+      return p.writable(repo)
+        ? ok(`${name}: plain folder (no git), writable`)
+        : fail(`${name}: plain folder (no git) that this user cannot write to`, `ls -ld ${sh}`);
     }
     if (!await origin(repo)) {
       // Worktrees need no remote, and its jobs are local: merged on this machine.

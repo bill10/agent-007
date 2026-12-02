@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync 
 import { basename, dirname, join, resolve, sep } from 'path';
 import { config, sessions, orphans, adoptingOrphans, codenamePool, CONFIG_DIR } from './state.js';
 import { saveConfig, syncOrphansToConfig } from './config.js';
-import { gitExec, removeWorktree, localBaseBranch, localBranchDiff, mergeLocalBranch, uncommittedFiles, currentBranch } from './git.js';
+import { gitExec, isFolderProject, folderBusy, removeWorktree, localBaseBranch, localBranchDiff, mergeLocalBranch, uncommittedFiles, currentBranch } from './git.js';
 import { transcriptsFor, codexSessionIdFor } from './agent-transcripts.js';
 import { safeFilename, expandHome } from '../lib/helpers.js';
 import { sendNotice } from './messages.js';
@@ -165,6 +165,8 @@ export function jobsPayload() {
       agentAlive: !!(session && !session.exited),
       // A local job (no GitHub: isLocalRepo), resolved as the card's Local tag reads it.
       local: isLocalJob(job),
+      // In a plain folder (no git): no branch, diff, merge or PR.
+      folder: isFolderProject(job.repoPath),
       // The CLI that has no ship skill, so its worker opens the PR with gh
       // (the card notes it). A local job opens none, so it never needs one.
       noShipSkill: job.noShipSkill && jobRequiresPr(job) && !isLocalJob(job) ? jobAgent(job) : null,
@@ -387,12 +389,25 @@ export function addJob({ title, detail, repoPath, type, schedule, runAt, permiss
 export async function noteGithubRemote(job, broadcast, { homes = skillHomes(), detect = isLocalRepo } = {}) {
   if (noteShipSkill(job, homes)) persist(broadcast);
   if (job.state !== 'todo' || isScheduled(job)) return;
+  if (noteFolder(job)) persist(broadcast);
+  if (job.folder) return;
   const mode = await detect(job.repoPath);
   if (!mode || !allJobs().includes(job) || job.state !== 'todo') return;
   if (job.local === mode.local && (job.localReason || null) === (mode.reason || null)) return;
   job.local = mode.local;
   job.localReason = mode.reason || null;
   persist(broadcast);
+}
+
+// Whether the card's project is a plain folder (no git), kept on the card
+// (job.folder): it then needs no PR, is never local, and its worker works in
+// the folder itself (lib/jobs.js folderPromptSuffix). Returns whether it changed.
+export function noteFolder(job) {
+  const folder = isFolderProject(job.repoPath);
+  if (!!job.folder === folder) return false;
+  job.folder = folder;
+  if (folder) { job.local = false; job.localReason = null; job.baseBranch = null; }
+  return true;
 }
 
 // Whether the card's CLI has a ship skill, kept on the card (noShipSkill): the
@@ -605,6 +620,8 @@ function jobSummary(job) {
     // A local job ends in a merge on this machine (merge_job), not a PR.
     local: isLocalJob(job),
     baseBranch: isLocalJob(job) ? job.baseBranch || null : null,
+    // In a plain folder (no git): no branch, diff, merge or PR.
+    folder: job.folder === true,
     postedByName: job.postedByName || null,
     postedByAgent: job.postedByAgent || null,
     postedAt: job.postedAt || null,
@@ -1054,6 +1071,7 @@ export async function mergeLocalJob({ session, poster, owner = false, id }, broa
   const mine = owner || (session?.isBillion && job.postedByBillion) || (poster && job.postedById === poster);
   if (!mine) return { error: `"${job.title}" was not posted by you, so it is not yours to merge. Ask the owner.`, forbidden: true };
   if (job.prUrl) return { error: `"${job.title}" has a pull request (${job.prUrl}): merge it on GitHub (gh pr merge), and the board files the card away on its own.` };
+  if (job.folder === true) return { error: `"${job.title}" is in a plain folder (no git), so there is no branch to merge: its changes are in the folder already. close_job accepts it.` };
   if (!isLocalMerge(job)) {
     return { error: `"${job.title}" is not a local job, so there is nothing to merge here${jobRequiresPr(job) ? ': it ends in a pull request' : ': it ends in a summary; close_job accepts it'}.` };
   }
@@ -1174,7 +1192,7 @@ export function updateJob(jobId, fields, broadcast) {
   if (written) job.attachments = written.attachments;
   if (typeof fields.title === 'string' && fields.title.trim()) job.title = fields.title.trim().slice(0, MAX_TITLE_LEN);
   if (typeof fields.detail === 'string') job.detail = fields.detail.trim().slice(0, MAX_DETAIL_LEN);
-  if (fields.repoPath) job.repoPath = fields.repoPath;
+  if (fields.repoPath) { job.repoPath = fields.repoPath; if (job.state === 'todo') noteFolder(job); }
   if (mode) job.permissionMode = mode.permissionMode;
   if (cli) job.agent = cli.agent;
   if (chosen) job.model = chosen.model;
@@ -1594,8 +1612,14 @@ function liveSessionIds() {
 
 // Whether the board's cap is already full in this repo. A re-spawned worker
 // counts like a dispatched one once relinkSessionToJob ties it to its card.
-export function repoAtCap(repoPath) {
-  return (countInFlightByRepo(allJobs(), liveSessionIds()).get(repoPath) || 0) >= boardSettings().maxPerRepo;
+//
+// A plain folder (no git) takes one agent at a time, the board's or one
+// started by hand: they would all edit the same files. Its cards wait in To do.
+// `except`: the session just spawned for the card being checked, not yet on it.
+export function repoAtCap(repoPath, { except = null } = {}) {
+  const inFlight = countInFlightByRepo(allJobs(), liveSessionIds()).get(repoPath) || 0;
+  if (isFolderProject(repoPath)) return inFlight >= 1 || !!folderBusy(repoPath, { except });
+  return inFlight >= boardSettings().maxPerRepo;
 }
 
 // Board workers at work right now, across every repo.
@@ -1667,8 +1691,10 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     // Local or GitHub, decided now for this attempt (isLocalRepo) and kept on
     // the card: the prompt is built from it. One that could not be told (gh
     // offline) stays a GitHub job, so a passing hiccup never turns one local.
+    // A plain folder (no git) has neither: its worker works in the folder.
     const detectedRepo = job.repoPath;
-    const mode = await detectLocal(detectedRepo);
+    noteFolder(job);
+    const mode = job.folder ? null : await detectLocal(detectedRepo);
     const base = mode?.local ? await localBaseBranch(detectedRepo) : null;
     // Repointed meanwhile: the answer is about another repo; the next pass asks again.
     if (!allJobs().includes(job) || job.state !== 'todo' || job.repoPath !== detectedRepo) continue;
@@ -1697,6 +1723,8 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
       approvalsToBillion: job.postedByBillion === true,
       skills: jobSkillFamilies(job, jobRequiresPr(job)),
     });
+    // A plain folder someone started an agent in meanwhile: the card waits.
+    if (result.folderBusy) continue;
     if (result.error) {
       // Surface the failure on the card and leave it in To do; the next tick
       // retries. A broken repo shows a visible reason instead of a job that
@@ -1733,7 +1761,7 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     const stillQueued = allJobs().includes(job) && job.state === 'todo' && !isScheduled(job)
       && buildJobCommand(job, { permissionMode: boardModeFor(jobAgent(job)) }) === command
       && job.repoPath === spawnedRepo && isJobDue(job)
-      && availableRepos().has(spawnedRepo) && !repoAtCap(spawnedRepo) && !boardAtCap(reading);
+      && availableRepos().has(spawnedRepo) && !repoAtCap(spawnedRepo, { except: session.id }) && !boardAtCap(reading);
     if (!stillQueued) {
       let cleaned = false;
       if (killSession) {

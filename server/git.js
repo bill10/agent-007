@@ -56,6 +56,12 @@ export function gitExec(args, opts = {}) {
 }
 
 // --- Path Validation ---
+// Whether a folder is inside a git work tree. A plain folder is a project too
+// (kind 'folder'): its agents work in it directly, with no worktree or branch.
+export async function folderIsGit(dir) {
+  try { await gitExec(['-C', dir, 'rev-parse', '--git-dir']); return true; } catch { return false; }
+}
+
 export async function validateRepoPath(repoPath) {
   if (!repoPath || typeof repoPath !== 'string') return { valid: false, error: 'Path is required' };
   // isAbsolute rather than a leading-slash test: an absolute Windows path is
@@ -67,7 +73,8 @@ export async function validateRepoPath(repoPath) {
   if (!existsSync(repoPath)) return { valid: false, error: 'Directory does not exist' };
   let resolvedPath;
   try { resolvedPath = realpathSync(repoPath); } catch { return { valid: false, error: 'Cannot resolve path' }; }
-  try { await gitExec(['-C', resolvedPath, 'rev-parse', '--git-dir']); } catch { return { valid: false, error: 'Not a git repository' }; }
+  try { if (!statSync(resolvedPath).isDirectory()) return { valid: false, error: 'Not a folder' }; } catch { return { valid: false, error: 'Cannot read path' }; }
+  if (!await folderIsGit(resolvedPath)) return { valid: true, resolvedPath, kind: 'folder' };
   try {
     await gitExec(['-C', resolvedPath, 'rev-parse', 'HEAD']);
   } catch {
@@ -78,7 +85,52 @@ export async function validateRepoPath(repoPath) {
       return { valid: false, error: 'Repository has no commits and could not create one' };
     }
   }
-  return { valid: true, resolvedPath };
+  return { valid: true, resolvedPath, kind: 'git' };
+}
+
+// 'git' or 'folder' for a project on the board, as last worked out (addRepo,
+// recheckRepoKinds). A record from before kinds existed was always git.
+export function repoKind(repoPath) {
+  const repo = (config.repos || []).find(r => r.path === repoPath);
+  return repo?.kind === 'folder' ? 'folder' : 'git';
+}
+
+export function isFolderProject(repoPath) {
+  return !!repoPath && repoKind(repoPath) === 'folder';
+}
+
+// Plain folders an agent is being started in right now (server.js
+// createSession), so two starts at once cannot both pass folderBusy.
+export const folderClaims = new Set();
+
+// Agents in a plain folder share its files with no isolation, so only one runs
+// there at a time. The name of the one that does (or 'another agent' for one
+// still starting), else null.
+export function folderBusy(repoPath, { except = null } = {}) {
+  if (folderClaims.has(repoPath)) return 'another agent';
+  for (const s of sessions.values()) {
+    if (s.id !== except && s.folder && s.repoPath === repoPath && (!s.exited || s.accountRotating)) return s.name;
+  }
+  return null;
+}
+
+// At start: a folder that was `git init`-ed since it was added becomes a git
+// project, and a repo whose .git went away a plain folder. A missing folder
+// keeps the kind it had. Returns the paths whose kind changed.
+export async function recheckRepoKinds(broadcast) {
+  const changed = [];
+  let dirty = false;
+  for (const repo of config.repos || []) {
+    if (!repo?.path || !existsSync(repo.path)) continue;
+    const kind = await folderIsGit(repo.path) ? 'git' : 'folder';
+    if (repoKind(repo.path) !== kind) changed.push(repo.path);
+    if (repo.kind !== kind) { repo.kind = kind; dirty = true; }
+  }
+  if (dirty) {
+    saveConfig(broadcast);
+    broadcastReposList(broadcast);
+  }
+  return changed;
 }
 
 // --- Repo Management ---
@@ -417,13 +469,22 @@ export async function addRepo(repoPath, broadcast) {
   const validation = await validateRepoPath(repoPath);
   if (!validation.valid) return { error: validation.error };
   const resolved = validation.resolvedPath;
-  if (config.repos.some(r => r.path === resolved)) {
-    return { ok: true, path: resolved, slug: basename(resolved) };
+  const kind = validation.kind;
+  const existing = config.repos.find(r => r.path === resolved);
+  if (existing) {
+    // Worked out again on every add (each spawn passes through here), so a
+    // folder `git init`-ed while the server runs is a repo from its next agent.
+    if (existing.kind !== kind) {
+      existing.kind = kind;
+      saveConfig(broadcast);
+      broadcastReposList(broadcast);
+    }
+    return { ok: true, path: resolved, slug: basename(resolved), kind };
   }
-  config.repos.push({ path: resolved, addedAt: new Date().toISOString() });
+  config.repos.push({ path: resolved, kind, addedAt: new Date().toISOString() });
   saveConfig(broadcast);
   broadcastReposList(broadcast);
-  return { ok: true, path: resolved, slug: basename(resolved) };
+  return { ok: true, path: resolved, slug: basename(resolved), kind };
 }
 
 export function removeRepo(repoPath, broadcast) {
@@ -440,6 +501,7 @@ export function broadcastReposList(broadcast) {
       path: r.path,
       slug: basename(r.path),
       exists: existsSync(r.path),
+      kind: r.kind === 'folder' ? 'folder' : 'git',
     })),
   });
 }

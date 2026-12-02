@@ -874,6 +874,26 @@ body {
   color: var(--state-disconnected);
   margin-left: 6px;
 }
+/* A plain-folder project (no git): a quiet tag, not a warning. */
+.explorer-kind-badge {
+  font-size: 10px;
+  font-weight: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-left: 6px;
+  line-height: 14px;
+  flex-shrink: 0;
+  margin-right: auto;
+}
+/* The tag sits right after the name, not pushed to the far edge. */
+.explorer-repo-name:has(+ .explorer-kind-badge) { flex: 0 1 auto; }
+.explorer-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.explorer-icon-btn:disabled:hover { color: var(--text-dim); }
+.explorer-folder-note { padding-left: 24px; }
 
 /* Explorer: branches */
 .explorer-no-agents {
