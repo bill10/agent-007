@@ -2,8 +2,9 @@
 // The Agent007 tab's "Briefing" view and status line (public/modules/round.js):
 // the round's brief, one section per project with its cards, answered cards
 // folding where they stand, the "3 of 7 done" counter, Earlier closed by
-// default, a typed draft and the scroll kept through an update, the Briefing
-// / Chat switch, and the status line's words.
+// default, a typed draft and the scroll kept through an update, the Chat /
+// Briefing switch, and the status line's words.
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
@@ -21,7 +22,7 @@ const show = (items, info = INFO) => { setWaitingItems(items); setRoundInfo(info
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="waiting-board" data-sub="round"><div id="billion-status"></div>'
-    + '<div id="billion-subtabs"><button data-sub="round"></button><button data-sub="chat"></button></div>'
+    + '<div id="billion-subtabs"><button data-sub="chat" role="tab"></button><button data-sub="round" role="tab"></button></div>'
     + '<div id="round-view"></div><div id="waiting-list"></div></div>';
   localStorage.clear();
   _resetRound();
@@ -121,31 +122,61 @@ describe('Briefing', () => {
   });
 });
 
-describe('the switch between This round and Chat', () => {
-  it('opens on Chat until a round has been released, so a new install sees the introduction and any setup notice', () => {
-    initSubTabs(vi.fn());
-    show([], { ...INFO, current: null });
-    expect(document.getElementById('waiting-board').dataset.sub).toBe('chat');
-    show([], INFO);
-    expect(document.getElementById('waiting-board').dataset.sub).toBe('round');
-    // The owner's own pick wins either way.
-    setSubTab('chat');
-    show([], INFO);
-    expect(subTab()).toBe('chat');
+describe('the switch between Chat and This round', () => {
+  const view = () => document.getElementById('waiting-board').dataset.sub;
+  const tab = (sub) => document.querySelector(`#billion-subtabs [data-sub="${sub}"]`);
+  const key = (k) => document.getElementById('billion-subtabs').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+  it('lists Chat first in the page, selected and on show before any script runs', () => {
+    const page = new DOMParser().parseFromString(readFileSync('public/index.html', 'utf8'), 'text/html');
+    expect([...page.querySelectorAll('#billion-subtabs [role="tab"]')].map(b => [b.textContent, b.dataset.sub, b.getAttribute('aria-selected')]))
+      .toEqual([['Chat', 'chat', 'true'], ['Briefing', 'round', 'false']]);
+    expect(page.getElementById('waiting-board').dataset.sub).toBe('chat');
   });
 
-  it('opens on This round once there has been one, remembers Chat, and draws the thread when it is shown', () => {
+  it('opens on Chat when nothing is saved, before and after a briefing is released', () => {
+    initSubTabs(vi.fn());
+    show([], { ...INFO, current: null });
+    expect(view()).toBe('chat');
+    show([], INFO);
+    initSubTabs(vi.fn());
+    expect([view(), subTab(), localStorage.getItem('agent007-billion-sub')]).toEqual(['chat', 'chat', null]);
+    expect([tab('chat').getAttribute('aria-selected'), tab('chat').tabIndex, tab('round').tabIndex]).toEqual(['true', 0, -1]);
+  });
+
+  it('keeps a saved Briefing pick', () => {
+    localStorage.setItem('agent007-billion-sub', 'round');
+    initSubTabs(vi.fn());
+    expect([view(), tab('round').getAttribute('aria-selected')]).toEqual(['round', 'true']);
+  });
+
+  it('remembers a tap, and draws the thread when Chat is shown', () => {
     const chat = vi.fn();
-    setRoundInfo(INFO);
     initSubTabs(chat);
-    expect(subTab()).toBe('round');
-    document.querySelector('#billion-subtabs [data-sub="chat"]').click();
-    expect(document.getElementById('waiting-board').dataset.sub).toBe('chat');
-    expect(document.querySelector('#billion-subtabs [data-sub="chat"]').getAttribute('aria-selected')).toBe('true');
+    tab('round').click();
+    expect([view(), localStorage.getItem('agent007-billion-sub')]).toEqual(['round', 'round']);
+    tab('chat').click();
+    expect([view(), localStorage.getItem('agent007-billion-sub')]).toEqual(['chat', 'chat']);
+    expect(tab('chat').getAttribute('aria-selected')).toBe('true');
     expect(chat).toHaveBeenCalled();
-    expect(localStorage.getItem('agent007-billion-sub')).toBe('chat');
     setSubTab('round');
-    expect(document.getElementById('waiting-board').dataset.sub).toBe('round');
+    expect(view()).toBe('round');
+  });
+
+  it('still switches where the browser refuses to save the pick', () => {
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    initSubTabs(vi.fn());
+    tab('round').click();
+    expect([view(), subTab()]).toEqual(['round', 'round']);
+    full.mockRestore();
+  });
+
+  it('moves between the two with the arrow keys, focus following', () => {
+    initSubTabs(vi.fn());
+    key('ArrowRight');
+    expect([view(), document.activeElement]).toEqual(['round', tab('round')]);
+    key('ArrowLeft');
+    expect([view(), document.activeElement]).toEqual(['chat', tab('chat')]);
   });
 });
 

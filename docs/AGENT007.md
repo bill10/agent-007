@@ -870,10 +870,10 @@ is *Open questions*, not *Needs you now*. The first briefing consolidates the
 ones still open (blocking ones excepted), as any briefing does the last one's,
 and Agent007 re-queues what still matters.
 
-**The tab.** The Agent007 tab opens on **Chat** until a briefing has been
-released (where a new install sees the introduction, and why a missing or
-logged-out CLI keeps Agent007 from starting), then on **Briefing**; the
-owner's own pick wins either way. The Briefing view shows a status line, the
+**The tab.** The Agent007 tab opens on **Chat**, the first of its two views
+(where a new install sees the introduction, and why a missing or logged-out
+CLI keeps Agent007 from starting); once the owner picks **Briefing**, that pick
+is remembered. The Briefing view shows a status line, the
 briefing's name and a counter ("3 of 7 done"), the brief, then one section per
 project with at most two cards. Each card is the question, its tap choices
 (recommended first), a reply box with Send, and *Skip* (dismiss). An answered
@@ -882,8 +882,8 @@ minute). Nothing reorders or jumps while the owner reads or types: a card is
 updated in place, and when the set of cards changes the view keeps its
 scroll position, the drafts typed in reply boxes and the focus. *Earlier*
 (closed by default) lists what past briefings consolidated or got answered. The
-chat thread moved to the second view, **Chat**, unchanged; the browser
-remembers which view was last open.
+chat thread is the other view, **Chat**, unchanged; the browser remembers
+which view was last picked.
 
 ![Briefing on a phone](img/billion-round-numbers.png)
 
@@ -1010,7 +1010,7 @@ animated activity dot. Worker updates and server notices do not close a request.
 Agent007's side of the thread, and folds under the answer as Work details.*
 
 **Status line.** One line in the bar at the top of both views, beside the
-*Briefing | Chat* switch (under it on a phone or a narrow pane): what Agent007 is doing and
+*Chat | Briefing* switch (under it on a phone or a narrow pane): what Agent007 is doing and
 what is running, "Working: reviewing PR #120 · 3 workers running · next briefing
 3:30 pm". Its words are whichever came last: Agent007's own `set_status`
 (up to 140 characters; gone after 30 minutes without an update) or the

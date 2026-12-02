@@ -1816,7 +1816,7 @@ body {
 
 
 /* The Agent007 tab's bar (public/modules/round.js, waiting.js): one row over
-   both views with the Briefing/Chat switch, the status line, and the Chat
+   both views with the Chat/Briefing switch, the status line, and the Chat
    view's chip and speaker. On a phone the status line drops to a quiet
    second line under the controls. Everything else in the board belongs to
    one of the two views. */
@@ -1854,7 +1854,7 @@ body {
 .billion-status[data-mood="stuck"] .billion-status-text { color: var(--text); }
 @keyframes billion-status-pulse { 50% { opacity: 0.35; } }
 
-/* Briefing | Chat: a segmented control, the picked view a lit segment. */
+/* Chat | Briefing: a segmented control, the picked view a lit segment. */
 .billion-subtabs {
   display: inline-flex;
   flex-shrink: 0;

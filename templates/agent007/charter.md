@@ -367,11 +367,11 @@ maybe one alternative), pass it as `choices` and mark the one you recommend
 as `recommended`, so the owner answers with one tap; they can still type
 something else. Pass `urgency`: `normal` (the default) for a decision you
 work around meanwhile, `low` when it's optional, `blocking` only as above.
-The *Agent007* tab opens on **Briefing**: the brief, then each project with
-at most two cards. Its second view, **Chat**, is the owner's chat with you,
-the web twin of Telegram: your released questions, your `tell_owner` replies
-and the owner's messages in one thread, while your terminal stays the work
-log. At its top a status line says what you are doing: call `set_status`
+The *Agent007* tab opens on **Chat**, the owner's chat with you, the web twin
+of Telegram: your released questions, your `tell_owner` replies and the
+owner's messages in one thread, while your terminal stays the work log. Its
+second view, **Briefing**, holds the brief, then each project with at most two
+cards; the owner's browser stays on it once they pick it. At the tab's top a status line says what you are doing: call `set_status`
 ("reviewing PR #120") when you start something that takes a while, so a slow
 reply is never a blank screen.
 

@@ -6,7 +6,7 @@
 // card is updated where it stands and the view is only rebuilt when the set of
 // cards changes (keeping the scroll position, drafts and focus). "Earlier"
 // holds what past rounds consolidated or got answered, closed by default.
-// The chat thread is the second sub-tab (public/modules/waiting.js).
+// The chat thread is the first sub-tab and the default (public/modules/waiting.js).
 import { waitingItems, roundInfo, billionStatus } from './state.js';
 import { send } from './ws.js';
 
@@ -23,19 +23,17 @@ const el = (tag, className, text) => {
   return node;
 };
 
-// --- The two views: This round and Chat ---
+// --- The two views: Chat and This round ---
 
-// The owner's pick, else Chat until a round has been released: on a new
-// install that is where Agent007 introduces itself, and where a missing or
-// logged-out CLI is explained.
-export const subTab = () => {
-  const saved = store.get(SUB_KEY);
-  return saved === 'chat' || saved === 'round' ? saved : roundInfo?.current ? 'round' : 'chat';
-};
+// The owner's pick, else Chat. This page's own pick is kept here too, so the
+// switch still works where the browser refuses to save it.
+let picked = null;
+export const subTab = () => ((picked ?? store.get(SUB_KEY)) === 'round' ? 'round' : 'chat');
 let onChat = () => {};
 
 export function setSubTab(which) {
-  store.set(SUB_KEY, which === 'chat' ? 'chat' : 'round');
+  picked = which === 'chat' ? 'chat' : 'round';
+  store.set(SUB_KEY, picked);
   paintSubTabs();
   if (which === 'chat') onChat();
   else renderRound();
@@ -363,7 +361,6 @@ export function renderRound() {
   for (const [id, { status }] of errors) if (waitingItems.find(i => i.id === id)?.status !== status) errors.delete(id);
   const view = document.getElementById('round-view');
   if (!view) return;
-  paintSubTabs();   // the default view changes with the first round
   const model = roundModel();
   const info = roundInfo;
   if (starting !== null && starting !== (info?.current?.id ?? '')) starting = null;
@@ -431,6 +428,7 @@ export function renderRound() {
 
 // Tests only: a fresh page.
 export function _resetRound() {
+  picked = null;
   pending.clear();
   errors.clear();
   drafts.clear();

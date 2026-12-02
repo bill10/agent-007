@@ -1,7 +1,7 @@
 // The tab row's art: each tab is that agent's workstation, drawn as the old
 // pixel office drew its desks (same sprites, the desk at 3x, the character at
 // 2x, the same monitor, glow and "…" bubble), and the Jobs tab is the office's
-// "In progress" board on its A-frame stand. No layout, no walking: one canvas
+// "In progress" board, filling the art on its own. No layout, no walking: one canvas
 // per tab, repainted on a shared clock.
 //
 // The row sits over a night skyline in both themes, so the art always uses
@@ -302,20 +302,20 @@ export function drawStation(ctx, model, now = Date.now()) {
   if (model.conflicts && model.conflicts.length > 0) drawConflictBadge(ctx, sx, sy);
 }
 
-// --- The Jobs tab: the office's "In progress" board on its A-frame stand ---
-const BOARD_W = 26, BOARD_H = 19, BOARD_LEG_H = 9, BOARD_FRAME = 1, BOARD_BRACE_H = 3; // Z units
+// --- The Jobs tab: the office's "In progress" board ---
+const BOARD_W = 30, BOARD_H = 26, BOARD_FRAME = 1; // Z units
 export const BOARD_TITLE = 'IN PROGRESS';
 const BOARD_INK = '#b0392b';
 const BOARD_TITLE_FONT = `bold ${3 * Z}px monospace`;
 // Pin slots for job posts, fractions of the writable surface, slightly
 // jittered so a full board reads as pinned paper, not a spreadsheet.
 const POST_SLOTS = [
-  { x: 0.05, y: 0.33, w: 0.28, h: 0.28, lines: 3 },
-  { x: 0.37, y: 0.31, w: 0.27, h: 0.31, lines: 4 },
-  { x: 0.68, y: 0.34, w: 0.27, h: 0.27, lines: 3 },
-  { x: 0.06, y: 0.66, w: 0.27, h: 0.27, lines: 2 },
-  { x: 0.36, y: 0.68, w: 0.28, h: 0.25, lines: 3 },
-  { x: 0.67, y: 0.66, w: 0.27, h: 0.28, lines: 2 },
+  { x: 0.05, y: 0.25, w: 0.28, h: 0.32, lines: 3 },
+  { x: 0.37, y: 0.23, w: 0.27, h: 0.35, lines: 4 },
+  { x: 0.68, y: 0.26, w: 0.27, h: 0.31, lines: 3 },
+  { x: 0.06, y: 0.63, w: 0.27, h: 0.31, lines: 2 },
+  { x: 0.36, y: 0.65, w: 0.28, h: 0.29, lines: 3 },
+  { x: 0.67, y: 0.63, w: 0.27, h: 0.32, lines: 2 },
 ];
 const PAPER_TINTS = ['#f6f3ea', '#eef1f7', '#fbf6e4', '#f2f4ef'];
 const PIN_COLORS = ['#c0392b', '#2980b9', '#27ae60', '#d4a847'];
@@ -325,40 +325,6 @@ export function boardPostPlan(count) {
   const n = Math.max(0, count | 0);
   const shown = Math.min(n, POST_SLOTS.length);
   return { shown, overflow: n - shown };
-}
-
-function drawBoardStand(ctx, centerX, topY, footY, boardW) {
-  const z = Z;
-  const legTop = Math.round(boardW * 0.18);
-  const legFoot = Math.round(boardW * 0.42);
-  const lw = Math.max(2, Math.round(z * 0.8));
-  // Contact shadow: stacked rects, hard-edged like the rest of the art
-  ctx.fillStyle = 'rgba(0,0,0,0.13)';
-  ctx.fillRect(centerX - Math.round(boardW * 0.36), footY, Math.round(boardW * 0.72), z);
-  ctx.fillStyle = 'rgba(0,0,0,0.09)';
-  ctx.fillRect(centerX - Math.round(boardW * 0.22), footY + z, Math.round(boardW * 0.44), z);
-  const leg = (dir) => {
-    ctx.beginPath();
-    ctx.moveTo(centerX + dir * legTop - lw / 2, topY);
-    ctx.lineTo(centerX + dir * legTop + lw / 2, topY);
-    ctx.lineTo(centerX + dir * legFoot + lw / 2, footY);
-    ctx.lineTo(centerX + dir * legFoot - lw / 2, footY);
-    ctx.closePath();
-    ctx.fill();
-  };
-  ctx.fillStyle = '#9aa1ab';
-  leg(-1);
-  leg(1);
-  ctx.fillRect(centerX - lw / 2, topY, lw, Math.max(0, footY - BOARD_BRACE_H * z - topY));
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(centerX - legFoot - lw / 2, footY - z, lw, z);
-  ctx.fillRect(centerX + legFoot - lw / 2, footY - z, lw, z);
-  const braceY = footY - BOARD_BRACE_H * z;
-  ctx.fillStyle = '#8b929c';
-  ctx.fillRect(centerX - Math.round(boardW * 0.34), braceY, Math.round(boardW * 0.68), Math.max(1, Math.round(z * 0.6)));
-  ctx.fillStyle = '#5a6068';
-  ctx.fillRect(centerX - legFoot - lw, footY - 1, lw * 2, Math.max(1, Math.round(z * 0.7)));
-  ctx.fillRect(centerX + legFoot - lw, footY - 1, lw * 2, Math.max(1, Math.round(z * 0.7)));
 }
 
 function drawJobPost(ctx, x, y, w, h, lines, idx) {
@@ -385,12 +351,12 @@ function drawJobPost(ctx, x, y, w, h, lines, idx) {
   ctx.fillRect(x + Math.round(w / 2) - Math.round(pinS / 2), y - Math.round(pinS / 2), pinS, pinS);
 }
 
-// The board with one pinned post per job in progress.
+// The board with one pinned post per job in progress, centered in the art
+// (the marker tray under it counted in).
 export function drawJobsStation(ctx, jobCount) {
   const z = Z, w = BOARD_W * z, h = BOARD_H * z, fb = BOARD_FRAME * z;
-  const x = (ART_W - w) / 2, y = 4;
-  const footY = y + h + BOARD_LEG_H * z;
-  drawBoardStand(ctx, ART_W / 2, y + h, footY, w);
+  const trayH = z + 1;
+  const x = (ART_W - w) / 2, y = Math.round((ART_H - h - trayH) / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.16)';
   ctx.fillRect(x + z, y + z, w, h);
   ctx.fillStyle = '#b9c0c9';
