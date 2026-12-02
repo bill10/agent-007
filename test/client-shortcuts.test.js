@@ -6,6 +6,7 @@ vi.mock('../public/modules/voice.js', () => ({ toggleVoice: vi.fn(), stopVoice: 
 
 import { toggleVoice } from '../public/modules/voice.js';
 import { isGlobalShortcut, GLOBAL_SHORTCUT_KEYS, setupShortcuts } from '../public/modules/shortcuts.js';
+import { setWaitingActive, setBillionTermOn } from '../public/modules/state.js';
 
 function evt(overrides = {}) {
   return { metaKey: false, ctrlKey: false, altKey: false, key: '', repeat: false, preventDefault: vi.fn(), ...overrides };
@@ -64,5 +65,18 @@ describe('setupShortcuts Cmd+D dispatch (voice toggle)', () => {
     handler(held);
     expect(toggleVoice).toHaveBeenCalledTimes(1);
     expect(held.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("Cmd+D on the Agent007 tab: the chat's own mic on Chat, the terminal's under the Terminal pill", () => {
+    setupShortcuts();
+    setWaitingActive(true);
+    handler(evt({ metaKey: true, key: 'd' }));
+    expect(toggleVoice.mock.calls[0][0]?.name).toBe('chat');
+    setBillionTermOn(true);
+    handler(evt({ metaKey: true, key: 'd' }));
+    // No target: the terminal's own (the active session, Agent007's).
+    expect(toggleVoice.mock.calls[1]).toEqual([]);
+    setBillionTermOn(false);
+    setWaitingActive(false);
   });
 });

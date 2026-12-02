@@ -405,6 +405,7 @@ function renderBillionRow(content) {
   const entry = document.createElement('div');
   entry.className = `explorer-branch${sessionId && sessionId === activeSessionId ? ' active' : ''}`;
   // The whole row starts a stopped Agent007, not just its button.
+  // Running, it opens the Agent007 tab on its Terminal pill (switchToSession).
   entry.onclick = running ? () => switchToSession(sessionId) : () => send({ type: 'billion-start' });
   const dot = document.createElement('span');
   dot.className = 'explorer-dot';

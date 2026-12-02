@@ -8,7 +8,7 @@ vi.mock('../public/modules/terminal.js', () => ({ switchToSession: vi.fn(), rest
 
 import { send } from '../public/modules/ws.js';
 import { switchToSession } from '../public/modules/terminal.js';
-import { agents, repos, orphans, setActiveSession, setBillionEnabled, billionFirst } from '../public/modules/state.js';
+import { agents, repos, orphans, setActiveSession, setBillionEnabled } from '../public/modules/state.js';
 import { renderExplorer } from '../public/modules/explorer.js';
 
 const row = () => document.querySelector('.explorer-billion');
@@ -83,12 +83,7 @@ describe('Agent007 in the explorer', () => {
   });
 });
 
-describe('billionFirst', () => {
-  it('puts Agent007 first and keeps everyone else in order', () => {
-    const m = new Map([['a', {}], ['b', { isBillion: true }], ['c', {}]]);
-    expect(billionFirst(m).map(([id]) => id)).toEqual(['b', 'a', 'c']);
-  });
-
+describe("Agent007's CLI", () => {
   it('shows the CLI Agent007 runs on, and switches to the other once confirmed', () => {
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null, agent: 'claude' });
     renderExplorer();

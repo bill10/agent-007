@@ -11,7 +11,7 @@ vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 import { send } from '../public/modules/ws.js';
 import { setWaitingItems, setRoundInfo, setBillionStatus, setWaitingActive, setChatMessages } from '../public/modules/state.js';
-import { renderRound, renderBillionStatus, roundModel, statusLine, setSubTab, subTab, initSubTabs, handleRoundError, _resetRound, doneNumbers } from '../public/modules/round.js';
+import { renderRound, renderBillionStatus, roundModel, statusLine, setSubTab, subTab, subTabFromKey, initSubTabs, handleRoundError, _resetRound, doneNumbers } from '../public/modules/round.js';
 import { renderWaiting, _resetStepTimers } from '../public/modules/waiting.js';
 
 const ROUND = { id: '2026-10-01 15:30', label: '10/1 pm', name: 'Afternoon briefing', at: '2026-10-01T15:30:00Z', releasedAt: '2026-10-01T15:30:05Z' };
@@ -22,7 +22,7 @@ const show = (items, info = INFO) => { setWaitingItems(items); setRoundInfo(info
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="waiting-board" data-sub="round"><div id="billion-status"></div>'
-    + '<div id="billion-subtabs"><button data-sub="chat" role="tab"></button><button data-sub="round" role="tab"></button></div>'
+    + '<div id="billion-subtabs"><button data-sub="chat" role="tab"></button><button data-sub="round" role="tab"></button><button data-sub="terminal" role="tab"></button></div>'
     + '<div id="round-view"></div><div id="waiting-list"></div></div>';
   localStorage.clear();
   _resetRound();
@@ -122,7 +122,7 @@ describe('Briefing', () => {
   });
 });
 
-describe('the switch between Chat and This round', () => {
+describe('the switch between Chat, This round and the terminal', () => {
   const view = () => document.getElementById('waiting-board').dataset.sub;
   const tab = (sub) => document.querySelector(`#billion-subtabs [data-sub="${sub}"]`);
   const key = (k) => document.getElementById('billion-subtabs').dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -130,7 +130,11 @@ describe('the switch between Chat and This round', () => {
   it('lists Chat first in the page, selected and on show before any script runs', () => {
     const page = new DOMParser().parseFromString(readFileSync('public/index.html', 'utf8'), 'text/html');
     expect([...page.querySelectorAll('#billion-subtabs [role="tab"]')].map(b => [b.textContent, b.dataset.sub, b.getAttribute('aria-selected')]))
-      .toEqual([['Chat', 'chat', 'true'], ['Briefing', 'round', 'false']]);
+      .toEqual([['Chat', 'chat', 'true'], ['Briefing', 'round', 'false'], ['Terminal', 'terminal', 'false']]);
+    // Each pill controls its own panel.
+    expect([...page.querySelectorAll('#billion-subtabs [role="tab"]')].map(b => page.getElementById(b.getAttribute('aria-controls'))?.id))
+      .toEqual(['waiting-list', 'round-view', 'billion-term']);
+    expect(page.getElementById('billion-term').getAttribute('aria-labelledby')).toBe('billion-sub-terminal');
     expect(page.getElementById('waiting-board').dataset.sub).toBe('chat');
   });
 
@@ -171,12 +175,39 @@ describe('the switch between Chat and This round', () => {
     full.mockRestore();
   });
 
-  it('moves between the two with the arrow keys, focus following', () => {
-    initSubTabs(vi.fn());
+  it('moves along the three with the arrow keys, wrapping, and Home/End, focus following', () => {
+    const onSwitch = vi.fn();
+    initSubTabs(vi.fn(), onSwitch);
     key('ArrowRight');
     expect([view(), document.activeElement]).toEqual(['round', tab('round')]);
-    key('ArrowLeft');
+    key('ArrowRight');
+    expect([view(), document.activeElement]).toEqual(['terminal', tab('terminal')]);
+    // The arrows keep focus on the pills: the terminal does not take it.
+    expect(onSwitch).toHaveBeenLastCalledWith('terminal', { focus: false });
+    key('ArrowRight');
     expect([view(), document.activeElement]).toEqual(['chat', tab('chat')]);
+    key('ArrowLeft');
+    expect(view()).toBe('terminal');
+    key('Home');
+    expect(view()).toBe('chat');
+    key('End');
+    expect([view(), tab('terminal').tabIndex, tab('chat').tabIndex]).toEqual(['terminal', 0, -1]);
+    expect(subTabFromKey('Enter')).toBeNull();
+  });
+
+  it('remembers the Terminal pick across a reload, and a click hands the terminal focus', () => {
+    const onSwitch = vi.fn();
+    initSubTabs(vi.fn(), onSwitch);
+    tab('terminal').click();
+    expect([view(), localStorage.getItem('agent007-billion-sub')]).toEqual(['terminal', 'terminal']);
+    expect(onSwitch).toHaveBeenLastCalledWith('terminal', { focus: true });
+    _resetRound();
+    initSubTabs(vi.fn());
+    expect([view(), subTab()]).toEqual(['terminal', 'terminal']);
+    // Anything else saved reads as Chat.
+    localStorage.setItem('agent007-billion-sub', 'nonsense');
+    _resetRound();
+    expect(subTab()).toBe('chat');
   });
 });
 

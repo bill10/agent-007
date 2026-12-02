@@ -274,17 +274,20 @@
         </div>
         <!-- The Agent007 tab: the owner's chat with Agent007 (public/modules/waiting.js) -->
         <div class="waiting-board" id="waiting-board" data-sub="chat" style="display:none">
-          <!-- One bar over both views: the Chat/Briefing switch, one line on what
-               Agent007 is doing (public/modules/round.js), and the Chat view's open
-               questions and read-aloud controls (public/modules/waiting.js). -->
+          <!-- One bar over the three views: the Chat/Briefing/Terminal switch, one
+               line on what Agent007 is doing (public/modules/round.js), and the Chat
+               view's open questions and read-aloud controls (public/modules/waiting.js). -->
           <div class="billion-bar" id="billion-bar">
             <div class="billion-subtabs" id="billion-subtabs" role="tablist" aria-label="Agent007">
               <button type="button" role="tab" id="billion-sub-chat" data-sub="chat" aria-selected="true" aria-controls="waiting-list">Chat</button>
               <button type="button" role="tab" id="billion-sub-round" data-sub="round" aria-selected="false" tabindex="-1" aria-controls="round-view">Briefing</button>
+              <button type="button" role="tab" id="billion-sub-terminal" data-sub="terminal" aria-selected="false" tabindex="-1" aria-controls="billion-term">Terminal</button>
             </div>
             <div class="billion-status" id="billion-status" role="status" aria-live="polite"></div>
           </div>
           <div class="round-view" id="round-view" role="tabpanel" aria-labelledby="billion-sub-round"></div>
+          <!-- Agent007's own terminal, its one home (public/modules/waiting.js paintBillionTerm) -->
+          <div class="billion-term" id="billion-term" role="tabpanel" aria-labelledby="billion-sub-terminal"></div>
           <div class="waiting-list" id="waiting-list" role="log" aria-label="Chat with Agent007"></div>
         </div>
         <div class="voice-indicator" id="voice-indicator" aria-hidden="true" style="display:none">

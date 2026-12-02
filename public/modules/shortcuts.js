@@ -1,5 +1,5 @@
 // Keyboard shortcuts
-import { agents, waitingActive } from './state.js';
+import { agents, waitingActive, billionTermOn } from './state.js';
 import { switchToSession } from './terminal.js';
 import { toggleExplorer } from './explorer.js';
 import { toggleVoice } from './voice.js';
@@ -45,10 +45,11 @@ export function setupShortcuts() {
       return;
     }
 
-    // Cmd+D: toggle voice input (into the Agent007 tab's box while it shows)
+    // Cmd+D: toggle voice input (into the Agent007 tab's box while its chat
+    // or briefing shows; under its Terminal pill, into Agent007's terminal)
     if (e.key === 'd') {
       e.preventDefault();
-      if (waitingActive) toggleChatVoice();
+      if (waitingActive && !billionTermOn) toggleChatVoice();
       else toggleVoice();
       return;
     }

@@ -1842,13 +1842,35 @@ body {
 
 
 /* The Agent007 tab's bar (public/modules/round.js, waiting.js): one row over
-   both views with the Chat/Briefing switch, the status line, and the Chat
-   view's chip and speaker. On a phone the status line drops to a quiet
-   second line under the controls. Everything else in the board belongs to
-   one of the two views. */
+   the three views with the Chat/Briefing/Terminal switch, the status line,
+   and the Chat view's chip and speaker. On a phone the status line drops to
+   a quiet second line under the controls. Everything else in the board
+   belongs to one of the views. */
 .waiting-board[data-sub="round"] > :not(.billion-bar):not(.round-view),
-.waiting-board[data-sub="round"] .chat-head { display: none !important; }
-.waiting-board[data-sub="chat"] > .round-view { display: none; }
+.waiting-board[data-sub="terminal"] > :not(.billion-bar):not(.billion-term),
+.waiting-board:not([data-sub="chat"]) .chat-head { display: none !important; }
+.waiting-board[data-sub="chat"] > .round-view,
+.waiting-board[data-sub="chat"] > .billion-term { display: none; }
+
+/* Agent007's terminal under the bar: the terminal panel's own ground,
+   the session filling it as it fills a terminal tab. */
+.billion-term { flex: 1; min-height: 0; position: relative; background: var(--bg-terminal); }
+/* Stopped: why, and Start, where its prompt would be. */
+.billion-term-off {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 24px; text-align: center;
+}
+.billion-term-off[hidden] { display: none; }
+.billion-term-off-text { margin: 0; max-width: 40ch; color: var(--text-muted); font-size: 13px; }
+.billion-term-off-btn {
+  font: inherit; font-size: 13px; font-weight: 600; padding: 6px 18px; min-height: 32px; border-radius: 5px; cursor: pointer;
+  background: var(--accent); color: var(--accent-contrast); border: 1px solid var(--accent);
+}
+.billion-term-off-btn:hover:not(:disabled) { border-color: var(--text); }
+.billion-term-off-btn:disabled { cursor: progress; opacity: 0.7; }
+.billion-term-off-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: none) { .billion-term-off-btn { min-height: 44px; } }
 
 :root { --bar-control-h: 32px; }
 @media (max-width: 700px) { :root { --bar-control-h: 40px; } }
@@ -1880,7 +1902,7 @@ body {
 .billion-status[data-mood="stuck"] .billion-status-text { color: var(--text); }
 @keyframes billion-status-pulse { 50% { opacity: 0.35; } }
 
-/* Chat | Briefing: a segmented control, the picked view a lit segment. */
+/* Chat | Briefing | Terminal: a segmented control, the picked view a lit segment. */
 .billion-subtabs {
   display: inline-flex;
   flex-shrink: 0;

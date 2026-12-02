@@ -11,12 +11,12 @@
 // is picked in Settings), and the box has its own
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
 // "Talk to Agent007" (talk.js) is a hands-free voice conversation over the same thread.
-import { agents, activeSessionId, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus } from './state.js';
-import { switchToSession, viewSwitched } from './terminal.js';
+import { agents, activeSessionId, setActiveSession, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus, billionTermOn, setBillionTermOn } from './state.js';
+import { viewSwitched, updateTabs, fitActiveTerminal } from './terminal.js';
 import { send, connected } from './ws.js';
 import { hideJobBoard, showJobBoard, attachmentName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import { stopVoice, toggleVoice, appendTranscript } from './voice.js';
-import { renderRound, renderBillionStatus, initSubTabs, subTab } from './round.js';
+import { renderRound, renderBillionStatus, initSubTabs, subTab, setSubTab } from './round.js';
 import { patchChildren, rev, atBottom } from './dom-patch.js';
 import {
   readAloudSupported, speakableText, toggleSpeak, readNew, speakingMessage, stopReading,
@@ -83,7 +83,9 @@ const draftKey = (text) => [text, ...attached.map(a => `${a.name}:${a.size}`)].j
 
 export const openCount = () => waitingItems.filter(item => item.status === 'open').length;
 
-export function showWaiting() {
+// focus: under the Terminal pill, the terminal takes the keyboard (a click on
+// the tab, not the tab row's arrow keys).
+export function showWaiting({ focus = false } = {}) {
   if (billionOff()) return showJobBoard();
   hideJobBoard();
   viewSwitched();
@@ -92,10 +94,11 @@ export function showWaiting() {
   document.getElementById('terminal-empty').style.display = 'none';
   document.getElementById('waiting-board').style.display = 'flex';
   // The terminal's mic types into a terminal, and its button would sit on
-  // Send; the box has a mic of its own.
-  stopVoice({ only: 'terminal' });
-  document.body.classList.add('billion-chat');
+  // Send; the box has a mic of its own. Agent007's terminal under the
+  // Terminal pill keeps it (paintBillionTerm stops one meant for another).
+  if (subTab() !== 'terminal') stopVoice({ only: 'terminal' });
   setWaitingActive(true);
+  paintBillionTerm({ focus });
   // A reload comes back here, not to the terminal that was open before.
   localStorage.removeItem('agent007-active-tab');
   setView(document.body.dataset.view);
@@ -107,8 +110,8 @@ export function hideWaiting() {
   leftChat();
   const board = document.getElementById('waiting-board');
   if (board) board.style.display = 'none';
-  document.body.classList.remove('billion-chat');
   setWaitingActive(false);
+  paintBillionTerm();
   setView(document.body.dataset.view);
 }
 
@@ -150,13 +153,116 @@ const billionEntry = () => [...agents.entries()].find(([, a]) => a.isBillion) ||
 // A stopped Agent007 keeps its row (and its entry here) so it can be started.
 const billionRunning = () => { const [, a] = billionEntry(); return !!a && a.state !== 'DISCONNECTED'; };
 
+// --- The Terminal pill: Agent007's own terminal, its one home ---
+
+// The Agent007 tab on its Terminal pill: the Projects panel's Agent007 row,
+// the chat notice's button and a switch to Agent007's session all land here.
+// focus: the terminal takes the keyboard once it shows.
+export function openBillionTerminal({ focus = true } = {}) {
+  if (billionOff()) { showJobBoard(); updateTabs(); return; }
+  if (!waitingActive) showWaiting();
+  setSubTab('terminal', { focus });
+  // A phone shows the Agents panel, where the Agent007 tab is.
+  setView('terminal');
+  updateTabs();
+}
+
+let termShown = null;   // the Agent007 session on screen under the pill, or null
+let termToken = 0;      // so a focus queued by an earlier show never lands late
+
+// Shows or hides Agent007's terminal to match the tab and its pill. Safe to
+// call any time (a state change, a restart, a notice): it moves nothing that
+// is already where it belongs. Its terminal lives in the pill's panel; a
+// stopped Agent007 shows Start there instead of a dead terminal.
+export function paintBillionTerm({ focus = false } = {}) {
+  const host = document.getElementById('billion-term');
+  if (!host) return;
+  const on = waitingActive && subTab() === 'terminal';
+  setBillionTermOn(on);
+  const [id, agent] = billionEntry();
+  const running = billionRunning();
+  // The chat's own mic and paste: the terminal's voice button stays away,
+  // and from a stopped Agent007, which it could not type into.
+  document.body.classList.toggle('billion-chat', waitingActive && !(on && running));
+  for (const a of agents.values()) if (a.isBillion && a.termEl && a.termEl.parentNode !== host) host.prepend(a.termEl);
+  const show = on && running ? id : null;
+  if (agent?.termEl) agent.termEl.style.display = show ? 'block' : 'none';
+  // As the chat notice: nothing until the server has said Agent007 runs here.
+  renderTermOff(on && !running && !!noticeText());
+  if (show && activeSessionId !== id) {
+    stopVoice({ only: 'terminal', notice: 'Voice input stopped — switched agents' });
+    setActiveSession(id);
+  } else if (!show && termShown) {
+    // Left the terminal: dictation must not keep typing into it unseen.
+    stopVoice({ only: 'terminal', notice: 'Voice input stopped — left Agent007\'s terminal' });
+  }
+  const fresh = show !== termShown;
+  termShown = show;
+  if (fresh) fitActiveTerminal();
+  if (show && (fresh || focus)) {
+    const token = ++termToken;
+    // Twice, so the browser has laid the shown terminal out before it is fit.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (termShown !== id || token !== termToken) return;
+      fitActiveTerminal();
+      agent.term.scrollToBottom();
+      if (focus) agent.term.focus();
+    }));
+  }
+}
+
+// The Terminal pill while Agent007 is stopped (or its CLI can't start): why,
+// and Start. Drawn only when it changes, so its button keeps focus.
+// Start shows Starting… until Agent007's terminal arrives, or for a while
+// if it never does (its CLI missing: the notice then says why).
+const START_WAIT_MS = 15 * 1000;
+let startTimer = null;
+function renderTermOff(visible) {
+  const host = document.getElementById('billion-term');
+  let off = document.getElementById('billion-term-off');
+  if (!visible) {
+    if (off) { off.hidden = true; startDone(off); }
+    return;
+  }
+  if (!off) {
+    off = el('div', 'billion-term-off');
+    off.id = 'billion-term-off';
+    const text = el('p', 'billion-term-off-text');
+    const btn = el('button', 'billion-term-off-btn', 'Start Agent007');
+    btn.type = 'button';
+    btn.onclick = () => {
+      if (!send({ type: 'billion-start' })) return;
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      clearTimeout(startTimer);
+      startTimer = setTimeout(() => startDone(off), START_WAIT_MS);
+    };
+    off.append(text, btn);
+    host.append(off);
+  }
+  off.hidden = false;
+  const text = noticeText();
+  const line = off.querySelector('.billion-term-off-text');
+  if (line.textContent !== text) line.textContent = text;
+}
+function startDone(off) {
+  clearTimeout(startTimer);
+  const btn = off.querySelector('.billion-term-off-btn');
+  btn.disabled = false;
+  btn.textContent = 'Start Agent007';
+}
+
 // Why Agent007 cannot talk yet, by session (server/billion.js setBillionNotice):
 // its CLI is missing, or logged out and waiting at its sign-in.
 const notices = new Map();
 export function setBillionNotice(sessionId, notice) {
   if (notice) notices.set(sessionId, notice);
   else notices.delete(sessionId);
+  // A notice is the server's answer to a Start that could not start it.
+  const off = document.getElementById('billion-term-off');
+  if (notice && off) startDone(off);
   renderComposer();
+  paintBillionTerm();
 }
 
 function noticeText() {
@@ -170,7 +276,6 @@ function noticeText() {
 function renderNotice() {
   const bar = document.getElementById('chat-notice');
   if (!bar) return;
-  const [id] = billionEntry();
   const running = billionRunning();
   const text = noticeText();
   bar.hidden = !text;
@@ -181,7 +286,7 @@ function renderNotice() {
   if (!text) return;
   const btn = el('button', 'chat-notice-btn', running ? "Open Agent007's terminal" : 'Start Agent007');
   btn.type = 'button';
-  btn.onclick = running ? () => { switchToSession(id); setView('terminal'); } : () => send({ type: 'billion-start' });
+  btn.onclick = running ? () => openBillionTerminal() : () => send({ type: 'billion-start' });
   bar.append(el('span', 'chat-notice-text', text), btn);
 }
 
@@ -1077,6 +1182,8 @@ function shell() {
     board.append(jump, form);
     if (input.value) fitInput(input);
     board.addEventListener('paste', (e) => {
+      // Under the Terminal pill a paste is the terminal's (terminal.js).
+      if (billionTermOn) return;
       const files = [...(e.clipboardData?.files || [])];
       if (!files.length) return;
       e.preventDefault();
@@ -1091,7 +1198,8 @@ function shell() {
 // terminal viewport's own drop (an upload to the selected agent) never sees them.
 function dropTarget(board) {
   let depth = 0;
-  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  // Under the Terminal pill a drop is the terminal's, as on any terminal tab.
+  const hasFiles = (e) => !billionTermOn && [...(e.dataTransfer?.types || [])].includes('Files');
   board.addEventListener('dragenter', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
@@ -1106,10 +1214,12 @@ function dropTarget(board) {
     e.dataTransfer.dropEffect = 'copy';
   });
   board.addEventListener('dragleave', (e) => {
+    if (billionTermOn) return;
     e.stopPropagation();
     if (--depth <= 0) { depth = 0; board.classList.remove('dropping'); }
   });
   board.addEventListener('drop', (e) => {
+    if (billionTermOn) return;
     e.preventDefault();
     e.stopPropagation();
     depth = 0;
@@ -1415,7 +1525,7 @@ export function renderWaiting({ toBottom = false } = {}) {
   renderPanel();
   renderComposer();
   renderReadHead();
-  initSubTabs(() => renderWaiting({ toBottom: true }));
+  initSubTabs(() => renderWaiting({ toBottom: true }), (which, opts) => paintBillionTerm(opts));
   renderRound();
   renderBillionStatus();
 }

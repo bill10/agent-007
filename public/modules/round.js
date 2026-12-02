@@ -6,7 +6,8 @@
 // card is updated where it stands and the view is only rebuilt when the set of
 // cards changes (keeping the scroll position, drafts and focus). "Earlier"
 // holds what past rounds consolidated or got answered, closed by default.
-// The chat thread is the first sub-tab and the default (public/modules/waiting.js).
+// The chat thread is the first sub-tab and the default (public/modules/waiting.js);
+// the third is Agent007's own terminal.
 import { waitingItems, roundInfo, billionStatus } from './state.js';
 import { send } from './ws.js';
 
@@ -23,20 +24,28 @@ const el = (tag, className, text) => {
   return node;
 };
 
-// --- The two views: Chat and This round ---
+// --- The three views: Chat, Briefing (this round) and Agent007's terminal ---
 
+// Left to right, as the pills stand.
+export const SUBS = ['chat', 'round', 'terminal'];
 // The owner's pick, else Chat. This page's own pick is kept here too, so the
 // switch still works where the browser refuses to save it.
 let picked = null;
-export const subTab = () => ((picked ?? store.get(SUB_KEY)) === 'round' ? 'round' : 'chat');
+export const subTab = () => {
+  const which = picked ?? store.get(SUB_KEY);
+  return SUBS.includes(which) ? which : 'chat';
+};
 let onChat = () => {};
+let onSwitch = () => {};
 
-export function setSubTab(which) {
-  picked = which === 'chat' ? 'chat' : 'round';
+// focus false: the pick came from the arrow keys, which keep focus on the pills.
+export function setSubTab(which, { focus = true } = {}) {
+  picked = SUBS.includes(which) ? which : 'chat';
   store.set(SUB_KEY, picked);
   paintSubTabs();
-  if (which === 'chat') onChat();
-  else renderRound();
+  onSwitch(picked, { focus });
+  if (picked === 'chat') onChat();
+  else if (picked === 'round') renderRound();
 }
 
 function paintSubTabs() {
@@ -50,17 +59,32 @@ function paintSubTabs() {
   }
 }
 
+// The pill the arrow keys, Home and End move to from `from`, or null for
+// another key. The arrows wrap around, as a tab list's do.
+export function subTabFromKey(key, from = subTab()) {
+  const at = SUBS.indexOf(from);
+  if (key === 'ArrowRight') return SUBS[(at + 1) % SUBS.length];
+  if (key === 'ArrowLeft') return SUBS[(at - 1 + SUBS.length) % SUBS.length];
+  if (key === 'Home') return SUBS[0];
+  if (key === 'End') return SUBS[SUBS.length - 1];
+  return null;
+}
+
 // chat: what showing the thread takes (waiting.js draws it at the bottom).
-export function initSubTabs(chat) {
+// onSwitchTo: told every pick, before the view is drawn (waiting.js shows or
+// hides Agent007's terminal with it).
+export function initSubTabs(chat, onSwitchTo) {
   onChat = chat;
+  if (onSwitchTo) onSwitch = onSwitchTo;
   const tabs = document.getElementById('billion-subtabs');
   if (tabs && !tabs.dataset.wired) {
     tabs.dataset.wired = '1';
     for (const b of tabs.querySelectorAll('[data-sub]')) b.onclick = () => setSubTab(b.dataset.sub);
     tabs.onkeydown = (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const next = subTabFromKey(e.key);
+      if (!next) return;
       e.preventDefault();
-      setSubTab(subTab() === 'chat' ? 'round' : 'chat');
+      setSubTab(next, { focus: false });
       tabs.querySelector('[aria-selected="true"]')?.focus();
     };
   }
@@ -429,6 +453,7 @@ export function renderRound() {
 // Tests only: a fresh page.
 export function _resetRound() {
   picked = null;
+  onSwitch = () => {};
   pending.clear();
   errors.clear();
   drafts.clear();
