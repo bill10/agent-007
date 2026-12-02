@@ -201,6 +201,11 @@ const codexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex');
 // A folder as the CLIs record it (getcwd, symlinks resolved: /tmp is
 // /private/tmp on macOS), from its parent, so it works for a folder that has
 // moved away or not arrived yet. Both forms when they differ.
+// The native realpath, because that is what Claude Code uses: it files a
+// project under realpathSync(process.cwd()), and under Bun that call resolves
+// through the OS (GetFinalPathNameByHandle on Windows), so an 8.3 short name
+// such as C:\Users\RUNNER~1 comes out long. Node's JS realpathSync keeps it
+// short, so the copy goes to the folder as given too (copyClaudeProject).
 function physical(path) {
   try { return join(realpathSync.native(dirname(path)), basename(path)); } catch { return path; }
 }
@@ -248,27 +253,29 @@ function lastConversation(agent, folder, homes) {
 // replaced only by a newer one: a copy left by a start whose folder move then
 // failed is refreshed with what the conversation added since.
 // Then the session `sessionId` is made the newest there, so --continue picks
-// it too. Returns how many conversations the copy brought.
+// it too.
 function copyClaudeProject(home, from, to, sessionId, now) {
-  const dest = claudeProjectDir(home, physical(to));
-  let copied = 0;
-  for (const form of pathForms(from)) {
-    const src = claudeProjectDir(home, form);
-    if (src === dest || !existsSync(src)) continue;
-    cpSync(src, dest, { recursive: true, force: true, preserveTimestamps: true, filter: (s, d) => {
-      let there;
-      try { there = statSync(d); } catch { return true; }
-      return there.isDirectory() || statSync(s).mtimeMs > there.mtimeMs;
-    } });
-    copied++;
+  // Into every form of the new folder: Claude Code under Bun files a project
+  // under the native realpath (8.3 names expanded on Windows), a Node build of
+  // it under the JS one, which keeps the form it was started in.
+  const dests = [...new Set(pathForms(to).map(f => claudeProjectDir(home, f)))];
+  for (const dest of dests) {
+    for (const form of pathForms(from)) {
+      const src = claudeProjectDir(home, form);
+      if (dests.includes(src) || !existsSync(src)) continue;
+      cpSync(src, dest, { recursive: true, force: true, preserveTimestamps: true, filter: (s, d) => {
+        let there;
+        try { there = statSync(d); } catch { return true; }
+        return there.isDirectory() || statSync(s).mtimeMs > there.mtimeMs;
+      } });
+    }
+    if (sessionId) {
+      const file = join(dest, `${sessionId}.jsonl`);
+      if (!existsSync(file)) throw new Error(`the conversation ${sessionId} did not copy to ${dest}`);
+      const t = now();
+      utimesSync(file, t, t);
+    }
   }
-  if (sessionId) {
-    const file = join(dest, `${sessionId}.jsonl`);
-    if (!existsSync(file)) throw new Error(`the conversation ${sessionId} did not copy to ${dest}`);
-    const t = now();
-    utimesSync(file, t, t);
-  }
-  return copied;
 }
 
 // Carries the conversation `agent` was in from `from` to `to` (see the note at
