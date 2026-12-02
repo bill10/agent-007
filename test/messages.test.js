@@ -374,7 +374,7 @@ describe('withdrawing and replacing a queued message', () => {
   };
 
   it('gives a queued message an id its sender can withdraw', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const to = busy();
     const { queued, id } = send(from, to, 'bump to v0.8.4.0');
     expect(queued).toBe(1);
@@ -384,7 +384,7 @@ describe('withdrawing and replacing a queued message', () => {
   });
 
   it('replaces a queued message in the same position', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const other = agent('Cobra');
     const to = busy();
     const { id } = send(from, to, 'first');
@@ -398,7 +398,7 @@ describe('withdrawing and replacing a queued message', () => {
   });
 
   it('queues the replacement as new when the old one was delivered, and says so', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const to = busy();
     const { id } = send(from, to, 'old');
     deliverAll(to);
@@ -408,7 +408,7 @@ describe('withdrawing and replacing a queued message', () => {
   });
 
   it('reports a message queued behind another as queued, not delivered', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const to = busy();
     sendText(to, '[Job board] notice');
     to.state = 'WAITING';                  // free now: the flush types the notice, not this
@@ -417,7 +417,7 @@ describe('withdrawing and replacing a queued message', () => {
   });
 
   it('refuses another agent\'s message id', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const other = agent('Cobra');
     const to = busy();
     const { id } = send(from, to, 'mine');
@@ -427,7 +427,7 @@ describe('withdrawing and replacing a queued message', () => {
   });
 
   it('cannot reach server-written entries', () => {
-    const from = agent('Billion');
+    const from = agent('Agent007');
     const to = busy();
     sendText(to, '[Job board] notice');
     expect(withdrawMessage({ from, id: undefined, sessions: mapOf(from, to) })).toHaveProperty('error');

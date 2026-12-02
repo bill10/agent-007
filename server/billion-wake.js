@@ -1,12 +1,12 @@
-// Billion's operating loop, driven by the server (docs/BILLION.md).
+// Agent007's operating loop, driven by the server (docs/AGENT007.md).
 //
 // Claude Code's /loop and ScheduleWakeup have no Codex equivalent, so neither
-// CLI paces itself: the server types the cycle prompt into Billion's terminal,
-// the way mail is typed. One loop for both CLIs, and the charter tells Billion
-// not to start one of its own, so a Claude Billion is never driven twice.
+// CLI paces itself: the server types the cycle prompt into Agent007's terminal,
+// the way mail is typed. One loop for both CLIs, and the charter tells Agent007
+// not to start one of its own, so a Claude Agent007 is never driven twice.
 //
 // When: every WAKE_QUIET_MIN minutes, every WAKE_BUSY_MIN while its work is
-// moving (billionBusy), or when Billion said with set_next_wake.
+// moving (billionBusy), or when Agent007 said with set_next_wake.
 // Only while it rests at its prompt (canDeliver, which message delivery uses),
 // with its inbox open, no mail waiting (that is a turn of its own) and the
 // owner quiet in its terminal for OWNER_QUIET_MS: a conversation with the
@@ -24,10 +24,10 @@ export const OWNER_QUIET_MS = 2 * 60_000;
 export const WAKE_TICK_MS = 10_000;
 const MIN = 60_000;
 
-// Whether Billion's work is moving, which earns the short pace: one of its
+// Whether Agent007's work is moving, which earns the short pace: one of its
 // cards has a worker actually running (the board's own status, so a stalled,
 // waiting, needs-you or gone worker does not count: waking every few minutes
-// for a card stuck on a usage reset re-reads Billion's whole context for
+// for a card stuck on a usage reset re-reads Agent007's whole context for
 // nothing), or one reached Review or had its CI finish since the last wake.
 export function billionBusy(jobs, sessionFor, since, now = Date.now()) {
   const after = (iso) => !!iso && Date.parse(iso) > since;

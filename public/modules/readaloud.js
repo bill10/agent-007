@@ -1,4 +1,4 @@
-// Read aloud: Billion's messages spoken by Kokoro on the computer running
+// Read aloud: Agent007's messages spoken by Kokoro on the computer running
 // Agent 007 (server/tts.js), and only by it: no browser voice, so it sounds the
 // same everywhere and nothing leaves that computer. A speaker button on each
 // message speaks it (tap again to stop), and "Read new messages aloud" speaks
@@ -102,7 +102,7 @@ export function chunkForSpeech(text, max = CHUNK_CHARS) {
   return chunks;
 }
 
-// A Talk to Billion progress update: Billion's status line (else the last
+// A Talk to Agent007 progress update: Agent007's status line (else the last
 // line of its progress box) cut to its first few words, with code, URLs,
 // paths, flags and file names left out, and a raw tool call said as what it
 // does (or not at all). '' when nothing sayable is left.
@@ -130,17 +130,17 @@ export function progressPhrase(status, max = PROGRESS_WORDS) {
 }
 
 // The step log heading for one pending message. `queued`: it still waits in
-// Billion's queue, not given to Billion yet. `first`: Billion has it and it
+// Agent007's queue, not given to Agent007 yet. `first`: Agent007 has it and it
 // is the one being answered. waiting.js shows it and progressSpeech says it,
-// so they cannot differ. A dropped link keeps the message; what Billion is
+// so they cannot differ. A dropped link keeps the message; what Agent007 is
 // doing is unknown until it reconnects.
 export function progressHeading(status, first, queued = false) {
   if (status?.disconnected) return 'Reconnecting… your message is kept';
-  if (queued) return 'Waiting for Billion to finish its current step';
-  return first ? 'Billion is working on this' : 'Billion has this, and is answering your earlier message first';
+  if (queued) return 'Waiting for Agent007 to finish its current step';
+  return first ? 'Agent007 is working on this' : 'Agent007 has this, and is answering your earlier message first';
 }
 
-// What a progress update says: Billion's status line, else the heading of the
+// What a progress update says: Agent007's status line, else the heading of the
 // request it is on, else nothing.
 export function progressSpeech(status) {
   return progressPhrase(status) || (status?.currentRequest ? progressHeading(status, true) : '');
@@ -374,7 +374,7 @@ export function toggleSpeak(id, text) {
   speakNow(id, text);
 }
 
-// A new Billion message arrived while the tab is open: speak it after
+// A new Agent007 message arrived while the tab is open: speak it after
 // whatever is speaking, if auto-read is on. Before the page's first tap it
 // waits in the queue behind "Resume reading".
 export function readNew(id, text) {

@@ -1,4 +1,4 @@
-// read_approval: Billion reads a cut-short permission request in full, and
+// read_approval: Agent007 reads a cut-short permission request in full, and
 // only then can its allow stand. Past the cap it stays the owner's.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -22,7 +22,7 @@ const ALLOW = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decisi
 let billion, worker;
 beforeEach(() => {
   sessions.clear();
-  billion = fake('Billion', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
+  billion = fake('Agent007', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
   worker = fake('Cipher', { approvalsToBillion: true, repoSlug: 'app', branchName: 'e2e' });
   sessions.set(billion.id, billion);
   sessions.set(worker.id, worker);
@@ -35,7 +35,7 @@ afterEach(() => {
 const script = Array.from({ length: 200 }, (_, i) => `echo step ${i}`).join('\n');
 
 describe('a cut-short request', () => {
-  it('tells Billion to read it with read_approval', async () => {
+  it('tells Agent007 to read it with read_approval', async () => {
     requestApproval(worker, { tool_name: 'Bash', tool_input: { command: script } });
     await vi.waitFor(() => expect(typed(billion)).toContain('read it in full with read_approval before allowing'));   // typed in small pastes
   });
@@ -92,11 +92,11 @@ describe('the read_approval tool', () => {
     { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_approval', arguments: args } },
     { session, ...ctx });
 
-  it('is Billion\'s only', () => {
+  it('is Agent007\'s only', () => {
     expect(toolsFor({ name: 'Cipher' }).map(t => t.name)).not.toContain('read_approval');
     expect(toolsFor({ isBillion: true }).map(t => t.name)).toContain('read_approval');
     expect(call({ id: 'ab12' }, { readApproval }, { name: 'Cipher' }).error.message).toMatch(/Unknown tool/);
-    expect(call({ id: 'ab12' }, {}).result).toMatchObject({ isError: true, content: [{ text: 'Only Billion can read approval requests.' }] });
+    expect(call({ id: 'ab12' }, {}).result).toMatchObject({ isError: true, content: [{ text: 'Only Agent007 can read approval requests.' }] });
   });
 
   it('quotes the input under the untrusted banner, so it cannot pass for the server', () => {

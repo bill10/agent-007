@@ -1,4 +1,4 @@
-// Billion reaching the owner (server/owner.js): notify_owner, the "Waiting on
+// Agent007 reaching the owner (server/owner.js): notify_owner, the "Waiting on
 // you" list, and Telegram both ways. fetch is mocked throughout: no test here
 // talks to Telegram.
 
@@ -24,7 +24,7 @@ let clock = 1e12;
 const now = () => (clock += 10 * NOTIFY_WINDOW_MS);
 
 const billion = () => ({
-  id: 'owner-billion', name: 'Billion', isBillion: true, command: 'claude --dangerously-skip-permissions',
+  id: 'owner-billion', name: 'Agent007', isBillion: true, command: 'claude --dangerously-skip-permissions',
   state: 'WAITING', exited: false, ownerId: null, stateChangedAt: Date.now() - 5000,
   recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
 });
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('notify_owner', () => {
-  it('sends "Q<n>: <text>", no "Billion" prefix, to the owner\'s chat and pins it', async () => {
+  it('sends "Q<n>: <text>", no "Agent007" prefix, to the owner\'s chat and pins it', async () => {
     const broadcast = vi.fn();
     expect(await notifyOwner('Spend $20 on a domain? I recommend yes.', { env: ENV, now: now(), broadcast, telegram: true })).toEqual({ ok: true, n: 1, telegram: true });
     const [c] = calls();
@@ -76,8 +76,8 @@ describe('notify_owner', () => {
   it('says in the tool result whether it went to Telegram', async () => {
     const text = async (result) => (await handleMcpMessage({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'notify_owner', arguments: { text: 'hi', telegram: true } } },
       { session: { isBillion: true }, notifyOwner: async (_, opts) => { expect(opts.telegram).toBe(true); return result; } })).result.content[0].text;
-    expect(await text({ ok: true, n: 12, telegram: false, held: 'urgency normal' })).toMatch(/^Put in the owner's Billion tab as Q12; not sent to Telegram \(urgency normal\)\. /);
-    expect(await text({ ok: true, n: 3, telegram: true })).toMatch(/^Put in the owner's Billion tab as Q3 and sent on Telegram\. /);
+    expect(await text({ ok: true, n: 12, telegram: false, held: 'urgency normal' })).toMatch(/^Put in the owner's Agent007 tab as Q12; not sent to Telegram \(urgency normal\)\. /);
+    expect(await text({ ok: true, n: 3, telegram: true })).toMatch(/^Put in the owner's Agent007 tab as Q3 and sent on Telegram\. /);
   });
 
   it('a non-blocking question without Telegram settings is simply filed', async () => {
@@ -92,7 +92,7 @@ describe('notify_owner', () => {
     expect(startTelegram({ env: {} })).toBe(false);
   });
 
-  it('turns a failed send into an error Billion reads, with the token redacted', async () => {
+  it('turns a failed send into an error Agent007 reads, with the token redacted', async () => {
     fetchMock.mockRejectedValueOnce(new Error(`connect failed for https://api.telegram.org/bot${TOKEN}/sendMessage`));
     const result = await notifyOwner('hi', { urgency: 'blocking', env: ENV, now: now() });
     expect(result.error).toMatch(/Telegram send failed/);
@@ -130,7 +130,7 @@ describe('notify_owner', () => {
       expect(await ownerSays('how is the build?', { env: ENV })).toMatchObject({ ok: true });
       expect(await tellOwner('Green.', { env: ENV, now: now() })).toEqual({ ok: true, telegram: false, tabOnly: true });
       expect(texts()).toEqual([]);
-      expect(chatMessages().at(-1)).toMatchObject({ from: 'billion', text: 'Green.' });
+      expect(chatMessages().at(-1)).toMatchObject({ from: 'agent007', text: 'Green.' });
     });
 
     it('goes to the phone again once the owner writes on Telegram', async () => {
@@ -149,11 +149,11 @@ describe('notify_owner', () => {
     it('says in the tool result that it stayed in the tab', async () => {
       const call = handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'tell_owner', arguments: { text: 'hi' } } },
         { session: { isBillion: true }, tellOwner: async () => ({ ok: true, telegram: false, tabOnly: true }) });
-      expect((await call).result.content[0].text).toMatch(/Billion tab \(their last message came from the tab, so not sent on Telegram\)/);
+      expect((await call).result.content[0].text).toMatch(/Agent007 tab \(their last message came from the tab, so not sent on Telegram\)/);
     });
   });
 
-  it('is Billion\'s tool only, over MCP', async () => {
+  it('is Agent007\'s tool only, over MCP', async () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session }).result.tools.map(t => t.name);
     expect(list({ isBillion: true })).toContain('notify_owner');
     expect(list({})).not.toContain('notify_owner');
@@ -164,20 +164,20 @@ describe('notify_owner', () => {
 });
 
 describe('tell_owner', () => {
-  it('sends the text alone, shows a bubble in the Billion tab and files no Waiting item', async () => {
+  it('sends the text alone, shows a bubble in the Agent007 tab and files no Waiting item', async () => {
     const broadcast = vi.fn();
     expect(await tellOwner('Got it, restart looks clean.', { env: ENV, now: now(), broadcast })).toEqual({ ok: true, telegram: true });
     expect(calls()).toEqual([{ url: `https://api.telegram.org/bot${TOKEN}/sendMessage`, body: { chat_id: '42', text: 'Got it, restart looks clean.' } }]);
     expect(waitingItems()).toEqual([]);
     expect(broadcast.mock.calls.map(c => c[0].type)).toEqual(['chat-message', 'billion-status']);
-    expect(chatMessages().at(-1)).toMatchObject({ from: 'billion', text: 'Got it, restart looks clean.' });
+    expect(chatMessages().at(-1)).toMatchObject({ from: 'agent007', text: 'Got it, restart looks clean.' });
   });
 
   it('still shows in the tab without Telegram, and says so', async () => {
     expect(await tellOwner('hi', { env: {}, now: now() })).toEqual({ ok: true, telegram: false });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(waitingItems()).toEqual([]);
-    expect(chatMessages().at(-1)).toMatchObject({ from: 'billion', text: 'hi' });
+    expect(chatMessages().at(-1)).toMatchObject({ from: 'agent007', text: 'hi' });
   });
 
   it('keeps the bubble and notes a failed Telegram send', async () => {
@@ -201,13 +201,13 @@ describe('tell_owner', () => {
     expect((await tellOwner('x'.repeat(5000), { env: ENV, now: now() })).error).toMatch(/keep it under/);
   });
 
-  it('is Billion\'s tool only, over MCP', async () => {
+  it('is Agent007\'s tool only, over MCP', async () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session }).result.tools.map(t => t.name);
     expect(list({ isBillion: true })).toContain('tell_owner');
     expect(list({})).not.toContain('tell_owner');
     const call = (ctx) => handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tell_owner', arguments: { text: 'hi' } } }, ctx);
     expect((await call({ session: {} })).error).toBeTruthy();
-    expect((await call({ session: { isBillion: true }, tellOwner: async () => ({ ok: true, telegram: true }) })).result.content[0].text).toBe('Shown in the owner\'s Billion tab and sent on Telegram.');
+    expect((await call({ session: { isBillion: true }, tellOwner: async () => ({ ok: true, telegram: true }) })).result.content[0].text).toBe('Shown in the owner\'s Agent007 tab and sent on Telegram.');
   });
 });
 
@@ -229,7 +229,7 @@ describe('the Waiting on you list', () => {
 describe('replies from Telegram', () => {
   const update = (id, chat, text) => ({ update_id: id, message: { chat: { id: chat }, text } });
 
-  it('types the owner\'s message into Billion\'s terminal, marked as theirs', async () => {
+  it('types the owner\'s message into Agent007\'s terminal, marked as theirs', async () => {
     const b = billion();
     sessions.set(b.id, b);
     expect(await handleUpdate(update(1, 42, 'yes, buy it'), { env: ENV })).toBe('delivered');
@@ -247,9 +247,9 @@ describe('replies from Telegram', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('says "Billion is not running" and queues nothing when it is not', async () => {
+  it('says "Agent007 is not running" and queues nothing when it is not', async () => {
     expect(await handleUpdate(update(1, 42, 'hello?'), { env: ENV })).toBe('not-running');
-    expect(calls()[0].body).toEqual({ chat_id: '42', text: 'Billion is not running' });
+    expect(calls()[0].body).toEqual({ chat_id: '42', text: 'Agent007 is not running' });
   });
 
   it('without a chat id, shows the first chat\'s id and uses nothing from it', async () => {

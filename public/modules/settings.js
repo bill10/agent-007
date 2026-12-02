@@ -5,7 +5,7 @@
 // Update. "Telegram" shows the connected chat, with Change. "Voice" says
 // whether whisper.cpp and Kokoro are set up on the computer running Agent 007
 // (one line each on how when not) and picks Kokoro's voice and speed for this
-// browser (Read aloud and Talk to Billion). On top, this copy's version and,
+// browser (Read aloud and Talk to Agent007). On top, this copy's version and,
 // when npm has a newer one, Update.
 
 import { authHeaders, showLogin, escapeHtml } from './auth.js';
@@ -13,7 +13,7 @@ import { send } from './ws.js';
 import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
 import { setScan, homeOf, tilde } from './account.js';
 
-// The two Billion and the board run on: named even when missing, with where
+// The two Agent007 and the board run on: named even when missing, with where
 // to get them (server/command-path.js has the same hints).
 const WANTED = {
   claude: 'Install Claude Code: https://docs.anthropic.com/en/docs/claude-code/setup',
@@ -48,7 +48,7 @@ export function renderClis(agents, updates = {}) {
     }
     return `<div class="settings-cli"><div>${bits.join(' · ')}</div>${more.join('')}</div>`;
   });
-  // The two Billion and the board run on: named even when missing, with where
+  // The two Agent007 and the board run on: named even when missing, with where
   // to get them (server/command-path.js has the same hints).
   for (const [cli, hint] of Object.entries(WANTED)) {
     if (!agents.some(a => a.cli === cli)) lines.push(`<div class="settings-cli"><div><span class="settings-version-name">${CLI_NAMES[cli]}</span> · <span class="settings-status out">not installed</span></div><div class="settings-path">${escapeHtml(hint)}, then restart Agent 007</div></div>`);
@@ -58,14 +58,14 @@ export function renderClis(agents, updates = {}) {
 
 // The Telegram line (server/owner.js telegramPayload): the connected chat and
 // "Change", which forgets it so the next message to the bot is offered in the
-// Billion tab; or, with none, how to connect one.
+// Agent007 tab; or, with none, how to connect one.
 export function renderTelegramSettings(state) {
   const box = document.getElementById('telegram-settings');
   if (!box) return;
   box.hidden = false;
   const chat = state.chat;
   const line = !state.on ? 'Off. Put a bot token from @BotFather in ~/.agent-007/.env as TELEGRAM_BOT_TOKEN (agent007 init creates that file) and restart.'
-    : !chat ? 'Not connected. 1. Message your bot, or add it to your group. 2. Press "Use this chat" in the Billion tab.'
+    : !chat ? 'Not connected. 1. Message your bot, or add it to your group. 2. Press "Use this chat" in the Agent007 tab.'
     : `Connected to ${chat.name ? `${chat.name} (chat ${chat.chatId})` : `chat ${chat.chatId}`}${chat.fromEnv ? ', set by TELEGRAM_CHAT_ID' : ''}.`;
   box.innerHTML = `<div class="settings-section-head"><h2>Telegram</h2></div><p class="settings-telegram"></p>`;
   const p = box.querySelector('.settings-telegram');
@@ -75,7 +75,7 @@ export function renderTelegramSettings(state) {
     change.type = 'button';
     change.className = 'settings-refresh';
     change.textContent = 'Change';
-    change.title = 'Forget this chat; the next chat to message the bot is offered in the Billion tab';
+    change.title = 'Forget this chat; the next chat to message the bot is offered in the Agent007 tab';
     change.onclick = () => send({ type: 'telegram-forget' });
     box.querySelector('.settings-section-head').appendChild(change);
   }
@@ -84,7 +84,7 @@ export function renderTelegramSettings(state) {
 // "Voice": one line on what is set up (or, for each missing half, the line
 // that says how), then Kokoro's voice and speed for this browser and a sample.
 const SAMPLE_ID = '__voice-sample__';
-const SAMPLE_TEXT = 'Hi, I am Billion. This is how I will sound when I read to you and talk with you.';
+const SAMPLE_TEXT = 'Hi, I am Agent007. This is how I will sound when I read to you and talk with you.';
 const speedLabel = (n) => `${n}×`;
 // Both halves missing: one sentence, the setup command once. Each line is
 // "<What> needs <thing> on the computer running Agent 007: run `...` there."

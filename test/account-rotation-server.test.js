@@ -70,7 +70,7 @@ describe('rotation through the owner socket', () => {
     const old = [];
     try {
       for (const isBillion of [true, false]) {
-        const result = createSessionFromConfig({ sessionId: nextSessionId(), name: isBillion ? 'Billion' : 'Worker', command: `${quote(executable)} --permission-mode auto "initial task"`, cwd: root, isBillion, spawnedBy: isBillion ? 'user' : 'board', jobId: isBillion ? null : 'fixture-job' }, broadcast);
+        const result = createSessionFromConfig({ sessionId: nextSessionId(), name: isBillion ? 'Agent007' : 'Worker', command: `${quote(executable)} --permission-mode auto "initial task"`, cwd: root, isBillion, spawnedBy: isBillion ? 'user' : 'board', jobId: isBillion ? null : 'fixture-job' }, broadcast);
         expect(result.error).toBeUndefined();
         sessions.set(result.session.id, result.session); old.push(result.session);
       }
@@ -158,7 +158,7 @@ describe('rotation through the owner socket', () => {
     } finally { writeFileSync(path, original); }
   });
 
-  it('keeps an open Billion inbox, held worker inbox and scheduled wake across rotation', async () => {
+  it('keeps an open Agent007 inbox, held worker inbox and scheduled wake across rotation', async () => {
     const ws = new WebSocket(url, { headers: { origin: url.replace('ws:', 'http:') } }), seen = [];
     ws.on('message', data => seen.push(JSON.parse(data)));
     await new Promise(r => ws.once('open', r));

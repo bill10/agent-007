@@ -38,7 +38,7 @@ const segs = edit.segments.map((s, i) => {
 const voices = edit.lines.map((l, i) =>
   `<audio id="voice-${i}" src="assets/${l.voice}" data-start="${n(START + l.start)}" data-duration="${n(l.duration)}" data-track-index="10" data-volume="1"></audio>`);
 const plates = edit.lines.map((l, i) => `<div class="plate ${l.who === 'You' ? 'you' : 'billion'}" id="cap-${i}">
-  <div class="who">${l.who === 'You' ? 'You' : 'Billion'}</div>
+  <div class="who">${l.who === 'You' ? 'You' : 'Agent007'}</div>
   <div class="line">${l.words.map((w, j) => `<span class="w" id="w-${i}-${j}">${esc(w.text)}</span>`).join(' ')}</div></div>`);
 
 const timeline = [];

@@ -120,13 +120,13 @@
           </div>
           <!-- Telegram's chat (settings.js renderTelegramSettings); the owner's pages only. -->
           <div class="telegram-settings" id="telegram-settings" hidden></div>
-          <!-- Billion's voice (settings.js renderVoiceSettings): what is set up on
+          <!-- Agent007's voice (settings.js renderVoiceSettings): what is set up on
                the computer running Agent 007, and Kokoro's voice and speed for this browser. -->
           <div class="voice-settings" id="voice-settings" hidden>
             <div class="settings-section-head"><h2>Voice</h2></div>
             <p class="settings-voice-line" id="voice-setup-line"></p>
             <div class="settings-voice-row" id="voice-controls" hidden>
-              <label class="settings-voice"><span>Billion's voice</span><select id="voice-pick" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
+              <label class="settings-voice"><span>Agent007's voice</span><select id="voice-pick" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
               <label class="settings-voice settings-voice-speed"><span>Speed</span><select id="voice-speed" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
               <button type="button" class="settings-refresh settings-voice-sample" id="voice-sample">Play sample</button>
             </div>
@@ -272,20 +272,20 @@
             <div class="job-cards" id="job-finished-cards"></div>
           </div>
         </div>
-        <!-- The Billion tab: the owner's chat with Billion (public/modules/waiting.js) -->
+        <!-- The Agent007 tab: the owner's chat with Agent007 (public/modules/waiting.js) -->
         <div class="waiting-board" id="waiting-board" data-sub="round" style="display:none">
           <!-- One bar over both views: the Briefing/Chat switch, one line on what
-               Billion is doing (public/modules/round.js), and the Chat view's open
+               Agent007 is doing (public/modules/round.js), and the Chat view's open
                questions and read-aloud controls (public/modules/waiting.js). -->
           <div class="billion-bar" id="billion-bar">
-            <div class="billion-subtabs" id="billion-subtabs" role="tablist" aria-label="Billion">
+            <div class="billion-subtabs" id="billion-subtabs" role="tablist" aria-label="Agent007">
               <button type="button" role="tab" id="billion-sub-round" data-sub="round" aria-selected="true" aria-controls="round-view">Briefing</button>
               <button type="button" role="tab" id="billion-sub-chat" data-sub="chat" aria-selected="false" aria-controls="waiting-list">Chat</button>
             </div>
             <div class="billion-status" id="billion-status" role="status" aria-live="polite"></div>
           </div>
           <div class="round-view" id="round-view" role="tabpanel" aria-labelledby="billion-sub-round"></div>
-          <div class="waiting-list" id="waiting-list" role="log" aria-label="Chat with Billion"></div>
+          <div class="waiting-list" id="waiting-list" role="log" aria-label="Chat with Agent007"></div>
         </div>
         <div class="voice-indicator" id="voice-indicator" aria-hidden="true" style="display:none">
           <span class="voice-indicator-dot"></span><span class="voice-indicator-text"></span>

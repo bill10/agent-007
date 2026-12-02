@@ -148,7 +148,7 @@ function render(body) {
       ? 'Two logged-in Claude or Codex accounts turn auto-switching on. Log in to another, then Refresh.'
       : 'Log in to a second Claude or Codex account, then Refresh, to enable auto-switching.')
       : enabledCount() < 2 ? 'Select at least two accounts to enable automatic switching.'
-      : 'Each CLI cycles through its selected accounts in list order. Billion switches to the other CLI only when every selected account of its own CLI is limited, and only if the other CLI has one selected. Save settings to apply changes.';
+      : 'Each CLI cycles through its selected accounts in list order. Agent007 switches to the other CLI only when every selected account of its own CLI is limited, and only if the other CLI has one selected. Save settings to apply changes.';
     if (saveButton) saveButton.disabled = draft.enabled && enabledCount() < 2;
   }
   updateControls();
@@ -237,7 +237,7 @@ function renderLogins(body, logins, switching) {
     else if (a) bit(a.status === 'Limited' && a.limitedUntil > Date.now() ? `Limited · until ${new Date(a.limitedUntil).toLocaleString()}` : a.status, 'account-state');
     else if (login?.loggedIn) bit('Logged in', 'settings-status in');
     if (login?.isDefault && a?.status !== 'Active') bit('Default');
-    if (a?.status === 'Active' && cli === state.billionCli) { bit('Billion'); meta.lastChild.title = 'Billion runs on this login'; }
+    if (a?.status === 'Active' && cli === state.billionCli) { bit('Agent007'); meta.lastChild.title = 'Agent007 runs on this login'; }
     if (!meta.children.length) meta.remove();
     if (a?.error) { const error = document.createElement('span'); error.className = 'account-error'; error.textContent = a.error; el.append(error); }
   };

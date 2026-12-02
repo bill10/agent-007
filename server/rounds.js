@@ -1,12 +1,12 @@
-// Rounds: when the owner sees Billion's questions (docs/BILLION.md, "Rounds").
+// Rounds: when the owner sees Agent007's questions (docs/AGENT007.md, "Rounds").
 //
 // The owner asked to be come to twice a day, not whenever a question occurs to
-// Billion: notify_owner queues a question per project (the department), and at
+// Agent007: notify_owner queues a question per project (the department), and at
 // each round time the server releases the top few of each project and
 // consolidates whatever the previous round left open (server/owner.js
 // releaseRound). This module is the clock and the bookkeeping: the round times
 // from config.json, the next and last round in the owner's time zone, and
-// rounds.json (the last round released, its brief, a note waiting for Billion).
+// rounds.json (the last round released, its brief, a note waiting for Agent007).
 // Nothing here touches the questions themselves.
 
 import { readFileSync, writeFileSync, renameSync } from 'fs';
@@ -79,7 +79,7 @@ function slotsOfDay(ms, days, slots, timeZone) {
 const roundOf = ({ at, slot, y, mo, d, h }) => ({
   id: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')} ${slot}`,
   at,
-  // "10/1 am": what Billion and the round's heading call it.
+  // "10/1 am": what Agent007 and the round's heading call it.
   label: `${mo}/${d} ${h < 12 ? 'am' : 'pm'}`,
   name: h < 12 ? 'Morning briefing' : h < 17 ? 'Afternoon briefing' : 'Evening briefing',
 });
@@ -113,8 +113,8 @@ export function lastRound(now = Date.now(), settings = roundSettings()) {
 
 // --- Which queued question goes first ---
 //
-// Blocking, normal, low; then Billion's rank (1 first; a ranked question
-// before an unranked one); then the newest, since Billion's latest thinking
+// Blocking, normal, low; then Agent007's rank (1 first; a ranked question
+// before an unranked one); then the newest, since Agent007's latest thinking
 // is what it most wants answered.
 const URGENCY_ORDER = { blocking: 0, normal: 1, low: 2 };
 export function byPriority(a, b) {
@@ -126,8 +126,8 @@ export function byPriority(a, b) {
 // --- rounds.json: { lastAt, current, brief, note, migratedAt } ---
 //
 // lastAt: the time of the last round released (ISO). current: that round,
-// { id, label, name, at, brief }, which the tab shows. brief: what Billion set
-// for the next round. note: a line for Billion that could not be typed yet.
+// { id, label, name, at, brief }, which the tab shows. brief: what Agent007 set
+// for the next round. note: a line for Agent007 that could not be typed yet.
 
 const roundsPath = () => join(CONFIG_DIR, 'rounds.json');
 
@@ -149,9 +149,9 @@ export function saveRoundState(state) {
   }
 }
 
-// What the Billion tab draws above the round: the round on screen, when the
+// What the Agent007 tab draws above the round: the round on screen, when the
 // next one is, and how many questions wait for it (a count only: what they
-// are stays Billion's until a round shows them). queued comes from owner.js.
+// are stays Agent007's until a round shows them). queued comes from owner.js.
 export function roundPayload(now = Date.now(), settings = roundSettings(), queued = 0) {
   const { current } = roundState();
   return {

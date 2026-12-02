@@ -23,17 +23,17 @@ export let selfUserId = null;
 export let authEnabled = false;
 export let serverPlatform = ''; // process.platform of the server, from the welcome message
 
-// Whether this server runs Billion (server/billion.js). The explorer keeps its
+// Whether this server runs Agent007 (server/billion.js). The explorer keeps its
 // row pinned even while it is stopped, so there is always a way to start it.
 export let billionEnabled = false;
 export let billionKnown = false;   // the welcome message has said which
 // undefined (an older server's welcome, or a test's reset) leaves it unknown.
 export function setBillionEnabled(on) { billionEnabled = !!on; billionKnown = on !== undefined; }
-// Billion off: it has no tab, no phone button and no chat to open.
+// Agent007 off: it has no tab, no phone button and no chat to open.
 export const billionOff = () => billionKnown && !billionEnabled;
 
-// Billion's notify_owner questions, open and answered, not dismissed
-// (server/owner.js), and the chat thread they sit in. The "Billion" tab shows
+// Agent007's notify_owner questions, open and answered, not dismissed
+// (server/owner.js), and the chat thread they sit in. The "Agent007" tab shows
 // them in the terminal viewport, like the job board, and activeSessionId stays
 // put meanwhile too.
 export let waitingItems = [];
@@ -46,7 +46,7 @@ export function upsertChatMessage(message) {
   if (at === -1) chatMessages.push(message);
   else chatMessages[at] = message;
 }
-// The round on the Billion tab (server/rounds.js roundPayload) and its status
+// The round on the Agent007 tab (server/rounds.js roundPayload) and its status
 // line (server/billion-status.js statusPayload).
 export let roundInfo = { on: true, max: 2, current: null, next: null };
 export function setRoundInfo(info) { roundInfo = info && typeof info === 'object' ? info : roundInfo; }
@@ -67,20 +67,20 @@ export function setBillionStatus(status) {
 export let waitingActive = false;
 export function setWaitingActive(on) { waitingActive = !!on; }
 
-// Billion's terminal tab is hidden until the owner opens it (switching to
-// Billion: its explorer row). Closing it hides it again;
+// Agent007's terminal tab is hidden until the owner opens it (switching to
+// Agent007: its explorer row). Closing it hides it again;
 // the session keeps running.
 export let billionTabOpen = false;
 export function setBillionTabOpen(on) { billionTabOpen = !!on; }
 
-// Billion's tab first, then the rest in their own order.
+// Agent007's tab first, then the rest in their own order.
 export function billionFirst(entries) {
   return [...entries].sort(([, a], [, b]) => Number(!!b.isBillion) - Number(!!a.isBillion));
 }
 
-// The tab row, left to right: the main agent (Billion's chat), the Jobs
-// board, then the agent tabs (Billion's own terminal first while it is open,
-// then the rest in their own order). Without Billion there is no main tab.
+// The tab row, left to right: the main agent (Agent007's chat), the Jobs
+// board, then the agent tabs (Agent007's own terminal first while it is open,
+// then the rest in their own order). Without Agent007 there is no main tab.
 export function stationOrder(entries, { billionOff: off = false, billionTabOpen: open = false } = {}) {
   const order = off ? [] : [{ kind: 'main' }];
   order.push({ kind: 'jobs' });
@@ -131,7 +131,7 @@ export function canControlAgent(agent) {
 // Which panel a phone shows (body[data-view], see .mobile-nav in style.css).
 // Set unconditionally: desktop CSS ignores it, so no width check is needed.
 // Projects is the left panel; Agents the tab row and what it shows (the chat
-// with Billion included).
+// with Agent007 included).
 export function setView(view) {
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('.mobile-nav button')) b.setAttribute('aria-current', b.dataset.view === view);

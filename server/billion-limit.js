@@ -1,19 +1,19 @@
-// Billion moving to the other CLI when its own runs out of usage
-// (docs/BILLION.md, "Usage limits").
+// Agent007 moving to the other CLI when its own runs out of usage
+// (docs/AGENT007.md, "Usage limits").
 //
-// Read off Billion's screen, on the wake loop's tick: the bottom few lines,
-// where a CLI prints its limit notice, and only Billion's session. At a usage
-// warning Billion is told once per threshold to bring STATE.md up to date; at
+// Read off Agent007's screen, on the wake loop's tick: the bottom few lines,
+// where a CLI prints its limit notice, and only Agent007's session. At a usage
+// warning Agent007 is told once per threshold to bring STATE.md up to date; at
 // a hard limit, once it has stopped printing, the server switches it to the
 // other CLI (switchBillion: HANDOVER.md, the saved choice, a fresh start).
-// It never switches back on a timer: the new CLI keeps Billion until it hits
+// It never switches back on a timer: the new CLI keeps Agent007 until it hits
 // its own limit. If that happens within SWITCH_GAP_MS of the last switch, or
-// the other CLI is missing or logged out, both are spent: Billion stays where
-// it is and the owner is told, once, until a new Billion starts.
+// the other CLI is missing or logged out, both are spent: Agent007 stays where
+// it is and the owner is told, once, until a new Agent007 starts.
 //
 // An enabled account pool runs before the CLI fallback: Claude or Codex
 // conversations resume on the next eligible login of the same CLI without a
-// handover. Exhausted pools wait until reset/backoff, or let Billion hand over
+// handover. Exhausted pools wait until reset/backoff, or let Agent007 hand over
 // to the other CLI, picking an eligible login of that one first. The migration adapter
 // remains only for an older installation that has not configured rotation.
 
@@ -22,6 +22,7 @@ import { screenTail, sendText } from './messages.js';
 import { CLI_NAMES } from './billion-handover.js';
 import { commandExists, commandPath } from './command-path.js';
 import { envSwitchOn } from '../lib/helpers.js';
+import { envValue } from './rename-agent007.js';
 
 export const WARN_AT = [75, 90];            // used %: one nudge per threshold crossed
 export const SWITCH_GAP_MS = 30 * 60_000;   // never two switches closer than this
@@ -29,10 +30,10 @@ export const SETTLE_MS = 5000;              // quiet this long before switching
 const TAIL_LINES = 15;
 const AUTH_TIMEOUT_MS = 10_000;
 
-export const autoSwitchOn = (env = process.env) => envSwitchOn(env.BILLION_AUTO_SWITCH);
+export const autoSwitchOn = (env = process.env) => envSwitchOn(envValue(env, 'AGENT007_AUTO_SWITCH'));
 
 // Wording from Claude Code 2.1.283 and Codex 0.157. Whole phrases, not
-// "limit" or "usage": Billion's screen is full of its own prose about the
+// "limit" or "usage": Agent007's screen is full of its own prose about the
 // board. Claude Code draws with cursor moves, so the stripped text can lose
 // its spaces: \s* between words.
 const HARD = [
@@ -53,7 +54,7 @@ const WARN = [
   { re: /Heads\s*up,\s*you\s*have\s*less\s*than\s*(\d{1,3})%\s*of\s*your\s*([^%\n]{0,40}?)\s*limit\s*left/i, used: (n) => 100 - n },
 ];
 
-// A notice the CLI printed, not one quoted in prose: Billion reading
+// A notice the CLI printed, not one quoted in prose: Agent007 reading
 // HANDOVER.md may well say `Claude Code said "You're out of usage credits"`.
 // So not after a quote mark, a word and a space, or a markdown bullet or
 // quote (a file read out, the owner's own "> " line). Glued straight onto
@@ -108,12 +109,12 @@ let watch = { switchAt: 0, pausedFor: null, toldFor: null, running: false };
 export function resetLimitWatch(over = {}) { watch = { switchAt: 0, pausedFor: null, toldFor: null, running: false, ...over }; }
 
 /**
- * One look at Billion's screen. Returns what it did: 'warned', 'switched',
+ * One look at Agent007's screen. Returns what it did: 'warned', 'switched',
  * 'paused', 'migrated', 'migration-failed' or null. The actions come in so
  * the tests need no CLI: switchTo(agent, reason), notify(text) (a Waiting
  * item, pushed to Telegram too), tell(text) (Telegram only), ready(agent) (cliReady),
  * and migration { armed(), run(hit) }: the owner's armed Claude account
- * switch, which needs no BILLION_AUTO_SWITCH and applies to a Claude Billion.
+ * switch, which needs no AGENT007_AUTO_SWITCH and applies to a Claude Agent007.
  * rotation and codexRotation { run, fallback, prepare } are the enabled
  * Claude and Codex account pools, or null.
  */
@@ -137,7 +138,7 @@ export async function limitTick(session, { now = Date.now(), env = process.env, 
     const key = `${hit.limit}:${step}`;
     if (step === undefined || session.limitWarned?.has(key)) return null;
     (session.limitWarned ||= new Set()).add(key);
-    // Queued like mail, so it is typed only while Billion rests at its prompt.
+    // Queued like mail, so it is typed only while Agent007 rests at its prompt.
     send(session, `Your ${CLI_NAMES[agent]} usage is at ${hit.used}%; bring STATE.md up to date and commit now, in case you're switched.`, now);
     return 'warned';
   }
@@ -174,15 +175,15 @@ export async function limitTick(session, { now = Date.now(), env = process.env, 
   if (session.state === 'WORKING' || now - (session.lastOutputAt || 0) < SETTLE_MS) return null;
   if (armed && !rotation) {
     // Once: run() disarms on any failure of its own (server/account-migration.js);
-    // a busy server (another account action, Billion mid-switch) leaves it
-    // armed for the next tick. A switch that cannot start leaves Billion and
+    // a busy server (another account action, Agent007 mid-switch) leaves it
+    // armed for the next tick. A switch that cannot start leaves Agent007 and
     // its notice alone, so the next tick takes the ordinary road to Codex;
-    // one that rolled back restarted Billion on the old account, which
+    // one that rolled back restarted Agent007 on the old account, which
     // prints the notice again.
     watch.running = true;
     try {
       const result = await migration.run(hit);
-      log(`Billion: Claude account migration at the limit ("${hit.line}"): ${result?.error || 'switched to ' + result?.newEmail}`);
+      log(`Agent007: Claude account migration at the limit ("${hit.line}"): ${result?.error || 'switched to ' + result?.newEmail}`);
       return result?.error ? 'migration-failed' : 'migrated';
     } finally {
       watch.running = false;
@@ -199,8 +200,8 @@ export async function limitTick(session, { now = Date.now(), env = process.env, 
       if (pool || target) session.rotationRetryAt = now + SWITCH_GAP_MS;
       const told = watch.toldFor === session.id;
       watch.pausedFor = watch.toldFor = session.id;
-      log(`Billion: paused on ${CLI_NAMES[agent]}: ${why} ("${hit.line}")`);
-      if (!told) await notify(`Billion paused: both Claude Code and Codex are at their limits. ${why}; ${CLI_NAMES[agent]} says "${hit.line}". Billion stays on ${CLI_NAMES[agent]}. Press Start or the switch button next to Billion once either has usage again.`);
+      log(`Agent007: paused on ${CLI_NAMES[agent]}: ${why} ("${hit.line}")`);
+      if (!told) await notify(`Agent007 paused: both Claude Code and Codex are at their limits. ${why}; ${CLI_NAMES[agent]} says "${hit.line}". Agent007 stays on ${CLI_NAMES[agent]}. Press Start or the switch button next to Agent007 once either has usage again.`);
       return 'paused';
     }
     // A handover also selects an eligible login of the CLI taken over to.
@@ -222,12 +223,12 @@ export async function limitTick(session, { now = Date.now(), env = process.env, 
       // unless the switch only met another one in flight (busy).
       watch.pausedFor = session.id;
       if ((pool || target) && !result.busy) session.rotationRetryAt = now + SWITCH_GAP_MS;
-      log(`Billion: could not switch to ${CLI_NAMES[to]}: ${result.error}`);
+      log(`Agent007: could not switch to ${CLI_NAMES[to]}: ${result.error}`);
       return null;
     }
     watch.switchAt = now;
-    log(`Billion: switched to ${CLI_NAMES[to]}: ${reason} ("${hit.line}")`);
-    await tell(`Switched Billion to ${CLI_NAMES[to]}: ${reason}. HANDOVER.md written.`);
+    log(`Agent007: switched to ${CLI_NAMES[to]}: ${reason} ("${hit.line}")`);
+    await tell(`Switched Agent007 to ${CLI_NAMES[to]}: ${reason}. HANDOVER.md written.`);
     return 'switched';
   } finally {
     watch.running = false;

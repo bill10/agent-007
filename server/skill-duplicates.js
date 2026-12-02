@@ -1,5 +1,5 @@
 // Duplicate and superseded skills (README, "Skill families"). Agent 007 only
-// DETECTS them and tells Billion, once per finding per server run; it never
+// DETECTS them and tells Agent007, once per finding per server run; it never
 // deletes a skill. The owner's rule: duplicates go, skills a newer one replaces
 // go, never-used ones stay.
 import { createHash } from 'crypto';
@@ -143,7 +143,7 @@ export const duplicateNotice = (f) => ({
   ],
 });
 
-// Findings already reported this run, one notice each, only to a live Billion.
+// Findings already reported this run, one notice each, only to a live Agent007.
 const reported = new Set();
 export function reportDuplicates(billion, send, skills, env = process.env) {
   if (!billion || !envSwitchOn(env.SKILL_FAMILIES)) return 0;

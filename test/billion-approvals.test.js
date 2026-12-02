@@ -1,6 +1,6 @@
-// Billion answers workers' permission dialogs (docs/BILLION.md, part 4). The
-// rule everything here protects: only Billion's explicit answer ever reaches
-// the worker as allow or deny; anything else — no Billion, silence, an error —
+// Agent007 answers workers' permission dialogs (docs/AGENT007.md, part 4). The
+// rule everything here protects: only Agent007's explicit answer ever reaches
+// the worker as allow or deny; anything else — no Agent007, silence, an error —
 // is "no decision", and the dialog goes to a person.
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
@@ -35,7 +35,7 @@ const request = { tool_name: 'Write', tool_input: { file_path: '/elsewhere/x.txt
 let billion, worker;
 beforeEach(() => {
   sessions.clear();
-  billion = fake('Billion', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
+  billion = fake('Agent007', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
   worker = fake('Falcon', { approvalsToBillion: true, repoSlug: 'app', branchName: 'fix-login' });
   sessions.set(billion.id, billion);
   sessions.set(worker.id, worker);
@@ -48,8 +48,8 @@ afterEach(() => {
 
 const idOf = (s) => typed(s).match(/\[Approval ([0-9a-f]+)\]/)[1];
 
-describe('asking Billion', () => {
-  it('types the request into Billion, and returns its allow', async () => {
+describe('asking Agent007', () => {
+  it('types the request into Agent007, and returns its allow', async () => {
     const answer = requestApproval(worker, request, { jobTitle: 'Fix login' });
     expect(typed(billion)).toContain('Falcon (card "Fix login", app · fix-login) asks to use Write:');
     await vi.waitFor(() => expect(typed(billion)).toContain('>   "file_path": "/elsewhere/x.txt",'));   // typed in small pastes
@@ -57,19 +57,19 @@ describe('asking Billion', () => {
     expect(await answer).toEqual({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
   });
 
-  it('passes a deny on with Billion\'s reason', async () => {
+  it('passes a deny on with Agent007\'s reason', async () => {
     const answer = requestApproval(worker, request);
     answerApproval(idOf(billion), 'deny', 'Write inside your worktree.');
     expect((await answer).hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'Write inside your worktree.' });
   });
 
-  it('gives no decision when Billion leaves it to the owner', async () => {
+  it('gives no decision when Agent007 leaves it to the owner', async () => {
     const left = requestApproval(worker, request);
     answerApproval(idOf(billion), 'owner');
     expect(await left).toEqual({});
   });
 
-  it('gives no decision when Billion stays silent, and turns away a late answer', async () => {
+  it('gives no decision when Agent007 stays silent, and turns away a late answer', async () => {
     vi.useFakeTimers();
     const silent = requestApproval(worker, request);
     const id = idOf(billion);
@@ -78,7 +78,7 @@ describe('asking Billion', () => {
     expect(answerApproval(id, 'allow').error).toMatch(/ran out of time/);
   });
 
-  it('never asks a Billion that is missing, stopped, or still introducing itself', async () => {
+  it('never asks an Agent007 that is missing, stopped, or still introducing itself', async () => {
     billion.messagesHeld = true;
     expect(await requestApproval(worker, request)).toEqual({});
     billion.messagesHeld = false;
@@ -88,7 +88,7 @@ describe('asking Billion', () => {
     expect(await requestApproval(worker, request)).toEqual({});
   });
 
-  it('answers only for workers hooked to Billion', async () => {
+  it('answers only for workers hooked to Agent007', async () => {
     expect(await requestApproval(fake('Viper'), request)).toEqual({});
     expect(billion.pty.write).not.toHaveBeenCalled();
   });
@@ -177,7 +177,7 @@ describe('the hook in the worker\'s command line', () => {
       .toBeLessThan(spawn.findIndex(a => a.includes('.tools.')));
   });
 
-  it('is asked for on Billion\'s cards only', async () => {
+  it('is asked for on Agent007\'s cards only', async () => {
     // One repo per card, so the per-repo limit dispatches all three.
     config.repos = [1, 2, 3].map(() => ({ path: mkdtempSync(join(tmpdir(), 'a007-ap-repo-')) }));
     config.jobs = [];
@@ -272,7 +272,7 @@ describe('POST /hook/permission and answer_permission', () => {
   }).then(r => r.json());
   const answer = (token, args) => post('/mcp', token, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'answer_permission', arguments: args } });
 
-  it('holds the worker\'s request until Billion answers over MCP', async () => {
+  it('holds the worker\'s request until Agent007 answers over MCP', async () => {
     worker.agentToken = WORKER_TOKEN;
     billion.agentToken = BILLION_TOKEN;
     const pending = post('/hook/permission', WORKER_TOKEN, request);
@@ -283,7 +283,7 @@ describe('POST /hook/permission and answer_permission', () => {
     expect((await pending).hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'Not this card.' });
   });
 
-  it('honours an allow on a cut-short request once Billion has read it over MCP', async () => {
+  it('honours an allow on a cut-short request once Agent007 has read it over MCP', async () => {
     worker.agentToken = WORKER_TOKEN;
     billion.agentToken = BILLION_TOKEN;
     const long = { tool_name: 'Bash', tool_input: { command: Array.from({ length: 400 }, (_, i) => `echo ${i}`).join('\n') } };

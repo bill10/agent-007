@@ -1,5 +1,5 @@
-// The Billion chat (server/owner.js): what the owner types in the Billion tab
-// reaching Billion as [Owner via app], a typed answer to a question, Billion's
+// The Agent007 chat (server/owner.js): what the owner types in the Agent007 tab
+// reaching Agent007 as [Owner via app], a typed answer to a question, Agent007's
 // tell_owner and notify_owner as bubbles that follow their question's state,
 // Telegram messages in the same thread, the cap, and the token redacted.
 
@@ -27,7 +27,7 @@ beforeEach(() => {
   rmSync(join(CONFIG_DIR, 'chat.json'), { force: true });
   rmSync(join(CONFIG_DIR, 'chat-files'), { recursive: true, force: true });
   b = {
-    id: 'chat-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
+    id: 'chat-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -38,8 +38,8 @@ afterEach(() => {
   dropMessages(b.id);
 });
 
-describe('the owner typing in the Billion tab', () => {
-  it('reaches Billion as [Owner via app] and shows as the owner\'s bubble', async () => {
+describe('the owner typing in the Agent007 tab', () => {
+  it('reaches Agent007 as [Owner via app] and shows as the owner\'s bubble', async () => {
     const broadcast = vi.fn();
     expect(await ownerSays('  How is the release going? ', { broadcast })).toMatchObject({ ok: true });
     expect(typed()).toContain(`${APP_PREFIX} How is the release going?`);
@@ -48,9 +48,9 @@ describe('the owner typing in the Billion tab', () => {
     expect(broadcast).toHaveBeenCalledWith({ type: 'chat-message', message: m });
   });
 
-  it('refuses while Billion is not running, and keeps nothing, so the text stays in the box', async () => {
+  it('refuses while Agent007 is not running, and keeps nothing, so the text stays in the box', async () => {
     b.exited = true;
-    expect(await ownerSays('hello')).toEqual({ error: 'Billion is not running; start it, then send again.' });
+    expect(await ownerSays('hello')).toEqual({ error: 'Agent007 is not running; start it, then send again.' });
     expect(chatMessages()).toEqual([]);
   });
 
@@ -91,12 +91,12 @@ describe('the owner typing in the Billion tab', () => {
   });
 });
 
-describe('Billion\'s side of the thread', () => {
+describe('Agent007\'s side of the thread', () => {
   it('a question is a bubble carrying its choices, and follows it to dismissed', async () => {
     const broadcast = vi.fn();
     await notifyOwner('Buy the domain?', { env: {}, now: now(), choices: ['yes', 'no'], urgency: 'blocking', broadcast });
     const [m] = chatMessages();
-    expect(m).toMatchObject({ from: 'billion', text: 'Buy the domain?', q: { n: 1, urgency: 'blocking', status: 'open', choices: ['yes', 'no'] } });
+    expect(m).toMatchObject({ from: 'agent007', text: 'Buy the domain?', q: { n: 1, urgency: 'blocking', status: 'open', choices: ['yes', 'no'] } });
     dismissWaiting(m.q.id, broadcast);
     expect(chatMessages()[0].q.status).toBe('dismissed');
     expect(broadcast).toHaveBeenCalledWith({ type: 'chat-message', message: expect.objectContaining({ q: expect.objectContaining({ status: 'dismissed' }) }) });
@@ -109,7 +109,7 @@ describe('Billion\'s side of the thread', () => {
   });
 
   it('keeps the newest 500 and lets older ones fall off', async () => {
-    const old = Array.from({ length: CHAT_CAP }, (_, i) => ({ id: `m${i}`, at: new Date(i).toISOString(), from: 'billion', text: `m${i}` }));
+    const old = Array.from({ length: CHAT_CAP }, (_, i) => ({ id: `m${i}`, at: new Date(i).toISOString(), from: 'agent007', text: `m${i}` }));
     writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify(old));
     await tellOwner('newest', { env: {}, now: now() });
     const kept = chatMessages();
@@ -120,12 +120,12 @@ describe('Billion\'s side of the thread', () => {
   it('opens a thread that does not exist yet on the questions already asked', async () => {
     await notifyOwner('Asked before the chat', { env: {}, now: now(), queue: false });
     rmSync(join(CONFIG_DIR, 'chat.json'));
-    expect(chatMessages()).toEqual([expect.objectContaining({ from: 'billion', text: 'Asked before the chat', q: expect.objectContaining({ n: 1, status: 'open' }) })]);
+    expect(chatMessages()).toEqual([expect.objectContaining({ from: 'agent007', text: 'Asked before the chat', q: expect.objectContaining({ n: 1, status: 'open' }) })]);
   });
 
   it('keeps an open question past the cap: its bubble is where it is answered', async () => {
-    const openQ = { id: 'oq', at: new Date(0).toISOString(), from: 'billion', text: 'still open?', q: { id: 'x', n: 1, status: 'open' } };
-    const old = Array.from({ length: CHAT_CAP - 1 }, (_, i) => ({ id: `m${i}`, at: new Date(i + 1).toISOString(), from: 'billion', text: `m${i}` }));
+    const openQ = { id: 'oq', at: new Date(0).toISOString(), from: 'agent007', text: 'still open?', q: { id: 'x', n: 1, status: 'open' } };
+    const old = Array.from({ length: CHAT_CAP - 1 }, (_, i) => ({ id: `m${i}`, at: new Date(i + 1).toISOString(), from: 'agent007', text: `m${i}` }));
     writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify([openQ, ...old]));
     await tellOwner('newest', { env: {}, now: now() });
     const kept = chatMessages();
@@ -161,7 +161,7 @@ describe('Telegram in the same thread', () => {
     await notifyOwner('Rename the repo?', { env: ENV, now: now(), choices: ['yes', 'no'], telegram: true });
     const [q] = waitingItems();
     expect(await handleUpdate({ update_id: 2, message: { chat: { id: 42 }, text: 'not yet', reply_to_message: { message_id: q.tgMessageId } } }, { env: ENV })).toBe('answered');
-    expect(chatMessages().map(m => [m.from, m.text])).toEqual([['billion', 'Rename the repo?'], ['owner', 'not yet']]);
+    expect(chatMessages().map(m => [m.from, m.text])).toEqual([['agent007', 'Rename the repo?'], ['owner', 'not yet']]);
 
     await notifyOwner('Tag v2?', { env: ENV, now: now(), choices: ['yes', 'no'], telegram: true });
     const q2 = waitingItems().at(-1);
@@ -172,9 +172,9 @@ describe('Telegram in the same thread', () => {
   });
 });
 
-// Files pasted, dropped or picked in the Billion tab (server/owner.js "The
+// Files pasted, dropped or picked in the Agent007 tab (server/owner.js "The
 // chat's attachments").
-describe('attachments in the Billion tab', () => {
+describe('attachments in the Agent007 tab', () => {
   const file = (name, text = 'hello', type = 'text/plain') => ({ name, type, data: Buffer.from(text).toString('base64') });
   const dir = () => join(CONFIG_DIR, 'chat-files');
 
@@ -222,7 +222,7 @@ describe('attachments in the Billion tab', () => {
     expect(chatMessages()).toHaveLength(1);
   });
 
-  it('keeps nothing on disk when Billion cannot take the turn', async () => {
+  it('keeps nothing on disk when Agent007 cannot take the turn', async () => {
     b.exited = true;
     expect((await ownerSays('x', { files: [file('a.txt')] })).error).toMatch(/not running/);
     expect(existsSync(dir()) ? readdirSync(dir()) : []).toEqual([]);
@@ -242,7 +242,7 @@ describe('attachments in the Billion tab', () => {
   it('deletes a message\'s files when the cap lets the message go', async () => {
     await ownerSays('x', { files: [file('a.txt')] });
     const [m] = chatMessages();
-    const later = Array.from({ length: CHAT_CAP }, (_, i) => ({ id: `m${i}`, at: new Date(i).toISOString(), from: 'billion', text: `m${i}` }));
+    const later = Array.from({ length: CHAT_CAP }, (_, i) => ({ id: `m${i}`, at: new Date(i).toISOString(), from: 'agent007', text: `m${i}` }));
     writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify([m, ...later]));
     await tellOwner('one more', { env: {}, now: now() });
     expect(chatMessages().some(x => x.id === m.id)).toBe(false);

@@ -32,7 +32,7 @@ export const MCP_CONFIG_DIR = process.env.AGENT007_MCP_DIR
 // agent this app spawns).
 export const MCP_SERVER_NAME = 'agent-007-board';
 
-// How long a worker's permission request waits for Billion (server/approvals.js),
+// How long a worker's permission request waits for Agent007 (server/approvals.js),
 // and the two limits that must outlast it so the server, answering "no
 // decision", always gives up first: a CLI that times its hook out counts that
 // as a deny. The hook script's own wait, then the CLI's timeout for the hook.
@@ -96,13 +96,13 @@ export function writeMcpConfig(sessionId, agentToken) {
 }
 
 // The --settings that routes a Claude Code worker's permission dialogs to
-// Billion (server/approvals.js): a PermissionRequest hook running
+// Agent007 (server/approvals.js): a PermissionRequest hook running
 // server/permission-hook.js with this session's MCP config. Codex gets the
 // same hook as two -c flags (codexApprovalArgs below).
 const PERMISSION_HOOK = fileURLToPath(new URL('./permission-hook.js', import.meta.url));
-// The two board tools the job prompt tells a worker on Billion's card to use:
-// finishing its card, and asking Billion. Asking permission for those would
-// only send Billion (or the owner) a request to approve its own instructions.
+// The two board tools the job prompt tells a worker on Agent007's card to use:
+// finishing its card, and asking Agent007. Asking permission for those would
+// only send Agent007 (or the owner) a request to approve its own instructions.
 export const WORKER_BOARD_TOOLS = ['finish_job', 'send_message'];
 const shellQuote = (s) => `"${String(s).replace(/(["\\$`])/g, '\\$1')}"`;
 // Forward slashes on Windows, which node takes as well: a backslash means
@@ -127,11 +127,11 @@ const noChannelPlugins = () => Object.fromEntries(CHANNEL_PLUGINS.map(id => [id,
 // and it already has its repo's account in GH_TOKEN (server/jobs.js,
 // ghEnvForRepo). Deny rules hold in every permission mode, bypass included.
 export const GH_AUTH_DENY = ['switch', 'login', 'logout'].flatMap(sub => [`Bash(gh auth ${sub})`, `Bash(gh auth ${sub}:*)`]);
-// Billion's hooks' folder (server/billion-hook.js): the config holding the
+// Agent007's hooks' folder (server/billion-hook.js): the config holding the
 // hooks' token, and the spool the server takes payloads in from. A worker
-// neither reads the token nor writes a payload Billion never sent. Keyed by
+// neither reads the token nor writes a payload Agent007 never sent. Keyed by
 // port, like the MCP configs, so two servers keep apart.
-export const BILLION_HOOK_DIR = process.env.AGENT007_HOOK_DIR || join(CONFIG_DIR, 'billion-hook', String(PORT));
+export const BILLION_HOOK_DIR = process.env.AGENT007_HOOK_DIR || join(CONFIG_DIR, 'agent007-hook', String(PORT));
 // Claude Code's form for an absolute path in a rule: a leading //.
 export const hookDirDeny = (dir = BILLION_HOOK_DIR) => {
   const path = `//${hookPath(dir, 'win32').replace(/^\/+/, '')}`;
@@ -175,7 +175,7 @@ export function withApprovalHook(file, args, configPath) {
   return ['--settings', JSON.stringify(settings), ...args];
 }
 
-// Codex's side of the hook (docs/BILLION.md, "Codex hook trust"). Codex runs a
+// Codex's side of the hook (docs/AGENT007.md, "Codex hook trust"). Codex runs a
 // hook only once its hash is trusted, and both the hook and its trust entry go
 // in as -c flags, so nothing is written to ~/.codex/config.toml. The hash covers
 // the command, timeout and statusMessage, so the command is the same for every
@@ -217,7 +217,7 @@ export function lookupCodexHookHash(opts = {}) {
 
 // `codex app-server` started with `flags` (-c hook overrides), asked for
 // hooks/list: its result, or null when codex is missing, fails or is slow.
-// Billion's Codex hooks are looked up the same way (server/billion-codex-hooks.js).
+// Agent007's Codex hooks are looked up the same way (server/billion-codex-hooks.js).
 export function codexHooksList(flags, { env = process.env, timeoutMs = 10_000, cwd = homedir() } = {}) {
   return new Promise((resolve) => {
     if (!commandExists('codex', env)) return resolve(null);
@@ -251,7 +251,7 @@ export async function startCodexHookLookup(opts) {
   codexHookHash = await lookupCodexHookHash(opts);
   // Nothing to say about Codex workers on a machine without Codex.
   if (!codexHookHash && !commandExists('codex', opts?.env)) return;
-  console.log(`  Codex approvals: ${codexHookHash ? 'workers on Billion\'s cards ask Billion first' : 'not hooked, Codex workers ask the owner'}`);
+  console.log(`  Codex approvals: ${codexHookHash ? 'workers on Agent007\'s cards ask Agent007 first' : 'not hooked, Codex workers ask the owner'}`);
 }
 
 // The Codex side of the same pre-allow: per-run -c overrides, one separate argv

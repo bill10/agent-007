@@ -34,11 +34,11 @@ afterEach(() => { for (const k of Object.keys({ ...SECRETS, ...KEPT })) delete p
 // The spawns server.js and server/ws.js make, by the fields that tell them apart.
 const PATHS = {
   'a board dispatch': { spawnedBy: 'board', jobId: 'j1', autoTrust: true },
-  "a dispatch of Billion's card": { spawnedBy: 'board', jobId: 'j1', approvalsToBillion: true },
+  "a dispatch of Agent007's card": { spawnedBy: 'board', jobId: 'j1', approvalsToBillion: true },
   'a re-spawned board worker': { spawnedBy: 'user', origin: 'board' },
   'the + Agent form': { spawnedBy: 'user' },
-  'Billion (and a Billion switch)': { isBillion: true },
-  'Billion on Codex': { isBillion: true, command: 'codex' },
+  'Agent007 (and an Agent007 switch)': { isBillion: true },
+  'Agent007 on Codex': { isBillion: true, command: 'codex' },
 };
 
 describe('the environment a spawned agent gets', () => {
@@ -62,7 +62,7 @@ describe('the environment a spawned agent gets', () => {
   });
 });
 
-describe('a Codex worker on Billion\'s card', () => {
+describe('a Codex worker on Agent007\'s card', () => {
   const fields = { spawnedBy: 'board', jobId: 'j1', approvalsToBillion: true, command: 'codex' };
   afterEach(() => setCodexHookHash(null));
 
@@ -82,17 +82,17 @@ describe('a Codex worker on Billion\'s card', () => {
 
 describe('channel plugins', () => {
   it('are off in a Claude Code board worker, fresh or re-spawned, hooked or not', () => {
-    for (const fields of [PATHS['a board dispatch'], PATHS["a dispatch of Billion's card"], PATHS['a re-spawned board worker']]) {
+    for (const fields of [PATHS['a board dispatch'], PATHS["a dispatch of Agent007's card"], PATHS['a re-spawned board worker']]) {
       const settings = settingsOf(spawnWith(fields).args);
       expect(settings.enabledPlugins['telegram@claude-plugins-official']).toBe(false);
     }
     // The hooked one keeps its hook in the same --settings.
-    expect(settingsOf(spawnWith(PATHS["a dispatch of Billion's card"]).args).hooks).toBeTruthy();
+    expect(settingsOf(spawnWith(PATHS["a dispatch of Agent007's card"]).args).hooks).toBeTruthy();
   });
 
-  it('are left alone for hand-started agents, Billion and Codex', () => {
+  it('are left alone for hand-started agents, Agent007 and Codex', () => {
     expect(settingsOf(spawnWith(PATHS['the + Agent form']).args)).toBeNull();
-    expect(settingsOf(spawnWith(PATHS['Billion (and a Billion switch)']).args)).toBeNull();
+    expect(settingsOf(spawnWith(PATHS['Agent007 (and an Agent007 switch)']).args)).toBeNull();
     expect(spawnWith({ ...PATHS['a board dispatch'], command: 'codex' }).args).not.toContain('--settings');
   });
 });
@@ -105,7 +105,7 @@ describe('gh accounts', () => {
   });
 
   it('cannot be switched, logged into or out of by a Claude Code board worker', () => {
-    for (const fields of [PATHS['a board dispatch'], PATHS["a dispatch of Billion's card"], PATHS['a re-spawned board worker']]) {
+    for (const fields of [PATHS['a board dispatch'], PATHS["a dispatch of Agent007's card"], PATHS['a re-spawned board worker']]) {
       const deny = settingsOf(spawnWith(fields).args).permissions.deny;
       for (const sub of ['switch', 'login', 'logout']) expect(deny).toContain(`Bash(gh auth ${sub}:*)`);
     }

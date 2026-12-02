@@ -1,11 +1,11 @@
 // Voice input: dictate into the active terminal, heard on the computer
 // running Agent 007. The voice detector (Silero VAD, served by this app from
-// /vendor, the same one Talk to Billion uses) finds each stretch of speech in
+// /vendor, the same one Talk to Agent007 uses) finds each stretch of speech in
 // the browser, and whisper.cpp transcribes it there (POST /api/voice/transcribe):
 // no audio goes anywhere else. Each transcript is sent as pty-input (exactly
 // like typing); nothing is auto-submitted — the user still presses Enter. The
 // same mic, with the same limits, can dictate into another target instead:
-// the Billion tab's text box passes its own (see waiting.js), and one mic runs
+// the Agent007 tab's text box passes its own (see waiting.js), and one mic runs
 // at a time, whichever target it serves. Without whisper.cpp (or its model)
 // there, the mic says so in one line with the setup command and does nothing
 // else. Transcripts are keystrokes: a raw-mode program at the prompt (a pager,
@@ -93,7 +93,7 @@ export function encodeWav(samples, rate = SAMPLE_RATE) {
   return buf;
 }
 
-// --- The voice detector, shared with Talk to Billion ---
+// --- The voice detector, shared with Talk to Agent007 ---
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -367,7 +367,7 @@ function refocusTerminal() {
 // user-initiated (session switch, agent ended, silence cap) — without it,
 // in-flight speech would vanish with no cue. opts.only: stop only if the mic
 // serves that target ('terminal' for the terminal's own stops, so switching
-// agents behind the Billion tab leaves its mic alone).
+// agents behind the Agent007 tab leaves its mic alone).
 export function stopVoice(opts = {}) {
   if (opts.only && target?.name !== opts.only) return;
   const wasListening = listening;

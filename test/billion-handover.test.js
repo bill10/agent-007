@@ -39,10 +39,10 @@ describe('transcriptMessages', () => {
     ]);
   });
 
-  it('keeps what the owner and Billion said in a Claude Code transcript, nothing else', () => {
+  it('keeps what the owner and Agent007 said in a Claude Code transcript, nothing else', () => {
     expect(transcriptMessages('claude', fixture('claude.jsonl'))).toEqual([
       { role: 'user', text: 'This is your first run. Introduce yourself.' },
-      { role: 'assistant', text: "Hi, I'm Billion." },
+      { role: 'assistant', text: "Hi, I'm Agent007." },
       { role: 'tool', text: 'Tool call t1: Bash\n{"command":"git log"}' },
       { role: 'tool', text: 'Tool result t1:\nabc123 first run' },
       { role: 'assistant', text: "What's the mission?" },
@@ -81,11 +81,11 @@ describe('writeHandover', () => {
     const { path, messages } = writeHandover(dir, { from: 'claude', to: 'codex', homes: { claude, codex: tmp('a007-ho-codex-') }, now: new Date('2026-09-26T12:00:00Z') });
     expect(messages).toBe(7);
     const text = readFileSync(path, 'utf8');
-    expect(text).toContain('when Billion moved from Claude Code to Codex');
+    expect(text).toContain('when Agent007 moved from Claude Code to Codex');
     expect(text).toContain('Read `STATE.md` first');
     expect(text).toContain('`git log -10`');
     expect(text).toContain('> Ship the Windows build.');
-    expect(text).toContain('### Billion');
+    expect(text).toContain('### Agent007');
     expect(text).toContain('Tool result t1');
     expect(text).not.toContain('> private');
   });

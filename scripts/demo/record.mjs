@@ -17,7 +17,7 @@ import { startScratchServer, sleep } from './scratch.mjs';
 
 const { home, url, server } = await startScratchServer({
   port: 7107,
-  // The login fix finishes after the owner has answered Billion's question.
+  // The login fix finishes after the owner has answered Agent007's question.
   env: { DEMO_PACE_DARK: '1100', DEMO_PACE_LOGIN: '2300' },
 });
 const out = process.argv[2] || join(home, 'out');
@@ -56,14 +56,14 @@ const inColumn = (state) => page.locator(`.job-column[data-state="${state}"] .jo
 const until = (locator, n = 1) => page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length >= n, [locator, n], { timeout: 90_000 });
 const cardsLeft = () => page.waitForFunction(() => !document.querySelector('.job-column .job-card'), null, { timeout: 90_000 });
 
-// 1. The owner gives Billion a goal in the chat.
+// 1. The owner gives Agent007 a goal in the chat.
 await sleep(1500);
 const box = page.locator('#chat-input');
 await click(box, 200);
 await box.pressSequentially('Ship dark mode and fix the login bug', { delay: 55 });
 await sleep(400);
 await click(page.locator('#chat-send'), 0);
-// 2. Billion answers and posts two cards; two agents walk to their desks.
+// 2. Agent007 answers and posts two cards; two agents walk to their desks.
 await page.locator('.waiting-list').getByText('On it.').waitFor({ timeout: 30_000 });
 await sleep(2200);
 await click(jobsTab);
@@ -71,12 +71,12 @@ await until('.job-column[data-state="in-progress"] .job-card', 2);
 await sleep(3000);
 await click(page.locator('.terminal-tab[data-session-id]').first());
 await sleep(4000);
-// 3. One card reaches Review; Billion merges it and the board files it away.
+// 3. One card reaches Review; Agent007 merges it and the board files it away.
 await click(jobsTab);
 await until('.job-column[data-state="review"] .job-card');
 await page.waitForFunction(() => document.querySelectorAll('.job-card').length === 1, null, { timeout: 90_000 });
 await sleep(1500);
-// 4. Billion asks the owner one question; the owner taps the recommended answer.
+// 4. Agent007 asks the owner one question; the owner taps the recommended answer.
 await click(chatTab);
 await page.locator('.waiting-list .waiting-choice.recommended').waitFor({ timeout: 60_000 });
 await sleep(2500);
@@ -85,10 +85,10 @@ await cursor.evaluate(c => { c.style.display = 'none'; });
 await page.screenshot({ path: join(out, 'screenshot.png') });   // docs/screenshot.png
 await cursor.evaluate(c => { c.style.display = ''; });
 await click(page.locator('.waiting-list .waiting-choice.recommended'));
-await park();   // off Billion's reply, which lands where the button was
+await park();   // off Agent007's reply, which lands where the button was
 await page.locator('.waiting-list').getByText('Skipping it').waitFor({ timeout: 30_000 });
 await sleep(1500);
-// 5. The last card merges; the board is empty and Billion says what shipped.
+// 5. The last card merges; the board is empty and Agent007 says what shipped.
 await click(jobsTab);
 await cardsLeft();
 await sleep(2000);

@@ -1,7 +1,7 @@
-// Billion's voice, made on this computer: Kokoro-82M (open weights, Apache
+// Agent007's voice, made on this computer: Kokoro-82M (open weights, Apache
 // 2.0) through the kokoro-js package (transformers.js on onnxruntime-node).
-// Read aloud, Talk to Billion and Telegram's spoken messages all use it
-// (docs/BILLION.md, "Voice"). The model is read from
+// Read aloud, Talk to Agent007 and Telegram's spoken messages all use it
+// (docs/AGENT007.md, "Voice"). The model is read from
 // ~/.agent-007/models/kokoro/, where `agent007 install --voice` puts it
 // (server/voice-setup.js); nothing is fetched at runtime, and the voices ship
 // inside kokoro-js. The setup is checked on every ask, so installing it takes

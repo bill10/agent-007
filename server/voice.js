@@ -1,6 +1,6 @@
-// Local audio (docs/BILLION.md, "Voice"): Billion's Telegram messages spoken
+// Local audio (docs/AGENT007.md, "Voice"): Agent007's Telegram messages spoken
 // by Kokoro (server/tts.js) and encoded to OGG/Opus with ffmpeg, and the
-// owner's speech (the mic, Talk to Billion, Telegram voice notes) transcribed
+// owner's speech (the mic, Talk to Agent007, Telegram voice notes) transcribed
 // with whisper.cpp. Everything runs on this
 // machine; only the finished file, or the owner's note, crosses Telegram.
 // Every tool is spawned with an args array, text goes in through a file, and
@@ -74,7 +74,7 @@ async function inTempDir(fn) {
   try { return await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-// Why Billion cannot speak a Telegram voice message here, or null.
+// Why Agent007 cannot speak a Telegram voice message here, or null.
 // Asked of the speaker that will speak (synthesize's), so the check and the
 // voice agree on kokoro-js and the model.
 export function speechUnavailable(env = process.env, speaker = tts()) {

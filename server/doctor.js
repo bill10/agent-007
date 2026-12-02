@@ -105,7 +105,7 @@ export function defaultProbes({ env = process.env, settingsLine = null, installC
     scanAgents: () => refreshAgentAccounts().then(s => s.agents),
     billionAgent: () => billionAgent(env),
     billionRuns: () => billionRuns(env),
-    // Whether this Codex takes Billion's hooks, as a start finds out: its
+    // Whether this Codex takes Agent007's hooks, as a start finds out: its
     // version, its hooks feature and the hooks/list answer.
     codexHooks: () => billionCodexHooks({ env }),
     ghAccounts,
@@ -202,7 +202,7 @@ export async function checkClis(p, board) {
   const scanned = await p.scanAgents();
   return JOB_AGENTS.map((cli) => {
     const uses = [
-      p.billionRuns() && p.billionAgent() === cli && 'Billion runs on it',
+      p.billionRuns() && p.billionAgent() === cli && 'Agent007 runs on it',
       board.jobs.some(j => jobAgent(j) === cli) && 'a board card uses it',
     ].filter(Boolean);
     const needed = uses.length > 0;
@@ -220,14 +220,14 @@ export async function checkClis(p, board) {
   });
 }
 
-// How a Billion on Codex reports its turns: through Codex's hooks (0.172+,
+// How an Agent007 on Codex reports its turns: through Codex's hooks (0.172+,
 // hooks feature on), or as before them, which works but is not the same as on
-// Claude Code. Nothing when Billion is off, on Claude Code or Codex is missing.
+// Claude Code. Nothing when Agent007 is off, on Claude Code or Codex is missing.
 export async function checkBillionHooks(p) {
   if (!p.billionRuns() || p.billionAgent() !== 'codex' || !p.which('codex')) return [];
   const can = await p.codexHooks();
-  if (can.args) return [ok(`Billion on Codex ${can.version}: its steps and replies come from Codex's hooks`)];
-  return [na(`Billion on Codex: no hooks (${can.why}), so its steps are read off its screen and it answers with tell_owner; Codex ${MIN_CODEX_HOOKS} or newer with hooks on (codex update) reports them as on Claude Code`)];
+  if (can.args) return [ok(`Agent007 on Codex ${can.version}: its steps and replies come from Codex's hooks`)];
+  return [na(`Agent007 on Codex: no hooks (${can.why}), so its steps are read off its screen and it answers with tell_owner; Codex ${MIN_CODEX_HOOKS} or newer with hooks on (codex update) reports them as on Claude Code`)];
 }
 
 // fast: installed only. `gh auth status` and the account walk ask GitHub.
@@ -416,17 +416,17 @@ export async function checkTelegram(p) {
   return [ok(`Telegram bot @${me.username} answers`)];
 }
 
-// Hearing: whisper.cpp for the mic, Talk to Billion and Telegram voice notes.
+// Hearing: whisper.cpp for the mic, Talk to Agent007 and Telegram voice notes.
 export function checkWhisper(p, { whisperSetupFn = whisperSetup } = {}) {
   const setup = whisperSetupFn(p.env);
-  if (setup.missing) return [na(`whisper.cpp (recommended): not set up, so the mic, Talk to Billion and Telegram voice notes say how instead of listening. ${setup.missing}`)];
-  return [ok(`whisper.cpp (recommended): ${setup.bin}, model ${tilde(setup.model)}; the mic, Talk to Billion and Telegram voice notes are transcribed here`)];
+  if (setup.missing) return [na(`whisper.cpp (recommended): not set up, so the mic, Talk to Agent007 and Telegram voice notes say how instead of listening. ${setup.missing}`)];
+  return [ok(`whisper.cpp (recommended): ${setup.bin}, model ${tilde(setup.model)}; the mic, Talk to Agent007 and Telegram voice notes are transcribed here`)];
 }
 
 // Speaking: Kokoro-82M for Read aloud, Talk's replies and Telegram's voice.
 export function checkKokoro(p, { kokoroSetupFn = kokoroSetup } = {}) {
   const setup = kokoroSetupFn(p.env);
-  if (setup.missing) return [na(`Kokoro voice (recommended): not set up, so Read aloud and Talk to Billion say how instead of speaking. ${setup.missing}`)];
+  if (setup.missing) return [na(`Kokoro voice (recommended): not set up, so Read aloud and Talk to Agent007 say how instead of speaking. ${setup.missing}`)];
   return [ok(`Kokoro voice (recommended): Kokoro-82M ${setup.dtype} in ${tilde(setup.root)}; Read aloud, Talk and Telegram speak here`)];
 }
 
@@ -586,7 +586,7 @@ function checks(fast) {
     { title: 'Port', section: 'System', run: (c) => checkPort(c.p, { starting: fast }) },
     { title: 'Memory', section: 'System', run: (c) => checkMemory(c.p, c.board) },
     { title: 'Agent CLIs', section: 'Agents', run: (c) => checkClis(c.p, c.board) },
-    { title: 'Billion hooks', section: 'Agents', slow: true, run: (c) => checkBillionHooks(c.p) },
+    { title: 'Agent007 hooks', section: 'Agents', slow: true, run: (c) => checkBillionHooks(c.p) },
     { title: 'GitHub', section: 'GitHub', run: (c) => checkGh(c.p, c.board, c.origin, { fast, account: c.account }) },
     { title: 'Repos', section: 'Repos', slow: true, run: async (c) => (await checkRepos(c.p, c.board, c.origin, c.account)).slice(1) },
     { title: 'Stale orphans', section: 'Repos', slow: true, run: (c) => checkOrphans(c.p, c.board) },

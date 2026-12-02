@@ -14,7 +14,7 @@
 // → "marketing"), gstack's own folder (its skills are symlinks into
 // ~/.claude/skills/gstack) → "gstack", then the purpose map below and the
 // owner's skill-families.json in Agent 007's data dir, which win. A skill that
-// fits no family stays fully listed, and Billion is told so it can file it.
+// fits no family stays fully listed, and Agent007 is told so it can file it.
 //
 // "built-in" holds the skills Claude Code lists that are not installed on
 // disk: its bundled ones and the ones synced from the owner's claude.ai account
@@ -22,7 +22,7 @@
 // listing this machine's Claude Code sends (server/skill-listing.js, probed
 // once per version), plus any the newest same-version session transcript
 // listed that a `claude -p` run does not (artifact-*, claude-in-chrome, …).
-// When the probe fails there is no built-in family and Billion is told why.
+// When the probe fails there is no built-in family and Agent007 is told why.
 //
 // Plugin skills are left out: Claude Code applies no skillOverrides to them
 // (claude 2.1.295's skill listing returns "on" for source "plugin"). A
@@ -65,8 +65,8 @@ export const DEFAULT_MAP = {
   },
   // Marketplace plugins off for every agent unless a card names them.
   plugins: { vanta: 'vanta-mcp-plugin@claude-plugins-official' },
-  // Billion's own work is marketing, and it reviews pull requests.
-  billion: ['marketing', 'review', 'code-review', 'security-review', 'cso'],
+  // Agent007's own work is marketing, and it reviews pull requests.
+  agent007: ['marketing', 'review', 'code-review', 'security-review', 'cso'],
 };
 
 const readable = (file) => { try { return readFileSync(file, 'utf8'); } catch { return null; } };
@@ -106,7 +106,7 @@ export function oneLine(description) {
   return sentence.length > ONE_LINE ? `${sentence.slice(0, ONE_LINE - 1)}…` : sentence;
 }
 
-// The owner's map (or Billion's edits to it) over the defaults. A skill mapped
+// The owner's map (or Agent007's edits to it) over the defaults. A skill mapped
 // to null stays fully listed and is not reported as unfiled.
 export function readMap(file = FAMILIES_FILE) {
   let own = {};
@@ -117,7 +117,8 @@ export function readMap(file = FAMILIES_FILE) {
     summaries: { ...DEFAULT_MAP.summaries, ...own.summaries },
     // null drops a default, so that plugin is left as the owner set it.
     plugins: Object.fromEntries(Object.entries({ ...DEFAULT_MAP.plugins, ...own.plugins }).filter(([, id]) => typeof id === 'string' && id)),
-    billion: Array.isArray(own.billion) ? own.billion : DEFAULT_MAP.billion,
+    // "billion", its key before the rename (server/rename-agent007.js), still counts.
+    agent007: Array.isArray(own.agent007) ? own.agent007 : Array.isArray(own.billion) ? own.billion : DEFAULT_MAP.agent007,
     // The skill store's opt-outs (server/skill-store.js).
     claudeOnly: Array.isArray(own.claudeOnly) ? own.claudeOnly : [],
     codexOnly: Array.isArray(own.codexOnly) ? own.codexOnly : [],
@@ -349,7 +350,7 @@ export function ungroupedNotice(names, file = FAMILIES_FILE) {
 }
 
 // Names already reported this run, so a notice says only what is new. Taken
-// from the last spawn's scan, and only once a notice reached a live Billion.
+// from the last spawn's scan, and only once a notice reached a live Agent007.
 const reported = new Set();
 let lastScan = null;
 export function reportUngrouped(billion, send, listing = currentListing()) {

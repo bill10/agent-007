@@ -1,5 +1,5 @@
-// Talk to Billion's turn-taking (public/modules/talk.js, docs/BILLION.md
-// "Talk to Billion"): when has the owner finished speaking?
+// Talk to Agent007's turn-taking (public/modules/talk.js, docs/AGENT007.md
+// "Talk to Agent007"): when has the owner finished speaking?
 //
 // The voice detector reports stretches of speech (segments) that end after a
 // short silence. Each is transcribed as soon as it ends, and the turn is

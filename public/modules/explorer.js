@@ -379,7 +379,7 @@ export function renderExplorer() {
   content.scrollTop = scrollTop;
 }
 
-// Billion, pinned above the repos (docs/BILLION.md). The row stays while it is
+// Agent007, pinned above the repos (docs/AGENT007.md). The row stays while it is
 // stopped, with a Start button: nothing restarts it on its own.
 function renderBillionRow(content) {
   const [sessionId, agent] = [...agents.entries()].find(([, a]) => a.isBillion) || [];
@@ -389,16 +389,16 @@ function renderBillionRow(content) {
   section.className = 'explorer-repo explorer-billion';
   const entry = document.createElement('div');
   entry.className = `explorer-branch${sessionId && sessionId === activeSessionId ? ' active' : ''}`;
-  // The whole row starts a stopped Billion, not just its button.
+  // The whole row starts a stopped Agent007, not just its button.
   entry.onclick = running ? () => switchToSession(sessionId) : () => send({ type: 'billion-start' });
   const dot = document.createElement('span');
   dot.className = 'explorer-dot';
-  // Red only for a Billion that ran and stopped; grey for one not started yet.
+  // Red only for an Agent007 that ran and stopped; grey for one not started yet.
   dot.style.background = stateColor(running ? agent.state : agent ? 'DISCONNECTED' : 'IDLE');
   entry.appendChild(dot);
   const name = document.createElement('span');
   name.className = 'explorer-billion-name';
-  name.textContent = 'Billion';
+  name.textContent = 'Agent007';
   entry.appendChild(name);
   if (!running) {
     const stopped = document.createElement('span');
@@ -408,7 +408,7 @@ function renderBillionRow(content) {
     const start = document.createElement('button');
     start.className = 'explorer-icon-btn explorer-billion-start';
     start.textContent = '\u25b6';
-    start.title = agent ? 'Restart Billion' : 'Start Billion';
+    start.title = agent ? 'Restart Agent007' : 'Start Agent007';
     start.setAttribute('aria-label', start.title);
     start.onclick = (e) => {
       e.stopPropagation();
@@ -417,17 +417,17 @@ function renderBillionRow(content) {
     entry.appendChild(start);
   }
   // Which CLI it runs on, and the switch to the other: a handover file, then a
-  // fresh conversation there (docs/BILLION.md, "Claude Code or Codex").
+  // fresh conversation there (docs/AGENT007.md, "Claude Code or Codex").
   if (agent?.agent === 'claude' || agent?.agent === 'codex') {
     const [now, other] = agent.agent === 'codex' ? ['Codex', 'Claude Code'] : ['Claude Code', 'Codex'];
     const cli = document.createElement('button');
     cli.className = 'explorer-icon-btn explorer-billion-cli';
     cli.textContent = agent.agent;
-    cli.title = `Billion runs on ${now}. Switch it to ${other}`;
+    cli.title = `Agent007 runs on ${now}. Switch it to ${other}`;
     cli.setAttribute('aria-label', cli.title);
     cli.onclick = (e) => {
       e.stopPropagation();
-      if (confirm(`Switch Billion to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
+      if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
         send({ type: 'billion-switch', agent: agent.agent === 'codex' ? 'claude' : 'codex' });
       }
     };

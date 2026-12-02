@@ -1,17 +1,17 @@
-// "Talk to Billion": a hands-free voice conversation in the Billion tab
-// (server/talk.js, docs/BILLION.md "Talk to Billion"). One tap, then turns:
+// "Talk to Agent007": a hands-free voice conversation in the Agent007 tab
+// (server/talk.js, docs/AGENT007.md "Talk to Agent007"). One tap, then turns:
 // the owner speaks, the voice detector (Silero VAD, served by this app from
 // /vendor) reports each stretch of speech, the server transcribes it at once,
 // and the turn ends only after a real pause (talk-turns.js: longer after an
-// unfinished phrase). The turn goes to Billion once (an id per turn: a retry
+// unfinished phrase). The turn goes to Agent007 once (an id per turn: a retry
 // is never a second message), a short acknowledgment is spoken at once, then
-// Billion's tell_owner reply bound to that message, and it listens again.
+// Agent007's tell_owner reply bound to that message, and it listens again.
 // Words the owner adds before the reply continue the same turn.
 //
 // Only a reply whose replyTo is one of this conversation's own messages is
 // spoken; replies to typed or Telegram messages stay in the thread, silent.
-// Speaking while Billion talks stops it (and drops the pieces not yet played);
-// stopping playback never cancels Billion's work.
+// Speaking while Agent007 talks stops it (and drops the pieces not yet played);
+// stopping playback never cancels Agent007's work.
 //
 // Everything runs on the computer running Agent 007: whisper.cpp hears the
 // owner, and Kokoro speaks the replies, a piece at a time (each WAV played
@@ -31,14 +31,14 @@ export const IDLE_END_MS = 10 * 60 * 1000;
 export const PROGRESS_QUIET_MS = 800;
 const RETRY_FOR_MS = 2 * 60 * 1000;
 const SAMPLE_RATE = 16000;
-// The detector's bar for speech: higher while Billion talks, so what is left
+// The detector's bar for speech: higher while Agent007 talks, so what is left
 // of its own voice after echo cancellation does not cut it off.
 const SPEECH_THRESHOLD = 0.5;
 const SPEECH_THRESHOLD_PLAYING = 0.8;
 // The silence that ends a stretch of speech (a segment, transcribed at once).
 // The turn waits longer (talk-turns.js PAUSE_MS) before it is sent.
 export const SEGMENT_SILENCE_MS = 500;
-// Billion's voice while the detector thinks the owner may be speaking: low
+// Agent007's voice while the detector thinks the owner may be speaking: low
 // at once, stopped when it is sure (a few frames in).
 const DUCK_VOLUME = 0.3;
 
@@ -66,10 +66,10 @@ export function encodeWav(samples, rate = SAMPLE_RATE) {
   return buf;
 }
 
-// A chat message this conversation should speak: Billion's tell_owner reply
+// A chat message this conversation should speak: Agent007's tell_owner reply
 // to one of its own messages, not spoken yet.
 export const shouldSpeak = (m, awaiting, spoken) =>
-  !!m && m.from === 'billion' && !!m.replyTo && !m.notice && !m.q && awaiting.has(m.replyTo) && !spoken.has(m.id);
+  !!m && m.from === 'agent007' && !!m.replyTo && !m.notice && !m.q && awaiting.has(m.replyTo) && !spoken.has(m.id);
 
 // How long until this progress phrase may be spoken (0: now), or null when
 // it never should: nothing to say, or what was said last.
@@ -196,8 +196,8 @@ export function talkButton() {
   b.id = 'chat-talk';
   b.type = 'button';
   b.innerHTML = PHONE_SVG;
-  b.title = 'Talk to Billion: a hands-free conversation (speak, hear its reply, speak again)';
-  b.setAttribute('aria-label', 'Talk to Billion');
+  b.title = 'Talk to Agent007: a hands-free conversation (speak, hear its reply, speak again)';
+  b.setAttribute('aria-label', 'Talk to Agent007');
   b.onclick = () => startTalk();
   return b;
 }
@@ -209,7 +209,7 @@ export function talkBar() {
   bar.id = 'talk-bar';
   const notes = el('div', 'talk-notes');
   const detail = el('span', 'talk-detail');
-  const start = button('talk-start', 'Talk to Billion', () => startTalk());
+  const start = button('talk-start', 'Talk to Agent007', () => startTalk());
   const privacy = el('div', 'talk-privacy');
   notes.append(detail, start, privacy);
   const call = el('div', 'talk-call');
@@ -258,8 +258,8 @@ function paint() {
   else if (!inCall && wasHidden) document.getElementById('chat-talk')?.focus({ preventScroll: true });
   const phone = document.getElementById('chat-talk');
   if (phone) {
-    phone.title = resumable ? 'Resume talking to Billion' : 'Talk to Billion: a hands-free conversation (speak, hear its reply, speak again)';
-    phone.setAttribute('aria-label', resumable ? 'Resume talking' : 'Talk to Billion');
+    phone.title = resumable ? 'Resume talking to Agent007' : 'Talk to Agent007: a hands-free conversation (speak, hear its reply, speak again)';
+    phone.setAttribute('aria-label', resumable ? 'Resume talking' : 'Talk to Agent007');
   }
   const start = q('.talk-start');
   start.hidden = !(resumable && !on);
@@ -319,14 +319,14 @@ async function serverSetup() {
   return res.json();
 }
 
-// The tap on "Talk to Billion" (or "Resume talking"). Audio must be
+// The tap on "Talk to Agent007" (or "Resume talking"). Audio must be
 // unlocked inside the tap, so that happens before anything awaits.
 export async function startTalk() {
   if (on) return;
   unlockAudio();
   note = '';
   if (!window.isSecureContext) return setNote('Talking needs HTTPS or localhost — see docs/REMOTE.md (tailscale serve or a reverse proxy).');
-  if (!navigator.mediaDevices?.getUserMedia) return setNote('This browser has no microphone API, so it cannot talk to Billion.');
+  if (!navigator.mediaDevices?.getUserMedia) return setNote('This browser has no microphone API, so it cannot talk to Agent007.');
   stopVoice();
   stopReading();
   const gen = ++startGen;
@@ -364,7 +364,7 @@ export async function startTalk() {
     v?.destroy?.().catch?.(() => {});
     micStream?.getTracks().forEach(t => t.stop());
     micStream = null;
-    if (/NotAllowed|Permission|denied/i.test(`${err?.name} ${err?.message}`)) return failStart('Microphone access denied — allow it in your browser settings, then tap Talk to Billion again.');
+    if (/NotAllowed|Permission|denied/i.test(`${err?.name} ${err?.message}`)) return failStart('Microphone access denied — allow it in your browser settings, then tap Talk to Agent007 again.');
     return failStart('The voice detector could not start in this browser.');
   }
 }
@@ -496,13 +496,13 @@ async function startVad(current) {
     minSpeechMs: 300,
     startOnLoad: false,
     ...(audioCtx ? { audioContext: audioCtx } : {}),
-    // Maybe speech: the turn holds, and Billion's voice drops.
+    // Maybe speech: the turn holds, and Agent007's voice drops.
     onSpeechStart: () => {
       turns.speechStart();
       if (playing && audioEl) audioEl.volume = DUCK_VOLUME;
     },
     // A real start, a few frames in, interrupts: a click or the tail of
-    // Billion's own voice past the echo canceller is not enough.
+    // Agent007's own voice past the echo canceller is not enough.
     onSpeechRealStart: () => {
       armIdle();
       hearing = true;
@@ -608,7 +608,7 @@ const turns = createTurns({
     paint();
     sending = sending.then(() => sendTurn(text, utterance, mark));
   },
-  onEcho: () => setNote('That sounded like Billion\'s own voice, so it was not sent. Say it again if it was you.'),
+  onEcho: () => setNote('That sounded like Agent007\'s own voice, so it was not sent. Say it again if it was you.'),
   onIdle: () => playWaiting(),
 });
 
@@ -630,7 +630,7 @@ async function submitted(request, mark) {
     setNote(result.empty ? '' : result.error);
     return;
   }
-  if (result.echo) return setNote('That sounded like Billion\'s own voice, so it was not sent. Say it again if it was you.');
+  if (result.echo) return setNote('That sounded like Agent007\'s own voice, so it was not sent. Say it again if it was you.');
   note = '';
   if (lastTurn && result.id !== lastTurn && !result.merged) continues.set(result.id, lastTurn);
   lastTurn = result.id;
@@ -683,7 +683,7 @@ function sayAck(mark) {
 
 // Every chat message the page sees passes here (waiting.js, app.js).
 export function talkHeard(m) {
-  // A turn the owner cancelled before Billion got it: no reply is coming.
+  // A turn the owner cancelled before Agent007 got it: no reply is coming.
   if (m?.from === 'owner' && m.cancelled && awaiting.delete(m.id)) {
     save();
     if (!thinkingFor()) clearTimeout(progressTimer);
@@ -715,7 +715,7 @@ export function talkHeardAll(messages) {
   for (const m of messages || []) talkHeard(m);
 }
 
-// The status line: whether the page is connected, and what Billion is doing.
+// The status line: whether the page is connected, and what Agent007 is doing.
 export function talkStatus(msg) {
   connected = !msg?.disconnected;
   paint();
@@ -737,7 +737,7 @@ function afterSpeech() {
   if (!playing) sayProgress();
 }
 
-// A short spoken update when Billion's status line changes while a turn
+// A short spoken update when Agent007's status line changes while a turn
 // waits, as soon as nothing else is playing. Several changes while one was
 // spoken: only the newest is said next.
 function sayProgress() {
@@ -823,7 +823,7 @@ function playBlob(blob, mine, started) {
 }
 
 // The owner spoke (or tapped Stop speaking): playback stops now, the pieces
-// not yet played are dropped, and so are replies queued behind it. Billion's
+// not yet played are dropped, and so are replies queued behind it. Agent007's
 // work goes on; the replies stay in the thread.
 export function interrupt() {
   playGen++;

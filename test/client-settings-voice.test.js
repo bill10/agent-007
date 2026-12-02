@@ -34,7 +34,7 @@ describe('the Settings voice section', () => {
     expect(html.indexOf('id="voice-settings"')).toBeGreaterThan(html.indexOf('id="settings-panel"'));
     expect(html.indexOf('id="voice-settings"')).toBeLessThan(html.indexOf('id="theme-toggle"'));
     expect(box().querySelector('h2').textContent).toBe('Voice');
-    expect(pick().closest('label').textContent).toBe('Billion\'s voice');
+    expect(pick().closest('label').textContent).toBe('Agent007\'s voice');
     expect(speed().closest('label').textContent).toBe('Speed');
     for (const s of [pick(), speed()]) expect(s.getAttribute('autocomplete')).toBe('off');
     expect(document.getElementById('voice-sample').textContent).toBe('Play sample');

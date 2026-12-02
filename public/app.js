@@ -29,7 +29,7 @@ import { captureTokenFromUrl, authHeaders, showLogin, renderPresence, escapeHtml
 
 // Cross-module coordination: when sessions change, re-render the explorer
 // (the tab row re-renders itself). An open diff covers the viewport until it
-// is closed or the open view changes (an agent, Billion or Jobs, by any path).
+// is closed or the open view changes (an agent, Agent007 or Jobs, by any path).
 setOnViewSwitch(() => closeDiffViewer({ back: false }));
 setOnSessionChanged(() => {
   renderExplorer();
@@ -466,7 +466,7 @@ function setupResize() {
   document.getElementById('mobile-nav').onclick = (e) => {
     const view = e.target.closest('button')?.dataset.view;
     if (!view) return;
-    // The mic's "recording" cue and the Billion tab's mic and reading live in
+    // The mic's "recording" cue and the Agent007 tab's mic and reading live in
     // the Agents panel.
     if (view !== 'terminal') {
       stopVoice({ only: 'terminal', notice: 'Voice input stopped — left the terminal' });
@@ -494,7 +494,7 @@ function onMessage(msg) {
       setSelf(msg.user ? msg.user.id : null, msg.authEnabled, msg.platform);
       setBillionEnabled(msg.billionEnabled);
       document.body.classList.toggle('no-billion', billionOff());
-      // The page opened on the chat before this arrived; without Billion it opens on Jobs.
+      // The page opened on the chat before this arrived; without Agent007 it opens on Jobs.
       if (billionOff() && waitingActive) { showJobBoard(); updateTabs(); }
       refreshSpawnPresets();
       renderAccount();
@@ -577,12 +577,12 @@ function handleNotification(msg) {
   }, duration);
 }
 
-// A new Telegram chat on offer flashes here too; it is taken in the Billion tab.
+// A new Telegram chat on offer flashes here too; it is taken in the Agent007 tab.
 let telegramOffers = 0;
 function handleTelegramState(msg) {
   const newest = (msg.offers || []).at(-1);
   if ((msg.offers || []).length > telegramOffers && newest) {
-    handleNotification({ level: 'info', message: `Telegram: a message from ${newest.name} (chat ${newest.chatId}). Use it for Billion from the Billion tab.` });
+    handleNotification({ level: 'info', message: `Telegram: a message from ${newest.name} (chat ${newest.chatId}). Use it for Agent007 from the Agent007 tab.` });
   }
   telegramOffers = (msg.offers || []).length;
   setTelegramState(msg);
@@ -674,9 +674,9 @@ async function init() {
   setupUpload();
   setupVoice();
   setupJobBoard();
-  // The page opens on the chat with Billion, unless a remembered tab is
+  // The page opens on the chat with Agent007, unless a remembered tab is
   // restored once the replay lands (scheduleTabRestore). A phone too: its
-  // panel is the terminal one, lit as Billion.
+  // panel is the terminal one, lit as Agent007.
   showWaiting();
   setView('terminal');
   connect(onMessage);

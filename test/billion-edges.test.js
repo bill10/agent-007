@@ -1,4 +1,4 @@
-// Billion's edges: the trust dialog answered from the pty stream, the approval
+// Agent007's edges: the trust dialog answered from the pty stream, the approval
 // paths that must fall back to "no decision", board notices that cannot be
 // delivered, and the tool refusals the route's own checks make.
 
@@ -31,7 +31,7 @@ const request = { tool_name: 'Bash', tool_input: { command: 'npm test' } };
 let billion, worker;
 beforeEach(() => {
   sessions.clear();
-  billion = fake('Billion', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
+  billion = fake('Agent007', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
   worker = fake('Falcon', { approvalsToBillion: true, repoSlug: 'app', branchName: 'fix-login' });
   sessions.set(billion.id, billion);
   sessions.set(worker.id, worker);
@@ -103,13 +103,13 @@ describe('the trust dialog, answered from the pty stream', () => {
     expect(plain.session.pty.write).not.toHaveBeenCalled();
   });
 
-  it('marks answersTrust on the spawned session for Billion or autoTrust only', () => {
+  it('marks answersTrust on the spawned session for Agent007 or autoTrust only', () => {
     const cmd = process.platform === 'win32' ? 'cmd /c exit' : 'true';
     const spawn = (extra) => createSessionFromConfig({ sessionId: `bt-${Math.random()}`, name: 'T', color: '#000', command: cmd, ...extra }, () => {});
     const made = [spawn({ autoTrust: true }), spawn({ isBillion: true }), spawn({ spawnedBy: 'board' })];
     try {
       expect(made.map(r => r.session.answersTrust)).toEqual([true, true, false]);
-      expect(made.map(r => r.session.isBillion)).toEqual([false, true, false]);   // autoTrust is not Billion
+      expect(made.map(r => r.session.isBillion)).toEqual([false, true, false]);   // autoTrust is not Agent007
     } finally {
       for (const r of made) { try { r.session.pty.kill(); } catch {} clearInterval(r.session.stateCheckInterval); }
     }
@@ -130,16 +130,16 @@ describe('approval edges', () => {
     const id = typed(billion).match(/\[Approval ([0-9a-f]+)\]/)[1];
     expect(answerApproval(id, 'yes').error).toMatch(/must be "allow", "deny" or "owner"/);
     answerApproval(id, 'deny');
-    expect((await pending).hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'Billion declined this.' });
+    expect((await pending).hookSpecificOutput.decision).toEqual({ behavior: 'deny', message: 'Agent007 declined this.' });
   });
 
-  it('gives no decision for Billion asking itself, or for no worker', async () => {
+  it('gives no decision for Agent007 asking itself, or for no worker', async () => {
     expect(await requestApproval({ ...billion, approvalsToBillion: true }, request)).toEqual({});
     expect(await requestApproval(null, request)).toEqual({});
     expect(billion.pty.write).not.toHaveBeenCalled();
   });
 
-  it('gives no decision at once when Billion\'s queue is full', async () => {
+  it('gives no decision at once when Agent007\'s queue is full', async () => {
     billion.messagesHeld = false;
     billion.state = 'WORKING';                          // nothing flushes
     for (let i = 0; i < QUEUE_CAP; i++) expect(sendText(billion, `n${i}`)).toBe(true);
@@ -153,7 +153,7 @@ describe('approval edges', () => {
   });
 });
 
-describe('notices to Billion', () => {
+describe('notices to Agent007', () => {
   const REPO = mkdtempSync(join(tmpdir(), 'a007-be-repo-'));
   beforeEach(() => {
     config.repos = [{ path: REPO }];
@@ -171,15 +171,15 @@ describe('notices to Billion', () => {
     expect(text()).toContain('> Pull request: https://github.com/o/r/pull/9');
   });
 
-  it('is dropped when no Billion is running', () => {
+  it('is dropped when no Agent007 is running', () => {
     billion.exited = true;
     expect(notifyBillion(card({}))).toBe(false);
     sessions.delete(billion.id);
     expect(notifyBillion(card({}))).toBe(false);
   });
 
-  it('close_job itself refuses anyone but Billion, and an unknown card', async () => {
-    expect((await closeJobForAgent({ session: worker, id: 'x', accept: true })).error).toMatch(/Only Billion/);
+  it('close_job itself refuses anyone but Agent007, and an unknown card', async () => {
+    expect((await closeJobForAgent({ session: worker, id: 'x', accept: true })).error).toMatch(/Only Agent007/);
     expect((await closeJobForAgent({ session: billion, id: 'nope', accept: true })).error).toMatch(/No card with id "nope"/);
   });
 });

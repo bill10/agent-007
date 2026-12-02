@@ -32,7 +32,7 @@ command under its older name; in a clone, npm start -- <command>.
 Commands:
   init             Create ~/.agent-007/.env, a commented settings template
   adduser          Create a login user and turn on login for the server
-  handover         Write Billion's HANDOVER.md now, from the conversation of
+  handover         Write Agent007's HANDOVER.md now, from the conversation of
                    the CLI it runs on (a switch writes one by itself)
   doctor           Check what Agent 007 needs (Node, claude/codex, gh, git,
                    your repos, the port, settings, Telegram, the service) and
@@ -100,17 +100,17 @@ Settings (default in brackets):
                           bypassPermissions, manual, dontAsk, plan [Claude's own]
   CODEX_PERMISSION_MODE   The same for Codex agents [Codex's own]
   AGENT_MESSAGING         open = any agent may message any other [guarded]
-  RESPAWN_BOARD_WORKERS   0 = Billion's workers stay orphaned after a restart [on]
+  RESPAWN_BOARD_WORKERS   0 = Agent007's workers stay orphaned after a restart [on]
   MEMORY_BACK_PRESSURE    0 = start board workers whatever swap and disk say [on]
-  BILLION                 0 turns off Billion, the always-on agent [on]
-  BILLION_DIR             Billion's folder and repo [~/.agent-007/billion]
-  BILLION_AGENT           claude or codex: the CLI Billion runs on. A switch
+  AGENT007                0 turns off Agent007, the always-on agent [on]
+  AGENT007_DIR            Agent007's folder and repo [~/.agent-007/agent007]
+  AGENT007_AGENT          claude or codex: the CLI Agent007 runs on. A switch
                           from the app holds until this changes [claude]
-  BILLION_AUTO_SWITCH     0 = Billion stays on its CLI at a usage limit
+  AGENT007_AUTO_SWITCH    0 = Agent007 stays on its CLI at a usage limit
                           instead of switching to the other [on]
-  TELEGRAM_BOT_TOKEN      Bot token for Billion's questions on your phone [off]
-  TELEGRAM_CHAT_ID        Your chat with that bot; only it reaches Billion [none]
-  TELEGRAM_VOICE          mirror, always or never: Billion's messages as
+  TELEGRAM_BOT_TOKEN      Bot token for Agent007's questions on your phone [off]
+  TELEGRAM_CHAT_ID        Your chat with that bot; only it reaches Agent007 [none]
+  TELEGRAM_VOICE          mirror, always or never: Agent007's messages as
                           voice (Kokoro + ffmpeg) [mirror]
   KOKORO_VOICE            Kokoro voice for Telegram, and Read aloud's and
                           Talk's default (af_heart, am_michael...) [af_heart]
@@ -126,6 +126,8 @@ Settings (default in brackets):
 Set them in the environment, in ~/.agent-007/.env (\`agent007 init\` writes it,
 every setting explained and commented out), or in a .env in the current
 directory. Highest first: flags, environment, ./.env, ~/.agent-007/.env.
+The older names BILLION, BILLION_DIR, BILLION_AGENT and BILLION_AUTO_SWITCH
+still work for now, with a notice at start; rename them.
 
 State lives in ~/.agent-007 (AGENT007_CONFIG_DIR to move it).
 See https://github.com/bill10/agent-007#settings

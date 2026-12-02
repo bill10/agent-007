@@ -85,7 +85,7 @@ let first = null;
 const listeners = [];
 
 // Called with the new lists whenever a refresh finds them changed, so
-// whatever was written from the old ones (billion-tools.json) can be redone.
+// whatever was written from the old ones (agent007-tools.json) can be redone.
 export const onModelsChange = (fn) => { listeners.push(fn); };
 
 // cachedAt is stamped before the await so a second ask while Codex is still
@@ -101,13 +101,13 @@ export async function refreshModels(opts) {
 
 export function availableModels() { return cached; }
 
-// The lists as one line, the way post_job's model field and Billion's start
+// The lists as one line, the way post_job's model field and Agent007's start
 // prompt both give them.
 export const describeModels = (models) =>
   JOB_AGENTS.map(a => `${a}: ${models[a]?.length ? models[a].join(', ') : '(none found; leave empty)'}`).join('; ');
 
 // Whether the first discovery has finished, waiting at most `ms` for it:
-// Billion's start prompt names the lists, and Codex's can take seconds to
+// Agent007's start prompt names the lists, and Codex's can take seconds to
 // answer. Starts that discovery if nothing has yet.
 export function modelsReady(ms = 15_000, opts) {
   first ??= refreshModels(opts);

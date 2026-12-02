@@ -1,9 +1,9 @@
-// Billion — the one agent you talk to (docs/BILLION.md).
+// Agent007 — the one agent you talk to (docs/AGENT007.md).
 //
 // A repo-less agent whose working directory is its own git repo, holding its
 // charter and memory. The server starts it on boot (unless it is off, see
 // billionRuns), resuming the last conversation when there is one. Everything here is pure or touches only
-// Billion's own folder; spawning it is server.js's job, like every session.
+// Agent007's own folder; spawning it is server.js's job, like every session.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from 'fs';
 import { join, dirname, resolve, relative, isAbsolute } from 'path';
@@ -16,82 +16,88 @@ import { describeModels } from './models.js';
 
 import { quote, isCodexSessionId } from '../lib/jobs.js';
 import { envSwitchOn } from '../lib/helpers.js';
+import { envValue, defaultAgentDir, readablePath, isAgentMarker, MARKER, OLD_MARKER } from './rename-agent007.js';
 export { BILLION_NAME } from '../lib/jobs.js';
 
-const TEMPLATE_DIR = fileURLToPath(new URL('../templates/billion/', import.meta.url));
+const TEMPLATE_DIR = fileURLToPath(new URL('../templates/agent007/', import.meta.url));
 // Two owners, two kinds of file. The charter is Agent 007's: rewritten on every
-// start, so a new version reaches a Billion that already exists. The rest is
-// the owner's and Billion's, copied once and never touched again. CLAUDE.md
+// start, so a new version reaches an Agent007 that already exists. The rest is
+// the owner's and Agent007's, copied once and never touched again. CLAUDE.md
 // (from owner.md) imports the charter and holds the owner's rules. Neither
 // template is named CLAUDE.md here, or an agent working on Agent 007 itself
-// would load Billion's instructions as its own.
+// would load Agent007's instructions as its own.
 const CHARTER = { from: 'charter.md', to: 'CHARTER.md' };
 const FIRST_RUN_ONLY = { 'owner.md': 'CLAUDE.md', 'STATE.md': 'STATE.md', 'COMPANY.md': 'COMPANY.md' };
 // Written by the server, never committed: AGENTS.md is made from two committed
 // files (writeAgentsMd), and HANDOVER.md is raw conversation
 // (server/billion-handover.js). Kept out through .git/info/exclude, not the
-// .gitignore, which is Billion's own committed file.
+// .gitignore, which is Agent007's own committed file.
 const AGENTS_MD = 'AGENTS.md';
 const GENERATED = [AGENTS_MD, HANDOVER_FILE];
 const OS_FILES = ['.DS_Store', 'Thumbs.db', 'desktop.ini'];
-// Written at setup: what makes a folder Billion's. A file name alone is not
+// Written at setup: what makes a folder Agent007's. A file name alone is not
 // enough (macOS matches CHARTER.md to a project's charter.md).
-const MARKER = { name: '.billion', text: 'This folder is Billion\'s, set up by Agent 007.\n' };
+// MARKER itself is in server/rename-agent007.js, beside the .billion one an
+// older install has, which is still taken for one.
 // Synchronous, on the server's own thread, so bounded: a global
 // commit.gpgsign waiting on a pinentry, or a hook, must not freeze every
-// terminal. These commits are Agent 007's own bookkeeping in Billion's folder,
+// terminal. These commits are Agent 007's own bookkeeping in Agent007's folder,
 // so the user's signing and hooks are left out of them.
 const GIT_TIMEOUT_MS = 15_000;
 const git = (dir, args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore', timeout: GIT_TIMEOUT_MS });
 const COMMIT = ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify'];
 
-// The running Billion, if there is one.
+// The running Agent007, if there is one.
 export function liveBillion() {
   return [...sessions.values()].find(s => s.isBillion && !s.exited) || null;
 }
 
-// On unless turned off: BILLION=0 (or false/off/no) in the environment or .env.
+// On unless turned off: AGENT007=0 (or false/off/no) in the environment or .env
+// (BILLION=0, its old name, too).
 export function billionEnabled(env = process.env) {
-  return envSwitchOn(env.BILLION);
+  return envSwitchOn(envValue(env, 'AGENT007'));
 }
 
-// Whether this server runs Billion. Not with user accounts: Billion belongs
+// Whether this server runs Agent007. Not with user accounts: Agent007 belongs
 // to no one, so every signed-in user could drive an agent that never asks
-// before acting. That waits for a Billion per user.
+// before acting. That waits for an Agent007 per user.
 export function billionRuns(env = process.env) {
   return billionEnabled(env) && !authEnabled();
 }
 
 export function billionDir(env = process.env) {
-  return env.BILLION_DIR ? resolve(env.BILLION_DIR) : join(CONFIG_DIR, 'billion');
+  const custom = envValue(env, 'AGENT007_DIR');
+  return custom ? resolve(custom) : defaultAgentDir(CONFIG_DIR);
 }
 
 // First run: a git repo with the templates, committed. An existing repo is left
-// exactly as it is — it is Billion's memory. A folder that exists but is not a
-// repo yet (someone made BILLION_DIR by hand) gets the templates it lacks.
+// exactly as it is — it is Agent007's memory. A folder that exists but is not a
+// repo yet (someone made AGENT007_DIR by hand) gets the templates it lacks.
 //
-// A repo without Billion's charter is someone else's (BILLION_DIR pointed at a
+// A repo without Agent007's charter is someone else's (AGENT007_DIR pointed at a
 // project, say): refused, rather than committing a charter into it and
 // starting an agent there that never asks before acting.
 export function ensureBillionRepo(dir) {
   if (existsSync(join(dir, '.git'))) {
     let marker = null;
     try { marker = readFileSync(join(dir, MARKER.name), 'utf8'); } catch {}
+    // An install from before the rename has .billion, until its migration runs.
+    if (marker === null) try { marker = readFileSync(join(dir, OLD_MARKER.name), 'utf8'); } catch {}
     // Line endings aside: restored with git on Windows it may come back CRLF.
-    if (marker?.replace(/\r\n/g, '\n') !== MARKER.text) {
-      throw new Error(`${dir} is a git repository without Billion's ${MARKER.name} marker. If it is Billion's folder, restore the file from its git history (git checkout -- ${MARKER.name}); otherwise point BILLION_DIR somewhere else`);
+    if (!isAgentMarker(marker)) {
+      throw new Error(`${dir} is a git repository without Agent007's ${MARKER.name} marker. If it is Agent007's folder, restore the file from its git history (git checkout -- ${MARKER.name}); otherwise point AGENT007_DIR somewhere else`);
     }
     return { created: false };
   }
-  // Nor a folder with anything in it (BILLION_DIR at a home or projects
-  // folder): setting up there would put all of it in Billion's repo, and run
-  // Billion in it. Only the template files may be there already.
+  // Nor a folder with anything in it (AGENT007_DIR at a home or projects
+  // folder): setting up there would put all of it in Agent007's repo, and run
+  // Agent007 in it. Only the template files may be there already.
   // The files an OS leaves in any folder it has shown don't count either;
-  // they are ignored, so neither this commit nor any of Billion's takes them.
+  // they are ignored, so neither this commit nor any of Agent007's takes them.
   const ours = new Set([CHARTER.to, ...Object.values(FIRST_RUN_ONLY), ...GENERATED, '.gitignore', MARKER.name, ...OS_FILES]);
   const theirs = existsSync(dir) ? readdirSync(dir).filter(name => !ours.has(name)) : [];
   if (theirs.length) {
-    throw new Error(`${dir} already holds other files (${theirs.slice(0, 3).join(', ')}${theirs.length > 3 ? ', …' : ''}), so it can't be Billion's folder; point BILLION_DIR at a new or empty folder`);
+    throw new Error(`${dir} already holds other files (${theirs.slice(0, 3).join(', ')}${theirs.length > 3 ? ', …' : ''}), so it can't be Agent007's folder; point AGENT007_DIR at a new or empty folder`);
   }
   mkdirSync(dir, { recursive: true });
   for (const [from, to] of [[CHARTER.from, CHARTER.to], ...Object.entries(FIRST_RUN_ONLY)]) {
@@ -104,13 +110,13 @@ export function ensureBillionRepo(dir) {
   git(dir, ['-c', 'init.defaultBranch=main', 'init', '-q']);
   git(dir, ['add', '-A']);
   // An identity of its own, so a machine with no git user.name still commits.
-  git(dir, ['-c', 'user.name=Billion', '-c', 'user.email=billion@agent-007.local', ...COMMIT, '-m', 'Billion: first run']);
+  git(dir, ['-c', 'user.name=Agent007', '-c', 'user.email=agent007@agent-007.local', ...COMMIT, '-m', 'Agent007: first run']);
   return { created: true };
 }
 
-// Bring CHARTER.md up to this version of Agent 007, before Billion starts.
-// Committed on its own — the pathspec leaves anything else Billion had not
-// committed exactly as it was — so the upgrade shows in Billion's history as
+// Bring CHARTER.md up to this version of Agent 007, before Agent007 starts.
+// Committed on its own — the pathspec leaves anything else Agent007 had not
+// committed exactly as it was — so the upgrade shows in Agent007's history as
 // what it is. Returns whether it changed.
 export function refreshCharter(dir) {
   const target = join(dir, CHARTER.to);
@@ -156,15 +162,15 @@ export function writeAgentsMd(dir) {
   writeFileSync(exclude, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
 }
 
-// Which CLI Billion runs on. BILLION_AGENT in .env is the owner's default; a
-// switch (the Billion row's button now, a usage limit later) is saved in the
-// config dir with the BILLION_AGENT it was made under, and holds until that
+// Which CLI Agent007 runs on. AGENT007_AGENT in .env is the owner's default; a
+// switch (the Agent007 row's button now, a usage limit later) is saved in the
+// config dir with the AGENT007_AGENT it was made under, and holds until that
 // setting changes: an edited .env is the newer word, so it wins again.
 export const BILLION_AGENTS = ['claude', 'codex'];
-export const billionAgentFile = () => join(CONFIG_DIR, 'billion-agent.json');
-const envAgent = (env) => String(env.BILLION_AGENT ?? '').trim().toLowerCase();
+export const billionAgentFile = () => join(CONFIG_DIR, 'agent007-agent.json');
+const envAgent = (env) => String(envValue(env, 'AGENT007_AGENT') ?? '').trim().toLowerCase();
 
-export function billionAgent(env = process.env, file = billionAgentFile()) {
+export function billionAgent(env = process.env, file = readablePath(CONFIG_DIR, 'agent007-agent.json')) {
   const fromEnv = BILLION_AGENTS.includes(envAgent(env)) ? envAgent(env) : 'claude';
   let saved = null;
   try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
@@ -177,10 +183,11 @@ export function saveBillionAgent(agent, env = process.env, file = billionAgentFi
   writeFileSync(file, `${JSON.stringify({ agent, env: envAgent(env), at: new Date().toISOString(), ...(reason ? { reason } : {}) }, null, 2)}\n`);
 }
 
-// A misspelt BILLION_AGENT would otherwise be ignored without a word.
+// A misspelt AGENT007_AGENT would otherwise be ignored without a word.
 export function billionAgentWarning(env = process.env) {
   const raw = envAgent(env);
-  return raw && !BILLION_AGENTS.includes(raw) ? `BILLION_AGENT=${env.BILLION_AGENT} is not ${BILLION_AGENTS.join(' or ')}; Billion runs on claude` : null;
+  const name = env.AGENT007_AGENT !== undefined ? 'AGENT007_AGENT' : 'BILLION_AGENT';
+  return raw && !BILLION_AGENTS.includes(raw) ? `${name}=${env[name]} is not ${BILLION_AGENTS.join(' or ')}; Agent007 runs on claude` : null;
 }
 
 // The folder holding most of the owner's repos, offered as the place for new
@@ -207,9 +214,9 @@ export function suggestProjectsDir(repoPaths, { ignoreUnder = CONFIG_DIR } = {})
 // a resumed conversation goes on using that copy, as it does the MCP server's
 // instructions. A fresh tools/list, notifications/tools/list_changed and
 // loading the tool again with ToolSearch all leave it (Claude Code 2.1.283). So an
-// upgrade that changes a board tool leaves a resumed Billion reading the old
+// upgrade that changes a board tool leaves a resumed Agent007 reading the old
 // one. Its calls still reach this server, which takes the new fields, so
-// Billion only needs telling. This saves the current definitions to file and
+// Agent007 only needs telling. This saves the current definitions to file and
 // returns the names that differ from the last saved copy: all of them when
 // there is none, since the conversation may predate any of them.
 // The definitions carry the model lists, so a list that changes is a post_job
@@ -230,7 +237,7 @@ export function changedBoardTools(file, tools) {
 // CHARTER_NOTICE_LINES, only their sections' headings. Empty when nothing
 // changed. With no saved copy (the first start on this code) it quotes the
 // paragraphs on answering the owner outside the terminal, the change a
-// resumed Billion is likeliest to have missed.
+// resumed Agent007 is likeliest to have missed.
 const CHARTER_NOTICE_LINES = 40;
 const paragraphs = (text) => {
   let section = '';
@@ -270,23 +277,24 @@ export function charterChanges(file, charter) {
   return `${lead}\n\n${body}`;
 }
 
-// Everything Billion must do lives in its charter; the prompt only says which
+// Everything Agent007 must do lives in its charter; the prompt only says which
 // part applies. A fresh repo gets the introduction. Any later start says both,
 // because a restart can land mid-introduction: the charter tells it to finish
 // the introduction while STATE.md still says "not started". A switch between
 // CLIs (`handover`) starts the new one fresh, pointed at STATE.md and
-// HANDOVER.md first. Otherwise its own last conversation resumes when there is
+// HANDOVER.md first; so does the first start after the rename moved its
+// folder (`renamed`, server/rename-agent007.js), which also says its new name. Otherwise its own last conversation resumes when there is
 // one: Claude Code's --continue, Codex's session in this folder by id
 // (`codexSessionId`, never --last, which could reach another folder's).
 // Every start also says which CLI it runs on and the models a card may name
 // (`models`, null when discovery had not finished): a resumed conversation's
 // post_job may still list none.
-// `hookSettings`: Claude Code's hooks that report Billion's turns
+// `hookSettings`: Claude Code's hooks that report Agent007's turns
 // (server/billion-hook.js billionHookSettings), passed with --settings.
 // `codexHookArgs`: the same hooks for Codex, as -c flags with their trusted
 // hashes (server/billion-codex-hooks.js); null on a Codex without hooks, whose
 // prompt then says to answer the owner with tell_owner.
-export function billionCommand({ agent = 'claude', created, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null, codexHookArgs = null }) {
+export function billionCommand({ agent = 'claude', created, renamed = false, hasConversation, codexSessionId, handover, dir, projectsHint, changedTools = [], toolsFile, charterNotice = '', models = null, hookSettings = null, codexHookArgs = null }) {
   const where = `Your folder is ${dir}.`;
   const hint = projectsHint
     ? `Suggest ${projectsHint} as the projects folder: most of the owner's repos are there.`
@@ -298,7 +306,9 @@ export function billionCommand({ agent = 'claude', created, hasConversation, cod
     : `The model list is not ready yet; read it in ${toolsFile} (post_job's model field) before posting a card.`;
   const prompt = (created
     ? `This is your first run. Introduce yourself as described in CHARTER.md under "First run". ${where} ${hint}`
-    : handover
+    : renamed
+      ? `You are now called Agent007 (you were Billion), and your folder moved, so this is a new conversation. Introduce yourself as Agent007 from now on. Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
+      : handover
       ? `You now run on ${CLI_NAMES[agent]}, moved over from your previous CLI, and this is a new conversation. Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
       : `You were restarted. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`) + ` ${cli} ${list}`;
   const changes = charterNotice ? `\n\n${charterNotice}` : '';
@@ -316,56 +326,56 @@ export function billionCommand({ agent = 'claude', created, hasConversation, cod
   return `claude --dangerously-skip-permissions${resumed ? ' --continue' : ''}${settings} ${quote(prompt + stale + (resumed ? changes : ''))}`;
 }
 
-// What a Codex Billion's prompt says about answering the owner (CHARTER.md,
+// What a Codex Agent007's prompt says about answering the owner (CHARTER.md,
 // "Escalate"): with its hooks on, as on Claude Code, the text it ends the
 // owner's turn with is the reply; on a Codex without hooks, tell_owner.
 export const CODEX_HOOKS_ON = 'Agent 007 reads your turns through Codex\'s hooks: in a turn the owner\'s message started, the text you end the turn with is your reply (CHARTER.md, "Escalate").';
 export const CODEX_HOOKS_OFF = 'This Codex has no hooks for Agent 007 to read your turns by: answer the owner\'s messages with tell_owner (CHARTER.md, "Escalate").';
 
-// Without its CLI, Billion's tab runs this instead: one line saying what to
+// Without its CLI, Agent007's tab runs this instead: one line saying what to
 // do, then an exit. Nothing restarts it, so there is no loop; the Start button
 // checks for the CLI again. It stays up a moment after printing, since a
 // console host can drop the output of a process that exits at once.
-export const NO_CLAUDE_NOTICE = 'Billion runs on Claude Code, which is not installed (no "claude" on the PATH Agent 007 was started with). Install it from https://docs.anthropic.com/en/docs/claude-code/setup and press Start next to Billion, or restart Agent 007 with BILLION=0 to turn Billion off.';
-export const NO_CODEX_NOTICE = 'Billion runs on Codex, which is not installed (no "codex" on the PATH Agent 007 was started with). Install it (npm install -g @openai/codex) and press Start next to Billion, switch Billion to Claude Code with the button next to its name, or restart Agent 007 with BILLION=0 to turn Billion off.';
+export const NO_CLAUDE_NOTICE = 'Agent007 runs on Claude Code, which is not installed (no "claude" on the PATH Agent 007 was started with). Install it from https://docs.anthropic.com/en/docs/claude-code/setup and press Start next to Agent007, or restart Agent 007 with AGENT007=0 to turn Agent007 off.';
+export const NO_CODEX_NOTICE = 'Agent007 runs on Codex, which is not installed (no "codex" on the PATH Agent 007 was started with). Install it (npm install -g @openai/codex) and press Start next to Agent007, switch Agent007 to Claude Code with the button next to its name, or restart Agent 007 with AGENT007=0 to turn Agent007 off.';
 export function noClaudeCommand(node = process.execPath, notice = NO_CLAUDE_NOTICE) {
   return `${quote(node)} -e ${quote(`console.log(${JSON.stringify(notice)}); setTimeout(() => {}, 1000)`)}`;
 }
 export const noAgentCommand = (agent, node = process.execPath) => noClaudeCommand(node, agent === 'codex' ? NO_CODEX_NOTICE : NO_CLAUDE_NOTICE);
 export const noAgentNotice = (agent) => (agent === 'codex' ? NO_CODEX_NOTICE : NO_CLAUDE_NOTICE);
 
-// Installed but logged out, the CLI opens on its own sign-in in Billion's
-// terminal, and mail waits for billion_ready, which never comes until then.
-export const notLoggedInNotice = (agent) => `${CLI_NAMES[agent]} says it is not logged in, so Billion is waiting at its sign-in. Open Billion's terminal and sign in there; your messages reach Billion once it is ready.`;
+// Installed but logged out, the CLI opens on its own sign-in in Agent007's
+// terminal, and mail waits for agent007_ready, which never comes until then.
+export const notLoggedInNotice = (agent) => `${CLI_NAMES[agent]} says it is not logged in, so Agent007 is waiting at its sign-in. Open Agent007's terminal and sign in there; your messages reach Agent007 once it is ready.`;
 
-// Why Billion cannot talk yet, for its chat tab (public/modules/waiting.js):
-// set when its CLI is missing or logged out, cleared by billion_ready.
+// Why Agent007 cannot talk yet, for its chat tab (public/modules/waiting.js):
+// set when its CLI is missing or logged out, cleared by agent007_ready.
 export function setBillionNotice(session, notice, broadcast) {
   if ((session.notice || null) === (notice || null)) return;
   session.notice = notice || null;
   broadcast?.({ type: 'billion-notice', sessionId: session.id, notice: session.notice });
 }
 
-// Moving Billion to the other CLI (or `to`): the handover first, then the
+// Moving Agent007 to the other CLI (or `to`): the handover first, then the
 // choice saved, then the running one stopped, then the new one started fresh.
 // Each step is passed in, so the order is what is tested here; server.js
-// supplies the real ones. Mail waiting for the old Billion goes with it
-// (`stop` hands it over), and everything else Billion uses (the board, the
-// Waiting tab, Telegram) finds whichever Billion is running.
+// supplies the real ones. Mail waiting for the old Agent007 goes with it
+// (`stop` hands it over), and everything else Agent007 uses (the board, the
+// Waiting tab, Telegram) finds whichever Agent007 is running.
 export async function switchBillion({ to, current, currentAgent, dir, writeHandover, saveAgent, stop, start }) {
   const from = current?.agent || currentAgent;
   const target = to ?? BILLION_AGENTS.find(a => a !== from);
-  if (!BILLION_AGENTS.includes(target)) return { error: `Billion runs on ${BILLION_AGENTS.join(' or ')}, not ${to}` };
-  if (target === from && current && !current.exited) return { error: `Billion already runs on ${CLI_NAMES[target]}` };
+  if (!BILLION_AGENTS.includes(target)) return { error: `Agent007 runs on ${BILLION_AGENTS.join(' or ')}, not ${to}` };
+  if (target === from && current && !current.exited) return { error: `Agent007 already runs on ${CLI_NAMES[target]}` };
   try { writeHandover(dir, { from, to: target }); } catch (err) {
-    return { error: 'Could not write the conversation handover. Billion has not switched CLI.' };
+    return { error: 'Could not write the conversation handover. Agent007 has not switched CLI.' };
   }
   saveAgent(target);
   const carried = current && !current.exited ? await stop(current) : null;
   return start({ handover: true, carried });
 }
 
-// Billion out of the way while the owner's Claude account is swapped
+// Agent007 out of the way while the owner's Claude account is swapped
 // (server/account-migration.js): its running claude would keep the old
 // account's session and could write that account's token back. Stopped
 // before, started again after whatever `fn` did, with the mail it had waiting
@@ -386,7 +396,7 @@ export async function withBillionStopped(fn, { live, stop, start, announce = () 
 }
 
 // Claude Code asks whether to trust a folder the first time it runs there, and
-// highlights "No, exit". Billion's folder is Agent 007's own, holding only
+// highlights "No, exit". Agent007's folder is Agent 007's own, holding only
 // what the server put there, so the server answers for it. Board workers get
 // the same answer for a different reason: queueing a job on a repo already
 // trusts it (server/claude-trust.js has the trade-off and the opt-out). It acts on what the

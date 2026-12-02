@@ -77,7 +77,7 @@ describe('skill store sync', () => {
     expect(existsSync(join(r.backup, 'claude', 'pdf', 'SKILL.md')) && existsSync(join(r.backup, 'codex', 'pdf', 'SKILL.md'))).toBe(true);
   });
 
-  it('leaves one name with different contents alone and tells Billion once', () => {
+  it('leaves one name with different contents alone and tells Agent007 once', () => {
     skill(claude('xlsx'), 'xlsx', 'one');
     skill(codex('xlsx'), 'xlsx', 'two');
     const before = tree();
@@ -427,7 +427,7 @@ describe('repo skills one CLI cannot see', () => {
     expect(repoSkills([repo])).toEqual([]);
   });
 
-  it('tells Billion once per finding per run and changes nothing', () => {
+  it('tells Agent007 once per finding per run and changes nothing', () => {
     const repo = join(root, 'repo');
     skill(join(repo, '.claude', 'skills', 'teaser-video'));
     const before = tree();

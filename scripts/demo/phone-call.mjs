@@ -1,17 +1,17 @@
 // Records the phone-call demo (phone-call.mp4, and docs/phone-call-teaser.gif
-// cut from it): a Talk to Billion call on a phone, from the spoken request to
+// cut from it): a Talk to Agent007 call on a phone, from the spoken request to
 // the merged PR. Same scratch server as record.mjs (scratch.mjs, stub claude
 // and gh), run with DEMO_SCRIPT=phone. Two phones are recorded at once, one on
 // the call and one on the Jobs tab, and the edit cuts between them without
 // dropping time, so the soundtrack stays where it happened.
 //
 // The owner's lines are macOS `say` (OWNER_VOICE) fed to the page as its
-// speech recognition's result; Billion's are the audio the page itself played
+// speech recognition's result; Agent007's are the audio the page itself played
 // (the server's `say`, SAY_VOICE), captured as it played.
 //
 // DEMO_MEDIA=<folder> swaps in generated voices where its files exist:
 // owner1.wav and owner2.wav for the owner's lines (one voice), billion1-4.wav
-// dubbed over Billion's four lines where the page spoke them (another voice).
+// dubbed over Agent007's four lines where the page spoke them (another voice).
 //
 // The video starts on the tap that opens the call; waits where nothing happens
 // on screen (the call bar listening, the dispatcher's debounce, the worker
@@ -41,15 +41,15 @@ import { fileURLToPath } from 'url';
 import { chromium } from 'playwright';
 import { startScratchServer, sleep } from './scratch.mjs';
 
-// The owner is a woman's voice, Billion a man's, so the two never blur.
+// The owner is a woman's voice, Agent007 a man's, so the two never blur.
 const OWNER_VOICE = process.env.OWNER_VOICE || 'Ava (Premium)';
 const BILLION_VOICE = process.env.BILLION_VOICE || 'Evan (Enhanced)';
 const LINES = {
-  owner1: 'Hey Billion, add a dark mode toggle to the settings page.',
+  owner1: 'Hey Agent007, add a dark mode toggle to the settings page.',
   owner2: 'Thanks. Tell me when it\'s merged.',
 };
 const media = (name) => (process.env.DEMO_MEDIA && existsSync(join(process.env.DEMO_MEDIA, name)) ? join(process.env.DEMO_MEDIA, name) : null);
-// Billion's lines as the page spoke them → the generated take and its caption.
+// Agent007's lines as the page spoke them → the generated take and its caption.
 const DUB = [
   [/^Got it/, 'billion1.wav', 'Got it. I\'ll put a card on the board.'],
   [/^Reviewing/, 'billion2.wav', 'Reviewing PR 42.'],
@@ -99,7 +99,7 @@ await ctxA.addInitScript(() => {
     r.onresult({ resultIndex: 0, results: [result] });
     return true;
   };
-  // Billion's set_status line, which a status piece speaks.
+  // Agent007's set_status line, which a status piece speaks.
   const WS = window.WebSocket;
   window.WebSocket = class extends WS {
     constructor(...a) {
@@ -154,12 +154,12 @@ await ctxA.addInitScript(() => {
     return play.call(this);
   };
 });
-const clips = [];   // Billion's speech as played: { at, end, text, file }
+const clips = [];   // Agent007's speech as played: { at, end, text, file }
 await ctxA.exposeFunction('__demoAudio', ({ at, end, text, b64 }) => {
   const file = join(out, `billion-${clips.length + 1}.m4a`);
   writeFileSync(file, Buffer.from(b64, 'base64'));
   clips.push({ at, end, text: text.trim().split('\n')[0], file });
-  console.log(`[demo] Billion said "${clips.at(-1).text}" at +${((at - t0) / 1000).toFixed(1)}s for ${((end - at) / 1000).toFixed(1)}s`);
+  console.log(`[demo] Agent007 said "${clips.at(-1).text}" at +${((at - t0) / 1000).toFixed(1)}s for ${((end - at) / 1000).toFixed(1)}s`);
 });
 
 // Each phone filmed as fast as it can be screenshot, at 2x: Playwright's own
@@ -227,7 +227,7 @@ async function tap(page, locator, hold = 400) {
 const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 90_000 });
 const callState = (state) => until(A, (s) => document.getElementById('talk-bar')?.dataset.state === s, state);
 const cardIn = (state) => until(B, (s) => !!document.querySelector(`.job-column[data-state="${s}"] .job-card`), state);
-// When Billion started saying it (the piece has ended by then), and for how
+// When Agent007 started saying it (the piece has ended by then), and for how
 // long the video will: the generated take where there is one.
 async function heard(re) {
   for (let i = 0; ; i++) {
@@ -236,7 +236,7 @@ async function heard(re) {
       const take = DUB.map(([r, f]) => r.test(clip.text) && media(f)).find(Boolean);
       return { at: clip.at, end: clip.at + (take ? duration(take) * 1000 : clip.end - clip.at) };
     }
-    if (i > 1800) throw new Error(`Billion never said ${re}`);
+    if (i > 1800) throw new Error(`Agent007 never said ${re}`);
     await sleep(50);
   }
 }
@@ -256,7 +256,7 @@ async function ownerSays(key) {
   if (key === 'owner1') askedAt = Date.now();
 }
 
-// 1. The Billion tab; the owner taps the phone button and the call bar comes up.
+// 1. The Agent007 tab; the owner taps the phone button and the call bar comes up.
 await B.locator('.terminal-tab.board-tab:not(.waiting-tab)').click();   // the second phone waits on the board
 await sleep(1500);
 cut('A');
@@ -266,7 +266,7 @@ await tap(A, A.locator('#chat-talk'), 0);
 await callState('listening');
 const listeningAt = Date.now();
 await sleep(2000);
-// 2. The request, and Billion's answer.
+// 2. The request, and Agent007's answer.
 await ownerSays('owner1');
 const reply = await heard(/Got it/);
 // The wait while the server voices the reply, its text already on screen.
@@ -315,14 +315,14 @@ const end = Date.now();
 const [videoA, videoB] = [await filmA.stop(end), await filmB.stop(end)];
 await browser.close();
 
-// The captions: the owner's lines and what Billion said, as long as each was heard.
+// The captions: the owner's lines and what Agent007 said, as long as each was heard.
 // A generated take plays in full up to the next line: the page stops a status
 // piece when the status clears, which only says how slow its own voice was.
 for (const c of clips) {
   const [, take, line] = DUB.find(([re, f]) => re.test(c.text) && media(f)) || [];
   captions.push(take
-    ? { who: 'Billion', text: line, at: c.at, file: media(take) }
-    : { who: 'Billion', text: c.text, at: c.at, ms: c.end - c.at, file: c.file });
+    ? { who: 'Agent007', text: line, at: c.at, file: media(take) }
+    : { who: 'Agent007', text: c.text, at: c.at, ms: c.end - c.at, file: c.file });
 }
 captions.sort((a, b) => a.at - b.at);
 captions.forEach((c, i) => {

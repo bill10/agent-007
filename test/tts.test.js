@@ -1,4 +1,4 @@
-// Billion's voice on this computer (server/tts.js): Kokoro in a warm child
+// Agent007's voice on this computer (server/tts.js): Kokoro in a warm child
 // process, run here with a stand-in worker script (no model, no onnxruntime),
 // so the tests cover the process handling: one piece at a time, a crash that
 // never reaches the server and is followed by a fresh child, an idle child
@@ -236,7 +236,7 @@ describe('gone for good', () => {
     expect(existsSync(join(root, 'server/elevenlabs.js'))).toBe(false);
     const checked = [
       ...files('server', /\.js$/), ...files('public', /\.js$/), join(root, 'bin/agent-007.js'), join(root, 'lib/helpers.js'),
-      join(root, '.env.example'), join(root, 'README.md'), join(root, 'docs/BILLION.md'), join(root, 'docs/FEATURES.md'),
+      join(root, '.env.example'), join(root, 'README.md'), join(root, 'docs/AGENT007.md'), join(root, 'docs/FEATURES.md'),
     ];
     const hits = checked.filter(f => /eleven ?labs|ELEVENLABS_|SAY_VOICE|SAY_RATE|macOS `say`/i.test(readFileSync(f, 'utf8')));
     expect(hits.map(f => f.slice(root.length))).toEqual([]);

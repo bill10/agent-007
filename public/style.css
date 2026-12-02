@@ -914,14 +914,14 @@ body {
   border-radius: 50%;
   flex-shrink: 0;
 }
-/* Billion's row, pinned above the repos */
+/* Agent007's row, pinned above the repos */
 .explorer-billion-name { color: var(--text); font-weight: 600; }
-/* The one way back for a stopped Billion, so it reads as the row's action. */
+/* The one way back for a stopped Agent007, so it reads as the row's action. */
 .explorer-billion-start { margin-left: auto; color: var(--accent); }
 /* The CLI it runs on; a click switches to the other. */
 .explorer-billion-cli { margin-left: auto; width: auto; padding: 0 4px; font-size: 11px; }
 .explorer-billion-start + .explorer-billion-cli { margin-left: 0; }
-/* notify_owner's questions, under Billion's row until dismissed */
+/* notify_owner's questions, under Agent007's row until dismissed */
 
 /* The name keeps its room (up to a long codename); the branch label gives way. */
 .explorer-branch-name {
@@ -1264,7 +1264,7 @@ body {
   background: #000; box-shadow: 0 0 0 1px var(--sky-gold); color: #fff; cursor: text;
   user-select: text; -webkit-user-select: text;
 }
-/* The pinned pair, Billion and Jobs, set apart from the agents. */
+/* The pinned pair, Agent007 and Jobs, set apart from the agents. */
 .station-jobs { margin-right: 13px; }
 .station-jobs::before {
   content: ''; position: absolute; right: -7px; top: 28px; bottom: 28px;
@@ -1295,7 +1295,7 @@ body {
 
 /* Narrow tabs once the row overflows: the art never shrinks, so an agent tab
    gets no wider than its desk and a long name is cut (whole in the tooltip).
-   Billion, Jobs and the open tab keep their whole names. */
+   Agent007, Jobs and the open tab keep their whole names. */
 .terminal-tabs.compact .station { padding-left: 4px; padding-right: 4px; }
 .terminal-tabs.compact .station-agent:not(.active):not(.renaming) .station-name { max-width: 96px; }
 .terminal-tabs.compact .station-jobs { margin-right: 11px; }
@@ -1538,8 +1538,8 @@ body {
    ============================================================ */
 
 /* ============================================================
-   The Billion tab
-   The owner's chat with Billion. A pinned tab next to Jobs, same
+   The Agent007 tab
+   The owner's chat with Agent007. A pinned tab next to Jobs, same
    viewport; the bubble's badge counts open questions. Open questions
    pin to a strip on top, the thread scrolls, the text box stays at
    the bottom.
@@ -1732,7 +1732,7 @@ body {
 @media (prefers-reduced-motion: reduce) { .chat-msg.flash .chat-bubble { animation: none; outline: 2px solid var(--accent); } }
 .chat-text { margin: 0; color: var(--text); font-size: 12px; line-height: 1.5; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; }
 .chat-meta { color: var(--text-dim); font-size: 10px; align-self: flex-end; }
-/* Billion's words as markdown (public/modules/markdown.js), sized for a
+/* Agent007's words as markdown (public/modules/markdown.js), sized for a
    bubble: headings a bold line, code on a quiet panel, tables scrolling
    sideways in place rather than widening the thread. */
 .chat-text.md { white-space: normal; }
@@ -1815,7 +1815,7 @@ body {
 .waiting-error[hidden] { display: none; }
 
 
-/* The Billion tab's bar (public/modules/round.js, waiting.js): one row over
+/* The Agent007 tab's bar (public/modules/round.js, waiting.js): one row over
    both views with the Briefing/Chat switch, the status line, and the Chat
    view's chip and speaker. On a phone the status line drops to a quiet
    second line under the controls. Everything else in the board belongs to
@@ -1969,7 +1969,7 @@ body {
 .round-done { color: var(--state-waiting); }
 .round-start { align-self: flex-start; padding: 0 14px; }
 
-/* The placeholder reply: Billion's bubble while it works on the owner's
+/* The placeholder reply: Agent007's bubble while it works on the owner's
    message, quiet until the reply takes its place. */
 .chat-msg.placeholder .chat-bubble {
   width: min(78%, 560px);
@@ -2010,11 +2010,11 @@ body {
 /* Waiting its turn behind the message being answered: its words quietly
    dimmed, its Cancel at full contrast. */
 .chat-msg.queued .chat-text, .chat-msg.queued .chat-files { opacity: 0.7; }
-/* Queued, not yet typed into Billion's terminal: Cancel takes it back. */
+/* Queued, not yet typed into Agent007's terminal: Cancel takes it back. */
 .chat-cancel-foot { justify-content: flex-end; }
 .chat-cancel { color: var(--text-muted); }
 .chat-cancel:hover:not(:disabled) { color: var(--state-disconnected); }
-/* Cancelled: Billion never got it. Kept in the thread, greyed and struck through. */
+/* Cancelled: Agent007 never got it. Kept in the thread, greyed and struck through. */
 .chat-msg.cancelled .chat-bubble { opacity: 0.6; background: transparent; border-style: dashed; }
 .chat-msg.cancelled .chat-text { text-decoration: line-through; color: var(--text-dim); }
 
@@ -2089,7 +2089,7 @@ body.billion-chat .voice-fab, body.billion-chat .voice-indicator { display: none
 /* A real target, though the bar's line stays one text line tall. */
 .chat-target-x { min-width: var(--chat-control-h); min-height: 32px; margin-block: -8px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--text-dim); background: none; border: none; cursor: pointer; }
 .chat-target-x:hover { color: var(--text); }
-/* Why Billion cannot talk yet, and the button past it (waiting.js renderNotice). */
+/* Why Agent007 cannot talk yet, and the button past it (waiting.js renderNotice). */
 .chat-notice {
   display: flex;
   flex-wrap: wrap;
@@ -2108,7 +2108,7 @@ body.billion-chat .voice-fab, body.billion-chat .voice-indicator { display: none
 .chat-telegram[hidden] { display: none; }
 .chat-notice-text { flex: 1 1 240px; min-width: 0; }
 .chat-notice-btn { padding: 6px 14px; font: inherit; font-size: 11px; color: var(--accent-contrast); background: var(--accent); border: none; border-radius: 3px; cursor: pointer; }
-/* One control height and one gap for the Billion tab's two control rows
+/* One control height and one gap for the Agent007 tab's two control rows
    (the text box, mic and Send; the read-aloud header). 40px is the tab's
    hit area on desktop, 44px the phone touch target. The row is bottom-
    aligned, so a growing text box leaves mic and Send by its last line. */
@@ -2242,7 +2242,7 @@ a.chat-file-chip:hover { border-color: var(--accent); }
 .chat-toast[hidden] { display: none; }
 @keyframes chat-toast-in { from { opacity: 0; transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .chat-toast { animation: none; } }
-/* Under Billion's message, one row: Work details left, time and speaker
+/* Under Agent007's message, one row: Work details left, time and speaker
    right. Opened, the steps take the full width below the row (:has), the
    time and speaker staying on the summary's line. */
 .chat-foot {
@@ -2343,14 +2343,14 @@ a.chat-file-chip:hover { border-color: var(--accent); }
   .waiting-send, .chat-resume { font-size: 13px; }
   .chat-wide { display: none; }
   /* The text box gets the row: tighter edges and a Send only as wide as
-     its word, so "Message Billion" fits at 360px. */
+     its word, so "Message Agent007" fits at 360px. */
   .chat-compose { padding-inline: 8px; }
   #chat-input { padding-inline: 6px; }
   #chat-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chat-compose-row .waiting-send { min-width: 0; }
 }
 
-/* Talk to Billion (talk.js): the phone button sits in the composer row; during
+/* Talk to Agent007 (talk.js): the phone button sits in the composer row; during
    a conversation the call bar stands in for that row. Its state word carries a
    coloured dot, so listening, thinking and speaking read at a glance. */
 .talk-bar { display: flex; flex-direction: column; gap: var(--chat-gap); font-size: 12px; }

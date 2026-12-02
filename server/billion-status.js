@@ -1,15 +1,15 @@
-// The Billion tab's status line and step log: what Billion is doing, so a
-// slow reply is never a blank screen (docs/BILLION.md, "Status line").
+// The Agent007 tab's status line and step log: what Agent007 is doing, so a
+// slow reply is never a blank screen (docs/AGENT007.md, "Status line").
 //
 // The step log under the owner's pending message holds two kinds of step,
-// each { text, at, kind }: Billion's own set_status lines (kind 'status'),
+// each { text, at, kind }: Agent007's own set_status lines (kind 'status'),
 // and the tools it is using (kind 'tool'). On Claude Code those come from its
 // hooks (server/billion-turns.js): each tool call's own short description;
 // on Codex 0.172+ from Codex's hooks the same way. On an older Codex, with no
 // hooks, they are read off its screen, and a tool step
 // is only ever one of the fixed phrases in toolStep ("Running a command",
 // "Checking the job board"): the tool's name picks the phrase, and nothing
-// of its arguments, output or Billion's reasoning gets through. The steps
+// of its arguments, output or Agent007's reasoning gets through. The steps
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
@@ -18,7 +18,7 @@ import { waitingOn } from './asks.js';
 
 export const MAX_STATUS_CHARS = 140;
 export const STATUS_TTL_MS = 30 * 60 * 1000;
-// A reply that never comes (Billion answered in its terminal only) stops
+// A reply that never comes (Agent007 answered in its terminal only) stops
 // saying "working on your message" after this.
 export const AWAIT_REPLY_MS = 60 * 60 * 1000;
 
@@ -43,9 +43,9 @@ export function setBillionStatus(text, now = Date.now()) {
   return { ok: true, cleared: !body };
 }
 
-// --- Tool steps read off Billion's screen ---
+// --- Tool steps read off Agent007's screen ---
 
-// Billion's own notes, the only file names a step may show.
+// Agent007's own notes, the only file names a step may show.
 const NAMED_FILES = new Set(['STATE.md', 'COMPANY.md', 'owner.md', 'charter.md', 'CLAUDE.md', 'AGENTS.md']);
 const fileName = (arg) => {
   const name = String(arg || '').trim().split(/[\\/]/).pop().replace(/[)"'`,].*$/, '');
@@ -62,7 +62,7 @@ const TOOL_STEPS = {
   explored: 'Looking through files', websearch: 'Searching the web', webfetch: 'Reading a web page',
   task: 'Starting a helper', agent: 'Starting a helper', todowrite: 'Planning the steps',
   // The board's tools (server/mcp.js). set_status and tell_owner are left
-  // out: their words already show as Billion's own step and reply.
+  // out: their words already show as Agent007's own step and reply.
   list_jobs: 'Checking the job board', read_job: 'Reading a card', post_job: 'Posting a card',
   edit_job: 'Editing a card', close_job: 'Closing a card', finish_job: 'Finishing a card',
   list_agents: 'Checking the agents', send_message: 'Messaging an agent', withdraw_message: 'Withdrawing a message',
@@ -70,7 +70,7 @@ const TOOL_STEPS = {
   answer_permission: 'Answering a permission request', read_approval: 'Reading a permission request',
   notify_owner: 'Writing you a question', list_round_queue: 'Checking the round queue', drop_queued: 'Dropping a queued item',
   set_round_brief: 'Writing the round brief', resolve_question: 'Closing a question', reopen_question: 'Reopening a question',
-  add_repo: 'Adding a repo', set_next_wake: 'Setting the next wake-up', billion_ready: 'Opening its inbox',
+  add_repo: 'Adding a repo', set_next_wake: 'Setting the next wake-up', agent007_ready: 'Opening its inbox', billion_ready: 'Opening its inbox',
 };
 
 // The fixed phrase for a tool's name (a Claude Code tool, a Codex verb or a
@@ -85,7 +85,7 @@ export function toolPhrase(name) {
 // "⏺ Bash(npm test)" or "⏺ agent-007-board - list_jobs (MCP)(…)", Codex as
 // "• Ran npm test" or "• Called agent-007-board.list_jobs(…)". Only the
 // tool's name is looked up; the rest of the line is never shown (a file name
-// only when it is one of Billion's notes). Prose ("⏺ I'll check…") and any
+// only when it is one of Agent007's notes). Prose ("⏺ I'll check…") and any
 // tool not in TOOL_STEPS give null.
 export function toolStep(line) {
   const claude = String(line).match(/^\s*⏺\s+(?:[\w.-]+\s-\s)?([A-Za-z][\w.-]*)(?:\s*\(MCP\))?\((.*)$/);
@@ -111,14 +111,14 @@ const MAX_SEEN = 500;
 const ANCHOR = '[Owner via';
 export const STEP_TICK_MS = 2000;
 
-// While Billion works on the owner's oldest waiting message (given to it, not
+// While Agent007 works on the owner's oldest waiting message (given to it, not
 // still queued), each tool call new on its screen becomes a step of that
 // message. On the first look at a message, only the lines after its own
 // "[Owner via …]" are new; lines above it belong to the turn before.
 export function noteScreenSteps(now = Date.now()) {
   const { billion } = facts() || {};
-  // At its prompt Billion makes no steps, so chat.json is not even read. A
-  // Billion with hooks (Claude Code, a Codex new enough) reports its steps
+  // At its prompt Agent007 makes no steps, so chat.json is not even read. A
+  // Agent007 with hooks (Claude Code, a Codex new enough) reports its steps
   // through them instead.
   if (!billion || billion.exited || billion.state !== 'WORKING' || reportsTurns(billion)) return [];
   const first = pendingOwnerMessages()[0];
@@ -148,7 +148,7 @@ export function noteScreenSteps(now = Date.now()) {
 // A reply_to that names no waiting message binds to nothing (a follow-up to a
 // turn already answered must not become the next turn's spoken answer). With
 // no reply_to, the oldest waiting typed or Telegram message, else nothing: a
-// Talk to Billion turn (an app voice turn) is answered only by a reply_to that
+// Talk to Agent007 turn (an app voice turn) is answered only by a reply_to that
 // names it, so an unrelated status note never takes its place. A Telegram voice
 // note has no #id to name, so it is answered like a typed message. { id, missed }.
 export const SHORT_ID_CHARS = 8;
@@ -165,13 +165,13 @@ export function billionReplied(replyTo) {
   return { id, missed: false };
 }
 
-// What the line says while Billion waits on a question in its terminal
+// What the line says while Agent007 waits on a question in its terminal
 // (Claude Code's Notification hook, server/asks.js).
 export const STUCK_PREFIX = 'Stuck on a question in its terminal';
 export const stuckText = (q) => cutLine(redact(`${STUCK_PREFIX}: ${q.message}`));
 
-// A question Billion waits on, else set_status's line, or the newest step of
-// the turn Billion is in (its hooks) when that came later: whichever Billion
+// A question Agent007 waits on, else set_status's line, or the newest step of
+// the turn Agent007 is in (its hooks) when that came later: whichever Agent007
 // did last.
 function statusText(now) {
   const own = said && now - said.at < STATUS_TTL_MS ? said : null;

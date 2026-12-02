@@ -341,7 +341,7 @@ function noteFailure(dir, error, now) {
   return { error };
 }
 
-// The server's check before it stops Billion for a switch: preflight, with
+// The server's check before it stops Agent007 for a switch: preflight, with
 // the same disarm on failure that migrate applies.
 export async function checkSwitch(folderInput, deps = {}) {
   const { dir = CONFIG_DIR, now = () => new Date(), log = console.log } = deps;
@@ -385,7 +385,7 @@ async function migrateNow(folderInput, deps) {
   const { home = homedir(), env = process.env, platform = process.platform, run = runCommand, dir = CONFIG_DIR, now = () => new Date(), log = console.log, wait } = deps;
   const fail = (error) => { logSafe(log, `Claude account: switch not started: ${error}`); return noteFailure(dir, error, now); };
   // Checked again here on purpose: the server ran checkSwitch before it
-  // stopped Billion, and Billion's own shutdown writes land in between.
+  // stopped Agent007, and Agent007's own shutdown writes land in between.
   const pre = await preflight(folderInput, { home, env, platform, run });
   if (pre.error) return fail(pre.error);
   const { current, next, newEmail, oldEmail, folder } = pre;
@@ -517,7 +517,7 @@ export function setup(folderInput, deps = {}) {
   }, deps);
 }
 
-// Arm (switch at the next hard usage limit on Billion's screen) or disarm.
+// Arm (switch at the next hard usage limit on Agent007's screen) or disarm.
 export function setArmed(on, { dir = CONFIG_DIR } = {}) {
   const state = loadState(dir);
   if (on && state.status !== 'ready' && state.status !== 'armed') return { error: 'Set the new account\'s folder up first.' };

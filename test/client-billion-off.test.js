@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Billion off (BILLION=0): no Billion tab, and anything that routes to the chat
+// Agent007 off (AGENT007=0): no Agent007 tab, and anything that routes to the chat
 // lands on the Jobs board instead.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -21,14 +21,14 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('Billion off', () => {
-  it('draws the Billion tab with Billion on', () => {
+describe('Agent007 off', () => {
+  it('draws the Agent007 tab with Agent007 on', () => {
     setBillionEnabled(true);
     updateTabs();
     expect(document.querySelector('.waiting-tab')).not.toBeNull();
   });
 
-  it('draws no Billion tab, and showWaiting opens Jobs instead', () => {
+  it('draws no Agent007 tab, and showWaiting opens Jobs instead', () => {
     setBillionEnabled(false);
     expect(billionOff()).toBe(true);
     updateTabs();

@@ -1,7 +1,7 @@
 // Scheduled one-time jobs: `run_at` (and `once` with a schedule, for old
 // callers) makes one card with a start time; the dispatcher waits for it; a
 // server start converts pending once schedules; the restart sweep of spent
-// one-date schedules; archiving by hand (the owner's Archive, Billion's
+// one-date schedules; archiving by hand (the owner's Archive, Agent007's
 // close_job on a To do card is in billion-board-tools.test.js).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'fs';

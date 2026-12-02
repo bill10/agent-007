@@ -24,7 +24,7 @@ superlatives. The hook above already fits that shape.
   say so if you link it)
 - Built by agents, with the counts and how to reproduce them: [docs/BUILT-BY-AGENTS.md](../BUILT-BY-AGENTS.md)
 - Remote access over Tailscale: [docs/REMOTE.md](../REMOTE.md)
-- How Billion works, its charter and its rules: [docs/BILLION.md](../BILLION.md)
+- How Agent007 works, its charter and its rules: [docs/AGENT007.md](../AGENT007.md)
 - npm: `@bill10/agent-007`
 
 ## Install
@@ -36,7 +36,7 @@ agent007 install               # run as a service (LaunchAgent / systemd --user)
 agent007 install --remote      # reach it from your phone over Tailscale
 ```
 
-Needs Node.js 20.12+, Git, and Claude Code (logged in) for Billion. Cards that
+Needs Node.js 20.12+, Git, and Claude Code (logged in) for Agent007. Cards that
 end in a PR also need `gh` signed in (gstack's ship skill is optional).
 `agent007 doctor` checks all of it.
 
@@ -48,15 +48,15 @@ end in a PR also need `gh` signed in (gstack's ship skill is optional).
   Codex worker in a real terminal you can open and type into, and ends as a pull
   request (or a summary, for work that isn't code). Cards run now, at a time, or
   on a cron schedule, and pick their model.
-- One manager agent, Billion. You give it a goal; it posts cards, reads the
+- One manager agent, Agent007. You give it a goal; it posts cards, reads the
   diffs, waits for CI, merges or sends work back, and asks you about money,
   access, deploys, payments, security, secrets or anything irreversible. Its questions come in a briefing
   twice a day (08:30 and 15:30), or on Telegram.
-- Talk to Billion: a hands-free voice conversation in the Billion tab, from a
-  phone browser over Tailscale. Billion speaks short progress updates while it
+- Talk to Agent007: a hands-free voice conversation in the Agent007 tab, from a
+  phone browser over Tailscale. Agent007 speaks short progress updates while it
   works. Audio is transcribed on your machine by whisper.cpp and spoken by `say`
   where available. It is a web page, not a phone number.
-- Runs locally. Billion's plan and memory live in a git repo, so it picks up
+- Runs locally. Agent007's plan and memory live in a git repo, so it picks up
   after a restart. Settings has an Update button.
 - Free, MIT, no paid tier, no account, no telemetry server of its own.
 
@@ -69,7 +69,7 @@ end in a PR also need `gh` signed in (gstack's ship skill is optional).
    office so you can see at a glance who needs you.
 3. Added a job board, so agents pick up work instead of being started one by
    one.
-4. Added Billion, so the owner stopped posting cards too and only answered
+4. Added Agent007, so the owner stopped posting cards too and only answered
    questions.
 5. Then made it reachable from a phone, and made it talk: you can ask for a
    change on a walk and hear when it merged.
@@ -83,7 +83,7 @@ end in a PR also need `gh` signed in (gstack's ship skill is optional).
 - macOS and Linux get the service install. Windows runs it in a terminal (CI
   tests it), with no service yet.
 - You need your own Claude Code and/or Codex subscription. Agent 007 is free,
-  the agents' usage is not: workers and Billion draw on your plan's limits like
+  the agents' usage is not: workers and Agent007 draw on your plan's limits like
   any session you start.
 - Early. Version 0.54, changing daily, mostly used so far by its maintainer.
 - One maintainer.
@@ -93,8 +93,8 @@ end in a PR also need `gh` signed in (gstack's ship skill is optional).
   agent-007 ones can.
 - The board-worker counts are a floor from a branch-name rule, not a log. The
   page says how the rule works.
-- Billion's reviews don't show on GitHub (it reviews in its own session, and
-  merges under the owner's account), so "Billion reviewed N PRs" is not a
+- Agent007's reviews don't show on GitHub (it reviews in its own session, and
+  merges under the owner's account), so "Agent007 reviewed N PRs" is not a
   number we can give.
 
 ## Likely questions, with the facts for an answer
@@ -121,21 +121,21 @@ Conductor before this.
 
 **What does it cost?**
 Nothing for Agent 007. Usage comes out of your Claude Code / Codex plans. When a
-plan hits its limit, cards on that model wait for the reset; Billion warns as it
+plan hits its limit, cards on that model wait for the reset; Agent007 warns as it
 nears its own limit and can hand over between Claude Code and Codex, or rotate
 across Claude accounts you select.
 
 **Isn't letting agents merge their own code dangerous?**
 The rules, as built:
-- Workers never merge their own PRs. Only Billion merges, after reading the
+- Workers never merge their own PRs. Only Agent007 merges, after reading the
   diff and waiting for CI, or it sends the card back.
-- Billion asks you first about anything that spends money, needs your
+- Agent007 asks you first about anything that spends money, needs your
   credentials, can't be undone, or touches payments, security or secrets.
-- Before each merge Billion checks whether it would trigger a deploy (a GitHub
+- Before each merge Agent007 checks whether it would trigger a deploy (a GitHub
   Actions workflow on the base branch that deploys or publishes) and asks you
   if so. You can tell it to always ask, ask only for production, or never.
-- Workers on Billion's cards ask Billion for permissions before they ask you.
-- Workers don't inherit Billion's Telegram token; each worker gets the GitHub
+- Workers on Agent007's cards ask Agent007 for permissions before they ask you.
+- Workers don't inherit Agent007's Telegram token; each worker gets the GitHub
   token of the account that owns its repo.
 What it doesn't protect against: a worker runs with the permission mode you
 pick (up to `bypassPermissions`), on your machine, as you. Branch protection

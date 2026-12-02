@@ -1,4 +1,4 @@
-// merge_check: does merging this pull request deploy something? Billion merges
+// merge_check: does merging this pull request deploy something? Agent007 merges
 // with `gh pr merge` from its own terminal and treats a merge as reversible,
 // which a revert is — but a deploy the merge set off is not (issue #192). So
 // before each merge it asks this, and asks the owner when the answer says to.

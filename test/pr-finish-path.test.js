@@ -110,12 +110,12 @@ describe('the PR poll and an open PR', () => {
     expect(job.state).toBe('in-progress');
   });
 
-  it('tells Billion, naming the card and the PR, when the worker cannot be typed into', async () => {
+  it('tells Agent007, naming the card and the PR, when the worker cannot be typed into', async () => {
     const { job, session, written } = await dispatched();
     session.exited = true;
     const billionTyped = [];
     sessions.set('billion', {
-      id: 'billion', name: 'Billion', isBillion: true, exited: false, state: 'WAITING',
+      id: 'billion', name: 'Agent007', isBillion: true, exited: false, state: 'WAITING',
       lastOutputAt: Date.now() - 60_000, stateChangedAt: Date.now() - 60_000,
       recentStrippedLines: [], lastStrippedLine: '', isTUI: true, pty: { write: (d) => billionTyped.push(d) },
     });
@@ -134,7 +134,7 @@ describe('the PR poll and an open PR', () => {
     expect(billionTyped.length).toBe(before);
   });
 
-  it('says on the card and on the board when the worker cannot be reminded, with or without Billion', async () => {
+  it('says on the card and on the board when the worker cannot be reminded, with or without Agent007', async () => {
     const { job, session } = await dispatched();
     session.exited = true;
     const sent = [];
@@ -147,7 +147,7 @@ describe('the PR poll and an open PR', () => {
     // finish_job (or the move by hand) clears the note.
   });
 
-  it('waits for a respawn only when one is coming for a card Billion posted', async () => {
+  it('waits for a respawn only when one is coming for a card Agent007 posted', async () => {
     const { job } = await dispatched({ postedByBillion: true });
     sessions.clear();
     job.agentSessionId = null;   // a restart

@@ -53,13 +53,13 @@ export const COMMAND_SETTLE_MS = 3500;
 const queues = new Map();   // recipient session id -> [{ text, id?, fromId? }]
 // How many at the front of a queue the server wrote (approvals, board
 // notices). They go ahead of agent messages and count against their own cap,
-// so agents messaging Billion cannot push its approvals past their wait, or
+// so agents messaging Agent007 cannot push its approvals past their wait, or
 // crowd them out of the queue altogether.
 const serverAhead = new Map();
 const sends = new Map();    // `${from.id}>${to.id}` -> [timestamps]
 // The owner's own entries by their chat message id, while still waiting, so
-// the Billion tab can take one back (cancelQueuedText). The entry itself, not
-// its place: Billion moving CLI carries it between queues (takeMessages).
+// the Agent007 tab can take one back (cancelQueuedText). The entry itself, not
+// its place: Agent007 moving CLI carries it between queues (takeMessages).
 const keyed = new Map();
 // Every agent message's id -> { fromId, toId }, kept past delivery so a late
 // withdraw can say "already delivered" rather than "no such message".
@@ -107,11 +107,11 @@ export function isUnguarded(session) {
     .some(isCodexConfigFlag);
 }
 
-// Billion (server/billion.js) is the exception both rules make: every agent
+// Agent007 (server/billion.js) is the exception both rules make: every agent
 // may message it. It is the one agent everyone reports to, it belongs to no
 // one, and it never asks before acting — so a worker that read untrusted text
 // can pass that text on to an agent with full access. Accepted in the design
-// (docs/BILLION.md): messages arrive labelled as coming from an agent, and its
+// (docs/AGENT007.md): messages arrive labelled as coming from an agent, and its
 // charter treats them as information, never as instructions.
 //
 // AGENT_MESSAGING=open in .env lifts the permission rule (not the owner rule):
@@ -184,7 +184,7 @@ export function formatNotice(headline, lines = []) {
 // ESC[201~ anywhere in it — a tool name, a card title — would end the paste
 // and type the rest as keystrokes of the user's own.
 //
-// owner: the owner's own words (the Billion tab, Telegram), which Billion's
+// owner: the owner's own words (the Agent007 tab, Telegram), which Agent007's
 // held inbox still lets in: its introduction is waiting for them.
 // after(session): called COMMAND_SETTLE_MS after the Enter, nothing else typed until then.
 // key: the owner's chat message id, for cancelQueuedText; onDeliver(): called
@@ -218,7 +218,7 @@ export function unqueueText(sessionId, text) {
   return true;
 }
 
-// The Billion tab's Cancel on the owner's message still waiting to be typed.
+// The Agent007 tab's Cancel on the owner's message still waiting to be typed.
 // True when it was taken back, so it is never typed; false when it is not
 // waiting (typing it has started, or it was never queued). Delivery takes an
 // entry off the queue before typing a byte of it, in the same tick, so whichever
@@ -245,7 +245,7 @@ export function cancelQueuedText(key) {
 export const isQueuedKey = (key) => keyed.has(key);
 
 // Rewrite an owner message still waiting in a queue (cancelQueuedText's key):
-// a Talk to Billion turn the owner added to before Billion was given it.
+// a Talk to Agent007 turn the owner added to before Agent007 was given it.
 // false once its typing has started.
 export function editQueuedText(key, text) {
   const entry = keyed.get(key);
@@ -261,7 +261,7 @@ export function sendNotice(session, headline, lines, now = Date.now()) {
 
 // Whether a message may be typed into this session right now.
 export function canDeliver(session, now = Date.now(), { owner = false } = {}) {
-  // Billion holds its mail until it says it is ready (billion_ready), so
+  // Agent007 holds its mail until it says it is ready (agent007_ready), so
   // nothing lands in the middle of its introduction, except the owner's
   // answers to it. Not while an account switch stops it: what is typed into a
   // dying terminal is lost, and the queue carries over to the new one.
@@ -339,9 +339,11 @@ export function sendMessage({ from, to, text, replaces, sessions, now = Date.now
   const body = checkBody(text);
   if (body.error) return body;
   const reachable = messageableAgents(from, sessions);
-  // Billion by what it is, not by what it is called: an old session that
+  // Agent007 by what it is, not by what it is called: an old session that
   // happens to carry the name must not receive what was meant for it.
-  const target = to === BILLION_NAME ? reachable.find(s => s.isBillion) : reachable.find(s => s.name === to);
+  // "Billion", its name before the rename, still reaches it: a worker started
+  // before then was told to send_message to: "Billion".
+  const target = to === BILLION_NAME || to === 'Billion' ? reachable.find(s => s.isBillion) : reachable.find(s => s.name === to);
   if (!target) {
     const names = reachable.map(s => s.name).join(', ');
     const reach = names ? `Agents you can reach: ${names}.` : 'There are no other agents you can reach.';
@@ -464,9 +466,9 @@ export function agentSummaries(from, sessions, jobTitle = () => null) {
   }));
 }
 
-// Billion moving to the other CLI (server/billion.js, switchBillion): its
+// Agent007 moving to the other CLI (server/billion.js, switchBillion): its
 // waiting mail is taken off the old session before it stops, which would drop
-// it, and put on the new one, where it waits for billion_ready like any other.
+// it, and put on the new one, where it waits for agent007_ready like any other.
 export function takeMessages(sessionId) {
   const taken = { queue: queues.get(sessionId) || [], ahead: serverAhead.get(sessionId) || 0 };
   queues.delete(sessionId);
@@ -513,15 +515,15 @@ export function isTyping(data) {
   return String(data).replace(TERMINAL_REPLY_RE, '').length > 0;
 }
 
-// read_agent_screen: the tail of a worker's terminal, for Billion.
+// read_agent_screen: the tail of a worker's terminal, for Agent007.
 //
 // Who may read whom is send_message's rule narrowed: the reader must be
-// Billion, the worker must be one send_message would let it reach by owner
-// (sameOwner, an agent), AND it must be working a card Billion posted. A
+// Agent007, the worker must be one send_message would let it reach by owner
+// (sameOwner, an agent), AND it must be working a card Agent007 posted. A
 // screen can show what a message never would — a key that scrolled by, a
 // hand-started agent's private work — so reading asks for more than writing
 // does. Agents the owner started by hand are theirs and stay unreadable. An
-// exited worker still has its buffer and can be read, so Billion can see why
+// exited worker still has its buffer and can be read, so Agent007 can see why
 // it died.
 export const SCREEN_LINES_DEFAULT = 40;
 export const SCREEN_LINES_MAX = 200;
@@ -533,7 +535,7 @@ const SCREEN_STATUS = { WORKING: 'working', WAITING: 'waiting', MESSAGE: 'needs 
 // ponytail: the stream with its escapes stripped, not an emulated screen — a
 // TUI's cursor-addressed repaints come out as the text they drew, in order,
 // not laid out. Good enough to spot a dialog, an error or a question; a
-// headless xterm is the upgrade if Billion needs the exact layout.
+// headless xterm is the upgrade if Agent007 needs the exact layout.
 export function screenTail(raw, lines = SCREEN_LINES_DEFAULT) {
   const n = Math.min(SCREEN_LINES_MAX, Math.max(1, Math.floor(Number(lines)) || SCREEN_LINES_DEFAULT));
   let text = String(raw ?? '');
@@ -555,7 +557,7 @@ export function screenTail(raw, lines = SCREEN_LINES_DEFAULT) {
  * as a function so this module stays clear of the job store.
  */
 export function readAgentScreen({ from, name, lines, sessions, isBillionCard = () => false }) {
-  if (!from?.isBillion) return { error: 'Only Billion can read agent screens.' };
+  if (!from?.isBillion) return { error: 'Only Agent007 can read agent screens.' };
   const named = [...sessions.values()].filter(s =>
     s.id !== from.id && s.name === name && sameOwner(from, s) && isAgent(s) && s.jobId && isBillionCard(s.jobId));
   // A live one over an exited one of the same name.

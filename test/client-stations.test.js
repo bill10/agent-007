@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The tab row as stations (public/modules/stations.js + terminal.js
-// updateTabs): each agent at its desk in the office's own art, Billion first,
+// updateTabs): each agent at its desk in the office's own art, Agent007 first,
 // Jobs second, then the agents; close and rename in a right-click menu.
 import { existsSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -103,7 +103,7 @@ describe('status to pose', () => {
       .toEqual(['Working', 'Needs you', 'Ready for you', 'Idle', 'Ended']);
   });
 
-  it("draws Billion asking while it has open questions, else its session's state", () => {
+  it("draws Agent007 asking while it has open questions, else its session's state", () => {
     expect(mainStationState({ state: 'WORKING' }, 2)).toBe('MESSAGE');
     expect(mainStationState({ state: 'WORKING' }, 0)).toBe('WORKING');
     expect(mainStationState(undefined, 0)).toBe('DISCONNECTED');
@@ -134,13 +134,13 @@ describe('tab order', () => {
     expect(stationOrder(entries(['w1'], ['w2']))).toEqual([{ kind: 'main' }, { kind: 'jobs' }, { kind: 'agent', id: 'w1' }, { kind: 'agent', id: 'w2' }]);
   });
 
-  it("leaves Billion's own terminal out until it is opened, then puts it first among the agents", () => {
+  it("leaves Agent007's own terminal out until it is opened, then puts it first among the agents", () => {
     const list = entries(['w1'], ['b1', { isBillion: true }]);
     expect(stationOrder(list).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1']);
     expect(stationOrder(list, { billionTabOpen: true }).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'b1', 'w1']);
   });
 
-  it('starts with Jobs when Billion is off', () => {
+  it('starts with Jobs when Agent007 is off', () => {
     expect(stationOrder(entries(['w1']), { billionOff: true }).map(e => e.id || e.kind)).toEqual(['jobs', 'w1']);
   });
 });
@@ -177,7 +177,7 @@ describe('the station row', () => {
   });
 
   it('draws every tab as a station with its name under the art', () => {
-    expect(names()).toEqual(['Billion', 'Jobs', 'Viper', 'Raven']);
+    expect(names()).toEqual(['Agent007', 'Jobs', 'Viper', 'Raven']);
     for (const s of document.querySelectorAll('.station')) {
       expect(s.querySelector('.station-art canvas')).not.toBeNull();
       expect(s.getAttribute('role')).toBe('tab');
@@ -201,7 +201,7 @@ describe('the station row', () => {
     expect(document.querySelector('.station-jobs').title).toBe('Jobs · 1 in progress');
   });
 
-  it('opens a menu with Rename and Close on an agent tab, and none on Billion or Jobs', () => {
+  it('opens a menu with Rename and Close on an agent tab, and none on Agent007 or Jobs', () => {
     rightClick(document.querySelector('.station-main'));
     rightClick(document.querySelector('.station-jobs'));
     expect(menu().hidden).toBe(true);
@@ -224,7 +224,7 @@ describe('the station row', () => {
     rightClick(tab('w1'));
     menu().querySelector('[data-act="close"]').click();
     expect(send).toHaveBeenCalledWith({ type: 'kill', sessionId: 'w1' });
-    expect(names()).toEqual(['Billion', 'Jobs', 'Raven']);
+    expect(names()).toEqual(['Agent007', 'Jobs', 'Raven']);
   });
 
   it('opens the menu on a long press with a finger', () => {
@@ -251,7 +251,7 @@ describe('the station row', () => {
     setActiveSession('w1');
     updateTabs();
     expect([...document.querySelectorAll('.station .close-btn')].map(b => b.closest('.station').dataset.sessionId)).toEqual(['w1']);
-    // Billion and Jobs never close.
+    // Agent007 and Jobs never close.
     setBoardActive(true);
     updateTabs();
     expect(document.querySelectorAll('.station .close-btn').length).toBe(0);

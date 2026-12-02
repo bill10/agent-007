@@ -1,6 +1,6 @@
-// Billion's board tools (docs/BILLION.md, part 3): add_repo and close_job
+// Agent007's board tools (docs/AGENT007.md, part 3): add_repo and close_job
 // (a Review card's verdict, or a To do card archived),
-// through the real /mcp route, so the "Billion only" checks are the ones that
+// through the real /mcp route, so the "Agent007 only" checks are the ones that
 // run in production.
 
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
@@ -68,7 +68,7 @@ function reviewCard(fields = {}) {
 }
 
 describe('add_repo', () => {
-  it('puts a repository on the board for Billion', async () => {
+  it('puts a repository on the board for Agent007', async () => {
     const r = await call('add_repo', { path: NEW_REPO });
     expect(r.isError).toBe(false);
     expect(config.repos.map(repo => repo.path)).toContain(realpathSync(NEW_REPO));
@@ -100,7 +100,7 @@ describe('close_job', () => {
     const r = await call('close_job', { id: job.id, accept: false, note: 'Include annual plans.' });
     expect(r.text).toMatch(/back in To do/);
     expect(job.state).toBe('todo');
-    expect(job.detail).toBe('Find what competitors charge.\n\nSent back by Billion: Include annual plans.');
+    expect(job.detail).toBe('Find what competitors charge.\n\nSent back by Agent007: Include annual plans.');
     expect(job.resultSummary).toBeNull();
     expect(killed).toEqual(['s-worker']);
   });
@@ -119,7 +119,7 @@ describe('close_job', () => {
     expect(killed).toEqual([]);
   });
 
-  it('closes only Billion\'s own cards, and only from Review', async () => {
+  it('closes only Agent007\'s own cards, and only from Review', async () => {
     const theirs = reviewCard({ postedByAgent: 'Viper', postedByBillion: false });
     expect((await call('close_job', { id: theirs.id, accept: true })).text).toMatch(/not posted by you/);
     const running = reviewCard();
@@ -138,7 +138,7 @@ describe('close_job', () => {
 describe('close_job on a To do card', () => {
   const todoCard = (fields = {}) => addJob({ title: 'Oct 1, 10:30 am: check in', repoPath: REPO, schedule: '30 10 1 10 *', postedByAgent: BILLION_NAME, postedByBillion: true, ...fields }, () => {}).job;
 
-  it('archives one of Billion\'s To do cards without running it, with the note as its reason', async () => {
+  it('archives one of Agent007\'s To do cards without running it, with the note as its reason', async () => {
     const job = todoCard();
     const r = await call('close_job', { id: job.id, accept: true, note: 'Done by hand already.' });
     expect(r.isError).toBe(false);
@@ -159,13 +159,13 @@ describe('close_job on a To do card', () => {
   });
 });
 
-describe('Billion\'s tool list', () => {
-  it('has close_job and merge_job, and no retire_job: 26 tools', async () => {
+describe('Agent007\'s tool list', () => {
+  it('has close_job and merge_job, and no retire_job: 27 tools (billion_ready, the old name of agent007_ready, among them)', async () => {
     const { toolsFor } = await import('../server/mcp.js');
     const names = toolsFor({ isBillion: true }).map(t => t.name);
     expect(names).toContain('close_job');
     expect(names).toContain('merge_job');
     expect(names).not.toContain('retire_job');
-    expect(names).toHaveLength(26);
+    expect(names).toHaveLength(27);
   });
 });

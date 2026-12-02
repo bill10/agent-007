@@ -11,7 +11,7 @@ import { codenamePool, nextSessionId, CONFIG_DIR } from '../server/state.js';
 import { BILLION_NAME } from '../server/billion.js';
 import { hashToken } from '../server/auth.js';
 
-// A stand-in for Billion that runs anywhere: the real one would start Claude
+// A stand-in for Agent007 that runs anywhere: the real one would start Claude
 // Code. What is under test is how the server treats a session marked isBillion.
 const idle = `"${process.execPath}" -e "setInterval(() => {}, 1000)"`;
 function spawn({ isBillion = false, name }) {
@@ -59,9 +59,9 @@ afterAll(async () => {
   await new Promise(r => server.close(r));
 });
 
-describe('Billion on the server', () => {
-  it('tells a new window it runs Billion, and replays Billion first', async () => {
-    const other = spawn({ name: 'Viper' });          // older than Billion
+describe('Agent007 on the server', () => {
+  it('tells a new window it runs Agent007, and replays Agent007 first', async () => {
+    const other = spawn({ name: 'Viper' });          // older than Agent007
     const billion = spawn({ isBillion: true, name: BILLION_NAME });
     const { ws, seen } = await connect();
     const welcome = await waitFor(seen, m => m.type === 'welcome');
@@ -76,7 +76,7 @@ describe('Billion on the server', () => {
     await killSession(billion.id);
   });
 
-  it('refuses to rename Billion', async () => {
+  it('refuses to rename Agent007', async () => {
     const billion = spawn({ isBillion: true, name: BILLION_NAME });
     const { ws, seen } = await connect();
     ws.send(JSON.stringify({ type: 'rename-session', sessionId: billion.id, name: 'Bob' }));
@@ -87,7 +87,7 @@ describe('Billion on the server', () => {
     await killSession(billion.id);
   });
 
-  it('keeps the name reserved after Billion is closed', async () => {
+  it('keeps the name reserved after Agent007 is closed', async () => {
     const billion = spawn({ isBillion: true, name: BILLION_NAME });
     await killSession(billion.id);
     expect(sessions.has(billion.id)).toBe(false);
@@ -145,7 +145,7 @@ describe('the Claude account switch over the socket', () => {
     ws.close();
   });
 
-  it('a switch that fails before the swap reaches the owner as a notification, with no Billion to restart', async () => {
+  it('a switch that fails before the swap reaches the owner as a notification, with no Agent007 to restart', async () => {
     const cfg = process.env.AGENT007_CONFIG_DIR;
     // A folder that exists but never logged in: preflight fails before any `security` or `claude` call.
     const folder = mkdtempSync(join(tmpdir(), 'acct-empty-'));
@@ -202,8 +202,8 @@ describe('the Claude account switch over the socket', () => {
   });
 });
 
-// The Billion tab's text box over the socket (server/ws.js 'chat-send').
-describe('the Billion tab over the socket', () => {
+// The Agent007 tab's text box over the socket (server/ws.js 'chat-send').
+describe('the Agent007 tab over the socket', () => {
   const browser = () => ({ headers: { origin: `http://127.0.0.1:${new URL(wsUrl).port}` } });
   const say = async ({ ws, seen }, text) => {
     const nonce = `n${Math.random()}`;
@@ -211,7 +211,7 @@ describe('the Billion tab over the socket', () => {
     return waitFor(seen, m => m.type === 'chat-sent' && m.nonce === nonce);
   };
 
-  it('sends the thread on connect, and a browser\'s message is taken for Billion and shown to every window', async () => {
+  it('sends the thread on connect, and a browser\'s message is taken for Agent007 and shown to every window', async () => {
     const billion = spawn({ isBillion: true, name: BILLION_NAME });
     const other = await connect(browser());
     const owner = await connect(browser());
@@ -258,7 +258,7 @@ describe('the Billion tab over the socket', () => {
     const owner = await connect(browser());
     try {
       expect((await say(plain, 'hi')).error).toMatch(/browser only/);
-      broadcast({ type: 'chat-message', message: { id: 'x', from: 'billion', text: 'private' } });
+      broadcast({ type: 'chat-message', message: { id: 'x', from: 'agent007', text: 'private' } });
       expect(await waitFor(owner.seen, m => m.type === 'chat-message' && m.message.id === 'x')).toBeTruthy();
       await new Promise(r => setTimeout(r, 100));
       expect(plain.seen.filter(m => m.type === 'chat-list' || m.type === 'chat-message')).toEqual([]);

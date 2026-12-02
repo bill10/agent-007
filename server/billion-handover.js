@@ -1,14 +1,14 @@
-// HANDOVER.md: what Billion was saying when it moved from one CLI to the
-// other (docs/BILLION.md, "Claude Code or Codex").
+// HANDOVER.md: what Agent007 was saying when it moved from one CLI to the
+// other (docs/AGENT007.md, "Claude Code or Codex").
 //
 // Neither CLI can read the other's conversation, so at a switch the server
-// copies the end of the old one into Billion's folder as plain text, read off
+// copies the end of the old one into Agent007's folder as plain text, read off
 // the transcript the old CLI left behind. No model: the last messages as they
 // were, not a summary. STATE.md stays the plan; this is only the thread.
 //
 // Not committed (server/billion.js keeps it out of git): it is the raw
 // conversation, which can hold whatever the owner typed, and it is replaced
-// at every switch, so in Billion's history it would be noise.
+// at every switch, so in Agent007's history it would be noise.
 
 import { openSync, readSync, fstatSync, closeSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -24,7 +24,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;
 
 export const CLI_NAMES = { claude: 'Claude Code', codex: 'Codex' };
 
-// Text the CLI typed into the conversation itself, not the owner or Billion:
+// Text the CLI typed into the conversation itself, not the owner or Agent007:
 // Codex's AGENTS.md and environment blocks, Claude Code's command echoes and
 // reminders. All of them start with a tag or AGENTS.md's heading.
 const CLI_TEXT = /^\s*(<[A-Za-z][\w-]*[\s>]|# AGENTS\.md instructions)/;
@@ -96,10 +96,10 @@ export function transcriptMessages(agent, text, limit = HANDOVER_MESSAGES) {
   return kept;
 }
 
-export function handoverText({ from, to, file, messages, now = new Date() }) {
-  const move = to && to !== from
-    ? `when Billion moved from ${CLI_NAMES[from]} to ${CLI_NAMES[to]}`
-    : `on request, from Billion's ${CLI_NAMES[from]} conversation`;
+export function handoverText({ from, to, file, messages, now = new Date(), reason }) {
+  const move = reason || (to && to !== from
+    ? `when Agent007 moved from ${CLI_NAMES[from]} to ${CLI_NAMES[to]}`
+    : `on request, from Agent007's ${CLI_NAMES[from]} conversation`);
   const head = [
     '# Handover',
     '',
@@ -115,17 +115,18 @@ export function handoverText({ from, to, file, messages, now = new Date() }) {
     '',
   ];
   if (!file) return [...head, `No ${CLI_NAMES[from]} conversation was found for this folder, so there is nothing to hand over beyond STATE.md.`, ''].join('\n');
-  const who = { user: 'Typed in (the owner, or mail from the board and agents)', assistant: 'Billion', tool: 'Tool activity' };
+  const who = { user: 'Typed in (the owner, or mail from the board and agents)', assistant: 'Agent007', tool: 'Tool activity' };
   const body = messages.flatMap(m => [`### ${who[m.role]}`, '', ...m.text.split('\n').map(l => `> ${l}`.trimEnd()), '']);
   return [...head, `From \`${file}\`.`, '', `## The last ${messages.length} messages`, '', ...body].join('\n');
 }
 
-// Writes BILLION_DIR/HANDOVER.md from `from`'s newest conversation in `dir`.
+// Writes HANDOVER.md in the agent's folder from `from`'s newest conversation in `dir`.
 // `homes` is for tests, which must not read the developer's own transcripts.
-export function writeHandover(dir, { from, to, homes, now } = {}) {
+// `reason` replaces the line's "when ..." (the rename's folder move says why).
+export function writeHandover(dir, { from, to, homes, now, reason } = {}) {
   const file = newestTranscriptFile(from, dir, homes);
   const messages = file ? transcriptMessages(from, readTail(file)) : [];
   const path = join(dir, HANDOVER_FILE);
-  writeFileSync(path, handoverText({ from, to, file, messages, now }), { mode: 0o600 });
+  writeFileSync(path, handoverText({ from, to, file, messages, now, reason }), { mode: 0o600 });
   return { path, messages: messages.length };
 }

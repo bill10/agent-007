@@ -17,16 +17,16 @@ const log = (dir) => execFileSync('git', ['log', '--format=%s'], { cwd: dir }).t
 describe('billionEnabled', () => {
   it('is on unless turned off', () => {
     expect(billionEnabled({})).toBe(true);
-    expect(billionEnabled({ BILLION: '1' })).toBe(true);
-    expect(billionEnabled({ BILLION: 'yes' })).toBe(true);
-    for (const off of ['0', 'false', 'OFF', ' no ']) expect(billionEnabled({ BILLION: off })).toBe(false);
+    expect(billionEnabled({ AGENT007: '1' })).toBe(true);
+    expect(billionEnabled({ AGENT007: 'yes' })).toBe(true);
+    for (const off of ['0', 'false', 'OFF', ' no ']) expect(billionEnabled({ AGENT007: off })).toBe(false);
   });
 });
 
 describe('billionDir', () => {
-  it('lives under the config dir unless BILLION_DIR says otherwise', () => {
-    expect(billionDir({})).toBe(join(CONFIG_DIR, 'billion'));
-    expect(billionDir({ BILLION_DIR: '/tmp/somewhere/b' })).toMatch(/somewhere[\\/]b$/);
+  it('lives under the config dir unless AGENT007_DIR says otherwise', () => {
+    expect(billionDir({})).toBe(join(CONFIG_DIR, 'agent007'));
+    expect(billionDir({ AGENT007_DIR: '/tmp/somewhere/b' })).toMatch(/somewhere[\\/]b$/);
   });
 });
 
@@ -36,13 +36,13 @@ describe('ensureBillionRepo', () => {
     expect(ensureBillionRepo(dir)).toEqual({ created: true });
     // Exactly these names: listed rather than probed, since macOS matches
     // charter.md to CHARTER.md. The template names must not come along.
-    expect(readdirSync(dir).filter(f => f !== '.git').sort()).toEqual(['.billion', '.gitignore', 'CHARTER.md', 'CLAUDE.md', 'COMPANY.md', 'STATE.md']);
-    expect(readFileSync(join(dir, 'CHARTER.md'), 'utf8')).toMatch(/You are \*\*Billion\*\*/);
+    expect(readdirSync(dir).filter(f => f !== '.git').sort()).toEqual(['.agent007', '.gitignore', 'CHARTER.md', 'CLAUDE.md', 'COMPANY.md', 'STATE.md']);
+    expect(readFileSync(join(dir, 'CHARTER.md'), 'utf8')).toMatch(/You are \*\*Agent007\*\*/);
     // CLAUDE.md is the owner's, and pulls the charter in.
     expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toMatch(/^@CHARTER\.md$/m);
     expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toMatch(/## Owner's rules/);
     expect(readFileSync(join(dir, 'STATE.md'), 'utf8')).toMatch(/^Status: not started$/m);
-    expect(log(dir)).toEqual(['Billion: first run']);
+    expect(log(dir)).toEqual(['Agent007: first run']);
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: dir }).toString()).toBe('');
   });
 
@@ -52,7 +52,7 @@ describe('ensureBillionRepo', () => {
     writeFileSync(join(dir, 'STATE.md'), 'Status: running\n');
     expect(ensureBillionRepo(dir)).toEqual({ created: false });
     expect(readFileSync(join(dir, 'STATE.md'), 'utf8')).toBe('Status: running\n');
-    expect(log(dir)).toEqual(['Billion: first run']);
+    expect(log(dir)).toEqual(['Agent007: first run']);
   });
 
   it('sets up a folder holding only what an OS leaves behind', () => {
@@ -60,7 +60,7 @@ describe('ensureBillionRepo', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, '.DS_Store'), '');
     expect(ensureBillionRepo(dir)).toEqual({ created: true });
-    // Ignored, so not in Billion's history.
+    // Ignored, so not in Agent007's history.
     expect(execFileSync('git', ['ls-files'], { cwd: dir }).toString()).not.toMatch(/DS_Store/);
   });
 
@@ -84,10 +84,10 @@ describe('refreshCharter', () => {
     writeFileSync(join(dir, 'STATE.md'), 'Status: mid-cycle, not committed\n');
 
     expect(refreshCharter(dir)).toBe(true);
-    expect(readFileSync(join(dir, 'CHARTER.md'), 'utf8')).toMatch(/You are \*\*Billion\*\*/);
+    expect(readFileSync(join(dir, 'CHARTER.md'), 'utf8')).toMatch(/You are \*\*Agent007\*\*/);
     expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toMatch(/~\/Code/);
     expect(log(dir)[0]).toBe('Agent 007: update the charter');
-    // Billion's own uncommitted work is not swept into that commit.
+    // Agent007's own uncommitted work is not swept into that commit.
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: dir }).toString()).toBe(' M STATE.md\n');
   });
 
@@ -95,7 +95,7 @@ describe('refreshCharter', () => {
     const dir = fresh();
     ensureBillionRepo(dir);
     expect(refreshCharter(dir)).toBe(false);
-    expect(log(dir)).toEqual(['Billion: first run']);
+    expect(log(dir)).toEqual(['Agent007: first run']);
   });
 });
 
@@ -141,10 +141,10 @@ describe('billionCommand', () => {
   });
 
   it('names changed board tools and where the current ones are, only when resuming', () => {
-    const opts = { dir, projectsHint: null, changedTools: ['notify_owner', 'close_job'], toolsFile: '/cfg/billion-tools.json' };
+    const opts = { dir, projectsHint: null, changedTools: ['notify_owner', 'close_job'], toolsFile: '/cfg/agent007-tools.json' };
     const resumed = promptOf(billionCommand({ ...opts, created: false, hasConversation: true }));
     expect(resumed).toContain('notify_owner, close_job');
-    expect(resumed).toContain('/cfg/billion-tools.json');
+    expect(resumed).toContain('/cfg/agent007-tools.json');
     expect(promptOf(billionCommand({ ...opts, created: false, hasConversation: false }))).not.toContain('notify_owner');
     expect(promptOf(billionCommand({ ...opts, created: true, hasConversation: true }))).not.toContain('notify_owner');
     expect(promptOf(billionCommand({ ...opts, changedTools: [], created: false, hasConversation: true }))).not.toContain('changed these board tools');
@@ -165,7 +165,7 @@ describe('changedBoardTools', () => {
   const tool = (name, description) => ({ name, description, inputSchema: { type: 'object', properties: {} } });
 
   it('counts every tool as changed with no saved copy, then only the ones that differ', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'billion-tools.json');
+    const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'agent007-tools.json');
     const v1 = [tool('notify_owner', 'old'), tool('post_job', 'same')];
     expect(changedBoardTools(file, v1)).toEqual(['notify_owner', 'post_job']);
     expect(changedBoardTools(file, v1)).toEqual([]);
@@ -175,7 +175,7 @@ describe('changedBoardTools', () => {
   });
 
   it('treats an unreadable saved copy as none', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'billion-tools.json');
+    const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'agent007-tools.json');
     writeFileSync(file, '{not json');
     expect(changedBoardTools(file, [tool('a', 'x')])).toEqual(['a']);
   });
@@ -183,16 +183,16 @@ describe('changedBoardTools', () => {
 
 it('names post_job when only its model list changed since the last start', async () => {
   const { toolsFor } = await import('../server/mcp.js');
-  const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'billion-tools.json');
+  const file = join(mkdtempSync(join(tmpdir(), 'a007-tools-')), 'agent007-tools.json');
   changedBoardTools(file, toolsFor({ isBillion: true, agent: 'codex' }, { claude: ['opus'], codex: [] }));
   expect(changedBoardTools(file, toolsFor({ isBillion: true, agent: 'codex' }, { claude: ['opus'], codex: ['gpt-5.5'] }))).toEqual(['post_job', 'edit_job']);
 });
 
 describe('charterChanges', () => {
-  const file = () => join(mkdtempSync(join(tmpdir(), 'a007-charter-')), 'billion-charter.md');
-  const charter = readFileSync(new URL('../templates/billion/charter.md', import.meta.url), 'utf8');
+  const file = () => join(mkdtempSync(join(tmpdir(), 'a007-charter-')), 'agent007-charter.md');
+  const charter = readFileSync(new URL('../templates/agent007/charter.md', import.meta.url), 'utf8');
 
-  it('has Billion name an agent and a model on every card, never leaving the model to chance', () => {
+  it('has Agent007 name an agent and a model on every card, never leaving the model to chance', () => {
     const choosing = charter.slice(charter.indexOf('**Choosing a model.**'), charter.indexOf('## Merging'));
     expect(choosing).toMatch(/Name both `agent` and `model` on every card/);
     expect(choosing).toMatch(/doesn't belong to the card's agent is refused/);
@@ -217,7 +217,7 @@ describe('charterChanges', () => {
     writeFileSync(f, '# Old\n\nNothing alike.\n');
     const notice = charterChanges(f, charter);
     expect(notice).toMatch(/^Your charter changed/);
-    expect(notice).toContain('Read CHARTER.md sections "Billion\'s charter", "Your files", "First run"');
+    expect(notice).toContain('Read CHARTER.md sections "Agent007\'s charter", "Your files", "First run"');
     expect(notice).toContain('"Escalate"');
     expect(notice).not.toContain('Every question to the owner');
     expect(notice.split('\n')).toHaveLength(1);
@@ -226,7 +226,7 @@ describe('charterChanges', () => {
   it('on the first start with no saved copy, quotes how to answer the owner outside the terminal', () => {
     const notice = charterChanges(file(), charter);
     expect(notice).toMatch(/^Your charter changed/);
-    expect(notice).toContain('the *Billion* tab');
+    expect(notice).toContain('the *Agent007* tab');
     expect(notice).toMatch(/[Aa]nswer an `\[Owner via app\]` or `\[Owner via Telegram\]` message[\s\S]*with `tell_owner`, not only in your terminal/);
     expect(notice.split('\n').length).toBeLessThanOrEqual(45);
   });

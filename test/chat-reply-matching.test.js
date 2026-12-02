@@ -1,9 +1,9 @@
-// Which of the owner's messages a reply of Billion's answers (server/owner.js,
+// Which of the owner's messages a reply of Agent007's answers (server/owner.js,
 // server/billion-turns.js, server/billion-status.js):
 // - a typed answer to a question ("Answers Q3" in the box, or a Telegram reply
 //   to the question) waits for its reply like any message, and the closing
 //   text of the turn it opens is shown as that reply;
-// - a note Billion posts from a turn the owner did not start (a board notice,
+// - a note Agent007 posts from a turn the owner did not start (a board notice,
 //   a scheduled cycle) answers none of their waiting messages: the waiting
 //   message keeps its steps until its own turn's closing text arrives.
 // Made-up messages only.
@@ -25,7 +25,7 @@ const lastLine = () => typed().split('\r').filter(Boolean).at(-1);
 const ups = (prompt, id) => ({ hook_event_name: 'UserPromptSubmit', prompt_id: id, session_id: 's1', prompt });
 const pre = (description, id, use) => ({ hook_event_name: 'PreToolUse', prompt_id: id, tool_name: 'Bash', tool_input: { description }, tool_use_id: use });
 const stop = (text, id) => ({ hook_event_name: 'Stop', prompt_id: id, session_id: 's1', last_assistant_message: text });
-const replies = () => chatMessages().filter(m => m.from === 'billion' && !m.q);
+const replies = () => chatMessages().filter(m => m.from === 'agent007' && !m.q);
 const find = (id) => chatMessages().find(m => m.id === id);
 
 beforeEach(() => {
@@ -34,7 +34,7 @@ beforeEach(() => {
   _resetStatus();
   _resetTurns();
   b = {
-    id: 'reply-billion', name: 'Billion', isBillion: true, command: 'claude', agent: 'claude', state: 'WAITING', exited: false,
+    id: 'reply-billion', name: 'Agent007', isBillion: true, command: 'claude', agent: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -83,7 +83,7 @@ describe('a typed answer to a question ("Q3: …")', () => {
   });
 
   it('a queued answer the owner cancels opens its question again', async () => {
-    b.state = 'WORKING';   // mid-turn: the answer waits in Billion's queue
+    b.state = 'WORKING';   // mid-turn: the answer waits in Agent007's queue
     await notifyOwner('Rename the repo?', { env: {}, now: tick(), queue: false });
     const [q] = waitingItems();
     await ownerSays('no', { answers: q.id });
@@ -110,7 +110,7 @@ describe('a typed answer, the edges', () => {
     await answering;
   });
 
-  it('on a Billion that reports no turns, waits for no reply, as before', async () => {
+  it('on an Agent007 that reports no turns, waits for no reply, as before', async () => {
     b.agent = 'codex';
     await notifyOwner('Archive the old repo?', { env: {}, now: tick(), queue: false });
     await ownerSays('no', { answers: waitingItems()[0].id });
@@ -142,7 +142,7 @@ describe('a typed answer, the edges', () => {
 
 describe('a note from a turn the owner did not start', () => {
   it('does not answer the waiting message; the steps stay until the real reply, which shows under it', async () => {
-    // The owner's message is queued while Billion works on a board notice.
+    // The owner's message is queued while Agent007 works on a board notice.
     b.state = 'WORKING';
     expect(await billionHookEvent(ups('[Job board] Card 7 moved to Review.', 'bg1'))).toEqual({ turn: 'background' });
     await ownerSays('How did the nightly build go?');
@@ -158,7 +158,7 @@ describe('a note from a turn the owner did not start', () => {
     expect(find(mine.id).workDetails).toBeUndefined();
     await billionHookEvent(stop('Noted card 7.', 'bg1'));
 
-    // Billion rests, the owner's message is typed in: its own turn.
+    // Agent007 rests, the owner's message is typed in: its own turn.
     b.state = 'WAITING';
     const { flushMessages } = await import('../server/messages.js');
     flushMessages(b, Date.now() + 60_000);

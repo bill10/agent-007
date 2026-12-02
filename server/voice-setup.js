@@ -1,6 +1,6 @@
 // `agent007 install --voice`: everything Agent 007's voice runs on, all of it
-// on this computer (docs/BILLION.md, "Voice"). To hear the owner: whisper.cpp,
-// ffmpeg and a ggml speech model (the mic, Talk to Billion, Telegram voice
+// on this computer (docs/AGENT007.md, "Voice"). To hear the owner: whisper.cpp,
+// ffmpeg and a ggml speech model (the mic, Talk to Agent007, Telegram voice
 // notes). To speak: the Kokoro-82M voice model in ~/.agent-007/models/kokoro/
 // (Read aloud, Talk's replies, Telegram's spoken messages; server/tts.js).
 // Nothing is installed or downloaded unless the person ran the command, and
@@ -205,7 +205,7 @@ async function kokoroModel(ctx) {
   }
   if (!ctx.yes && !have) {
     if (!ctx.tty) { ctx.err(`! Not downloading the Kokoro voice model without a confirmation. Run this in a terminal, or add --yes to take the ${pick.dtype} model (${pick.size}).`); return null; }
-    const a = (await ctx.ask(`Which Kokoro-82M voice model, for Billion's voice?\n${KOKORO_MODELS.map((m, i) => `  ${i + 1}) ${m.dtype} ${m.size}, ${m.about}`).join('\n')}\n[1]: `)).trim();
+    const a = (await ctx.ask(`Which Kokoro-82M voice model, for Agent007's voice?\n${KOKORO_MODELS.map((m, i) => `  ${i + 1}) ${m.dtype} ${m.size}, ${m.about}`).join('\n')}\n[1]: `)).trim();
     pick = KOKORO_MODELS[Number(a) - 1] || KOKORO_MODELS[0];
     const ok = (await ctx.ask(`Download Kokoro-82M (${pick.dtype}, ${pick.size}, Apache 2.0) from https://huggingface.co/${KOKORO_REPO} to ${tilde(dir)}? [Y/n] `)).trim().toLowerCase();
     if (ok.startsWith('n')) { ctx.log('Skipped the Kokoro download.'); return null; }

@@ -1,14 +1,14 @@
-// Billion's turns on Codex: the same four hooks as on Claude Code
-// (server/billion-hook.js, docs/BILLION.md "Turns from the CLI's hooks"),
-// passed on Billion's codex command line as -c flags, the way a Codex worker's
-// PermissionRequest hook is (server/agent-mcp.js, docs/BILLION.md "Codex hook
+// Agent007's turns on Codex: the same four hooks as on Claude Code
+// (server/billion-hook.js, docs/AGENT007.md "Turns from the CLI's hooks"),
+// passed on Agent007's codex command line as -c flags, the way a Codex worker's
+// PermissionRequest hook is (server/agent-mcp.js, docs/AGENT007.md "Codex hook
 // trust"). Codex runs a hook only once its hash is trusted, so each hook's
 // hash is read from `codex app-server` hooks/list with the same flags and
 // passed back as hooks.state: nothing is written to ~/.codex.
 //
 // A Codex too old for hooks (before MIN_CODEX_HOOKS), one with the hooks
 // feature off, or one whose hooks/list does not show exactly our four hooks
-// gets none: Billion then runs as before, its steps read off its screen and
+// gets none: Agent007 then runs as before, its steps read off its screen and
 // its replies its tell_owner calls (server/billion-status.js).
 import { execFile } from 'child_process';
 import { billionHookCommand, HOOK_TIMEOUT_S } from './billion-hook.js';
@@ -27,7 +27,7 @@ export const CODEX_EVENTS = [
   ['Stop', 'stop', 'stop', null],
 ];
 // Each hook's trust key holds its position (group 0, hook 0 of its event), so
-// these must stay the only hooks of these events on Billion's command line.
+// these must stay the only hooks of these events on Agent007's command line.
 export const codexHookKey = (snake) => `/<session-flags>/config.toml:${snake}:0:0`;
 
 export const codexBillionCommand = ({ config, spool, ...rest }) => billionHookCommand({ config, spool, cli: 'codex', ...rest });
@@ -38,7 +38,7 @@ export function codexHookFlags(command) {
     `hooks.${event}=[{${matcher ? `matcher=${JSON.stringify(matcher)},` : ''}hooks=[{type="command",command=${JSON.stringify(command)},timeout=${HOOK_TIMEOUT_S}}]}]`]);
 }
 
-// The flags with each hook's trusted hash: Billion's codex command line.
+// The flags with each hook's trusted hash: Agent007's codex command line.
 export function codexHookArgs(command, hashes) {
   const state = CODEX_EVENTS.map(([, snake]) => `${JSON.stringify(codexHookKey(snake))}={trusted_hash=${JSON.stringify(hashes[snake])}}`).join(',');
   return [...codexHookFlags(command), '-c', `hooks.state={${state}}`];
@@ -82,7 +82,7 @@ const atLeast = (have, want) => {
   return true;
 };
 
-// Whether this Codex takes Billion's hooks, from its version and its hooks
+// Whether this Codex takes Agent007's hooks, from its version and its hooks
 // feature: { ok: true, version } or { ok: false, version, why }. Doctor and
 // the start both ask it.
 export async function codexHooksSupport({ env = process.env, timeoutMs = 10_000, exec = run } = {}) {
@@ -97,8 +97,8 @@ export async function codexHooksSupport({ env = process.env, timeoutMs = 10_000,
   return { ok: true, version };
 }
 
-// At a Codex Billion's start, and for doctor: { args } (the hook flags with their trust, for
-// billionCommand) or { why } (no hooks, Billion runs as before).
+// At a Codex Agent007's start, and for doctor: { args } (the hook flags with their trust, for
+// billionCommand) or { why } (no hooks, Agent007 runs as before).
 export async function billionCodexHooks({ config = join(BILLION_HOOK_DIR, 'hook.json'), spool = join(BILLION_HOOK_DIR, 'spool'), env = process.env, support = codexHooksSupport, list = codexHooksList } = {}) {
   const can = await support({ env });
   if (!can.ok) return { version: can.version, why: can.why };

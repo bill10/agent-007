@@ -1,4 +1,4 @@
-// The server's operating loop for Billion (server/billion-wake.js).
+// The server's operating loop for Agent007 (server/billion-wake.js).
 import { describe, it, expect, vi } from 'vitest';
 import { wakeTick, setNextWake, nextWakeAt, WAKE_PROMPT, WAKE_QUIET_MIN, WAKE_BUSY_MIN, OWNER_QUIET_MS } from '../server/billion-wake.js';
 import { sendText, dropMessages } from '../server/messages.js';
@@ -6,7 +6,7 @@ import { sendText, dropMessages } from '../server/messages.js';
 const MIN = 60_000;
 const T0 = 1_000_000_000;
 let ids = 0;
-// A Billion resting at its prompt, inbox open, started at T0.
+// An Agent007 resting at its prompt, inbox open, started at T0.
 const billion = (over = {}) => ({
   id: `wake-${++ids}`, isBillion: true, exited: false, messagesHeld: false, createdAt: T0,
   state: 'WAITING', stateChangedAt: T0, lastOutputAt: T0, isTUI: true,
@@ -76,7 +76,7 @@ describe('the set_next_wake tool', async () => {
   const { handleMcpMessage, toolsFor } = await import('../server/mcp.js');
   const call = (ctx, minutes) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'set_next_wake', arguments: { minutes } } }, ctx);
 
-  it('is Billion\'s alone', () => {
+  it('is Agent007\'s alone', () => {
     expect(toolsFor({ isBillion: true }).some(t => t.name === 'set_next_wake')).toBe(true);
     expect(toolsFor({}).some(t => t.name === 'set_next_wake')).toBe(false);
     expect(call({ session: {} }, 10).error.message).toMatch(/Unknown tool/);
@@ -99,7 +99,7 @@ describe('billionBusy', async () => {
   const worker = (over) => ({ exited: false, state: 'WORKING', lastOutputAt: NOW, ...over });
   const busy = (jobs, session) => billionBusy(jobs, () => session, since, NOW);
 
-  it('counts a Billion card whose worker is running', () => {
+  it('counts an Agent007 card whose worker is running', () => {
     expect(busy([card()], worker())).toBe(true);
     expect(busy([card({ postedByBillion: false })], worker())).toBe(false);
   });

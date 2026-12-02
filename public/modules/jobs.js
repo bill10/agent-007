@@ -503,8 +503,8 @@ function renderCard(job) {
   meta.className = 'job-card-meta';
   // "Who posted it" is up to three facts: the person it belongs to, the agent
   // that typed it (when one did — see the board's MCP tool), and when. Any of
-  // the first two can be absent. Said in words ("posted by Billion"), since a
-  // bare "bill · via Billion" left the owner guessing which was the author.
+  // the first two can be absent. Said in words ("posted by Agent007"), since a
+  // bare "bill · via Agent007" left the owner guessing which was the author.
   const by = job.postedByName && job.postedByAgent
     ? `${escapeHtml(job.postedByName)} <span class="job-card-via">via ${escapeHtml(job.postedByAgent)}</span>`
     : job.postedByAgent
@@ -794,7 +794,7 @@ function renderRunLine(job) {
 }
 
 // Mirrors compareDispatchOrder in lib/jobs.js, which public/ cannot import:
-// Billion's urgent cards and the runs of a schedule first, then oldest first.
+// Agent007's urgent cards and the runs of a schedule first, then oldest first.
 function dispatchOrder(a, b) {
   const tier = (j) => ((j.urgent === true && j.postedByBillion === true) || j.scheduleId ? 0 : 1);
   return tier(a) - tier(b) || String(a.postedAt).localeCompare(String(b.postedAt));
@@ -947,7 +947,7 @@ function renderToolbar() {
 // --- Attachments ---
 
 // Mirrors the server's limits in server/jobs.js (public/ cannot import it).
-// The Billion chat's box (waiting.js) shares them, as the server does.
+// The Agent007 chat's box (waiting.js) shares them, as the server does.
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 20;
 export const MAX_ATTACHMENT_TOTAL_BYTES = 50 * 1024 * 1024;

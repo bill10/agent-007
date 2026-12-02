@@ -41,10 +41,10 @@ const clients = new Set();
 export const BOOT_ID = randomUUID();
 
 export function broadcast(message) {
-  // The owner's chat with Billion (server/owner.js) is theirs alone: their
+  // The owner's chat with Agent007 (server/owner.js) is theirs alone: their
   // browser, and nobody's while user accounts are on.
   // So are Telegram's chat offers: a chat id and who sent it, and the tab's
-  // round (its brief) and status line, which are Billion's words to the owner.
+  // round (its brief) and status line, which are Agent007's words to the owner.
   if (['chat-message', 'telegram-state', 'round-state', 'billion-status'].includes(message.type)) {
     if (mayAnswerOwner()) broadcastToBrowsers(message);
     return;
@@ -116,7 +116,7 @@ export function sessionPayload(session) {
     jobId: session.jobId || null,
     isBillion: !!session.isBillion,
     agent: session.agent || null,
-    notice: session.notice || null,   // Billion's: why it cannot talk yet
+    notice: session.notice || null,   // Agent007's: why it cannot talk yet
     // So a client builds its xterm at the pty's size before the scrollback
     // replay lands, instead of reflowing it into xterm's default 80x24.
     cols: session.pty.cols,
@@ -172,11 +172,11 @@ async function deleteOrphan(orphan) {
 
 // What removing a repo takes with it: its live sessions and orphans, and (with
 // `risk`) which of them hold work that is nowhere else, read by the same
-// checks removeWorktree uses to decide an orphan. Billion's own folder is never
+// checks removeWorktree uses to decide an orphan. Agent007's own folder is never
 // removable.
 async function repoRemovalPlan(repoPath, { risk = true } = {}) {
   if (typeof repoPath !== 'string' || !config.repos.some(r => r.path === repoPath)) return { error: 'That repo is not on the board' };
-  if (repoPath === billionDir()) return { error: "Billion's own folder can't be removed" };
+  if (repoPath === billionDir()) return { error: "Agent007's own folder can't be removed" };
   const live = [...sessions.values()].filter(x => x.repoPath === repoPath && !x.isBillion);
   const kept = [...orphans.values()].filter(o => o.repoPath === repoPath);
   const items = [];
@@ -220,7 +220,7 @@ export function broadcastOrphansList() {
 // --- Re-spawn ---
 
 // An orphan back as a session in its own worktree, resuming its own
-// conversation: the UI's Re-spawn, Billion's respawn_agent and the startup
+// conversation: the UI's Re-spawn, Agent007's respawn_agent and the startup
 // pass all come through here. Only the UI's Re-spawn (`recreate`) rebuilds a
 // vanished worktree from its branch; the other two never make a worktree and
 // report it instead, leaving the orphan for the owner. `requester` is the
@@ -347,7 +347,7 @@ export function restartPlan(session) {
 // Restart: one button for any agent that is not running. An exited session
 // (its CLI quit: an update, a crash, a stray /exit) comes back in place — same
 // tab, session id and card — resuming its conversation; an orphan goes through
-// respawnOrphan. Billion is started by the caller (startBillion). Never for a
+// respawnOrphan. Agent007 is started by the caller (startBillion). Never for a
 // running session, and never twice at once. Returns { session } | { error }.
 export async function restartSession(sessionId, { requester = null } = {}) {
   const old = sessions.get(sessionId);
@@ -384,8 +384,8 @@ export async function restartSession(sessionId, { requester = null } = {}) {
   }
 }
 
-// The card an orphan worked, when Billion posted it; null otherwise. Hand-
-// started agents and other people's cards are never Billion's to bring back:
+// The card an orphan worked, when Agent007 posted it; null otherwise. Hand-
+// started agents and other people's cards are never Agent007's to bring back:
 // the orphan must have been that card's worker (its saved card, or a board
 // worker from before cards were saved), not merely an agent on its branch.
 function billionCardOf(orphan) {
@@ -394,11 +394,11 @@ function billionCardOf(orphan) {
   return orphan.jobId === card.id || (!orphan.jobId && orphan.origin === 'board') ? card : null;
 }
 
-// Billion's respawn_agent: one orphan on a card it posted, by name. Same
-// access rule as read_agent_screen (same owner, Billion's card), and the
+// Agent007's respawn_agent: one orphan on a card it posted, by name. Same
+// access rule as read_agent_screen (same owner, Agent007's card), and the
 // board's per-repo cap holds.
 export async function respawnAgent(from, name) {
-  if (!from?.isBillion) return { error: 'Only Billion can re-spawn agents.' };
+  if (!from?.isBillion) return { error: 'Only Agent007 can re-spawn agents.' };
   const named = [...orphans.values()].filter(o => o.name === name && (o.ownerId || null) === (from.ownerId || null));
   if (!named.length) return { error: `No orphaned agent named "${name}". Only agents parked in the orphans list can be re-spawned; list_jobs shows which agent worked each card.` };
   const orphan = named.find(billionCardOf);
@@ -415,13 +415,13 @@ export async function respawnAgent(from, name) {
   const card = billionCardOf(orphan);
   const result = await respawnOrphan(orphan.id);
   if (result.error) return { error: `Could not re-spawn ${name}: ${result.error}` };
-  console.log(`Billion re-spawned ${name} on "${card.title}"`);
+  console.log(`Agent007 re-spawned ${name} on "${card.title}"`);
   return { name, card };
 }
 
 // After a restart the board brings back its own workers, on its first scan
 // while it is running (and every scan after, for any left over): each orphan the
-// restart made (reason 'server-restart') whose card Billion posted and is
+// restart made (reason 'server-restart') whose card Agent007 posted and is
 // still In progress. A card in Review needs no worker. Paced one spawn per
 // `paceMs`; a repo at its cap keeps the rest as orphans for the next pass
 // (every scan runs one). RESPAWN_BOARD_WORKERS=0 turns it off.
@@ -487,7 +487,7 @@ function owns(ws, ownerId) {
   if (!ownerId) return true;
   return !!(ws.user && ws.user.id === ownerId);
 }
-// Answering or dismissing Billion's questions to the owner. Billion belongs to
+// Answering or dismissing Agent007's questions to the owner. Agent007 belongs to
 // no one, so with user accounts on nobody may type into it (see pty-input),
 // and nobody may answer for the owner either.
 export function mayAnswerOwner() {
@@ -563,8 +563,8 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
       repos: config.repos.map(r => ({ path: r.path, slug: basename(r.path), exists: existsSync(r.path) })),
     }));
 
-    // Send existing sessions, Billion first: a window that has not picked a
-    // tab opens the first one it is sent, and Billion is the default.
+    // Send existing sessions, Agent007 first: a window that has not picked a
+    // tab opens the first one it is sent, and Agent007 is the default.
     const replay = [...sessions.values()].sort((a, b) => Number(!!b.isBillion) - Number(!!a.isBillion));
     for (const session of replay) {
       ws.send(JSON.stringify(sessionPayload(session)));
@@ -587,7 +587,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
     ws.fromBrowser = fromBrowser(req);
     // The owner's Claude account state, only where the owner may act on it.
     if (accountState && mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(accountState()));
-    // So is their chat with Billion.
+    // So is their chat with Agent007.
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(chatPayload()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(telegramPayload()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(roundView()));
@@ -627,7 +627,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'pty-input': {
           const session = sessions.get(msg.sessionId);
           // Non-owners are read-only: silently drop input (no per-keystroke error).
-          // Billion belongs to no one, so with user accounts nobody may type
+          // Agent007 belongs to no one, so with user accounts nobody may type
           // into it — not even in the second before the check stops it.
           if (session && !session.exited && !session.accountRotating && owns(ws, session.ownerId) && !(session.isBillion && authEnabled())) {
             // Holds agent messages back while a person is mid-line (messages.js).
@@ -663,7 +663,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           // Say why, rather than a Start button that silently does nothing
           // (it can outlive the switch-off: user accounts are read live).
           if (!billionRuns()) {
-            ws.send(JSON.stringify({ type: 'spawn-error', command: 'claude', error: 'Billion is off: turned off with BILLION=0, or user accounts are enabled' }));
+            ws.send(JSON.stringify({ type: 'spawn-error', command: 'claude', error: 'Agent007 is off: turned off with AGENT007=0, or user accounts are enabled' }));
             break;
           }
           const result = await startBillion();
@@ -673,10 +673,10 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           break;
         }
         case 'billion-switch': {
-          // Moves Billion to the other CLI: handover, stop, start
+          // Moves Agent007 to the other CLI: handover, stop, start
           // (server/billion.js). Refused where Start is.
           if (!billionRuns()) {
-            ws.send(JSON.stringify({ type: 'spawn-error', command: 'billion', error: 'Billion is off: turned off with BILLION=0, or user accounts are enabled' }));
+            ws.send(JSON.stringify({ type: 'spawn-error', command: 'billion', error: 'Agent007 is off: turned off with AGENT007=0, or user accounts are enabled' }));
             break;
           }
           const result = await switchBillion(msg.agent);
@@ -687,7 +687,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'account': {
           // The owner's Claude account switch (server/account-migration.js):
           // setup, arm, migrate, rollback, retire. The owner alone, like
-          // answering Billion, and only from this server's own page: no board
+          // answering Agent007, and only from this server's own page: no board
           // tool reaches it, and a socket opened without an Origin (a script
           // in an agent's shell), or with another site's, is refused. That is
           // friction, not a sandbox: a process running as the owner can forge
@@ -716,7 +716,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           if (typeof msg.id !== 'string') break;
           const result = mayAnswerOwner()
             ? await answerWaiting(msg.id, msg.answer, 'app', { broadcast })
-            : { error: 'Only the owner answers Billion, and with user accounts on nobody does.' };
+            : { error: 'Only the owner answers Agent007, and with user accounts on nobody does.' };
           if (result.error) ws.send(JSON.stringify({ type: 'waiting-error', id: msg.id, error: result.error }));
           break;
         }
@@ -725,15 +725,15 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           if (typeof msg.id !== 'string') break;
           const result = mayAnswerOwner()
             ? await reopenQuestion({ id: msg.id }, { broadcast, owner: true })
-            : { error: 'Only the owner answers Billion, and with user accounts on nobody does.' };
+            : { error: 'Only the owner answers Agent007, and with user accounts on nobody does.' };
           if (result.error) ws.send(JSON.stringify({ type: 'waiting-error', id: msg.id, error: result.error }));
           break;
         }
-        // The Billion tab's text box: typed into Billion's terminal as
+        // The Agent007 tab's text box: typed into Agent007's terminal as
         // [Owner via app], from the owner's browser only.
         case 'chat-send': {
-          const result = !mayAnswerOwner() ? { error: 'Only the owner talks to Billion here, and with user accounts on nobody does.' }
-            : !ws.fromBrowser ? { error: 'Billion is messaged from the browser only.' }
+          const result = !mayAnswerOwner() ? { error: 'Only the owner talks to Agent007 here, and with user accounts on nobody does.' }
+            : !ws.fromBrowser ? { error: 'Agent007 is messaged from the browser only.' }
             // The page's nonce is the message's idempotency key, as a voice
             // turn's utterance id is: one sent again after a dropped
             // connection is the message already in the thread, not a second.
@@ -743,16 +743,16 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           break;
         }
         // Cancel on the owner's message still waiting to be typed into
-        // Billion's terminal: the owner's browser only, like chat-send.
+        // Agent007's terminal: the owner's browser only, like chat-send.
         case 'chat-cancel': {
           if (typeof msg.id !== 'string') break;
-          const result = !mayAnswerOwner() ? { error: 'Only the owner talks to Billion here, and with user accounts on nobody does.' }
-            : !ws.fromBrowser ? { error: 'Billion is messaged from the browser only.' }
+          const result = !mayAnswerOwner() ? { error: 'Only the owner talks to Agent007 here, and with user accounts on nobody does.' }
+            : !ws.fromBrowser ? { error: 'Agent007 is messaged from the browser only.' }
             : cancelOwnerMessage(msg.id, { broadcast });
           ws.send(JSON.stringify({ type: 'chat-cancelled', id: msg.id, ...(result.delivered ? { delivered: true } : {}), ...(result.error ? { error: result.error } : {}) }));
           break;
         }
-        // The Billion tab's "Start the round now", and Done on a round's item
+        // The Agent007 tab's "Start the round now", and Done on a round's item
         // (or several, from "1d 3d" typed in a card's box): the owner's browser only.
         case 'round-start':
         case 'round-done': {
@@ -770,7 +770,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         }
         // "Use this chat" on a Telegram chat offer, its dismiss, and Settings'
         // "Change" that forgets the chat: the owner's
-        // browser only, like chat-send, since the chat picked is who talks to Billion.
+        // browser only, like chat-send, since the chat picked is who talks to Agent007.
         case 'telegram-use':
         case 'telegram-dismiss':
         case 'telegram-forget': {
@@ -815,7 +815,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           const session = sessions.get(msg.sessionId);
           if (!session) break;
           if (!owns(ws, session.ownerId)) { denyControl(ws, session.name, session.ownerId); break; }
-          // send_message finds Billion by name, so the name is fixed.
+          // send_message finds Agent007 by name, so the name is fixed.
           if (session.isBillion) {
             ws.send(JSON.stringify({ type: 'notification', level: 'error', message: `${session.name}'s name can't be changed` }));
             break;
@@ -894,7 +894,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           let result;
           if (msg.orphanId) result = await respawnOrphan(msg.orphanId, { recreate: true, requester: ws });
           else if (!item.isBillion) result = await restartSession(msg.sessionId, { requester: ws });
-          else if (!billionRuns()) result = { error: 'Billion is off: turned off with BILLION=0, or user accounts are enabled' };
+          else if (!billionRuns()) result = { error: 'Agent007 is off: turned off with AGENT007=0, or user accounts are enabled' };
           else {
             result = await startBillion();
             if (!result.error && !result.existing) announceSession(result.session, ws);

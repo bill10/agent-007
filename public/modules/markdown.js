@@ -1,4 +1,4 @@
-// Billion's chat replies as markdown (public/modules/waiting.js): a small
+// Agent007's chat replies as markdown (public/modules/waiting.js): a small
 // renderer for what a chat reply uses, written for this repo, with no
 // dependency. Paragraphs (a single newline is kept as a line break), # to
 // ###### headings, - * + and 1. lists nested by indent, > quotes, --- rules,

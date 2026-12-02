@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The "Billion" tab (public/modules/waiting.js): the chat bubble's badge, the chat
+// The "Agent007" tab (public/modules/waiting.js): the chat bubble's badge, the chat
 // thread with question bubbles whose choices collapse on answer, the text box
 // and which question it answers, and the pinned strip of open questions.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -18,7 +18,7 @@ const open = (n, extra = {}) => ({ id: `w${n}`, n, text: `Question ${n}?`, at: n
 const bubbleOf = (qid) => document.querySelector(`.chat-msg[data-q="${qid}"]`);
 // A question's bubble in the thread, carrying the same state as its item.
 const qMsg = (item) => ({
-  id: `m-${item.id}`, at: item.at, from: 'billion', text: item.text,
+  id: `m-${item.id}`, at: item.at, from: 'agent007', text: item.text,
   q: { id: item.id, n: item.n, urgency: item.urgency || 'normal', status: item.status, choices: item.choices, recommended: item.recommended, answer: item.answer, answeredVia: item.answeredVia, answeredAt: item.answeredAt },
 });
 const questions = (...items) => { setWaitingItems(items); setChatMessages(items.map(qMsg)); renderWaiting(); };
@@ -46,34 +46,34 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the Billion tab', () => {
-  it('comes first, before Jobs, as Billion at its desk, badged with open questions only', () => {
+describe('the Agent007 tab', () => {
+  it('comes first, before Jobs, as Agent007 at its desk, badged with open questions only', () => {
     setWaitingItems([open(1), open(2), { ...open(3), status: 'answered', answer: 'yes' }]);
     updateTabs();
     const tabs = [...document.querySelectorAll('.terminal-tab')];
-    expect(tabs.map(t => t.querySelector('.station-name').textContent)).toEqual(['Billion', 'Jobs']);
+    expect(tabs.map(t => t.querySelector('.station-name').textContent)).toEqual(['Agent007', 'Jobs']);
     const tab = tabs[0];
     expect(tab.classList.contains('waiting-tab')).toBe(true);
     expect(tab.querySelector('canvas')).not.toBeNull();
     expect(tab.querySelector('.station-badge').textContent).toBe('2');
-    expect(tab.getAttribute('aria-label')).toBe('Billion, 2 open questions');
-    expect(tab.title).toBe('Billion · 2 open questions');
+    expect(tab.getAttribute('aria-label')).toBe('Agent007, 2 open questions');
+    expect(tab.title).toBe('Agent007 · 2 open questions');
 
     setWaitingItems([open(1)]);
     updateTabs();
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, 1 open question');
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Agent007, 1 open question');
 
     setWaitingItems(Array.from({ length: 10 }, (_, i) => open(i + 1)));
     updateTabs();
     expect(document.querySelector('.waiting-tab .station-badge').textContent).toBe('9+');
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, 10 open questions');
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Agent007, 10 open questions');
 
     setWaitingItems([]);
     updateTabs();
     expect(document.querySelector('.waiting-tab .station-badge')).toBeNull();
     expect(document.querySelector('.waiting-tab').classList.contains('empty')).toBe(true);
-    // No Billion session yet: the empty chair, said in words too.
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, Not running');
+    // No Agent007 session yet: the empty chair, said in words too.
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Agent007, Not running');
   });
 
   it('opens on an empty thread with the text box, and lights the phone button', () => {
@@ -81,7 +81,7 @@ describe('the Billion tab', () => {
     showWaiting();
     expect(document.getElementById('waiting-board').style.display).toBe('flex');
     expect(document.getElementById('job-board').style.display).toBe('none');
-    expect(document.getElementById('waiting-list').textContent).toBe('Nothing here yet. Say something to Billion.');
+    expect(document.getElementById('waiting-list').textContent).toBe('Nothing here yet. Say something to Agent007.');
     expect(input()).not.toBeNull();
     expect(document.getElementById('chat-strip').hidden).toBe(true);
     // On a phone it is in the Agents panel, lit as Agents.
@@ -91,7 +91,7 @@ describe('the Billion tab', () => {
   });
 });
 
-describe("the chat tab and Billion's terminal tab", () => {
+describe("the chat tab and Agent007's terminal tab", () => {
   // Enough of an agent for the tab strip and switchToSession.
   const fakeAgent = (name, extra = {}) => {
     const termEl = document.createElement('div');
@@ -126,18 +126,18 @@ describe("the chat tab and Billion's terminal tab", () => {
     expect(app).toContain("if (!repoInput.value.trim() && repos.size === 1) repoInput.value = [...repos.keys()][0];");
   });
 
-  it('has no close control, and orders Billion chat, Jobs, then agents with Billion first when open', () => {
+  it('has no close control, and orders Agent007 chat, Jobs, then agents with Agent007 first when open', () => {
     agents.set('w1', fakeAgent('viper'));
-    agents.set('b1', fakeAgent('Billion', { isBillion: true }));
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     showWaiting();
     updateTabs();
-    expect(tabNames()).toEqual(['Billion', 'Jobs', 'viper']);
+    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'viper']);
     expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
 
-    // What Billion's explorer row calls.
+    // What Agent007's explorer row calls.
     switchToSession('b1');
-    expect(tabNames()).toEqual(['Billion', 'Jobs', 'Billion terminal', 'viper']);
+    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'Agent007 terminal', 'viper']);
     const billionTab = document.querySelector('.terminal-tab[data-session-id="b1"]');
     expect(billionTab.classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
@@ -151,13 +151,13 @@ describe("the chat tab and Billion's terminal tab", () => {
     billionTab.querySelector('.close-btn').click();
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'kill' }));
     expect(agents.has('b1')).toBe(true);
-    expect(tabNames()).toEqual(['Billion', 'Jobs', 'viper']);
+    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'viper']);
     expect([activeSessionId, waitingActive]).toEqual([null, true]);
     expect(agents.get('b1').termEl.style.display).toBe('none');
   });
 
-  it("closing Billion's tab under the job board leaves the board up", () => {
-    agents.set('b1', fakeAgent('Billion', { isBillion: true }));
+  it("closing Agent007's tab under the job board leaves the board up", () => {
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     switchToSession('b1');
     setBoardActive(true);
     updateTabs();
@@ -166,17 +166,17 @@ describe("the chat tab and Billion's terminal tab", () => {
     tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
     document.querySelector('#tab-menu [data-act="close"]').click();
     expect([activeSessionId, waitingActive, agents.has('b1')]).toEqual([null, false, true]);
-    expect(tabNames()).toEqual(['Billion', 'Jobs']);
+    expect(tabNames()).toEqual(['Agent007', 'Jobs']);
   });
 
-  it("lands on the chat, not a hidden Billion, when the last shown terminal closes", () => {
-    agents.set('b1', fakeAgent('Billion', { isBillion: true }));
+  it("lands on the chat, not a hidden Agent007, when the last shown terminal closes", () => {
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     agents.set('w1', fakeAgent('viper', { state: 'DISCONNECTED' }));
     document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div>');
     switchToSession('w1');
     removeSession('w1');
     expect([activeSessionId, waitingActive]).toEqual([null, true]);
-    expect(tabNames()).toEqual(['Billion', 'Jobs']);
+    expect(tabNames()).toEqual(['Agent007', 'Jobs']);
   });
 });
 
@@ -270,10 +270,10 @@ describe('closeLanding', () => {
 describe('the thread', () => {
   beforeEach(() => showWaiting());
 
-  it('puts the owner on the right and Billion on the left, in time order, text never as HTML, voice marked', () => {
+  it('puts the owner on the right and Agent007 on the left, in time order, text never as HTML, voice marked', () => {
     setChatMessages([
       { id: 'a', at: new Date().toISOString(), from: 'owner', via: 'app', text: '<b>hi</b>' },
-      { id: 'b', at: new Date().toISOString(), from: 'billion', text: 'Hello.' },
+      { id: 'b', at: new Date().toISOString(), from: 'agent007', text: 'Hello.' },
       { id: 'c', at: new Date().toISOString(), from: 'owner', via: 'telegram', voice: true, text: 'from the phone' },
     ]);
     renderWaiting();
@@ -284,7 +284,7 @@ describe('the thread', () => {
     expect(document.querySelector('.chat-text b')).toBeNull();
     expect(rows[2].querySelector('.chat-meta').textContent).toMatch(/^\(voice\) · Telegram · /);
     // A broadcast adds to the end.
-    upsertChatMessage({ id: 'd', at: new Date().toISOString(), from: 'billion', text: 'Got it.' });
+    upsertChatMessage({ id: 'd', at: new Date().toISOString(), from: 'agent007', text: 'Got it.' });
     renderWaiting();
     expect(document.querySelector('.chat-msg:last-child .chat-text').textContent).toBe('Got it.');
   });
@@ -317,8 +317,8 @@ describe('the thread', () => {
     expect(bubbleOf('w5').querySelector('.waiting-error').textContent).toMatch(/Not connected/);
     expect(bubbleOf('w5').querySelector('.waiting-choice').disabled).toBe(false);
     bubbleOf('w5').querySelector('.waiting-choice').click();
-    handleWaitingError({ id: 'w5', error: 'Billion is not running' });
-    expect(bubbleOf('w5').querySelector('.waiting-error').textContent).toBe('Billion is not running');
+    handleWaitingError({ id: 'w5', error: 'Agent007 is not running' });
+    expect(bubbleOf('w5').querySelector('.waiting-error').textContent).toBe('Agent007 is not running');
     bubbleOf('w5').querySelector('.waiting-dismiss').click();
     expect(send).toHaveBeenLastCalledWith({ type: 'waiting-dismiss', id: 'w5' });
   });
@@ -338,58 +338,58 @@ describe('the text box', () => {
   it('sends on Enter, not on Shift+Enter, and empties only once the server took it', () => {
     type('hello', { shiftKey: true });
     expect(send).not.toHaveBeenCalled();
-    type('  hello Billion ');
-    expect(send).toHaveBeenCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'hello Billion' });
+    type('  hello Agent007 ');
+    expect(send).toHaveBeenCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'hello Agent007' });
     const { nonce } = send.mock.calls[0][0];
-    expect(input().value).toBe('  hello Billion ');
+    expect(input().value).toBe('  hello Agent007 ');
     expect(document.getElementById('chat-send').disabled).toBe(true);
     handleChatSent({ nonce });
     expect(input().value).toBe('');
     expect(document.getElementById('chat-send').disabled).toBe(false);
   });
 
-  it('keeps the text and says why when refused, and says when Billion is not running', () => {
-    expect(input().placeholder).toBe('Start Billion to send');
+  it('keeps the text and says why when refused, and says when Agent007 is not running', () => {
+    expect(input().placeholder).toBe('Start Agent007 to send');
     type('are you there?');
-    handleChatSent({ nonce: send.mock.calls[0][0].nonce, error: 'Billion is not running; start it, then send again.' });
+    handleChatSent({ nonce: send.mock.calls[0][0].nonce, error: 'Agent007 is not running; start it, then send again.' });
     expect(input().value).toBe('are you there?');
-    expect(document.getElementById('chat-error').textContent).toBe('Billion is not running; start it, then send again.');
+    expect(document.getElementById('chat-error').textContent).toBe('Agent007 is not running; start it, then send again.');
     agents.set('b', { isBillion: true });
     renderWaiting();
-    expect(input().placeholder).toBe('Message Billion, or /command to run one');
+    expect(input().placeholder).toBe('Message Agent007, or /command to run one');
     // A phone's box is too narrow for the /command hint.
     const matchMedia = window.matchMedia;
     window.matchMedia = (q) => ({ matches: q === '(max-width: 700px)' });
     renderWaiting();
-    expect(input().placeholder).toBe('Message Billion');
+    expect(input().placeholder).toBe('Message Agent007');
     window.matchMedia = matchMedia;
     agents.delete('b');
   });
 
-  it('counts a stopped Billion as not running', () => {
+  it('counts a stopped Agent007 as not running', () => {
     agents.set('b', { isBillion: true, state: 'DISCONNECTED' });
     renderWaiting();
-    expect(input().placeholder).toBe('Start Billion to send');
+    expect(input().placeholder).toBe('Start Agent007 to send');
     agents.delete('b');
   });
 
-  it('says above the box why Billion cannot talk, with the button past it', () => {
+  it('says above the box why Agent007 cannot talk, with the button past it', () => {
     const bar = () => document.getElementById('chat-notice');
     setBillionEnabled(true);
     renderWaiting();
     // Never started: Start.
     expect(bar().hidden).toBe(false);
-    expect(bar().textContent).toBe('Billion is not running.Start Billion');
+    expect(bar().textContent).toBe('Agent007 is not running.Start Agent007');
     bar().querySelector('button').click();
     expect(send).toHaveBeenLastCalledWith({ type: 'billion-start' });
     // Its CLI missing: the reason, and still Start.
     agents.set('b', { isBillion: true, state: 'DISCONNECTED' });
-    setBillionNotice('b', 'Billion runs on Claude Code, which is not installed.');
-    expect(bar().textContent).toBe('Billion runs on Claude Code, which is not installed.Start Billion');
+    setBillionNotice('b', 'Agent007 runs on Claude Code, which is not installed.');
+    expect(bar().textContent).toBe('Agent007 runs on Claude Code, which is not installed.Start Agent007');
     // Running but logged out: its terminal, where the sign-in is.
     agents.set('b', { isBillion: true, state: 'IDLE', termEl: document.createElement('div'), term: { scrollToBottom() {}, focus() {} } });
     setBillionNotice('b', 'Claude Code says it is not logged in.');
-    expect(bar().querySelector('button').textContent).toBe("Open Billion's terminal");
+    expect(bar().querySelector('button').textContent).toBe("Open Agent007's terminal");
     bar().querySelector('button').click();
     expect(activeSessionId).toBe('b');
     expect(document.body.dataset.view).toBe('terminal');
@@ -401,7 +401,7 @@ describe('the text box', () => {
     setBillionEnabled(undefined);
   });
 
-  it('hides the empty thread line while a notice says Billion cannot hear', () => {
+  it('hides the empty thread line while a notice says Agent007 cannot hear', () => {
     const empty = () => document.querySelector('#waiting-list .waiting-empty');
     agents.set('b', { isBillion: true, state: 'IDLE' });
     renderWaiting();
@@ -419,7 +419,7 @@ describe('the text box', () => {
     questions(open(1), open(2, { urgency: 'blocking', choices: ['yes', 'no'] }));
     expect(answerTarget()).toBeNull();
     expect(document.getElementById('chat-target').hidden).toBe(true);
-    expect(input().placeholder).toBe('Start Billion to send');
+    expect(input().placeholder).toBe('Start Agent007 to send');
     type('not about Q2');
     expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'not about Q2' });
     handleChatSent({ nonce: send.mock.calls.at(-1)[0].nonce });
@@ -462,8 +462,8 @@ describe('Undo', () => {
     bubbleOf('w1').querySelector('.chat-undo').click();
     expect(send).toHaveBeenLastCalledWith({ type: 'waiting-reopen', id: 'w1' });
     expect(bubbleOf('w1').querySelector('.chat-undo').disabled).toBe(true);
-    handleWaitingError({ id: 'w1', error: 'Billion is not running' });
-    expect(bubbleOf('w1').querySelector('.waiting-error').textContent).toBe('Billion is not running');
+    handleWaitingError({ id: 'w1', error: 'Agent007 is not running' });
+    expect(bubbleOf('w1').querySelector('.waiting-error').textContent).toBe('Agent007 is not running');
     expect(bubbleOf('w1').querySelector('.chat-undo').disabled).toBe(false);
     // Reopened by the server: open again, with its Reply.
     questions(open(1));
@@ -582,12 +582,12 @@ describe('read aloud and dictation in the tab', () => {
     await flush();
   }
 
-  const billion = (id, text) => ({ id, at: new Date().toISOString(), from: 'billion', text });
+  const billion = (id, text) => ({ id, at: new Date().toISOString(), from: 'agent007', text });
 
   it('lays a reply\'s footer out in one row: Work details left, then the time and the speaker', () => {
     setChatMessages([
       { id: 'o1', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'go' },
-      { id: 'r1', at: new Date().toISOString(), from: 'billion', replyTo: 'o1', text: 'Done.', workDetails: [{ text: 'Reading', at: new Date().toISOString(), kind: 'status' }] },
+      { id: 'r1', at: new Date().toISOString(), from: 'agent007', replyTo: 'o1', text: 'Done.', workDetails: [{ text: 'Reading', at: new Date().toISOString(), kind: 'status' }] },
       billion('r2', 'No details here.'),
     ]);
     renderWaiting();
@@ -603,7 +603,7 @@ describe('read aloud and dictation in the tab', () => {
     expect(document.querySelector('.chat-msg[data-id="o1"] .chat-foot')).toBeNull();
   });
 
-  it('renders Billion\'s words as markdown, safely, and the owner\'s as typed', () => {
+  it('renders Agent007\'s words as markdown, safely, and the owner\'s as typed', () => {
     setChatMessages([
       { id: 'o1', at: new Date().toISOString(), from: 'owner', via: 'app', text: '**mine** <i>x</i>' },
       billion('b1', '**Merged** [PR](https://e.com/3) <img src=x onerror=alert(1)>'),
@@ -617,7 +617,7 @@ describe('read aloud and dictation in the tab', () => {
     expect([mine.textContent, mine.querySelector('strong, i')]).toEqual(['**mine** <i>x</i>', null]);
   });
 
-  it('puts a speaker on Billion\'s messages only, which reads it (Kokoro, on the server) and turns into Stop', async () => {
+  it('puts a speaker on Agent007\'s messages only, which reads it (Kokoro, on the server) and turns into Stop', async () => {
     setChatMessages([billion('m1', 'Merged **PR 3**: https://x.y/3'), { id: 'm2', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'ok' }]);
     renderWaiting();
     const speakers = document.querySelectorAll('.chat-speak');
@@ -662,7 +662,7 @@ describe('read aloud and dictation in the tab', () => {
     expect(spoken).toEqual([]);
   });
 
-  it('reads new Billion messages aloud only with the header toggle on, and remembers it', async () => {
+  it('reads new Agent007 messages aloud only with the header toggle on, and remembers it', async () => {
     const toggle = document.getElementById('chat-autoread');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     handleChatMessage(billion('m1', 'First.'));
@@ -865,7 +865,7 @@ describe('read aloud and dictation in the tab', () => {
     document.getElementById('btn-voice').onclick();
     await flush();
     expect(voiceTarget()).toBe('terminal');
-    setWaitingActive(false);                       // the chat mic is refused: no Billion tab
+    setWaitingActive(false);                       // the chat mic is refused: no Agent007 tab
     document.getElementById('chat-mic').click();
     expect(voiceTarget()).toBeNull();              // pressing another mic stopped the terminal's
     stopVoice({ only: 'terminal' });
@@ -1133,13 +1133,13 @@ describe('the Open questions panel', () => {
   });
 });
 
-describe('Telegram in the Billion tab', () => {
+describe('Telegram in the Agent007 tab', () => {
   beforeEach(() => { setWaitingActive(true); setTelegramState({ offers: [] }); });
 
   it('names the group member who answered, and who wrote a Telegram message', () => {
     const q = { id: 'w1', n: 1, urgency: 'normal', status: 'answered', answer: 'Merge', answeredVia: 'telegram', answeredBy: 'Alice', answeredAt: new Date(0).toISOString() };
     setChatMessages([
-      { id: 'm1', at: new Date().toISOString(), from: 'billion', text: 'Merge?', q },
+      { id: 'm1', at: new Date().toISOString(), from: 'agent007', text: 'Merge?', q },
       { id: 'm2', at: new Date().toISOString(), from: 'owner', via: 'telegram', name: 'Alice', text: 'done' },
     ]);
     renderWaiting();
@@ -1152,7 +1152,7 @@ describe('Telegram in the Billion tab', () => {
     setTelegramState({ type: 'telegram-state', on: true, connected: false, offers: [{ chatId: '-5', name: 'Team' }] });
     const bar = document.getElementById('chat-telegram');
     expect(bar.hidden).toBe(false);
-    expect(bar.textContent).toContain('Telegram: a message from Team (chat -5). Use it for Billion?');
+    expect(bar.textContent).toContain('Telegram: a message from Team (chat -5). Use it for Agent007?');
     [...bar.querySelectorAll('button')].find(b => b.textContent === 'Use this chat').click();
     expect(send).toHaveBeenCalledWith({ type: 'telegram-use', chatId: '-5' });
     [...bar.querySelectorAll('button')].find(b => b.textContent === 'Dismiss').click();
@@ -1180,6 +1180,6 @@ describe('Telegram in Settings', async () => {
     expect(box().textContent).toContain('Connected to chat 42, set by TELEGRAM_CHAT_ID.');
     expect(box().querySelector('button')).toBeNull();
     renderTelegramSettings({ on: true, connected: false, offers: [] });
-    expect(box().textContent).toContain('Press "Use this chat" in the Billion tab');
+    expect(box().textContent).toContain('Press "Use this chat" in the Agent007 tab');
   });
 });

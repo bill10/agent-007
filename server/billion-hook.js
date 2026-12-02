@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Billion's hooks (docs/BILLION.md, "Turns from the CLI's hooks"), on Claude
+// Agent007's hooks (docs/AGENT007.md, "Turns from the CLI's hooks"), on Claude
 // Code and on Codex alike: UserPromptSubmit, PreToolUse, PostToolUse and Stop
 // all run this script, and on Claude Code Notification too (a question it
 // waits on, server/asks.js; Codex has no such hook). It reads the hook's
@@ -14,16 +14,16 @@
 // the whole patch in tool_input.command, and an MCP tool is
 // mcp__<server, - as _>__<tool>. --cli codex reads them that way (trimPayload).
 //
-// It must never get in the way of Billion's turn: it prints nothing (what a
+// It must never get in the way of Agent007's turn: it prints nothing (what a
 // UserPromptSubmit hook prints joins the prompt), always exits 0, and gives
 // the server POST_TIMEOUT_MS. When the server cannot be reached (it is
 // restarting), the payload goes into the spool folder instead, one file each,
 // and the server takes the spool in on its next start (readSpool), so a reply
-// written while it was down still reaches the Billion tab.
+// written while it was down still reaches the Agent007 tab.
 //
 // The config file ({ url, token }, 0600) is read here rather than passed on
 // the command line, where any process could read the token in `ps`. The token
-// is the hooks' own: it can only report Billion's turns, never call a board
+// is the hooks' own: it can only report Agent007's turns, never call a board
 // tool. Board workers' file tools are denied the folder (server/agent-mcp.js,
 // hookDirDeny); their shells run as the same user, so that is a guard rail,
 // as it is for every agent's MCP config, not a wall.
@@ -42,14 +42,14 @@ const MAX_STDIN = 4 * 1024 * 1024;
 // Enough of the prompt to tell an owner's message from a cycle prompt and
 // match it to the message it came from (server/billion-turns.js).
 export const PROMPT_HEAD = 300;
-// A closing text past this is cut (the Billion tab is not a document viewer).
+// A closing text past this is cut (the Agent007 tab is not a document viewer).
 export const MAX_REPLY_CHARS = 100_000;
 const INPUT_MAX = 300;
 // A Notification's message ("Claude needs your permission to use Bash").
 export const NOTICE_CHARS = 300;
 
 // The tool-input keys a step's line may come from, in order: the first one
-// present as text is the only input value that leaves Billion's machine
+// present as text is the only input value that leaves Agent007's machine
 // process. Bash looks at its description first, then its command.
 export const STEP_KEYS = ['action_summary', 'description', 'file_path', 'path', 'pattern', 'query', 'url', 'command', 'title', 'name'];
 const BASH_KEYS = ['description', 'command'];
@@ -123,7 +123,7 @@ export function trimPayload(p = {}, { cli } = {}) {
   return out;
 }
 
-// Billion's --settings entry for the hooks (server/billion.js billionCommand
+// Agent007's --settings entry for the hooks (server/billion.js billionCommand
 // puts it on Claude Code's command line). Paths are single-quoted for the
 // shell Claude Code runs the hook in; nothing secret is in them.
 const sq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -144,7 +144,7 @@ export function billionHookSettings(opts) {
   return { hooks: { UserPromptSubmit: entry(), PreToolUse: entry('*'), PostToolUse: entry('*'), Stop: entry(), Notification: entry() } };
 }
 
-// The hook config, written by the server before Billion starts: 0600, since
+// The hook config, written by the server before Agent007 starts: 0600, since
 // it holds a live token, with the folder 0700.
 export function writeHookConfig(file, { url, token }) {
   mkdirSync(resolve(file, '..'), { recursive: true, mode: 0o700 });
@@ -179,7 +179,7 @@ export async function readSpool(dir, take, { now = Date.now(), maxAge = SPOOL_MA
         taken++;
       }
     } catch (err) {
-      log.error(`Billion: a spooled hook could not be taken in (${name}): ${err.message}`);
+      log.error(`Agent007: a spooled hook could not be taken in (${name}): ${err.message}`);
     }
     rmSync(file, { force: true });
   }
@@ -215,7 +215,7 @@ export async function runHook(argv, stdin) {
   if (config?.url && config?.token && await postPayload(config.url, config.token, payload)) return 'posted';
   const spool = arg('--spool');
   if (!spool) return 'dropped';
-  // When it was spooled: a question or its end from before this Billion
+  // When it was spooled: a question or its end from before this Agent007
   // started is stale; one spooled in a busy moment is not (billion-turns.js).
   try { spoolPayload(spool, { ...payload, spooled_at: Date.now() }); return 'spooled'; } catch { return 'dropped'; }
 }

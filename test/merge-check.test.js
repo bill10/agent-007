@@ -1,5 +1,5 @@
 // merge_check (issue #192): which workflows a merge sets off, which of them
-// deploy, and that only Billion has the tool.
+// deploy, and that only Agent007 has the tool.
 
 import { describe, it, expect } from 'vitest';
 import { analyzeWorkflows, matchesFilters, mergeCheck } from '../server/merge-check.js';
@@ -213,7 +213,7 @@ describe('mergeCheck', () => {
 describe('the merge_check tool', () => {
   const call = (ctx) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'merge_check', arguments: { pr: 'x' } } }, ctx);
 
-  it('is Billion\'s alone', () => {
+  it('is Agent007\'s alone', () => {
     expect(toolsFor({ isBillion: true }).some(t => t.name === 'merge_check')).toBe(true);
     expect(toolsFor({}).some(t => t.name === 'merge_check')).toBe(false);
     expect(call({ session: {} }).error.message).toMatch(/Unknown tool/);

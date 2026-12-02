@@ -160,7 +160,7 @@ export function setupProxy(ctx, raw) {
   const before = ctx.env.PUBLIC_URL !== undefined ? ['your environment', ctx.env.PUBLIC_URL]
     : existsSync(clone) && parseEnv(readFileSync(clone, 'utf8')).PUBLIC_URL !== undefined ? [tilde(clone), parseEnv(readFileSync(clone, 'utf8')).PUBLIC_URL] : null;
   if (before && parsePublicUrl(before[1]) !== url) ctx.err(`! PUBLIC_URL is also set in ${before[0]} (${before[1]}), which wins over ${tilde(file)}: change it there too.`);
-  if (!url.startsWith('https:')) ctx.err('! That is not https: browsers keep the microphone (voice input, Talk to Billion) to https pages and localhost.');
+  if (!url.startsWith('https:')) ctx.err('! That is not https: browsers keep the microphone (voice input, Talk to Agent007) to https pages and localhost.');
   if (WILDCARD_BIND_HOSTS.includes(ctx.host)) ctx.err(`! HOST=${ctx.host} lets anyone who reaches port ${ctx.port} past the proxy. Set HOST=127.0.0.1 (or the WireGuard address) in ${tilde(file)}.`);
   ctx.log(`Point your proxy or tunnel at http://127.0.0.1:${ctx.port}, keeping the Host header and WebSocket upgrades (docs/REMOTE.md has cloudflared, caddy and nginx configs). The proxy must sign people in: Agent 007 trusts whoever it lets through.`);
   return 0;

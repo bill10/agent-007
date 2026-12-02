@@ -1,4 +1,4 @@
-// The CI watch on Review cards: Billion hears once per commit and run when CI
+// The CI watch on Review cards: Agent007 hears once per commit and run when CI
 // finishes, and a merged or closed PR is filed on the same poll.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -21,7 +21,7 @@ beforeEach(() => {
   boardSettings();
   sessions.clear();
   billion = {
-    id: 'ci-billion', name: 'Billion', isBillion: true, command: 'claude', agent: 'claude', state: 'WORKING',
+    id: 'ci-billion', name: 'Agent007', isBillion: true, command: 'claude', agent: 'claude', state: 'WORKING',
     exited: false, stateChangedAt: 0, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(billion.id, billion);
@@ -54,14 +54,14 @@ describe('parsePrCi', () => {
 });
 
 describe('checkReviewCi', () => {
-  it('tells Billion once per head SHA, and a new push re-arms it', async () => {
+  it('tells Agent007 once per head SHA, and a new push re-arms it', async () => {
     const job = reviewCard('ship');
     const passed = view({ statusCheckRollup: [run('Tests (Ubuntu)', 'SUCCESS')] });
     expect((await checkReviewCi(noop, { viewCi: passed })).notified).toEqual([job]);
     expect((await checkReviewCi(noop, { viewCi: passed })).notified).toEqual([]);
     expect(job.ciNotifiedKey).toBe('sha1@2026-09-25T10:00:00Z');
 
-    // Billion is busy, so the notices wait in its queue; flush by resting it.
+    // Agent007 is busy, so the notices wait in its queue; flush by resting it.
     const failed = view({ headRefOid: 'sha2', statusCheckRollup: [run('Tests (Ubuntu)', 'SUCCESS'), run('Tests (Windows)', 'FAILURE')] });
     expect((await checkReviewCi(noop, { viewCi: failed })).notified).toEqual([job]);
     billion.state = 'WAITING';
@@ -88,7 +88,7 @@ describe('checkReviewCi', () => {
     expect(typed).toContain(`CI finished on "broken" (card ${job.id}, PR #7): failed: Tests (Windows)`);
   });
 
-  it('stays quiet while checks run, and for cards Billion did not post', async () => {
+  it('stays quiet while checks run, and for cards Agent007 did not post', async () => {
     const mine = reviewCard('running');
     const theirs = reviewCard('theirs', { byBillion: false });
     const r = await checkReviewCi(noop, { viewCi: view({ statusCheckRollup: [run('Tests (Ubuntu)', '', 'QUEUED')] }) });

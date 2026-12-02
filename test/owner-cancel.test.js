@@ -1,5 +1,5 @@
 // Cancel on the owner's queued message (server/owner.js cancelOwnerMessage,
-// server/messages.js cancelQueuedText): taken out of Billion's queue so it is
+// server/messages.js cancelQueuedText): taken out of Agent007's queue so it is
 // never typed, marked cancelled in chat.json (so a reload or restart shows it
 // cancelled and redelivers nothing), idempotent, and the delivery race won by
 // whichever runs first. Typed, voice, attachments and Telegram alike.
@@ -24,7 +24,7 @@ beforeEach(() => {
   rmSync(join(CONFIG_DIR, 'chat.json'), { force: true });
   rmSync(join(CONFIG_DIR, 'chat-files'), { recursive: true, force: true });
   b = {
-    id: 'cancel-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
+    id: 'cancel-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe('cancelling a queued message', () => {
-  it('marks a message queued while Billion is busy, and unmarks it the moment it is typed', async () => {
+  it('marks a message queued while Agent007 is busy, and unmarks it the moment it is typed', async () => {
     busy();
     const broadcast = vi.fn();
     const { id } = await ownerSays('first', { broadcast });
@@ -50,10 +50,10 @@ describe('cancelling a queued message', () => {
   it('a message typed at once is never marked queued', async () => {
     await ownerSays('now');
     expect(chatMessages()[0].queued).toBeUndefined();
-    expect(cancelOwnerMessage(chatMessages()[0].id)).toMatchObject({ delivered: true, error: 'Already sent to Billion.' });
+    expect(cancelOwnerMessage(chatMessages()[0].id)).toMatchObject({ delivered: true, error: 'Already sent to Agent007.' });
   });
 
-  it('takes it out of the queue so Billion never gets it, and leaves the rest in order', async () => {
+  it('takes it out of the queue so Agent007 never gets it, and leaves the rest in order', async () => {
     busy();
     const broadcast = vi.fn();
     const one = await ownerSays('one');
@@ -88,7 +88,7 @@ describe('cancelling a queued message', () => {
     const { id } = await ownerSays('racing');
     rest();
     flushMessages(b);            // typing starts first...
-    expect(cancelOwnerMessage(id)).toEqual({ delivered: true, error: 'Already sent to Billion.' });   // ...so delivery wins
+    expect(cancelOwnerMessage(id)).toEqual({ delivered: true, error: 'Already sent to Agent007.' });   // ...so delivery wins
     expect(chatMessages()[0]).toMatchObject({ awaitsReply: true });
     expect(chatMessages()[0].cancelled).toBeUndefined();
   });
@@ -114,7 +114,7 @@ describe('cancelling a queued message', () => {
     expect(pendingOwnerMessages()).toEqual([]);
   });
 
-  it('cancels a message still marked queued whose queue a restart emptied: it never reached Billion', async () => {
+  it('cancels a message still marked queued whose queue a restart emptied: it never reached Agent007', async () => {
     busy();
     const { id } = await ownerSays('lost in a restart');
     dropMessages(b.id);
@@ -122,7 +122,7 @@ describe('cancelling a queued message', () => {
     expect(chatMessages()[0].cancelled).toBe(true);
   });
 
-  it('a message cancelled while Billion moves to the other CLI is not carried to the new session', async () => {
+  it('a message cancelled while Agent007 moves to the other CLI is not carried to the new session', async () => {
     busy();
     const { id } = await ownerSays('mid-switch');
     const carried = takeMessages(b.id);
@@ -154,9 +154,9 @@ describe('cancelling a queued message', () => {
   });
 });
 
-// A restart empties Billion's queue but not chat.json: a message still marked
+// A restart empties Agent007's queue but not chat.json: a message still marked
 // queued was never typed, and nothing would ever type it. The new session
-// gets it again (server.js, when Billion starts).
+// gets it again (server.js, when Agent007 starts).
 describe('requeueing what a restart dropped', () => {
   it('types a message a restart dropped into the new session, and unmarks it', async () => {
     busy();

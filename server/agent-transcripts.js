@@ -176,7 +176,7 @@ export function transcriptsFor(worktreePath, { claude = claudeHome(), codex = co
 }
 
 // Whether Claude Code left a conversation in exactly this folder — all
-// Billion needs to know, without walking every Codex rollout on disk.
+// Agent007 needs to know, without walking every Codex rollout on disk.
 export function hasClaudeTranscript(dir, { claude = claudeHome() } = {}) {
   return !!dir && maxOf(pathForms(dir).map(p => newestClaudeTranscript(p, claude))) !== null;
 }
@@ -199,7 +199,7 @@ export function codexSessionIdFor(worktreePath, { codex = codexHome() } = {}, si
 }
 
 // The file holding the newest conversation `agent` ('claude' or 'codex') had
-// in exactly this folder, or null: what Billion's handover is read from.
+// in exactly this folder, or null: what Agent007's handover is read from.
 export function newestTranscriptFile(agent, dir, { claude = claudeHome(), codex = codexHome() } = {}) {
   if (!dir) return null;
   if (agent === 'codex') return newestCodexTranscript(pathForms(dir), codex)?.path ?? null;

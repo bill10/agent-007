@@ -733,7 +733,7 @@ describe('messaging another agent through the tools', () => {
 });
 
 describe('notify_owner through the route', () => {
-  it('files Billion\'s question with the project and type it named', async () => {
+  it('files Agent007\'s question with the project and type it named', async () => {
     const { waitingItems } = await import('../server/owner.js');
     sessions.get('session-1').isBillion = true;
     await callNamed('notify_owner', { text: 'Ship it?', project: 'general', type: 'product' });
@@ -890,15 +890,15 @@ describe('a card\'s poster over HTTP: read, close, message', () => {
     expect(body.job.resultSummary).toBe('done');
   });
 
-  it('leaves Billion\'s rights as they were', async () => {
-    const billion = { id: 'b1', name: 'Billion', isBillion: true };
+  it('leaves Agent007\'s rights as they were', async () => {
+    const billion = { id: 'b1', name: 'Agent007', isBillion: true };
     const job = await postCard();
     working(job);
-    // Not its card: refused, even though Billion may close its own.
+    // Not its card: refused, even though Agent007 may close its own.
     expect((await closeJobForAgent({ session: billion, id: job.id, accept: true }, () => {})).forbidden).toBe(true);
     job.postedByBillion = true;
     expect((await closeJobForAgent({ session: billion, id: job.id, accept: true }, () => {}, { killSession: async () => {} })).accepted).toBe(true);
     // And the MCP door still refuses any other agent outright.
-    expect((await closeJobForAgent({ session: { id: 'session-1' }, id: job.id, accept: true })).error).toMatch(/Only Billion/);
+    expect((await closeJobForAgent({ session: { id: 'session-1' }, id: job.id, accept: true })).error).toMatch(/Only Agent007/);
   });
 });

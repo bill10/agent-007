@@ -1,5 +1,5 @@
-// The Billion tab's "This round" view and its status line (docs/BILLION.md,
-// "Rounds"). The owner is come to twice a day: a round is Billion's brief,
+// The Agent007 tab's "This round" view and its status line (docs/AGENT007.md,
+// "Rounds"). The owner is come to twice a day: a round is Agent007's brief,
 // then one section per project (department) with at most two cards, each a
 // question answered by a tap or a typed reply. Answered cards collapse in
 // place; nothing reorders or jumps while the owner scrolls or types, since a
@@ -26,7 +26,7 @@ const el = (tag, className, text) => {
 // --- The two views: This round and Chat ---
 
 // The owner's pick, else Chat until a round has been released: on a new
-// install that is where Billion introduces itself, and where a missing or
+// install that is where Agent007 introduces itself, and where a missing or
 // logged-out CLI is explained.
 export const subTab = () => {
   const saved = store.get(SUB_KEY);
@@ -88,7 +88,7 @@ export function statusLine(status = billionStatus, info = roundInfo, now = Date.
   const waiting = Array.isArray(s.pending) ? s.pending.length : 0;
   const lead = !status ? 'Connecting…'
     : s.disconnected ? 'Reconnecting…'
-    : !s.running ? 'Billion is not running'
+    : !s.running ? 'Agent007 is not running'
       // Claude Code's Notification hook: a question in its terminal holds it up.
       : s.question ? (s.text || 'Stuck on a question in its terminal')
       : s.awaitingReply ? (s.working ? (waiting > 1 ? `Working on your ${waiting} messages…` : 'Working on your message…') : 'Replying shortly…')
@@ -281,7 +281,7 @@ function fillFoot(node, q) {
     const finish = q.num ? el('button', 'chat-link round-done', 'Done') : null;
     if (finish) {
       finish.type = 'button';
-      finish.title = `Done: tell Billion item ${q.num} is done (or type ${q.num}d)`;
+      finish.title = `Done: tell Agent007 item ${q.num} is done (or type ${q.num}d)`;
       finish.setAttribute('aria-label', `Item ${q.num} done`);
       finish.onclick = () => request(q, { type: 'round-done', id: q.id, nums: [q.num] });
     }
@@ -396,7 +396,7 @@ export function renderRound() {
   if (!model.sections.length) {
     const next = info?.next?.at ? ` Next briefing ${roundTime(info.next.at)}.` : '';
     page.append(el('p', 'round-empty', info?.current ? `Nothing for you this briefing.${next}`
-      : `Billion's questions come in briefings, twice a day.${next} Until then they show here as soon as Billion asks.`));
+      : `Agent007's questions come in briefings, twice a day.${next} Until then they show here as soon as Agent007 asks.`));
   }
   for (const s of model.sections) {
     const section = el('section', `round-dept${s.urgent ? ' urgent' : ''}`);

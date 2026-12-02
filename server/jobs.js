@@ -125,7 +125,7 @@ export function allJobs() {
 
 // The question its card shows (server/asks.js): what Claude Code said its
 // worker waits on, answered in the worker's terminal. A permission ask that
-// Billion holds (server/approvals.js) shows once, as Billion's: the notice
+// Agent007 holds (server/approvals.js) shows once, as Agent007's: the notice
 // for the same dialog adds nothing. { type, message, since } or null.
 export function cardAsk(session) {
   const q = waitingOn(session);
@@ -214,7 +214,7 @@ function clearPrCheckError(job) {
 // the agent reads them by absolute path and nothing can end up committed. They
 // arrive inline on the job message as base64, the same shape as the terminal's
 // upload-file, so the id is known before anything touches the disk.
-// The Billion chat's attachments (server/owner.js) share these limits.
+// The Agent007 chat's attachments (server/owner.js) share these limits.
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 20;
 // Per save, not per card: one message is one WebSocket frame, and ws drops
@@ -537,7 +537,7 @@ export function postJobForAgent({ title, detail, repo, schedule, once, runAt, ty
     model,
     skills,
     requiresPr,
-    // Honoured on Billion's cards only (createJob).
+    // Honoured on Agent007's cards only (createJob).
     urgent,
     // No permissionMode: an agent posting a card must not be able to pick the
     // mode the board will spawn with, which would be a way around every gate
@@ -718,9 +718,9 @@ export function editJobForAgent({ id, title, detail, repo, schedule, once, runAt
         + 'Ask them, or post a new card.',
     };
   }
-  // Billion's cards carry its trust — its worker asks Billion, not a person,
+  // Agent007's cards carry its trust — its worker asks Agent007, not a person,
   // for permission — and belong to no user, so the check above never fires on
-  // them. Only Billion rewrites them; a person still can, from the board.
+  // them. Only Agent007 rewrites them; a person still can, from the board.
   if (job.postedByBillion && !session?.isBillion) {
     return { error: `"${job.title}" is ${BILLION_NAME}'s card, so only ${BILLION_NAME} can edit it. Ask it with send_message, or post a new card.` };
   }
@@ -957,8 +957,8 @@ function localDiffText(job) {
   return `Branch ${job.branchName}${d ? `, ${n(d.ahead, 'commit')} ahead of ${job.baseBranch}${d.files ? ` (+${d.insertions} −${d.deletions} in ${n(d.files, 'file')})` : ''}` : ''}`;
 }
 
-// A card Billion posted tells Billion the moment it lands in Review, so a
-// finished result is picked up now rather than at its next wake-up. Billion
+// A card Agent007 posted tells Agent007 the moment it lands in Review, so a
+// finished result is picked up now rather than at its next wake-up. Agent007
 // only: any other agent that posted a card may be mid-conversation with a
 // person, and a notice typed into that terminal would be an interruption
 // nobody asked for. The summary is a worker's text, so it goes in quoted and
@@ -977,7 +977,7 @@ export function notifyBillion(job) {
   return sendNotice(billion, `"${job.title}" (card ${job.id}, ${basename(job.repoPath || '')}) is in Review.`, lines);
 }
 
-// Billion's verdict on one of its own cards in Review (docs/BILLION.md, part 3),
+// Agent007's verdict on one of its own cards in Review (docs/AGENT007.md, part 3),
 // and the same verdict from whoever posted a card over HTTP (POST
 // /api/jobs/:id/close, `poster` being its posterId and `by` its name).
 // Accept files it as Done and retires its agent; send it back returns it to To
@@ -985,7 +985,7 @@ export function notifyBillion(job) {
 // On one of its own To do cards it drops the card unrun: archived to Finished
 // jobs with the note as the reason, as the owner's Archive does.
 //
-// Only Billion or the poster, only its own cards, only from Review: this is
+// Only Agent007 or the poster, only its own cards, only from Review: this is
 // the owner's "Done" button handed to the one caller that asked for the work,
 // not to every agent on the board. A card with a pull request is not accepted
 // here — merging it is what files it as Done, and a Done card whose PR never
@@ -994,7 +994,7 @@ export function notifyBillion(job) {
 // A refusal on ownership carries forbidden: true, which HTTP answers with 403.
 const SENT_BACK_CHARS = 2000;
 export async function closeJobForAgent({ session, poster, by, id, accept, note }, broadcast, { killSession } = {}) {
-  if (!session?.isBillion && !poster) return { error: 'Only Billion can close cards.', forbidden: true };
+  if (!session?.isBillion && !poster) return { error: 'Only Agent007 can close cards.', forbidden: true };
   const job = allJobs().find(j => j.id === id);
   if (!job) return { error: `No card with id "${id}". list_jobs shows the ids.`, notFound: true };
   const mine = (session?.isBillion && job.postedByBillion) || (poster && job.postedById === poster);
@@ -1043,12 +1043,12 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
 // and its worker retired (its worktree goes, as its content is now on the
 // base). Every refusal changes nothing (mergeLocalBranch says which).
 //
-// Who may: Billion on its own cards, the poster over HTTP (POST
+// Who may: Agent007 on its own cards, the poster over HTTP (POST
 // /api/jobs/:id/merge), and the owner from the board (`owner`), as with
 // close_job and the board's own Done button.
 const merging = new Set();   // card ids merge_job is at work on
 export async function mergeLocalJob({ session, poster, owner = false, id }, broadcast, { killSession } = {}) {
-  if (!owner && !session?.isBillion && !poster) return { error: 'Only Billion can merge cards.', forbidden: true };
+  if (!owner && !session?.isBillion && !poster) return { error: 'Only Agent007 can merge cards.', forbidden: true };
   const job = allJobs().find(j => j.id === id);
   if (!job) return { error: `No card with id "${id}". list_jobs shows the ids.`, notFound: true };
   const mine = owner || (session?.isBillion && job.postedByBillion) || (poster && job.postedById === poster);
@@ -1206,7 +1206,7 @@ export function updateJob(jobId, fields, broadcast) {
 //
 // Files a To do card away as finished without running it: a one-date schedule
 // a restart finds spent
-// (retireSpentSchedules), Billion's close_job on a To do card and the owner's
+// (retireSpentSchedules), Agent007's close_job on a To do card and the owner's
 // Archive. Never a
 // delete: the card goes to the Finished archive with the reason on it, and its
 // files and run history stay. Only from To do, where no agent is attached.
@@ -1611,7 +1611,7 @@ export function boardGate(memory = lastMemoryStatus()) {
 }
 
 // Whether the board may start one more worker anywhere. respawnBoardWorkers
-// and Billion's respawn_agent ask this as well as repoAtCap.
+// and Agent007's respawn_agent ask this as well as repoAtCap.
 export function boardAtCap(memory) {
   return boardGate(memory).room === 0;
 }
@@ -1693,7 +1693,7 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
       spawnedBy: 'board', jobId: job.id, branchSuffixOnCollision: true,
       // A local job branches from its local base, with no fetch and no GitHub account.
       local: job.local === true, startPoint: job.local && base ? base : null,
-      // Billion's cards ask Billion before they ask a person (part 4).
+      // Agent007's cards ask Agent007 before they ask a person (part 4).
       approvalsToBillion: job.postedByBillion === true,
       skills: jobSkillFamilies(job, jobRequiresPr(job)),
     });
@@ -2049,7 +2049,7 @@ async function isQueryableRepo(repoPath, branchName) {
 //
 // The owner may be signed in to several gh accounts, each seeing only its own
 // repos. An agent that needed another one used to run `gh auth switch`, which
-// flips the active account for the whole machine: the owner's shell, Billion
+// flips the active account for the whole machine: the owner's shell, Agent007
 // and every other worker. Instead each board worker is spawned with GH_TOKEN for the
 // account that can see its repo (gh honours it over the active account), and
 // nothing ever writes hosts.yml.
@@ -2521,12 +2521,12 @@ export async function checkPullRequests(broadcast, { findPr = findPrForBranch, n
 // A worker that cannot be typed into (its CLI exited, or a restart took it
 // and nothing brings it back) cannot finish the card, so a person has to: the
 // card says so (lastError, shown on it), every open board gets a notice, and
-// Billion, when it runs, hears about it too.
+// Agent007, when it runs, hears about it too.
 export const PR_NUDGE_TEXT = (url) => `Your pull request ${url} is open: call finish_job with it as pr_url.`;
 function nudgePrWorker(job, pr, now, broadcast) {
   const session = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
   // A restart's worker that respawnWorkers brings back later in this scan
-  // (Billion's cards): it is asked once it is idle again.
+  // (Agent007's cards): it is asked once it is idle again.
   if (!session && respawnPending(job)) return false;
   const live = session && !session.exited;
   if (live && deriveJobStatus(job, session, { now }) !== 'stalled') return false;
@@ -2551,7 +2551,7 @@ function nudgePrWorker(job, pr, now, broadcast) {
 
 // Whether respawnBoardWorkers (server/ws.js) will bring this card's worker
 // back: an orphan a restart made on its branch, with its worktree, while
-// re-spawning is on. Only Billion's cards are re-spawned.
+// re-spawning is on. Only Agent007's cards are re-spawned.
 function respawnPending(job) {
   if (!job.postedByBillion || process.env.RESPAWN_BOARD_WORKERS === '0') return false;
   return [...orphans.values()].some(o => o.reason === 'server-restart' && o.branchName === job.branchName
@@ -2746,7 +2746,7 @@ export async function checkMergedPullRequests(broadcast, { killSession, findMerg
 // Review cards with a PR are polled on their own, shorter timer (CI_POLL_MS)
 // rather than the dispatch interval, for two things the scan is too slow for:
 //
-//  - Billion hears when CI on its card's PR has finished, once per head commit
+//  - Agent007 hears when CI on its card's PR has finished, once per head commit
 //    and run (job.ciNotifiedKey), so it merges on that instead of polling gh
 //    itself. A new push is a new SHA and a re-run of a failed job finishes
 //    later; either re-arms it.
@@ -2791,11 +2791,11 @@ export async function checkReviewCi(broadcast, { killSession, viewCi = findPrCi,
     if (pr.state === 'MERGED' || pr.state === 'CLOSED') { ended.push(job); continue; }
     const key = pr.ci && pr.headSha ? `${pr.headSha}@${pr.ci.finishedAt || ''}` : null;
     if (!key || job.ciNotifiedKey === key) continue;
-    // Stamped only once the notice is queued, so a Billion that was down
+    // Stamped only once the notice is queued, so an Agent007 that was down
     // still hears about it when it is back.
     if (notifyBillionCi(job, pr.ci)) {
       job.ciNotifiedKey = key;
-      job.ciNotifiedAt = new Date().toISOString();   // Billion's wake pace (server/billion-wake.js)
+      job.ciNotifiedAt = new Date().toISOString();   // Agent007's wake pace (server/billion-wake.js)
       notified.push(job);
       changed = true;
     }
