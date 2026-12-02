@@ -272,7 +272,11 @@ export async function checkRepos(p, board, origin, account = accountOf(p, new Ma
         ? 'Remove it from the Explorer, or put the repo back at that path'
         : 'Edit or archive the board cards that name it, or put the repo back at that path');
     }
-    try { await p.git(['-C', repo, 'rev-parse', '--git-dir'], LOCAL_GIT_MS); } catch {
+    try { await p.git(['-C', repo, 'rev-parse', '--git-dir'], LOCAL_GIT_MS); } catch (err) {
+      // Any other failure is git's, not a plain folder's.
+      if (!/not a git repository/i.test(String(err?.stderr || ''))) {
+        return fail(`${name}: git could not read it (${redact(firstLine(err?.stderr || err?.message || ''))})`, `git -C ${sh} status`);
+      }
       // A plain folder (no git) is a project too: its agents work in it
       // directly, so all it needs is to be writable.
       return p.writable(repo)

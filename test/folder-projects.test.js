@@ -2,13 +2,14 @@
 // agent works in the folder itself, one at a time, with no worktree, branch,
 // diff, merge or pull request.
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
-import { mkdirSync, mkdtempSync, readdirSync, existsSync, realpathSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, existsSync, realpathSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { createSession, killSession, sessions } from '../server.js';
-import { addRepo, recheckRepoKinds, repoKind, isFolderProject, folderBusy, removeWorktree } from '../server/git.js';
-import { addJob, allJobs, deleteJob, noteFolder, repoAtCap } from '../server/jobs.js';
+import { addRepo, recheckRepoKinds, folderIsGit, repoKind, isFolderProject, folderBusy, removeWorktree } from '../server/git.js';
+import { createSessionFromConfig } from '../server/pty.js';
+import { addJob, allJobs, deleteJob, noteFolder, repoAtCap, dispatchOnce } from '../server/jobs.js';
 import { buildJobPrompt, jobRequiresPr, isLocalJob } from '../lib/jobs.js';
 import { config, WORKTREE_DIR } from '../server/state.js';
 import { removeTempDir } from './temp-dir.js';
@@ -57,6 +58,24 @@ describe('adding a project', () => {
   it('still refuses a path that is not there, or a file', async () => {
     expect((await addRepo(join(tmpdir(), 'a007-no-such-folder-xyz'))).error).toMatch(/does not exist/);
     expect((await addRepo('relative/photos')).error).toMatch(/absolute/);
+  });
+
+  it('refuses a folder too broad to edit in place', async () => {
+    expect((await addRepo('/')).error).toMatch(/too broad/);
+  });
+
+  it('never reads a git failure as "plain folder": the saved kind stays, a new one is refused', async () => {
+    const repo = tempDir('a007-folder-broken-');
+    gitInit(repo);
+    await addRepo(repo);
+    // A broken .git: git fails, but not with "not a git repository".
+    removeTempDir(join(repo, '.git'));
+    writeFileSync(join(repo, '.git'), 'nonsense\n');
+    expect(await folderIsGit(repo)).toBeNull();
+    expect(await recheckRepoKinds()).toEqual([]);
+    expect(await addRepo(repo)).toMatchObject({ ok: true, kind: 'git' });
+    config.repos = config.repos.filter(r => r.path !== repo);
+    expect((await addRepo(repo)).error).toMatch(/Could not tell/);
   });
 
   it('reads a record from before kinds existed as git', () => {
@@ -126,6 +145,16 @@ describe('an agent in a plain folder', () => {
     expect(third.session.cwd).toBe(folder);
   });
 
+  it('stays a folder agent when it is respawned in place (an account switch, a Restart)', async () => {
+    const folder = plainFolder();
+    const { session } = await createSession('cat', null, folder, null, null);
+    const again = createSessionFromConfig({ ...session, sessionId: session.id, command: 'cat', rotationRestart: true }, () => {});
+    expect(again.error).toBeUndefined();
+    expect(again.session).toMatchObject({ folder: true, cwd: folder });
+    try { again.session.pty.kill(); } catch {}
+    clearInterval(again.session.stateCheckInterval);
+  });
+
   it('lets two starts at the same moment through one at a time', async () => {
     const folder = plainFolder();
     const results = await Promise.all([createSession('cat', null, folder, null, null), createSession('cat', null, folder, null, null)]);
@@ -159,6 +188,20 @@ describe('a board card in a plain folder', () => {
     expect(repoAtCap(folder, { except: session.id })).toBe(false);
     await killSession(session.id);
     expect(repoAtCap(folder)).toBe(false);
+  });
+
+  it('drops a spawn that came out the other kind, and sends the card again as its new kind', async () => {
+    const folder = plainFolder();
+    await addRepo(folder);
+    const { job } = addJob({ title: 'folder test: kind flip', repoPath: folder }, null);
+    expect(job.folder).toBe(true);
+    const killed = [];
+    // As if the folder was git init-ed after the card was read: a worktree agent.
+    const spawnGit = async () => ({ session: { id: 'flip-1', name: 'Flip', folder: false, worktreePath: '/wt/flip', branchName: 'b', state: 'WORKING', exited: false } });
+    const out = await dispatchOnce(spawnGit, null, { killSession: async (id) => { killed.push(id); }, memory: () => null, detectLocal: async () => null });
+    expect(out).toEqual([]);
+    expect(killed).toEqual(['flip-1']);
+    expect(job.state).toBe('todo');
   });
 
   it('follows the folder when it becomes git', async () => {

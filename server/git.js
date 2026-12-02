@@ -4,7 +4,8 @@ import { execFile as execFileCb } from 'child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'fs';
 import { rm } from 'fs/promises';
 import { mkdirSync } from 'fs';
-import { basename, isAbsolute, join, resolve, sep } from 'path';
+import { basename, isAbsolute, join, parse, resolve, sep } from 'path';
+import { homedir } from 'os';
 import { realpathSync } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import {
@@ -58,9 +59,17 @@ export function gitExec(args, opts = {}) {
 // --- Path Validation ---
 // Whether a folder is inside a git work tree. A plain folder is a project too
 // (kind 'folder'): its agents work in it directly, with no worktree or branch.
+// null when git could not say (no git on PATH, a timeout, a repo it refuses
+// as another user's): never read as "plain folder", or a real repo's agents
+// would edit its checkout directly.
+export const NOT_A_REPO_RE = /not a git repository/i;
 export async function folderIsGit(dir) {
-  try { await gitExec(['-C', dir, 'rev-parse', '--git-dir']); return true; } catch { return false; }
+  try { await gitExec(['-C', dir, 'rev-parse', '--git-dir']); return true; } catch (err) {
+    return NOT_A_REPO_RE.test(String(err?.stderr || '')) ? false : null;
+  }
 }
+
+function safeRealpath(p) { try { return realpathSync(p); } catch { return p; } }
 
 export async function validateRepoPath(repoPath) {
   if (!repoPath || typeof repoPath !== 'string') return { valid: false, error: 'Path is required' };
@@ -74,7 +83,20 @@ export async function validateRepoPath(repoPath) {
   let resolvedPath;
   try { resolvedPath = realpathSync(repoPath); } catch { return { valid: false, error: 'Cannot resolve path' }; }
   try { if (!statSync(resolvedPath).isDirectory()) return { valid: false, error: 'Not a folder' }; } catch { return { valid: false, error: 'Cannot read path' }; }
-  if (!await folderIsGit(resolvedPath)) return { valid: true, resolvedPath, kind: 'folder' };
+  const isGit = await folderIsGit(resolvedPath);
+  if (isGit === null) {
+    // Unclear: keep what the board already knows about it, else refuse.
+    const known = (config.repos || []).find(r => r.path === resolvedPath);
+    if (known) return { valid: true, resolvedPath, kind: known.kind === 'folder' ? 'folder' : 'git' };
+    return { valid: false, error: 'Could not tell whether this folder is a git repository (git failed); try again' };
+  }
+  if (!isGit) {
+    // Agents edit a plain folder in place, so not one that holds everything.
+    if (resolvedPath === safeRealpath(homedir()) || resolvedPath === parse(resolvedPath).root) {
+      return { valid: false, error: 'That folder is too broad to be a project: pick a folder inside it' };
+    }
+    return { valid: true, resolvedPath, kind: 'folder' };
+  }
   try {
     await gitExec(['-C', resolvedPath, 'rev-parse', 'HEAD']);
   } catch {
@@ -122,7 +144,9 @@ export async function recheckRepoKinds(broadcast) {
   let dirty = false;
   for (const repo of config.repos || []) {
     if (!repo?.path || !existsSync(repo.path)) continue;
-    const kind = await folderIsGit(repo.path) ? 'git' : 'folder';
+    const isGit = await folderIsGit(repo.path);
+    if (isGit === null) continue;   // git could not say: keep the saved kind
+    const kind = isGit ? 'git' : 'folder';
     if (repoKind(repo.path) !== kind) changed.push(repo.path);
     if (repo.kind !== kind) { repo.kind = kind; dirty = true; }
   }

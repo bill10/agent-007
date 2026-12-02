@@ -130,9 +130,12 @@ describe('doctor checks', () => {
     expect((await at({})).status).toBe('ok');
     expect((await at({ probes: { exists: () => false } })).text).toMatch(/does not exist/);
     // A plain folder (no git) is a project: fine when writable, ✗ when not.
-    const noGit = async (a) => { if (a.includes('rev-parse')) throw new Error('no'); return ''; };
+    const noGit = async (a) => { if (a.includes('rev-parse')) throw Object.assign(new Error('no'), { stderr: 'fatal: not a git repository (or any of the parent directories): .git' }); return ''; };
     expect(await at({ probes: { git: noGit } })).toMatchObject({ status: 'ok', text: expect.stringMatching(/plain folder \(no git\), writable/) });
     expect(await at({ probes: { git: noGit, writable: () => false } })).toMatchObject({ status: 'fail', text: expect.stringMatching(/cannot write/) });
+    // Any other git failure is git's, never read as a plain folder.
+    const gitBroke = async (a) => { if (a.includes('rev-parse')) throw Object.assign(new Error('timeout'), { stderr: 'fatal: detected dubious ownership in repository' }); return ''; };
+    expect(await at({ probes: { git: gitBroke } })).toMatchObject({ status: 'fail', text: expect.stringMatching(/git could not read it/) });
     expect((await at({ origin: async () => null })).text).toMatch(/no origin remote/);
     expect((await at({ probes: { git: async (a) => (a.includes('ls-remote') ? '' : '.git') } })).text).toMatch(/no main branch/);
     expect((await checkRepos(probes({ which: () => null }), board(), origin))[0].status).toBe('fail');
@@ -473,7 +476,7 @@ describe('doctor review follow-ups', () => {
   // Value: protects=fix lines that paste into a shell, and the right place to remove a repo; fails_when=a spaced path splits, or a card-only repo points at the Explorer; why_new=reviewers found it; seam=none
   it('repos: fix lines quote a path with spaces; a repo only cards name points at the cards', async () => {
     const spaced = '/r/My Project';
-    const readOnly = { git: async (a) => { if (a.includes('rev-parse')) throw new Error('no'); return ''; }, writable: () => false };
+    const readOnly = { git: async (a) => { if (a.includes('rev-parse')) throw Object.assign(new Error('no'), { stderr: 'fatal: not a git repository (or any of the parent directories): .git' }); return ''; }, writable: () => false };
     const [, line] = await checkRepos(probes(readOnly), board({ repos: [spaced] }), origin);
     expect(line.fix).toBe(`ls -ld '${spaced}'`);
     // Nothing in a pasted path expands: $, backticks and quotes stay literal.

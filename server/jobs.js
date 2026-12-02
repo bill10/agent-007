@@ -166,7 +166,7 @@ export function jobsPayload() {
       // A local job (no GitHub: isLocalRepo), resolved as the card's Local tag reads it.
       local: isLocalJob(job),
       // In a plain folder (no git): no branch, diff, merge or PR.
-      folder: isFolderProject(job.repoPath),
+      folder: job.folder === true,
       // The CLI that has no ship skill, so its worker opens the PR with gh
       // (the card notes it). A local job opens none, so it never needs one.
       noShipSkill: job.noShipSkill && jobRequiresPr(job) && !isLocalJob(job) ? jobAgent(job) : null,
@@ -388,9 +388,9 @@ export function addJob({ title, detail, repoPath, type, schedule, runAt, permiss
 // Returns the promise for tests; callers don't wait on it.
 export async function noteGithubRemote(job, broadcast, { homes = skillHomes(), detect = isLocalRepo } = {}) {
   if (noteShipSkill(job, homes)) persist(broadcast);
-  if (job.state !== 'todo' || isScheduled(job)) return;
+  if (job.state !== 'todo') return;
   if (noteFolder(job)) persist(broadcast);
-  if (job.folder) return;
+  if (job.folder || isScheduled(job)) return;
   const mode = await detect(job.repoPath);
   if (!mode || !allJobs().includes(job) || job.state !== 'todo') return;
   if (job.local === mode.local && (job.localReason || null) === (mode.reason || null)) return;
@@ -1693,6 +1693,10 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     // offline) stays a GitHub job, so a passing hiccup never turns one local.
     // A plain folder (no git) has neither: its worker works in the folder.
     const detectedRepo = job.repoPath;
+    // From the saved kind. createSession's addRepo checks it again; a spawn
+    // that came out the other kind (a folder git-init-ed since, or a repo
+    // whose .git went) is dropped by the recheck below and goes out again,
+    // with the prompt for its new kind, on the next pass.
     noteFolder(job);
     const mode = job.folder ? null : await detectLocal(detectedRepo);
     const base = mode?.local ? await localBaseBranch(detectedRepo) : null;
@@ -1760,7 +1764,7 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     // a schedule claimed as In progress could never move again.
     const stillQueued = allJobs().includes(job) && job.state === 'todo' && !isScheduled(job)
       && buildJobCommand(job, { permissionMode: boardModeFor(jobAgent(job)) }) === command
-      && job.repoPath === spawnedRepo && isJobDue(job)
+      && job.repoPath === spawnedRepo && !!session.folder === !!job.folder && isJobDue(job)
       && availableRepos().has(spawnedRepo) && !repoAtCap(spawnedRepo, { except: session.id }) && !boardAtCap(reading);
     if (!stillQueued) {
       let cleaned = false;

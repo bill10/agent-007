@@ -177,7 +177,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
 
   const result = createSessionFromConfig({
     sessionId, name: agentName, color, command,
-    repoPath: resolvedRepoPath, worktreePath, branchName, cwd: folderCwd,
+    repoPath: resolvedRepoPath, worktreePath, branchName, cwd: folderCwd, folder: !!folderCwd,
     repoSlug, cocktail, ownerId: ownerId || null,
     spawnedBy: meta.spawnedBy || 'user', jobId: meta.jobId || null,
     approvalsToBillion: !!meta.approvalsToBillion, autoTrust,
@@ -202,7 +202,6 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   }
 
   const session = result.session;
-  if (folderCwd) session.folder = true;
   sessions.set(sessionId, session);
   saveActiveSession(session, broadcast);
 

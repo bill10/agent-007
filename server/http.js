@@ -12,7 +12,7 @@ import {
 import {
   postJobForAgent, listJobsForAgent, readJobForAgent, readJobWithDiff, editJobForAgent, finishJobForAgent, closeJobForAgent, mergeLocalJob, attachmentPath, allJobs, posterId, noteCardAsk,
 } from './jobs.js';
-import { addRepo, createLocalRepo } from './git.js';
+import { addRepo, createLocalRepo, folderIsGit } from './git.js';
 import { expandHome } from '../lib/helpers.js';
 import { requestApproval, answerApproval, readApproval } from './approvals.js';
 import { noteNotice } from './asks.js';
@@ -568,7 +568,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     } catch (err) { storeError(res, err); }
   });
 
-  app.get('/api/browse', (req, res) => {
+  app.get('/api/browse', async (req, res) => {
     try {
       const dirPath = req.query.path ? resolve(req.query.path) : homedir();
       if (!existsSync(dirPath)) return res.status(400).json({ error: 'Directory does not exist' });
@@ -601,7 +601,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       // otherwise offer an "up" link that navigates to itself forever.
       const parentDir = dirname(resolved);
       const parent = parentDir === resolved ? null : parentDir;
-      const isGitRepo = existsSync(join(resolved, '.git'));
+      // As adding it would decide: a subfolder of a repo is part of that repo.
+      const isGitRepo = existsSync(join(resolved, '.git')) || await folderIsGit(resolved) === true;
       res.json({ path: resolved, parent, isGitRepo, entries: dirs });
     } catch (err) {
       res.status(500).json({ error: err.message });

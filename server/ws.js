@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import {
   config, sessions, orphans, adoptingOrphans,
   codenamePool, colorCycler, nextSessionId,
-  GIT_USER_TIMEOUT, isAllowedOrigin, PUBLIC_URL,
+  GIT_USER_TIMEOUT, isAllowedOrigin, PUBLIC_URL, CONFIG_DIR,
 } from './state.js';
 import { authEnabled, resolveToken, tokenFromRequest, publicUser, userById, loadUsers, WS_UNAUTHORIZED } from './auth.js';
 import { saveActiveSession, removeActiveSession, syncOrphansToConfig, saveConfig, sessionOrigin, sessionPermissionFlags } from './config.js';
@@ -371,7 +371,6 @@ export async function restartSession(sessionId, { requester = null } = {}) {
     }, broadcast);
     if (result.error) return { error: result.error, command };
     const session = result.session;
-    if (old.folder) session.folder = true;
     session.ringBuffer = old.ringBuffer;   // a reload still shows what came before
     sessions.set(session.id, session);
     if (session.worktreePath) {
@@ -922,12 +921,13 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'upload-file': {
           const session = sessions.get(msg.sessionId);
           if (session && !owns(ws, session.ownerId)) { denyControl(ws, session.name, session.ownerId); break; }
-          const uploadRoot = session?.worktreePath || (session?.folder ? session.cwd : null);
+          // A plain folder is the owner's own: its uploads go in the app's folder, by absolute path.
+          const uploadRoot = session?.worktreePath || (session?.folder ? join(CONFIG_DIR, 'uploads', session.id) : null);
           if (!session || !uploadRoot) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'No worktree for file upload' })); break; }
           if (!msg.filename || !msg.data) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'Invalid upload data' })); break; }
           const buf = Buffer.from(msg.data, 'base64');
           if (buf.length > 10 * 1024 * 1024) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'File too large (max 10MB)' })); break; }
-          const uploadsDir = join(uploadRoot, '.uploads');
+          const uploadsDir = session.worktreePath ? join(uploadRoot, '.uploads') : uploadRoot;
           mkdirSync(uploadsDir, { recursive: true });
           let finalName = safeFilename(msg.filename);
           if (existsSync(join(uploadsDir, finalName))) {
@@ -938,7 +938,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
             finalName = `${base}-${counter}${ext}`;
           }
           writeFileSync(join(uploadsDir, finalName), buf);
-          const relativePath = `.uploads/${finalName}`;
+          const relativePath = session.worktreePath ? `.uploads/${finalName}` : join(uploadsDir, finalName);
           if (!session.exited) {
             // Typed into the composer like a keystroke: holds agent messages back.
             session.lastUserInputAt = Date.now();
