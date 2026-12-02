@@ -1,8 +1,8 @@
-// The pixel night city behind the tab row. 320 × 66 art px drawn at 2x
-// (640 × 132 CSS px, the row's height), tiled sideways. Seeded, so the city
+// The pixel night city behind the tab row. 320 × 76 art px drawn at 2x
+// (640 × 152 CSS px, the row's height), tiled sideways. Seeded, so the city
 // is the same on every load. Night in both themes: it is a scene, not chrome.
 
-export const SKY_W = 320, SKY_H = 66;
+export const SKY_W = 320, SKY_H = 76;
 
 export function skylineSvg() {
   const W = SKY_W, H = SKY_H;
@@ -11,11 +11,11 @@ export function skylineSvg() {
   let s = '';
   // Sky: flat bands, darker at the top (pixel style, no smooth gradient)
   s += `<rect width="${W}" height="${H}" fill="#070a13"/>`;
-  s += `<rect y="22" width="${W}" height="14" fill="#0b1022"/>`;
-  s += `<rect y="36" width="${W}" height="30" fill="#141b3d"/>`;
+  s += `<rect y="${H - 44}" width="${W}" height="14" fill="#0b1022"/>`;
+  s += `<rect y="${H - 30}" width="${W}" height="30" fill="#141b3d"/>`;
   // A few faint stars, top band only
   for (let i = 0; i < 18; i++) {
-    s += `<rect x="${Math.floor(rnd() * W)}" y="${Math.floor(rnd() * 22)}" width="1" height="1" fill="#c9d1e4" opacity="${(0.25 + rnd() * 0.35).toFixed(2)}"/>`;
+    s += `<rect x="${Math.floor(rnd() * W)}" y="${Math.floor(rnd() * (H - 44))}" width="1" height="1" fill="#c9d1e4" opacity="${(0.25 + rnd() * 0.35).toFixed(2)}"/>`;
   }
   // Far layer
   let x = 0;

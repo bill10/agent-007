@@ -147,7 +147,7 @@ Two panels with per-panel headers:
 │ Agent🍸007  │ ✎ Raven / shop ⑂ agent/fizz   +Agent +Job ⚙ ☀│
 │ PROJECTS +↻<│                                              │
 ├─────────────┼──────────────────────────────────────────────┤
-│             │  night skyline: [Agent007][Jobs] | [Viper]... │  132px
+│             │  night skyline: [Agent007][Jobs] | [Viper]... │  152px
 │  Projects   │──────────────────────────────────────────────│
 │  (repos,    │                                              │
 │   files,    │  Agent007 chat / job board / diff / terminal  │
@@ -187,7 +187,7 @@ Two panels with per-panel headers:
 
 The tab row replaced the pixel office (removed in this release; its desks
 moved into the tabs). Each tab is that agent's workstation exactly as the
-office drew it, with the name under the desk. The art is in
+office drew it, on its own mat, with the name under the mat. The art is in
 `public/modules/stations.js`, one canvas per tab, all repainted on one 100ms
 clock (none under `prefers-reduced-motion`: drawn once and held still). The
 skyline is `public/modules/skyline.js`.
@@ -205,26 +205,30 @@ skyline is `public/modules/skyline.js`.
 starts at Jobs.
 
 ### Size
-- Row 132px: 8 top + 98 art + 2 + 18 name + 6 bottom. A tab is 108px (96px of
-  art + 6 each side). The art never shrinks: the desk at Z=3 (96px wide), the
-  16x32 character frames at 2x (32x64), cropped to the 98px from the monitor's
-  top to the character's feet
+- Row 152px: 8 top + 116 art + 4 + 18 name + 6 bottom. An agent tab is 118px
+  (110px of art + 4 each side); the Jobs tab keeps its 96x98 board, centred in
+  the same height. The art never shrinks: the desk at Z=3 (96px wide), the
+  16x32 character frames at 2x (32x64)
 - The row scrolls sideways (a vertical wheel scrolls it too) and a fade on the
-  right says there is more. Once it overflows it goes compact: 4px sides, and
+  right says there is more. Once it overflows it goes compact: 2px sides, and
   an agent tab's name is cut at the desk's width (whole in the tooltip).
   Agent007, Jobs and the open tab keep their whole names. At 1440x900 with the
   Projects panel open, Agent007 + Jobs + 8 agents just fit
 
 ### Workstation anatomy (back-to-front draw order)
-1. **Desk** — sprite (desk.png / desk2.png), top 13 rows cropped (their baked-in
+1. **Mat** — the office's rug under one desk: 108x114, 3Z corners, gold
+   `#d4a847` fill at 10%, a 1px border at 32% and an inner one 2Z in at 16%.
+   The monitor starts 4Z below its top. Agent tabs only (Agent007's too)
+2. **Desk** — sprite (desk.png / desk2.png), top 13 rows cropped (their baked-in
    monitor is replaced by the procedural one)
-2. **Monitor** — 14w x 9h, 1px uniform bezel, content varies by state; stand
-   2w neck + 4w base
-3. **Glow** — on the desk and floor while working (pulsing), asking or ready
-4. **Character** — pixel-agents sheets `char_0.png`–`char_5.png`, picked by
+3. **Monitor** — 14w x 9h, 1px uniform bezel, content varies by state; stand
+   2w neck + 4w base; the frame and stand are slate (`#454a57`, `#3a3e49`),
+   not the office's near-black, which disappeared into the night sky
+4. **Glow** — on the desk and floor while working (pulsing), asking or ready
+5. **Character** — pixel-agents sheets `char_0.png`–`char_5.png`, picked by
    hashing the session id (`charVariant`); the desk variant hashes the same
    way, so a look sticks to its agent across renders and reorders
-5. **Bubble / X / ⚠** — on top
+6. **Bubble / X / ⚠** — on top
 
 ### Status to pose (`stationPose`, `stationFrame`)
 - **WORKING:** back to you, seated typing (sheet columns 3/4 every 300ms),
@@ -236,7 +240,7 @@ starts at Jobs.
 - **IDLE:** standing at the desk (column 1), a dark screen with one drifting
   dot (or the line counts). The office walked idle agents to the sofas; a tab
   keeps them at the desk
-- **DISCONNECTED (ended):** empty chair, a dark overlay and a red pixel X
+- **DISCONNECTED (ended):** empty chair, a dark overlay on the mat and a red pixel X
 - Agent007's tab shows MESSAGE while it has open questions, otherwise its
   session's state, and the empty chair when it is not running
 - A merge conflict adds the yellow ⚠ in the corner, as the office did
@@ -269,8 +273,8 @@ starts at Jobs.
   Up/Down, Escape and Tab
 
 ### Skyline
-- 320x66 art px at 2x (640x132), tiled sideways and scrolling with the tabs;
-  a crescent moon stays put at the top right. Seeded, so the same city every
+- 320x76 art px at 2x (640x152), tiled sideways and scrolling with the tabs;
+  a crescent moon stays put at the top right (not on a phone, where it would sit on a tab). Seeded, so the same city every
   load. Flat sky bands, a far and a near layer of buildings, a few lit
   windows in the brand gold, the odd antenna light
 - Night in both themes: the row is a scene, not chrome, so its colours are
