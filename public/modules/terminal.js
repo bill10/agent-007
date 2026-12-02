@@ -80,6 +80,7 @@ export function updateTerminalThemes() {
 // Callbacks set by app.js for cross-module coordination
 let onSessionChanged = null;
 export function setOnSessionChanged(fn) { onSessionChanged = fn; }
+export function sessionChanged() { if (onSessionChanged) onSessionChanged(); }
 
 export async function handleSessionCreated(msg) {
   // Before the wait, so a billion-notice sent after this message is not

@@ -5,8 +5,9 @@ vi.mock('../public/modules/explorer.js', () => ({ toggleExplorer: vi.fn() }));
 vi.mock('../public/modules/voice.js', () => ({ toggleVoice: vi.fn(), stopVoice: vi.fn() }));
 
 import { toggleVoice } from '../public/modules/voice.js';
+import { switchToSession } from '../public/modules/terminal.js';
 import { isGlobalShortcut, GLOBAL_SHORTCUT_KEYS, setupShortcuts } from '../public/modules/shortcuts.js';
-import { setWaitingActive, setBillionTermOn } from '../public/modules/state.js';
+import { setWaitingActive, setBillionTermOn, agents } from '../public/modules/state.js';
 
 function evt(overrides = {}) {
   return { metaKey: false, ctrlKey: false, altKey: false, key: '', repeat: false, preventDefault: vi.fn(), ...overrides };
@@ -78,5 +79,21 @@ describe('setupShortcuts Cmd+D dispatch (voice toggle)', () => {
     expect(toggleVoice.mock.calls[1]).toEqual([]);
     setBillionTermOn(false);
     setWaitingActive(false);
+  });
+
+  it("Cmd+1..9 count the agent tabs the row shows: Agent007's session has none", () => {
+    setupShortcuts();
+    agents.clear();
+    agents.set('b1', { isBillion: true });
+    agents.set('w1', {});
+    agents.set('w2', {});
+    handler(evt({ metaKey: true, key: '1' }));
+    expect(switchToSession).toHaveBeenLastCalledWith('w1');
+    handler(evt({ metaKey: true, key: '2' }));
+    expect(switchToSession).toHaveBeenLastCalledWith('w2');
+    switchToSession.mockClear();
+    handler(evt({ metaKey: true, key: '3' }));
+    expect(switchToSession).not.toHaveBeenCalled();
+    agents.clear();
   });
 });

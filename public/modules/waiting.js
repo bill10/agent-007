@@ -12,7 +12,7 @@
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
 // "Talk to Agent007" (talk.js) is a hands-free voice conversation over the same thread.
 import { agents, activeSessionId, setActiveSession, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus, billionTermOn, setBillionTermOn } from './state.js';
-import { viewSwitched, updateTabs, fitActiveTerminal } from './terminal.js';
+import { viewSwitched, updateTabs, fitActiveTerminal, sessionChanged } from './terminal.js';
 import { send, connected } from './ws.js';
 import { hideJobBoard, showJobBoard, attachmentName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import { stopVoice, toggleVoice, appendTranscript } from './voice.js';
@@ -189,16 +189,28 @@ export function paintBillionTerm({ focus = false } = {}) {
   if (agent?.termEl) agent.termEl.style.display = show ? 'block' : 'none';
   // As the chat notice: nothing until the server has said Agent007 runs here.
   renderTermOff(on && !running && !!noticeText());
+  // The chat box is out of sight under the Terminal pill: its mic stops.
+  if (on) stopVoice({ only: 'chat', notice: 'Voice input stopped — left the chat' });
+  const before = activeSessionId;
   if (show && activeSessionId !== id) {
     stopVoice({ only: 'terminal', notice: 'Voice input stopped — switched agents' });
     setActiveSession(id);
+  } else if (on && !show) {
+    // Start on screen, no terminal: the mic, pastes and drops must not reach
+    // a terminal out of sight (another agent's, or a stopped Agent007's).
+    stopVoice({ only: 'terminal' });
+    setActiveSession(null);
   } else if (!show && termShown) {
-    // Left the terminal: dictation must not keep typing into it unseen.
+    // Left the terminal: dictation must not keep typing into it unseen, and
+    // the board's mic and pastes must not land in it either.
     stopVoice({ only: 'terminal', notice: 'Voice input stopped — left Agent007\'s terminal' });
+    if (activeSessionId === termShown) setActiveSession(null);
   }
   const fresh = show !== termShown;
   termShown = show;
   if (fresh) fitActiveTerminal();
+  // The Projects panel lights the open terminal's row.
+  if (activeSessionId !== before) sessionChanged();
   if (show && (fresh || focus)) {
     const token = ++termToken;
     // Twice, so the browser has laid the shown terminal out before it is fit.

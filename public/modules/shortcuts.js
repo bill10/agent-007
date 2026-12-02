@@ -24,7 +24,8 @@ export function setupShortcuts() {
     if (e.key >= '1' && e.key <= '9') {
       e.preventDefault();
       const idx = parseInt(e.key) - 1;
-      const sessionIds = [...agents.keys()];
+      // The agent tabs as the row shows them: Agent007's session has none.
+      const sessionIds = [...agents].filter(([, a]) => !a.isBillion).map(([id]) => id);
       if (idx < sessionIds.length) {
         switchToSession(sessionIds[idx]);
       }

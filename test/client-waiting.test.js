@@ -188,6 +188,27 @@ describe("the chat tab and Agent007's terminal tab", () => {
     setBillionEnabled(undefined);
   });
 
+  it("with Agent007 stopped, the Terminal pill leaves no hidden terminal behind it for the mic or a paste", () => {
+    setBillionEnabled(true);
+    agents.set('w1', fakeAgent('viper'));
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true, state: 'DISCONNECTED' }));
+    switchToSession('w1');
+    setSubTab('terminal');
+    showWaiting();
+    // Start shows; the agent behind it is not a target any more.
+    expect(document.getElementById('billion-term-off').hidden).toBe(false);
+    expect(activeSessionId).toBeNull();
+    setBillionEnabled(undefined);
+  });
+
+  it('leaving the Terminal pill for the chat lets go of Agent007 as the active terminal', () => {
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
+    switchToSession('b1');
+    expect(activeSessionId).toBe('b1');
+    setSubTab('chat');
+    expect(activeSessionId).toBeNull();
+  });
+
   it('a restarted Agent007 comes back under the Terminal pill, in place of the stopped one', async () => {
     agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div>');
@@ -913,6 +934,15 @@ describe('read aloud and dictation in the tab', () => {
     expect(voiceTarget()).toBe('chat');
     hideWaiting();
     expect(voiceTarget()).toBeNull();
+  });
+
+  it('switching to the Terminal pill stops the box\'s mic, the box being out of sight', async () => {
+    document.getElementById('chat-mic').click();
+    await flush();
+    expect(voiceTarget()).toBe('chat');
+    setSubTab('terminal');
+    expect(voiceTarget()).toBeNull();
+    setSubTab('chat');
   });
 });
 
