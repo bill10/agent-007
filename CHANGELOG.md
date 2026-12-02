@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.81.2.0] - 2026-12-02
+
+### Fixed
+
+- **Importing `bin/agent-007.js` no longer starts the server.** The CLI's startup path now runs only when the file is the process entry point (the npm bin symlink and `npx` still count), so a test or tool can import it safely.
+
 ## [0.81.1.0] - 2026-12-01
 
 ### Changed
