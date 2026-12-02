@@ -6,7 +6,7 @@
 // card is updated where it stands and the view is only rebuilt when the set of
 // cards changes (keeping the scroll position, drafts and focus). "Earlier"
 // holds what past rounds consolidated or got answered, closed by default.
-// The chat thread is the second sub-tab (public/modules/waiting.js).
+// The chat thread is the first sub-tab and the default (public/modules/waiting.js).
 import { waitingItems, roundInfo, billionStatus } from './state.js';
 import { send } from './ws.js';
 
@@ -23,15 +23,10 @@ const el = (tag, className, text) => {
   return node;
 };
 
-// --- The two views: This round and Chat ---
+// --- The two views: Chat and This round ---
 
-// The owner's pick, else Chat until a round has been released: on a new
-// install that is where Agent007 introduces itself, and where a missing or
-// logged-out CLI is explained.
-export const subTab = () => {
-  const saved = store.get(SUB_KEY);
-  return saved === 'chat' || saved === 'round' ? saved : roundInfo?.current ? 'round' : 'chat';
-};
+// The owner's saved pick, else Chat.
+export const subTab = () => (store.get(SUB_KEY) === 'round' ? 'round' : 'chat');
 let onChat = () => {};
 
 export function setSubTab(which) {

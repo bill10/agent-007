@@ -194,7 +194,8 @@ skyline is `public/modules/skyline.js`.
 
 ### Order
 1. **Agent007** (the main agent; its chat), drawn at Agent007's own desk
-2. **Jobs**, the office's "In progress" board on its A-frame stand
+2. **Jobs**, the office's "In progress" board without a stand, centered in
+   the art
 3. a thin divider, then the agent tabs: Agent007's own terminal first while it
    is open (hidden until the owner clicks Agent007's explorer row; "Agent007
    terminal"), then the rest in their own order, draggable, the order kept in
@@ -906,7 +907,7 @@ like every other tab.
   link) and *Dismiss*. Once answered the buttons collapse to "you answered:
   ..." in italic `--text-muted`, with an *Undo* link for a minute.
 - One bar (`.billion-bar`, `--bg-dark`, hairline bottom border) tops both
-  views: *Briefing | Chat* as a segmented control (`--bg-panel` track, the
+  views: *Chat | Briefing* (Chat picked until the owner picks otherwise) as a segmented control (`--bg-panel` track, the
   picked segment accent text on a 14% accent tint), then the status line
   (12px `--text-muted`, a 7px state dot), then, in Chat only, the open
   questions chip and the speaker. Bar controls carry `.billion-bar-control`

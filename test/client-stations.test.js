@@ -127,6 +127,23 @@ describe('the Jobs station', () => {
   });
 });
 
+describe('the Jobs board art', () => {
+  it('has no stand: only rectangles, filling the art and centered in it', () => {
+    const ctx = recorder();
+    drawJobsStation(ctx, 3);
+    // The stand's legs were paths.
+    expect(ctx.calls.filter(([k]) => k === 'beginPath' || k === 'lineTo')).toEqual([]);
+    const rects = ctx.calls.filter(([k]) => k === 'fillRect').map(([, x, y, w, h]) => ({ x, y, w, h }));
+    const left = Math.min(...rects.map(r => r.x)), right = Math.max(...rects.map(r => r.x + r.w));
+    const top = Math.min(...rects.map(r => r.y)), bottom = Math.max(...rects.map(r => r.y + r.h));
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(ART_W);
+    expect(right - left).toBeGreaterThanOrEqual(ART_W - 6);
+    expect(bottom - top).toBeGreaterThanOrEqual(80);
+    expect(Math.abs(top - (ART_H - bottom))).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('tab order', () => {
   const entries = (...list) => list.map(([id, extra]) => [id, { name: id, ...extra }]);
 

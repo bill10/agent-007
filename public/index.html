@@ -273,14 +273,14 @@
           </div>
         </div>
         <!-- The Agent007 tab: the owner's chat with Agent007 (public/modules/waiting.js) -->
-        <div class="waiting-board" id="waiting-board" data-sub="round" style="display:none">
-          <!-- One bar over both views: the Briefing/Chat switch, one line on what
+        <div class="waiting-board" id="waiting-board" data-sub="chat" style="display:none">
+          <!-- One bar over both views: the Chat/Briefing switch, one line on what
                Agent007 is doing (public/modules/round.js), and the Chat view's open
                questions and read-aloud controls (public/modules/waiting.js). -->
           <div class="billion-bar" id="billion-bar">
             <div class="billion-subtabs" id="billion-subtabs" role="tablist" aria-label="Agent007">
-              <button type="button" role="tab" id="billion-sub-round" data-sub="round" aria-selected="true" aria-controls="round-view">Briefing</button>
-              <button type="button" role="tab" id="billion-sub-chat" data-sub="chat" aria-selected="false" aria-controls="waiting-list">Chat</button>
+              <button type="button" role="tab" id="billion-sub-chat" data-sub="chat" aria-selected="true" aria-controls="waiting-list">Chat</button>
+              <button type="button" role="tab" id="billion-sub-round" data-sub="round" aria-selected="false" tabindex="-1" aria-controls="round-view">Briefing</button>
             </div>
             <div class="billion-status" id="billion-status" role="status" aria-live="polite"></div>
           </div>
