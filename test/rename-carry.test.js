@@ -4,7 +4,7 @@
 // a made-up one under a temp HOME, so the real ~/.claude and ~/.codex are
 // never read or written.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, statSync, utimesSync, realpathSync } from 'fs';
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, statSync, utimesSync, realpathSync, symlinkSync } from 'fs';
 import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -182,6 +182,21 @@ describe('the rename carries the CLI conversation over', () => {
     carryConversation({ agent: 'claude', from: folder, to: newFolder, homes: homes() });
     expect(readFileSync(join(newProject, `${OLD_ID}.jsonl`), 'utf8')).toBe('{"kept":true}\n');
     expect(existsSync(join(newProject, `${LAST_ID}.jsonl`))).toBe(true);
+  });
+
+  it('copies into the native form of a folder given another way, and into the form given', () => {
+    // A link to the home stands in for a form the native realpath rewrites
+    // (an 8.3 short name on Windows, /var for /private/var on macOS).
+    const { folder, newFolder } = oldInstall('claude');
+    claudeTranscripts(folder);
+    const alias = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'a007-carry-alias-'))), 'home');
+    symlinkSync(home, alias, 'junction');
+    const given = (p) => join(alias, p.slice(home.length));
+    carryConversation({ agent: 'claude', from: given(folder), to: given(newFolder), homes: homes(), now: () => new Date('2026-12-02T10:00:00Z') });
+    for (const form of [newFolder, given(newFolder)]) {
+      expect(existsSync(join(home, '.claude', 'projects', mangle(form), `${LAST_ID}.jsonl`))).toBe(true);
+    }
+    expect(claudeSessionIdFor(given(newFolder), homes())).toBe(LAST_ID);
   });
 });
 
