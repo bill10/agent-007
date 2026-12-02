@@ -1069,8 +1069,9 @@ makes turns of them:
   nothing. The turn is the **owner's** when its prompt
   is one of their messages typed in by the server (`[Owner via app] …`,
   `[Owner via Telegram …] …`) that still waits for a reply, matched by its
-  voice `#id`, else by its words; every other turn (a cycle, a board notice,
-  an answer to a question) is a background turn.
+  voice `#id`, else by its words (a typed answer to a question by its
+  words after `Q3: `); every other turn (a cycle, a board notice, a choice
+  tapped on a question) is a background turn.
 - Each **step** is a `PreToolUse` and its `PostToolUse` (the step log above).
 - The **reply**: on `Stop` of the owner's turn, `last_assistant_message`,
   the text Billion ended the turn with, goes to the tab (and to Telegram on
@@ -1088,6 +1089,12 @@ makes turns of them:
   message answers it as before, and then the closing text is not posted.
   Empty closing text with no `tell_owner` posts nothing: the message keeps
   waiting, as below.
+- **A background turn answers no one.** A `tell_owner` or `set_status` from
+  a turn the owner did not start (a board notice, a scheduled cycle) shows on
+  its own and never answers or adds a step to a waiting message, even one it
+  names with `reply_to` (its result tells Billion so). The waiting message
+  keeps its placeholder and steps until its own turn's closing text arrives
+  and shows under it.
 - **A turn with no Stop** (Esc, an API error, a crash) is closed once
   Billion has rested at its prompt for 8 seconds: no output, no dialog
   showing, and the end of its screen without the CLI's "esc to interrupt"
@@ -1283,7 +1290,11 @@ my answer "..."`. After that, tell Billion; it puts the question back with
 Answer in the app: tap a choice under the question (the recommended one
 first), or tap *Reply* and type in the box. The answer is typed into Billion's terminal as
 `[Owner via app] Q3: <answer> (re: "<start of the question>")`, and the
-buttons collapse to "you answered: <answer>". If Billion is not running the
+buttons collapse to "you answered: <answer>". A typed answer (here or a
+Telegram reply to the question) waits for its reply like any message you
+type: queued with *Cancel* while Billion is busy (cancelling it opens the
+question again), then the placeholder and its steps, then the text Billion
+ends that turn with as its reply. If Billion is not running the
 question says so and stays open. Answered questions stay in the thread as
 history; *Dismiss* closes one unanswered. With user accounts on (`users.json`) Billion does not run, and
 nobody answers or dismisses for the owner. The list lives in

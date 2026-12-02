@@ -19,7 +19,7 @@ import { sendText, cancelQueuedText, editQueuedText, isQueuedKey } from './messa
 import { detectState } from '../lib/helpers.js';
 import { roundSettings, roundState, saveRoundState, lastRound, comingRound, roundPayload, byPriority, appLink } from './rounds.js';
 import { billionReplied, publishStatus, MAX_STEPS, SHORT_ID_CHARS } from './billion-status.js';
-import { ownerTurnMessage, noteTold } from './billion-turns.js';
+import { ownerTurnMessage, noteTold, currentTurn } from './billion-turns.js';
 import { MAX_REPLY_CHARS } from './billion-hook.js';
 import { uploadName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import {
@@ -607,7 +607,10 @@ export function setOwnerChannel(via) { ownerChannel = via; }
 
 // An answer from the app or Telegram (via 'app' or 'telegram'): into Billion's
 // terminal, then the item is answered everywhere. typed: the owner wrote it
-// rather than tapped a choice, so it shows in the thread as their message too.
+// rather than tapped a choice, so it shows in the thread as their message too,
+// waiting for its reply like any message they type (queued, Cancel, the
+// placeholder and its steps): the turn it opens is theirs (billion-turns.js
+// openingMessage reads its "Q3: ").
 // { ok, item } or { error }; on an error the item stays open.
 // Runs of spaces collapse, but a pasted answer keeps its line breaks.
 const tidyAnswer = (answer) => (typeof answer === 'string'
@@ -630,13 +633,18 @@ export async function answerWaiting(id, answer, via, { broadcast, env = process.
   const messageId = randomUUID();
   const saved = files.length ? saveChatFiles(messageId, files) : { paths: [], records: [] };
   if (saved.error) return saved;
-  if (!sendText(billion, withFiles(answerLine(via === 'app' ? APP_PREFIX : telegramPrefix(name), item, body), saved.paths), undefined, OWNER)) {
+  const typing = typed ? typedWhen(messageId, broadcast) : null;
+  const delivery = typing ? { ...OWNER, key: messageId, onDeliver: typing.now } : OWNER;
+  if (!sendText(billion, withFiles(answerLine(via === 'app' ? APP_PREFIX : telegramPrefix(name), item, body), saved.paths), undefined, delivery)) {
     if (files.length) removeChatFiles(messageId);
     return { error: 'Billion has too much waiting for it; try again in a while.' };
   }
   setOwnerChannel(via);
   const done = await markAnswered(id, body, via, { broadcast, env, name });
-  if (typed) addChat({ id: messageId, from: 'owner', via, ...(name ? { name } : {}), text: tidyAnswer(answer), re: item.n, ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
+  if (typed) {
+    addChat({ id: messageId, from: 'owner', via, ...(name ? { name } : {}), text: tidyAnswer(answer), re: item.n, awaitsReply: true, ...typing.queued(), ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
+    publishStatus(broadcast);
+  }
   return { ok: true, item: done };
 }
 
@@ -799,14 +807,22 @@ function typedWhen(id, broadcast, retyped = false) {
 // sent (from what chat.json kept, so redacted where the original was not),
 // and Cancel still reaches it. One a queue still holds (carried across a CLI
 // switch) is left alone. Returns how many went back.
+// The line an owner's message kept in chat.json is typed in as, again.
+function ownerLine(m) {
+  const prefix = m.via === 'telegram' ? telegramPrefix(m.name, !!m.voice) : m.voice ? voicePrefix(m.id, m.continues) : APP_PREFIX;
+  const paths = (m.files || []).map(f => join(chatFilesDir(), m.id, f.name));
+  // A typed answer: "Q3: <answer> (re: …)", as answerWaiting sent it.
+  const item = m.re && waitingItems().find(i => i.n === m.re);
+  if (item) return withFiles(answerLine(prefix, item, m.text || (m.files || []).map(f => f.name).join(', ')), paths);
+  return withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths);
+}
+
 export function requeueOwnerMessages(billion, { broadcast } = {}) {
   let n = 0;
   for (const m of chatMessages()) {
     if (m.from !== 'owner' || !m.queued || m.cancelled || isQueuedKey(m.id)) continue;
-    const prefix = m.via === 'telegram' ? telegramPrefix(m.name, !!m.voice) : m.voice ? voicePrefix(m.id, m.continues) : APP_PREFIX;
-    const paths = (m.files || []).map(f => join(chatFilesDir(), m.id, f.name));
     const typing = typedWhen(m.id, broadcast);
-    if (!sendText(billion, withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths), undefined, { ...OWNER, key: m.id, onDeliver: typing.now })) break;
+    if (!sendText(billion, ownerLine(m), undefined, { ...OWNER, key: m.id, onDeliver: typing.now })) break;
     n++;
   }
   return n;
@@ -821,10 +837,8 @@ export function requeueOwnerMessages(billion, { broadcast } = {}) {
 export function retypeOwnerMessage(billion, id, { broadcast } = {}) {
   const m = chatMessages().find(x => x.id === id && x.from === 'owner');
   if (!m || m.cancelled || m.queued || isQueuedKey(m.id) || !pendingOwnerMessages().some(x => x.id === id)) return false;
-  const prefix = m.via === 'telegram' ? telegramPrefix(m.name, !!m.voice) : m.voice ? voicePrefix(m.id, m.continues) : APP_PREFIX;
-  const paths = (m.files || []).map(f => join(chatFilesDir(), m.id, f.name));
   const typing = typedWhen(m.id, broadcast, true);
-  return sendText(billion, withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths), undefined, { ...OWNER, key: m.id, onDeliver: typing.now });
+  return sendText(billion, ownerLine(m), undefined, { ...OWNER, key: m.id, onDeliver: typing.now });
 }
 
 // The tab's Cancel. Idempotent: cancelling a cancelled message is { ok }.
@@ -842,6 +856,13 @@ export function cancelOwnerMessage(id, { broadcast } = {}) {
   Object.assign(m, { cancelled: true, cancelledAt: new Date().toISOString(), awaitsReply: false });
   saveChat(messages);
   broadcast?.({ type: 'chat-message', message: m });
+  // A typed answer Billion never got: its question is open again.
+  const item = m.re && waitingItems().find(i => i.n === m.re && i.status === 'answered');
+  if (item) {
+    const open = updateWaiting(item.id, { status: 'open', answer: undefined, answeredAt: undefined, answeredVia: undefined, answeredBy: undefined });
+    syncQuestion(open, broadcast);
+    broadcast?.(waitingPayload());
+  }
   // Off the pending list, and out of the progress box.
   publishStatus(broadcast);
   return { ok: true, message: m };
@@ -1012,13 +1033,19 @@ export async function tellOwner(text, { broadcast, env = process.env, now = Date
   // the turn's closing text is the reply, so a tell_owner without reply_to is
   // an earlier part of it: shown now, answering nothing (turnReply).
   const early = !notice && !String(named ?? '').trim() && !!ownerTurnMessage();
-  const bound = notice || early ? { id: null } : billionReplied(named);
+  // A turn the owner did not start (a board notice, a cycle, a choice they
+  // tapped) answers none of their messages, even one it names: each message's
+  // reply is its own turn's. Its notes show on their own.
+  const open = notice ? null : currentTurn();
+  const background = !!open && !open.replyTo;
+  const bound = notice || early || background ? { id: null } : billionReplied(named);
   const replyTo = bound.id;
   const workDetails = replyTo ? pendingOwnerMessages().find(m => m.id === replyTo)?.workDetails : null;
   const added = addChat({ from: 'billion', text: body, ...(notice ? { notice: true } : {}), ...(replyTo ? { replyTo, ...(workDetails?.length ? { workDetails } : {}) } : {}) }, broadcast, env);
   if (early) noteTold(added.id);
   publishStatus(broadcast);
-  const missed = bound.missed ? { note: `reply_to "${named}" matched no message waiting for a reply, so this answers none of them.` }
+  const missed = background ? { note: 'Shown to the owner on its own. This turn was not started by the owner\'s message, so it answers none of their waiting messages; each gets its reply in its own turn.' }
+    : bound.missed ? { note: `reply_to "${named}" matched no message waiting for a reply, so this answers none of them.` }
     : early ? { note: 'Shown to the owner now. The text you end this turn with is your reply to their message, so don\'t repeat this there.' } : {};
   const { token, chatId } = telegramSettings(env);
   if (!token || !chatId) return { ok: true, telegram: false, ...missed };

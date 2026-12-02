@@ -226,9 +226,10 @@ const words = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 // The owner's message a prompt was typed from: one that waits for a reply and
 // was given to Billion (not still queued). Its voice #id when it has one; else
-// one whose words open the prompt after the prefix; else the newest one given,
-// within a minute of the prompt. null for a prompt that is not an owner's, or
-// that answers no waiting message (an answer to a question).
+// one whose words open the prompt after the prefix (a typed answer's words
+// after its "Q3: "); else the newest one given, within a minute of the prompt.
+// null for a prompt that is not an owner's, or that answers no waiting message
+// (a choice tapped on a question, an Undo).
 export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerMessages()) {
   if (typeof prompt !== 'string' || !OWNER_PROMPT.test(prompt)) return null;
   const given = pending.filter(m => !m.queued && !m.cancelled);
@@ -236,7 +237,8 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
   if (voice) return given.find(m => m.id.startsWith(voice))?.id ?? null;
   const said = words(prompt.replace(OWNER_PROMPT, ''));
   const byWords = [...given].reverse().find(m => {
-    const head = words(m.text).slice(0, 120);
+    // A typed answer to a question reaches Billion as "Q3: <answer> (re: …)".
+    const head = words(m.re ? `Q${m.re}: ${m.text || ''}` : m.text).slice(0, 120);
     return head ? said.startsWith(head) : said === '' || said.startsWith('(attached:');
   });
   if (byWords) return byWords.id;

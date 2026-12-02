@@ -13,7 +13,7 @@
 // live in chat.json, so reconnects and server restarts show the same log.
 import { redact, pendingOwnerMessages, updateOwnerProgress } from './owner.js';
 import { screenTail } from './messages.js';
-import { currentStep, ownerTurnMessage, reportsTurns, cutLine } from './billion-turns.js';
+import { currentStep, currentTurn, ownerTurnMessage, reportsTurns, cutLine } from './billion-turns.js';
 import { waitingOn } from './asks.js';
 
 export const MAX_STATUS_CHARS = 140;
@@ -35,7 +35,10 @@ export function setBillionStatus(text, now = Date.now()) {
   const body = redact(text).replace(/\s+/g, ' ').trim();
   if (body.length > MAX_STATUS_CHARS) return { error: `The status is ${body.length} characters; keep it to ${MAX_STATUS_CHARS}.` };
   said = body ? { text: body, at: now } : null;
-  const target = requestFor(pendingOwnerMessages());
+  // A turn the owner did not start (a board notice, a cycle) is not working
+  // on their message: its status is no step of theirs.
+  const open = currentTurn();
+  const target = open && !open.replyTo ? null : requestFor(pendingOwnerMessages());
   if (target && body) updateOwnerProgress(target, { text: body, at: new Date(now).toISOString(), kind: 'status' });
   return { ok: true, cleared: !body };
 }
