@@ -873,9 +873,6 @@ export function updateTopbarAgent() {
     return;
   }
   const parts = [];
-  if (canControlAgent(agent)) {
-    parts.push('<button class="agent-bar-rename billion-bar-control" title="Rename (F2)" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg></button>');
-  }
   if (agent.repoSlug) parts.push(`<span class="agent-bar-repo" title="Project: ${escapeHtml(agent.repoSlug)}">${escapeHtml(agent.repoSlug)}</span>`);
   if (agent.folder) {
     // No branch to name: the agent works in the folder itself.
@@ -888,6 +885,10 @@ export function updateTopbarAgent() {
     const c = safeColor(agent.ownerColor);
     const who = agent.ownerName ? ` · ${escapeHtml(agent.ownerName)}` : '';
     parts.push(`<span class="agent-bar-readonly" style="color:${c};border-color:${c}">view only${who}</span>`);
+  }
+  // Rename at the far end, as the Agent007 bar ends in its own controls.
+  if (canControlAgent(agent)) {
+    parts.push('<button class="agent-bar-rename billion-bar-control" title="Rename (F2)" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg><span class="agent-bar-rename-label">Rename</span></button>');
   }
   const html = parts.join('');
   // Rewritten only on a change: a state update must not flash the bar or

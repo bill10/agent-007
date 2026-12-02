@@ -1936,8 +1936,7 @@ body {
 }
 .agent-bar[hidden] { display: none; }
 .agent-bar-repo {
-  flex-shrink: 1;
-  min-width: 3ch;
+  flex-shrink: 0;
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1954,7 +1953,6 @@ body {
 }
 .agent-bar-icon { flex-shrink: 0; color: var(--text-dim); }
 .agent-bar-branch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.agent-bar-folder .agent-bar-branch-name { font-style: italic; }
 .agent-bar-readonly {
   flex-shrink: 0;
   display: inline-flex; align-items: center; gap: 4px;
@@ -1969,21 +1967,24 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--bar-control-h);
+  gap: 6px;
   margin-left: auto;
-  margin-right: -6px;
-  padding: 0;
+  padding: 0 12px 0 9px;
   font: inherit;
+  font-size: 12px;
   color: var(--text-muted);
   background: none;
   border: 1px solid transparent;
-  border-radius: 50%;
+  border-radius: 999px;
   cursor: pointer;
 }
 .agent-bar-rename:hover { color: var(--text); border-color: var(--border); }
 .agent-bar-rename:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@container agentbar (max-width: 420px) {
-  .agent-bar-repo { max-width: 38%; }
+/* Icon and "Rename" where the bar has room; icon only in a narrow pane. */
+@container agentbar (max-width: 520px) {
+  .agent-bar-rename { width: var(--bar-control-h); padding: 0; border-radius: 50%; }
+  .agent-bar-rename-label { display: none; }
+  .agent-bar-repo { max-width: 40%; }
 }
 
 .round-view { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px 12px 24px; }
