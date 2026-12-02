@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 const { send } = await import('../public/modules/ws.js');
-const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, drawJobsStation, boardPostPlan, BOARD_TITLE, ART_W, ART_H, MAT, STATION_W, STATION_H, SPRITE_PATHS } =
+const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, drawJobsStation, boardPostPlan, BOARD_TITLE, ART_W, ART_H, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES } =
   await import('../public/modules/stations.js');
 const { agents, jobs, stationOrder, setActiveSession, setBoardActive, setWaitingActive, setBillionTabOpen, setWaitingItems, setSelf } = await import('../public/modules/state.js');
 const { updateTabs, setupTabRow, mainStationState, stateLabel } = await import('../public/modules/terminal.js');
@@ -61,8 +61,6 @@ describe('character and desk per agent', () => {
     expect(mx + mw).toBeLessThan(MAT.x + MAT.w);
     expect(my).toBeGreaterThan(MAT.y + 6);
     expect(my + mh).toBeLessThan(MAT.y + MAT.h);
-    // The character's 64px frame starts 39px below the workstation's top.
-    expect(my - 9 + 39 + 64).toBeLessThan(MAT.y + MAT.h);
     expect(MAT.w).toBeGreaterThan(ART_W);
     expect([MAT.x + MAT.w, MAT.y + MAT.h]).toEqual([STATION_W - 1, STATION_H - 1]);
     // The rug's fill and double border; the Jobs board has none.
@@ -71,6 +69,30 @@ describe('character and desk per agent', () => {
     const jobsCtx = recorder();
     drawJobsStation(jobsCtx, 2);
     expect(golds(jobsCtx)).not.toContain('rgba(212, 168, 71, 0.32)');
+  });
+
+  it('draws the desk and the character inside the mat, on both desks', () => {
+    for (const key of Object.keys(SPRITE_PATHS)) SPRITES[key] = { key };
+    try {
+      const ids = ['a', 'b', 'c', 'd'];
+      expect(new Set(ids.map(deskVariant)).size).toBe(2);
+      for (const id of ids) {
+        for (const state of ['WORKING', 'MESSAGE', 'WAITING', 'IDLE']) {
+          const ctx = recorder();
+          drawStation(ctx, { id, state });
+          const drawn = ctx.calls.filter(([k]) => k === 'drawImage');
+          expect(drawn.map(([, img]) => img.key.replace(/\d+$/, ''))).toEqual(['desk', 'char']);
+          for (const [, , , , , , x, y, w, h] of drawn) {
+            expect(x).toBeGreaterThanOrEqual(MAT.x);
+            expect(y).toBeGreaterThanOrEqual(MAT.y);
+            expect(x + w).toBeLessThanOrEqual(MAT.x + MAT.w);
+            expect(y + h).toBeLessThanOrEqual(MAT.y + MAT.h);
+          }
+        }
+      }
+    } finally {
+      for (const key of Object.keys(SPRITE_PATHS)) delete SPRITES[key];
+    }
   });
 });
 

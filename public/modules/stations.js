@@ -99,7 +99,7 @@ export function stationFrame(state, now = Date.now(), reduced = prefersReducedMo
   return { col: pose.col + (pose.typing && !reduced ? Math.floor(now / 300) % 2 : 0), row: pose.row };
 }
 
-const SPRITES = {};
+export const SPRITES = {};   // loaded images by SPRITE_PATHS key
 let spritesReady = null;
 function loadSprites() {
   if (spritesReady) return spritesReady;
