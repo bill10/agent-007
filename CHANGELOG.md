@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.86.0.1] - 2026-12-02
+
+### Fixed
+
+- **The rename to Agent007 keeps the conversation on Windows whichever way Claude Code names the folder.** The copied transcripts now go under both the folder's long-name form (what Claude Code under Bun records, with 8.3 short names such as `RUNNER~1` expanded) and the form it was given (what a Node build of Claude Code records), so `--resume` finds the conversation either way. The rename-carry tests resolve their temp home the same way as the code, so they pass on the Windows CI again.
+
 ## [0.86.0.0] - 2026-12-02
 
 ### Changed
