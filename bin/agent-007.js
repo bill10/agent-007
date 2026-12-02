@@ -9,9 +9,9 @@
 // runs the same from node_modules as from a clone.
 
 import { spawnSync } from 'child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { parseArgs } from 'util';
 import { configDir, loadSettings, settingsLine } from '../server/settings.js';
 
@@ -131,177 +131,193 @@ State lives in ~/.agent-007 (AGENT007_CONFIG_DIR to move it).
 See https://github.com/bill10/agent-007#settings
 `;
 
-// As launched, before any settings file: what a restart or a service starts
-// from, so an edited .env is read again rather than frozen in.
-const launchEnv = { ...process.env };
-const SERVICE_COMMANDS = ['install', 'uninstall', 'status', 'restart', 'logs', 'update'];
+async function main() {
+  // As launched, before any settings file: what a restart or a service starts
+  // from, so an edited .env is read again rather than frozen in.
+  const launchEnv = { ...process.env };
+  const SERVICE_COMMANDS = ['install', 'uninstall', 'status', 'restart', 'logs', 'update'];
 
-let parsed;
-try {
-  parsed = parseArgs({
-    allowPositionals: true,
-    options: {
-      port: { type: 'string', short: 'p' },
-      help: { type: 'boolean', short: 'h' },
-      version: { type: 'boolean', short: 'v' },
-      'dry-run': { type: 'boolean' },
-      now: { type: 'boolean' },
-      voice: { type: 'boolean' },
-      remote: { type: 'boolean' },
-      'public-url': { type: 'string' },
-      all: { type: 'boolean' },
-      yes: { type: 'boolean', short: 'y' },
-      follow: { type: 'boolean', short: 'f' },
-      lines: { type: 'string', short: 'n' },
-    },
-  });
-} catch (err) {
-  console.error(`${err.message}\n\n${HELP}`);
-  process.exit(2);
-}
-const { values, positionals } = parsed;
-
-if (values.help) {
-  process.stdout.write(HELP);
-  process.exit(0);
-}
-if (values.version) {
-  console.log(readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim());
-  process.exit(0);
-}
-
-if (values.port !== undefined) {
-  const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error(`--port must be a whole number from 1 to 65535, not "${values.port}"`);
-    process.exit(2);
-  }
-  // Before the files load, which never overwrite a variable already set.
-  process.env.PORT = String(port);
-  launchEnv.PORT = String(port);
-}
-// Starting with it is PUBLIC_URL for this run; install writes it to the settings file instead.
-if (values['public-url'] !== undefined && positionals[0] !== 'install') {
-  process.env.PUBLIC_URL = values['public-url'];
-  launchEnv.PUBLIC_URL = values['public-url'];
-}
-if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', ...SERVICE_COMMANDS].includes(positionals[0])) {
-  console.error(`Unknown command: ${positionals[0]}\n\n${HELP}`);
-  process.exit(2);
-}
-
-const settingsFiles = loadSettings();
-
-// Said the way it was launched, so it can be pasted back.
-// A service runs bin/agent-007.js itself: a clone's is `npm start`, an install's `agent007`.
-function ownCommand(sub) {
-  const said = (() => {
-    if (process.env.npm_command === 'exec') return `npx @bill10/agent-007 ${sub}`;
-    if (process.env.npm_lifecycle_event) return `npm start -- ${sub}`;
-    const name = basename(process.argv[1] || '');
-    if (name === 'agent007' || name === 'agent-007') return `${name} ${sub}`;
-    if (process.env.AGENT007_SERVICE) return existsSync(new URL('../.git', import.meta.url)) ? `npm start -- ${sub}` : `agent007 ${sub}`;
-    return `npx @bill10/agent-007 ${sub}`;
-  })();
-  return said.trim().replace(/ --$/, '');
-}
-const initCommand = () => ownCommand('init');
-
-if (positionals[0] === 'init') {
-  const file = join(configDir(), '.env');
-  mkdirSync(configDir(), { recursive: true });
+  let parsed;
   try {
-    // wx: never overwrite someone's settings.
-    writeFileSync(file, readFileSync(new URL('../.env.example', import.meta.url)), { flag: 'wx' });
-    console.log(`Created ${file}\nEvery setting in it is commented out, so nothing changes yet. Edit it, then restart agent-007.`);
+    parsed = parseArgs({
+      allowPositionals: true,
+      options: {
+        port: { type: 'string', short: 'p' },
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' },
+        'dry-run': { type: 'boolean' },
+        now: { type: 'boolean' },
+        voice: { type: 'boolean' },
+        remote: { type: 'boolean' },
+        'public-url': { type: 'string' },
+        all: { type: 'boolean' },
+        yes: { type: 'boolean', short: 'y' },
+        follow: { type: 'boolean', short: 'f' },
+        lines: { type: 'string', short: 'n' },
+      },
+    });
   } catch (err) {
-    if (err.code !== 'EEXIST') throw err;
-    console.log(`${file} already exists, left as it is. Edit it, then restart agent-007.`);
-  }
-} else if (positionals[0] === 'adduser') {
-  // adduser.js reads the display name from argv[2..].
-  process.argv = [process.argv[0], fileURLToPath(new URL('./adduser.js', import.meta.url)), ...positionals.slice(1)];
-  await import('./adduser.js');
-} else if (positionals[0] === 'handover') {
-  // Imported only now, like server.js: server/state.js reads settings when it loads.
-  const { billionDir, billionAgent } = await import('../server/billion.js');
-  const { writeHandover } = await import('../server/billion-handover.js');
-  const { path, messages } = writeHandover(billionDir(), { from: billionAgent() });
-  console.log(`Wrote ${path} (${messages} messages)`);
-} else if (positionals[0] === 'doctor') {
-  const { runDoctor, defaultProbes, formatSection, formatSummary, useColor, failed } = await import('../server/doctor.js');
-  const color = useColor(process.stdout, process.env);
-  // Each section prints as it finishes, in a fixed order.
-  const results = await runDoctor({
-    probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), installCommand: ownCommand('install') }),
-    onSection: (section) => process.stdout.write(formatSection(section, { color })),
-  });
-  // Exit once written (a pipe on macOS is asynchronous), not on its own: a
-  // probe that has not timed out yet would hold the loop open.
-  process.stdout.write(`${formatSummary(results, { color })}\n`, () => process.exit(failed(results) ? 1 : 0));
-} else if (positionals[0] === 'skills') {
-  if (positionals[1] !== 'sync' || positionals.length > 2) {
-    console.error(`Unknown skills command: ${positionals.slice(1).join(' ') || '(none)'}. Try: ${ownCommand('skills sync --dry-run')}`);
+    console.error(`${err.message}\n\n${HELP}`);
     process.exit(2);
   }
-  const { syncSkillStore, summarize, readStoreState, writeStoreState, codexBusy } = await import('../server/skill-store.js');
-  // A running Codex read its skills from ~/.codex/skills: those wait for it.
-  const codexMoves = !await codexBusy();
-  if (!codexMoves) console.log('Codex is running, so skills in ~/.codex/skills stay where they are until it stops.');
-  const result = syncSkillStore({ dryRun: Boolean(values['dry-run']), codexMoves });
-  if (result.busy) {
-    console.error('Another skill store sync is running (the server, as an agent starts). Try again in a moment.');
-    process.exit(1);
+  const { values, positionals } = parsed;
+
+  if (values.help) {
+    process.stdout.write(HELP);
+    process.exit(0);
   }
-  console.log(`${result.dryRun ? 'Dry run, nothing changed. ' : ''}${summarize(result)}`);
-  for (const [label, list] of [['Move into the store', result.moved], ['Link for Claude Code', result.linked], ['Identical copies, one kept', result.folded]]) {
-    if (list.length) console.log(`  ${label}: ${list.join(', ')}`);
+  if (values.version) {
+    console.log(readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim());
+    process.exit(0);
   }
-  for (const c of result.conflicts) console.log(`  Left alone, ${c.why}: ${c.paths.join(' and ')}`);
-  if (result.backup) console.log(`Backup of every folder replaced: ${result.backup}`);
-  // Shown in Settings too, as its last sync.
-  if (!result.dryRun) writeStoreState({ ...readStoreState(), last: result });
-  process.exitCode = result.errors.length ? 1 : 0;
-} else if (SERVICE_COMMANDS.includes(positionals[0])) {
-  const { runCommand, defaultContext } = await import('../server/service.js');
-  process.exitCode = await runCommand(positionals[0], values, defaultContext({ launchEnv, cmd: ownCommand }));
-} else {
-  // Said out loud: run from inside another project, its .env (a HOST=0.0.0.0,
-  // say) would otherwise change this server without a word.
-  console.log(`  ${settingsLine(settingsFiles, initCommand())}`);
-  // The fast checks run while server.js loads, and the start waits for them
-  // no longer than STARTUP_CHECK_MS in all. Only problems are printed.
-  const STARTUP_CHECK_MS = 2000;
-  const doctor = import('../server/doctor.js').then(d => d.runDoctor({ fast: true, budgetMs: STARTUP_CHECK_MS })
-    // With --port, so doctor checks this port and not PORT's.
-    .then(results => d.formatStartup(results, ownCommand(values.port ? `doctor --port ${values.port}` : 'doctor'), { color: d.useColor() })))
-    .catch(() => '');
-  // Imported only now: server/state.js reads PORT when it loads.
-  const { startup, gracefulShutdown } = await import('../server.js');
-  const { RESTART_EXIT } = await import('../server/control.js');
-  if (process.env.AGENT007_LOG) {
-    // Under the service: its log, kept to a size now and every hour.
-    const { capLog } = await import('../server/service.js');
-    capLog(process.env.AGENT007_LOG);
-    setInterval(() => capLog(process.env.AGENT007_LOG), 3600_000).unref();
-  } else if (!process.env.AGENT007_RESTARTED) {
-    // In a terminal, `agent007 restart` makes the server exit with
-    // RESTART_EXIT; start it again here, in the same terminal, until it exits
-    // for any other reason. The old process waits (blocked, its loops
-    // stopped) and leaves with the new one's exit code.
-    process.on('exit', (code) => {
-      let status = code;
-      while (status === RESTART_EXIT) {
-        status = spawnSync(process.execPath, [...process.execArgv.filter(a => !a.startsWith('--watch')), ...process.argv.slice(1)], {
-          stdio: 'inherit', env: { ...launchEnv, AGENT007_RESTARTED: '1' },
-        }).status ?? 1;
-      }
-      process.exitCode = status;
+
+  if (values.port !== undefined) {
+    const port = Number(values.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      console.error(`--port must be a whole number from 1 to 65535, not "${values.port}"`);
+      process.exit(2);
+    }
+    // Before the files load, which never overwrite a variable already set.
+    process.env.PORT = String(port);
+    launchEnv.PORT = String(port);
+  }
+  // Starting with it is PUBLIC_URL for this run; install writes it to the settings file instead.
+  if (values['public-url'] !== undefined && positionals[0] !== 'install') {
+    process.env.PUBLIC_URL = values['public-url'];
+    launchEnv.PUBLIC_URL = values['public-url'];
+  }
+  if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', ...SERVICE_COMMANDS].includes(positionals[0])) {
+    console.error(`Unknown command: ${positionals[0]}\n\n${HELP}`);
+    process.exit(2);
+  }
+
+  const settingsFiles = loadSettings();
+
+  // Said the way it was launched, so it can be pasted back.
+  // A service runs bin/agent-007.js itself: a clone's is `npm start`, an install's `agent007`.
+  function ownCommand(sub) {
+    const said = (() => {
+      if (process.env.npm_command === 'exec') return `npx @bill10/agent-007 ${sub}`;
+      if (process.env.npm_lifecycle_event) return `npm start -- ${sub}`;
+      const name = basename(process.argv[1] || '');
+      if (name === 'agent007' || name === 'agent-007') return `${name} ${sub}`;
+      if (process.env.AGENT007_SERVICE) return existsSync(new URL('../.git', import.meta.url)) ? `npm start -- ${sub}` : `agent007 ${sub}`;
+      return `npx @bill10/agent-007 ${sub}`;
+    })();
+    return said.trim().replace(/ --$/, '');
+  }
+  const initCommand = () => ownCommand('init');
+
+  if (positionals[0] === 'init') {
+    const file = join(configDir(), '.env');
+    mkdirSync(configDir(), { recursive: true });
+    try {
+      // wx: never overwrite someone's settings.
+      writeFileSync(file, readFileSync(new URL('../.env.example', import.meta.url)), { flag: 'wx' });
+      console.log(`Created ${file}\nEvery setting in it is commented out, so nothing changes yet. Edit it, then restart agent-007.`);
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      console.log(`${file} already exists, left as it is. Edit it, then restart agent-007.`);
+    }
+  } else if (positionals[0] === 'adduser') {
+    // adduser.js reads the display name from argv[2..].
+    process.argv = [process.argv[0], fileURLToPath(new URL('./adduser.js', import.meta.url)), ...positionals.slice(1)];
+    await import('./adduser.js');
+  } else if (positionals[0] === 'handover') {
+    // Imported only now, like server.js: server/state.js reads settings when it loads.
+    const { billionDir, billionAgent } = await import('../server/billion.js');
+    const { writeHandover } = await import('../server/billion-handover.js');
+    const { path, messages } = writeHandover(billionDir(), { from: billionAgent() });
+    console.log(`Wrote ${path} (${messages} messages)`);
+  } else if (positionals[0] === 'doctor') {
+    const { runDoctor, defaultProbes, formatSection, formatSummary, useColor, failed } = await import('../server/doctor.js');
+    const color = useColor(process.stdout, process.env);
+    // Each section prints as it finishes, in a fixed order.
+    const results = await runDoctor({
+      probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), installCommand: ownCommand('install') }),
+      onSection: (section) => process.stdout.write(formatSection(section, { color })),
     });
+    // Exit once written (a pipe on macOS is asynchronous), not on its own: a
+    // probe that has not timed out yet would hold the loop open.
+    process.stdout.write(`${formatSummary(results, { color })}\n`, () => process.exit(failed(results) ? 1 : 0));
+  } else if (positionals[0] === 'skills') {
+    if (positionals[1] !== 'sync' || positionals.length > 2) {
+      console.error(`Unknown skills command: ${positionals.slice(1).join(' ') || '(none)'}. Try: ${ownCommand('skills sync --dry-run')}`);
+      process.exit(2);
+    }
+    const { syncSkillStore, summarize, readStoreState, writeStoreState, codexBusy } = await import('../server/skill-store.js');
+    // A running Codex read its skills from ~/.codex/skills: those wait for it.
+    const codexMoves = !await codexBusy();
+    if (!codexMoves) console.log('Codex is running, so skills in ~/.codex/skills stay where they are until it stops.');
+    const result = syncSkillStore({ dryRun: Boolean(values['dry-run']), codexMoves });
+    if (result.busy) {
+      console.error('Another skill store sync is running (the server, as an agent starts). Try again in a moment.');
+      process.exit(1);
+    }
+    console.log(`${result.dryRun ? 'Dry run, nothing changed. ' : ''}${summarize(result)}`);
+    for (const [label, list] of [['Move into the store', result.moved], ['Link for Claude Code', result.linked], ['Identical copies, one kept', result.folded]]) {
+      if (list.length) console.log(`  ${label}: ${list.join(', ')}`);
+    }
+    for (const c of result.conflicts) console.log(`  Left alone, ${c.why}: ${c.paths.join(' and ')}`);
+    if (result.backup) console.log(`Backup of every folder replaced: ${result.backup}`);
+    // Shown in Settings too, as its last sync.
+    if (!result.dryRun) writeStoreState({ ...readStoreState(), last: result });
+    process.exitCode = result.errors.length ? 1 : 0;
+  } else if (SERVICE_COMMANDS.includes(positionals[0])) {
+    const { runCommand, defaultContext } = await import('../server/service.js');
+    process.exitCode = await runCommand(positionals[0], values, defaultContext({ launchEnv, cmd: ownCommand }));
+  } else {
+    // Said out loud: run from inside another project, its .env (a HOST=0.0.0.0,
+    // say) would otherwise change this server without a word.
+    console.log(`  ${settingsLine(settingsFiles, initCommand())}`);
+    // The fast checks run while server.js loads, and the start waits for them
+    // no longer than STARTUP_CHECK_MS in all. Only problems are printed.
+    const STARTUP_CHECK_MS = 2000;
+    const doctor = import('../server/doctor.js').then(d => d.runDoctor({ fast: true, budgetMs: STARTUP_CHECK_MS })
+      // With --port, so doctor checks this port and not PORT's.
+      .then(results => d.formatStartup(results, ownCommand(values.port ? `doctor --port ${values.port}` : 'doctor'), { color: d.useColor() })))
+      .catch(() => '');
+    // Imported only now: server/state.js reads PORT when it loads.
+    const { startup, gracefulShutdown } = await import('../server.js');
+    const { RESTART_EXIT } = await import('../server/control.js');
+    if (process.env.AGENT007_LOG) {
+      // Under the service: its log, kept to a size now and every hour.
+      const { capLog } = await import('../server/service.js');
+      capLog(process.env.AGENT007_LOG);
+      setInterval(() => capLog(process.env.AGENT007_LOG), 3600_000).unref();
+    } else if (!process.env.AGENT007_RESTARTED) {
+      // In a terminal, `agent007 restart` makes the server exit with
+      // RESTART_EXIT; start it again here, in the same terminal, until it exits
+      // for any other reason. The old process waits (blocked, its loops
+      // stopped) and leaves with the new one's exit code.
+      process.on('exit', (code) => {
+        let status = code;
+        while (status === RESTART_EXIT) {
+          status = spawnSync(process.execPath, [...process.execArgv.filter(a => !a.startsWith('--watch')), ...process.argv.slice(1)], {
+            stdio: 'inherit', env: { ...launchEnv, AGENT007_RESTARTED: '1' },
+          }).status ?? 1;
+        }
+        process.exitCode = status;
+      });
+    }
+    const problems = await doctor;
+    if (problems) console.log(problems);
+    startup();
+    process.on('SIGINT', gracefulShutdown);
+    process.on('SIGTERM', gracefulShutdown);
   }
-  const problems = await doctor;
-  if (problems) console.log(problems);
-  startup();
-  process.on('SIGINT', gracefulShutdown);
-  process.on('SIGTERM', gracefulShutdown);
 }
+
+// Only running this file as a program starts anything; importing it (for a
+// helper, say) must not. The real path, so the npm bin symlink and npx count.
+function isEntryPoint() {
+  try {
+    return Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+export { HELP, main };
+
+if (isEntryPoint()) await main();
