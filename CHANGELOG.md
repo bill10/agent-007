@@ -5,6 +5,13 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.84.1.0] - 2026-12-02
+
+### Changed
+
+- **The Agent007 tab lists Chat first and opens on it.** The switch now reads *Chat | Briefing*, and a released briefing no longer moves a browser to the Briefing view by itself. A view you have picked is still remembered.
+- **The Jobs tab's board has lost its A-frame stand.** The "In progress" board and its pinned posts now fill the tab's art, centered.
+
 ## [0.84.0.0] - 2026-12-02
 
 ### Changed
