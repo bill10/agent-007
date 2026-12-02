@@ -2,7 +2,7 @@
 
 ## Identity
 
-Agent 007 is a pixel office for managing AI terminal agents. The aesthetic is
+Agent 007 is mission control for AI terminal agents, each one a pixel character at its desk. The aesthetic is
 dark, terminal-native, with spy/espionage personality. UI should feel like a
 mission control dashboard — calm, information-dense, utility-first.
 
@@ -17,12 +17,12 @@ mission control dashboard — calm, information-dense, utility-first.
 `Shadow, Phantom, Viper, Cipher, Raven, Onyx, Echo, Spectre, Falcon, Ghost, Dagger, Mirage, Cobra, Apex, Ember`
 
 Random assignment, recycled on agent death. User can override with custom name
-at spawn, or rename a running agent later (double-click its tab, or the pencil
-button in the terminal header; owner only, max 40 characters, must be unique
+at spawn, or rename a running agent later (inline on its tab, from the tab's
+right-click menu, F2, a double-click or the pencil in the header; owner only, max 40 characters, must be unique
 among live agents and orphans). A rename changes only the label: the worktree
 directory and branch keep the original codename, since moving the directory
 under a live PTY would strand the agent's cwd. The new name reaches every
-connected client and the office, explorer and job card at once, and survives
+connected client and the tab, explorer and job card at once, and survives
 a server restart.
 
 **Branches** — Cocktail names with `{git-username}/` prefix:
@@ -48,13 +48,12 @@ Two themes: dark (default) and light. Gold accent in both. Persisted to localSto
 ```css
 --bg-dark:       #090a0c    /* deepest: headers, panel tops */
 --bg-panel:      #0f1114    /* panels: explorer, terminal */
---bg-office:     #131519    /* pixel office canvas */
 --bg-terminal:   #07080a    /* terminal viewport */
---bg-tabs:       #0d0e11    /* tab bar */
+--bg-tabs:       #0d0e11    /* job board and chat toolbars */
 --border:        #1f2228
 --text:          #d8dce4    /* primary text */
 --text-muted:    #9ca3af    /* secondary text (agent names, buttons) */
---text-dim:      #6b7280    /* tertiary text (branches, labels) */
+--text-dim:      #7a818e    /* tertiary text (branches, labels); 4.7:1 on --bg-panel */
 --accent:        #d4a847    /* gold: interactive elements, brand */
 ```
 
@@ -62,14 +61,13 @@ Two themes: dark (default) and light. Gold accent in both. Persisted to localSto
 ```css
 --bg-dark:       #e6e4d9    /* headers, sidebars */
 --bg-panel:      #f2f0e5    /* content panels */
---bg-office:     #dad8ce    /* pixel office */
 --bg-terminal:   #f2f0e5    /* terminal */
---bg-tabs:       #e6e4d9    /* tab bar */
+--bg-tabs:       #e6e4d9    /* job board and chat toolbars */
 --border:        #c6c3b6
 --text:          #1c1b1a    /* warm near-black ink */
 --text-muted:    #62615c
 --text-dim:      #6b6a64
---accent:        #7d611f    /* darker gold: 4.5:1+ on panel/header creams, 4.1:1 non-text on the office canvas */
+--accent:        #7d611f    /* darker gold: 4.5:1+ on panel/header creams */
 --accent-contrast: #fff     /* ink on accent fills and message-state chips (#111 on dark) */
 --hover:         rgba(0,0,0,0.05)   /* row-hover overlay (white-tint on dark) */
 --state-working:      #8c6200
@@ -142,288 +140,141 @@ Three levels of text prominence:
 
 ## Layout
 
-Three-panel layout with per-panel headers:
+Two panels with per-panel headers:
 
 ```
-┌─────────────┬──────────────┬────────────────────────┐
-│ Agent🍸007  │ + Agent + Job│ Repo: 007bot  ⚡ main ☀│
-│ REPOS [+↻<] │              │                        │
-├─────────────┼──────────────┼────────────────────────┤
-│             │              │ [tab1] [tab2] [tab3]   │
-│  Explorer   │  Pixel       │────────────────────────│
-│  (file      │  Office      │                        │
-│   tree)     │  (canvas)    │  Terminal (xterm.js)    │
-│             │              │                        │
-└─────────────┴──────────────┴────────────────────────┘
+┌─────────────┬──────────────────────────────────────────────┐
+│ Agent🍸007  │ ✎ Raven / shop ⑂ agent/fizz   +Agent +Job ⚙ ☀│
+│ PROJECTS +↻<│                                              │
+├─────────────┼──────────────────────────────────────────────┤
+│             │  night skyline: [Billion][Jobs] | [Viper]... │  132px
+│  Projects   │──────────────────────────────────────────────│
+│  (repos,    │                                              │
+│   files,    │  Billion chat / job board / diff / terminal  │
+│   agents)   │                                              │
+└─────────────┴──────────────────────────────────────────────┘
 ```
 
 - **Panel headers:** All use `--bg-dark` background for visual continuity.
-  Fixed heights (36px panel headers, 32px REPOS row) with 4px of vertical
-  padding, so the bordered "+ Agent"/"+ Job" buttons (24px) and icon buttons
+  Fixed heights (36px panel headers, 32px Projects row) with 4px of vertical
+  padding, so the bordered "+ Agent"/"+ Job" buttons (26px) and icon buttons
   sit inset from the bottom border rather than against it
-- **Dividers:** Gradient top (matches header bg) + border below. Gold on hover.
-- **Explorer:** Two-row header (logo row + REPOS row), collapsible via Cmd+E.
-  Collapse and divider drags change its width instantly: a width transition
-  made the panel trail the cursor while dragging and re-laid-out the office
-  and terminal on every frame of a collapse
-- **Office:** Centered "+ Agent" and "+ Job" buttons
-- **Terminal:** "Repo:" label + repo name + branch icon + branch name + Settings gear + theme toggle in the header, plus a pencil rename button when the viewer owns the agent; the voice-input mic floats at the viewport's bottom-right, next to the prompt line
-- **Terminal tabs:** Draggable for reordering, order persisted to localStorage; double-click renames the agent (owner only)
-- **Jobs tab:** Pinned first in the tab bar, not draggable and not closable. Shows
-  an orange count badge when any in-progress job needs the user. Selecting it swaps
-  the terminal viewport for the board; selecting any agent tab swaps back to that
-  terminal, so `activeSessionId` is deliberately left untouched while the board shows
+- **Divider:** Gradient top (matches header bg) + border below. Gold on hover.
+- **Projects panel:** Two-row header (logo row + Projects row; the label says
+  Projects, the code still says repo), collapsible via Cmd+E. Collapse and
+  divider drags change its width instantly: a width transition made the panel
+  trail the cursor while dragging and re-laid-out the terminal on every frame
+- **Agents header:** the open tab's name in bold, then `/` and its project in
+  `--text-muted`, then the branch icon and branch in `--text-dim` (cut with an
+  ellipsis, whole in the tooltip); a pencil before the name when the viewer
+  owns the agent. "+ Agent" and "+ Job" sit at the right, before Settings and
+  the theme toggle. The voice-input mic floats at the viewport's bottom-right
+- **A file's diff** (from the Projects panel) covers the Agents viewport until
+  closed (×, Esc) or until a tab is picked
 - Panel widths persisted to localStorage
-- Below 900px: explorer auto-hidden
+- Below 900px: Projects auto-hidden
 - Below 700px: one panel at a time, chosen by `body[data-view]` from a
-  Files / Office / Terminal bar at the bottom. Only user navigation sets the
-  view (`setView` in `state.js`): a tap on a desk or whiteboard goes to the
-  terminal panel, opening a diff goes to the office panel and closing it back
-  to files. `switchToSession` and `showJobBoard` deliberately do not, since
-  spawns, exits and the reconnect replay reach them too. The office loop
-  skips drawing while its canvas has no client box, and a walk-in queued
-  while hidden expires rather than playing when the office next shows. The
-  visual viewport, not the layout viewport, sizes the body on phones so the
-  terminal refits above the software keyboard
+  Projects / Agents bar at the bottom (icon over label, 52px). Agents is the
+  tab row, scrolled sideways, and what the open tab shows. Only user
+  navigation sets the view (`setView` in `state.js`): opening a diff goes to
+  Agents and closing it back to Projects; picking a tab with a diff open stays
+  on Agents. `switchToSession` and `showJobBoard` deliberately do not, since
+  spawns, exits and the reconnect replay reach them too. The visual viewport,
+  not the layout viewport, sizes the body on phones so the terminal refits
+  above the software keyboard
 
-## Pixel Office
+## Tab row: agents at their desks
 
-Canvas-rendered pixel art workstations at Z=3 scale factor (character sprites
-draw at 2x — 16px art in a 32px-tile office).
+The tab row replaced the pixel office (removed in this release; its desks
+moved into the tabs). Each tab is that agent's workstation exactly as the
+office drew it, with the name under the desk. The art is in
+`public/modules/stations.js`, one canvas per tab, all repainted on one 100ms
+clock (none under `prefers-reduced-motion`: drawn once and held still). The
+skyline is `public/modules/skyline.js`.
 
-The canvas is sized from its own CSS box (`flex: 1` under the office header,
-`min-height: 0`), never from the panel: the panel height includes the header,
-so a panel-sized canvas hung below the panel edge and clipped the sofa and
-corner plants (fixed in v0.3.21.2). `renderOffice`, click-to-focus, and the
-walk-out animation all lay out against that same box, and the last real size
-is kept while the diff viewer hides the canvas so nothing captured meanwhile
-lays out against a 0x0 room.
+### Order
+1. **Billion** (the main agent; its chat), drawn at Billion's own desk
+2. **Jobs**, the office's "In progress" board on its A-frame stand
+3. a thin divider, then the agent tabs: Billion's own terminal first while it
+   is open (hidden until the owner clicks Billion's explorer row; "Billion
+   terminal"), then the rest in their own order, draggable, the order kept in
+   localStorage
 
-### Per-repo pods (since v0.3.18.0)
-- Desks are grouped into pods, one per repo, each on its own rug with the repo
-  name above it; agents with no repo (bash terminals) share a final unlabeled
-  pod. Within a pod agents keep spawn order, so an unrelated spawn/exit never
-  reshuffles desks inside a pod.
-- Cell: 32w x 36h Z units (96 x 108 screen px); gap within a pod: 12 x 18;
-  gap between pods: 20 x 26
-- Max 4 columns per pod, responsive to panel width; the column count
-  reserves the rug padding, so a max-width pod's rug never clips at the
-  panel edges
-- Rug pads the desk block by 4 Z units each side, 7 above (repo label) and
-  12 below (agent name tags); rug rects double as the keep-out zone for
-  ambient decor
-- Rug colour is the brand gold (`GOLD_RGB` in `office.js`, 10% fill with
-  32% outer and 16% inner borders), fixed in both themes like the walls and
-  floor: the light theme's darker accent is nearly the floor colour, so a
-  theme-tinted rug vanished in light mode (fixed in v0.3.21.1). The repo
-  label keeps the theme's text colour
-- Pods flow left-to-right and wrap when a row would overflow the panel; the
-  arrangement is anchored near the top of the floor (first rug 8 Z below
-  `FLOOR_TOP`, `POD_TOP_MARGIN`) so a sparse office leaves its empty wood at
-  the bottom for decor. A nearly-full floor still centers, clamped to
-  `FLOOR_TOP` (pure layout in `computePodLayout`, `public/modules/office.js`)
-- Screenshots: `docs/office-pods-sparse.png` (2 agents) and
-  `docs/office-pods-after.png` (6 agents, 2 repos) show the top-anchored
-  layout at the default 440px panel; `docs/office-pods-before.png` is the
-  pre-pod uniform grid
+`stationOrder` in `state.js` is the rule; without Billion (`BILLION=0`) the row
+starts at Jobs.
 
-### Desk grid (all desks face front)
-- Within a pod, desks sit in a plain classroom grid, every one in the default
-  orientation: `cols = min(agentCount, maxCols)` (maxCols derived from the
-  panel width, clamped 1..4), agent `i` at column `i % cols`, row
-  `floor(i / cols)`. The row pitch keeps a full aisle (`WS_H + WS_GAP_Y`) so a
-  back row never occludes the row in front.
-- Every screen faces the viewer, so its content (activity lines while
-  WORKING, +adds/-dels while WAITING, message lines on MESSAGE) is always
-  readable, and the character's facing carries state: back to the viewer =
-  working, facing the viewer = idle/waiting. Facing pairs (v0.3.19.0) were
-  removed because a flipped desk hid its screen and made a typing agent face
-  the same way as a waiting one.
-- A narrow panel degrades to fewer columns (down to 1) rather than changing
-  desk orientation.
+### Size
+- Row 132px: 8 top + 98 art + 2 + 18 name + 6 bottom. A tab is 108px (96px of
+  art + 6 each side). The art never shrinks: the desk at Z=3 (96px wide), the
+  16x32 character frames at 2x (32x64), cropped to the 98px from the monitor's
+  top to the character's feet
+- The row scrolls sideways (a vertical wheel scrolls it too) and a fade on the
+  right says there is more. Once it overflows it goes compact: 4px sides, and
+  an agent tab's name is cut at the desk's width (whole in the tooltip).
+  Billion, Jobs and the open tab keep their whole names. At 1440x900 with the
+  Projects panel open, Billion + Jobs + 8 agents just fit
 
 ### Workstation anatomy (back-to-front draw order)
-1. **Monitor** — 14w x 9h, 1px uniform bezel, content varies by state
-2. **Monitor stand** — 2w centered, 1px tall neck + 4w base
-3. **Desk** — sprite-based (desk.png / desk2.png), top 13 rows cropped
-4. **Character** — sprite-based (pixel-agents sheets `char_0.png`–`char_5.png`,
-   16x32 frames drawn at 2x; variant picked by hashing the session id so an
-   agent keeps its look across renders; the desk sprite variant hashes the
-   same way, so a desk's style sticks to its agent, not its slot).
-   State-dependent pose, anchored at sy+13:
-   - WORKING: seated typing, 2-frame cycle (static under
-     `prefers-reduced-motion`), back to the viewer
-   - WAITING/MESSAGE: chair turned around, facing the viewer
-   - IDLE: standing, facing the viewer
-   - DISCONNECTED: pixel art X pattern, no character
-5. **Name tag** — bold 11px monospace, centered below character
-   - Active: gold `#d4a847` with pulsing glow animation
-   - Inactive: `--text-muted` with 0.7 opacity
+1. **Desk** — sprite (desk.png / desk2.png), top 13 rows cropped (their baked-in
+   monitor is replaced by the procedural one)
+2. **Monitor** — 14w x 9h, 1px uniform bezel, content varies by state; stand
+   2w neck + 4w base
+3. **Glow** — on the desk and floor while working (pulsing), asking or ready
+4. **Character** — pixel-agents sheets `char_0.png`–`char_5.png`, picked by
+   hashing the session id (`charVariant`); the desk variant hashes the same
+   way, so a look sticks to its agent across renders and reorders
+5. **Bubble / X / ⚠** — on top
 
-### Monitor screen states
-- **WORKING:** Animated colored code lines scrolling
-- **WAITING:** Shows +additions/-removals (green/red) if changes exist, else prompt chevron with blinking cursor
-- **MESSAGE:** Accent-colored text lines with thought bubble (three dots)
-- **IDLE:** Same as WAITING
-- **DISCONNECTED:** Dark screen
+### Status to pose (`stationPose`, `stationFrame`)
+- **WORKING:** back to you, seated typing (sheet columns 3/4 every 300ms),
+  coloured code lines scrolling on the screen
+- **MESSAGE (needs you):** chair turned to you (column 3), the white "…"
+  bubble by the head, accent text lines on the screen
+- **WAITING (ready for you):** chair turned to you, +additions/-removals on
+  the screen if there are changes, else a prompt chevron with a blinking cursor
+- **IDLE:** standing at the desk (column 1), a dark screen with one drifting
+  dot (or the line counts). The office walked idle agents to the sofas; a tab
+  keeps them at the desk
+- **DISCONNECTED (ended):** empty chair, a dark overlay and a red pixel X
+- Billion's tab shows MESSAGE while it has open questions, otherwise its
+  session's state, and the empty chair when it is not running
+- A merge conflict adds the yellow ⚠ in the corner, as the office did
 
-### Message bubble
-- Accent-colored dots (not hardcoded orange), positioned relative to character
-- Only shown for MESSAGE state (agent needs user input)
+### Labels and badges
+- Name on an 82% black plate (`--sky-plate`) so it reads over any building;
+  `--sky-ink-dim` at rest, `--sky-ink` on hover, warm white and 600 when open,
+  with a 2px gold bar under the tab
+- Billion's badge counts open questions, Jobs' badge counts in-progress jobs
+  that need the owner (their agent asks, ended or is gone); both orange
+  (`#e0853a`), ringed in the sky colour, "9+" above 9. The Jobs board pins one
+  post per job in progress, with a "+N" note past six
+- Tooltips carry the secondary facts: "Viper · Working", then project · branch,
+  then whose agent it is when it is someone else's (view only, art at 50%)
 
-### Transient motion
-- **Walk in/out:** a newly spawned agent walks in at the left edge of the
-  floor, straight across an empty row, then up or down its desk column
-  (`entryRoute`). There is no door: the entrance is the left end of that row,
-  so it sits at a different height for a desk in the top pod row than for one
-  near the bottom, and no leg ever runs along the left edge to reach it. The
-  row is picked from the frame's furniture rects (`walkObstacles`: pod rugs,
-  occupied and spare desks, decor and the conference set with its chair
-  overhang): their vertical spans inverted into the gaps between them, the gap
-  nearest the desk that fits a whole character winning (`corridorY`). Spans
-  count full width, so a rug half-way across still rules its rows out — a
-  scan, not a search. This office is dense enough that on most panels no gap
-  fits: between the rugs, the spare row and the chat areas they run 18-54px
-  against a 64px character. So when none fits, the widest gap takes it and the
-  walker's feet ride its floor, its body overlapping the furniture above —
-  drawn in front of that furniture, and never down on the chat areas the way
-  the old bottom-edge fallback was. With no gap at all (a pod grid that
-  overflows the panel) it crosses on the desk's own row. The vertical leg is
-  the approach, and it picks its column (`approachX`): the desk's own when the
-  band between it and the corridor is clear, else the nearest column clear of
-  everything but the rects the walker is standing in — its own pod rug and its
-  own desk — reached by a sidestep along the desk's own row, so a descent from
-  a distant corridor drops down an aisle instead of stepping over the rugs,
-  plants and sofas in between. The occupied desks are in the obstacle list for
-  that sidestep's sake: the rug is one rect over the whole pod, so without
-  them the leg along the desk row would sweep across the colleagues seated in
-  it. Candidates are the edges of the rects in that band, blockers and the
-  walker's own floor alike, a scan like the row pick, ranked by what the
-  detour costs — out to the column and on to wherever the crossing leg is
-  headed, so of two equal columns the one the walker does not double back over
-  wins — and clamped to columns the character fits inside on both edges of the
-  panel. When none is clear on both legs it falls back to the desk's own
-  column: swept over 6,825 desk positions that is 12% of them, against 40%
-  fewer furniture crossings and 48% fewer walked-over colleagues than the
-  straight-column route. Spare desks drop a column and the conference set
-  yields rather than reach into the entry strip (`ENTRY_STRIP_W`) — a leftover
-  from the fixed-door entrance, since the row scan ignores x and already
-  clears the crossing. A departing agent walks out the same way before its
-  desk disappears — from its conference seat, or from its current point
-  mid-wander, if it was away from the desk. A walk-out that starts inside the
-  set's footprint steps out sideways to the lane just outside the chairs
-  (`confLanes`) before descending, and that lane goes through `approachX` too,
-  measured from the lane rather than from the seat: from the seat the set is
-  the walker's own floor and every column reads clear, from the lane the set is
-  a blocker, which both vets the lane and keeps any wider column it falls back
-  to outside the chair overhang. While a walk plays, the motion
-  overlay draws the character instead of the seated pass.
-- **Idle wander:** an agent at rest claims a free seat, walks over and sits
-  there until its state changes, then walks back to its desk. **At rest is
-  IDLE *or* WAITING**: every TUI agent this board spawns short-circuits to
-  WAITING in `detectState`, so IDLE is unreachable for them and the wander
-  gated on IDLE alone never fired at all. Either state has to be quiet past
-  the same window the board calls "stalled" before the agent leaves its desk:
-  `detectState` moves an agent out of WORKING after 3s of silence and the walk
-  to a seat takes 7-11s, so without the window a pause between commands starts
-  a walk that the next line of output cancels. Guarding WAITING alone (before
-  v0.3.31.1) left plain shells -- not a TUI, prompt not in `PROMPT_PATTERNS`,
-  so IDLE -- pacing between desk and sofa forever.
-  - **The seats are pooled** (`wanderSeats`): the conference seats when the set
-    places, plus the chat-area sofas (`chatSeats`) — one seat on the front sofa
-    above each coffee table, facing down over it like the conference head seat,
-    and one on each side sofa facing in. The conference set only places on a
-    canvas about 972px tall, which most laptop windows are not; the sofas are
-    always there, so the wander works at any size. Conference sitters draw
-    interleaved with the chairs (`drawConference`); sofa sitters go down after
-    `drawDecor` laid the sofas out (`drawChatSitters`).
-  - **Facing:** at the conference table, the viewer at the head, sideways on the
-    side chairs, away at the foot; on the sofas, down over the coffee table on
-    the front one and inward on the two sides.
-  - **Pose:** a sitter draws the sheet's seated frame (column 3 — torso only,
-    no legs, the same frame the desk pass animates as typing), not the standing
-    one, which on a chair read as standing *on* it. The seat carries the column
-    (`CHAR_COL_SIT`) alongside its lift onto the cushion, so the two halves of
-    that decision live together and `drawCharFrame` just draws what the seat
-    says. The lifts: `CHAT_FRONT_SIT_RISE` on the front sofa, whose 16px of art
-    is short enough that the seated frame's lower bounding box fell past its
-    front edge, and `CONF_SIDE_SIT_RISE` on the four side chairs, larger
-    because the chairs draw at 3x while characters draw at 2x, so the seat line
-    sits high against the body. The two side sofas need no lift — drawn at the
-    character's own 2x, the seated art already lands on the cushion. The
-    conference head and foot seats keep the standing frame and carry no column
-    at all (`drawCharFrame` defaults to standing): the tabletop covers one set
-    of legs and the chair-back the other, and both compositions rely on it.
-  - **The route** (`wanderRoute`) descends `approachX`'s clear column to a
-    corridor row (`corridorY`, the same scan the walk in/out crossing uses, so
-    the crossing leg has a row it can actually stand in), crosses, then descends
-    to the seat down a lane. Each seat carries its own preferences: a conference
-    seat takes the row just above the set and a lane just outside the chairs (the
-    head seat down its own column, the side and foot seats via `confLanes`); a
-    sofa seat carries both itself — its own column, and the row just above the
-    chat rug, a whole character up rather than the set's 24px, because a walker
-    standing closer would sweep the sofas it is heading for. Both are only
-    preferences: `approachX` and `corridorY` vet them either way. The lane goes
-    through `approachX` measured from the lane rather than from the seat — from
-    the seat the furniture is the walker's own floor and every column reads
-    clear, from the lane it is a blocker, which both vets the lane and keeps any
-    wider column it falls back to outside the chair overhang. Walkers never
-    cross the tabletop; the last step in, from the lane to the seat, goes between
-    the chairs by design.
-  - **Claims** (`seatClaims`) index the pooled list, not `conf.seats`, and the
-    pool lists the conference seats first so `drawConference` can key on a seat's
-    own `confIndex` instead of aliasing a sofa claim onto a chair. Seats fill in
-    pool order; a full pool leaves late arrivals at their desks, pre-existing
-    resting agents render seated on connect (no replay walk), and read-only
-    colleagues stay at their desks (where their dimming and owner label live).
-    Every claim clears when the pool changes *shape* — its length or its first
-    seat's kind, since a conference set with the chat areas suppressed is also
-    six seats (`updateWander`) — and characters simply render at their desks
-    again. Clicking a seated character switches to its terminal, same as
-    clicking its desk.
-- **Dispatch paper:** when the board hands a job to a fresh agent, a small
-  paper arcs from that job's whiteboard column down to the new desk.
-- All motion is client-side and time-based: animations never replay on page
-  load (the connect sync renders pre-existing agents seated), are not queued
-  while the tab is hidden, and are disabled under `prefers-reduced-motion`
-  (queried live, so flipping the OS setting applies to the next animation,
-  not the next reload).
+### Close and rename
+- A right-click on an agent tab (long-press on touch, Shift+F10 or the menu
+  key from the keyboard) opens a small menu: the agent's name, **Rename**
+  (F2) and **Close agent** (danger red). On Billion's terminal tab it is only
+  **Close tab** (it hides; Billion keeps running). Billion and Jobs have no
+  menu: they never close
+- The open agent tab also shows a small × on hover or keyboard focus (not on
+  touch screens, which long-press)
+- Rename is inline on the tab's own name: Enter keeps it, Escape or an empty
+  name puts the old one back; the row holds still while it is being typed
 
-### Room elements
-- **Walls:** Fixed warm cream plaster, independent of UI theme
-- **Floor:** Warm wood planks, fixed base `#4a3525`
-- **Windows:** Two windows with day/night cycle based on local time
-- **Job boards:** Three freestanding whiteboards on A-frame stands (not wall-mounted), standing almost against the back wall, one in each wall section (either side of the windows and between them). Titled TO DO / IN PROGRESS / REVIEW after the columns of the `## Job Board` feature below, and kept in step with `JOB_STATES` by a test. Since v0.3.16.0 the pinned posts are live: each board pins one paper per job in its column (a fixed grid of pin slots, filled left to right then top to bottom), draws a "+N" corner chip for jobs beyond the slots, shows a clean board when its column is empty, and repaints on every `jobs-list` broadcast. Since v0.3.31.0 a board is also a click target: clicking one (frame or stand, `hitJobBoard`) opens the Jobs tab, checked before the seat and desk hit tests since the boards sit above `FLOOR_TOP`
-- **Bookshelves:** A low bookshelf run under each window — three short
-  Antea bookcase units tiled edge-to-edge at 2x, centred on the window and
-  narrower than it, feet tight against the wall with a contact shadow
-  (`computeBookshelfRuns`). Drawn before the boards so an easel overlaps a
-  shelf, never the reverse; none when the panel is too narrow for boards
-- **Spare desks:** While the office has a single row of real pods, a row of
-  up to three empty workstations (dark screens, no character, name or rug)
-  sits on the pod grid one row-pitch below it, so a sparse office reads as
-  unassigned seats. Only when the row clears the decor and the panel bottom
-  by the decor margin (`computeSpareDesks`); it vanishes as rows are added
-- **Ambient decor:** The bottom of the floor fills from a fixed candidate
-  list — a chat area in each bottom corner on a label-less pod-style rug
-  (side sofas left and right of a coffee table with the coffee pot on it, the
-  right one mirrored to face it, and a front-facing sofa above) at the 2x
-  character scale, with the leafy plant stacked above the cactus between them
-  as a small divider (1.25x, so they read as a hedge, not sentinels).
-  A candidate only draws when it clears every pod rug by a margin
-  (`computeDecorPlacement`), so decor yields and disappears as desks crowd the
-  room. `docs/office-decor.png` shows a one-row office at a 458px panel. The
-  three sofa seats in each chat area are wander seats (`chatSeats`), derived
-  from the same layout maths `drawDecor` places the furniture with
-- **Conference table:** A vertical boardroom table (the pixel-agents
-  `table_front` sprite stretched taller) centred in the open band between the
-  desks — pod rugs and spare desks — and the chat areas, with cushioned
-  chairs at thirds down both sides, one at the foot, and a free seat at the
-  head. Placed only when the band fits the whole set plus the decor margin
-  (`computeConference`), so it yields on short panels just like the decor — in
-  practice it needs a canvas about 972px tall, which most windows are not, and
-  that is why the sofas carry the idle wander at ordinary sizes
-- **Particles:** 5 ambient dust motes
+### Keyboard
+- The row is a `tablist`; the open tab is the one Tab lands on. Left/Right,
+  Home/End move and open; Enter/Space open; F2 renames; the menu takes
+  Up/Down, Escape and Tab
+
+### Skyline
+- 320x66 art px at 2x (640x132), tiled sideways and scrolling with the tabs;
+  a crescent moon stays put at the top right. Seeded, so the same city every
+  load. Flat sky bands, a far and a near layer of buildings, a few lit
+  windows in the brand gold, the odd antenna light
+- Night in both themes: the row is a scene, not chrome, so its colours are
+  fixed (`--sky*` in `:root`) and the art uses the dark theme's gold
+  `#d4a847` in light theme too
 
 ## Job Board
 
@@ -1005,20 +856,14 @@ the same shape as the terminal's upload, and land under
 
 ## The Billion tab
 
-The owner's chat with Billion, in a pinned tab right after Jobs: same
-`.board-tab` shape (muted until active, then `--accent` with the usual
-underline), a chat bubble followed by "Billion": it is a conversation, not
-notifications. Open questions show as the same orange `.board-tab-badge`
-sitting on the bubble's top-right corner (`.chat-badge`, ringed in the tab
-bar's background), "9+" above 9. With nothing open the bubble is dimmed and
-has no badge. Like Jobs it has no close control, and it is the tab a page
-opens on (a remembered terminal tab wins on reload). Billion's own terminal
-tab is hidden until the owner clicks Billion in the office or its explorer
-row; closing it hides it again, and Billion keeps running. The tab's
-`aria-label` carries the count ("Talk to Billion, 3 open questions", or "Talk
-to Billion"); the tooltip is "Talk to Billion". On a phone the bottom bar has
-a fourth button, the same bubble and badge followed by *Billion*; it opens the
-terminal panel on this tab.
+The owner's chat with Billion, in the first tab of the row: Billion at its
+desk (see *Tab row* above), its badge counting open questions, "9+" above 9.
+It has no close control, and it is the tab a page opens on (a remembered
+terminal tab wins on reload). Billion's own terminal tab is hidden until the
+owner clicks Billion's explorer row; closing it hides it again, and Billion
+keeps running. The tab's `aria-label` and tooltip carry the count ("Billion,
+3 open questions"), or Billion's state. On a phone it is in the Agents panel
+like every other tab.
 
 - Three parts, top to bottom: a strip of open questions, the thread
   (`role="log"`), and the text box, both centred at up to 760px.
@@ -1158,8 +1003,7 @@ terminal panel on this tab.
 - Sun/moon SVG icons in terminal panel header
 - Toggles between dark and light themes
 - Terminal colors update in real time (full ANSI palette swap)
-- The office canvas repaints once on toggle — the animation loop skips frames
-  when no agents are alive, so without it the canvas kept the old theme's colors
+- The tab row does not change: its skyline is night in both themes
 
 ### Reconnect in place, reload on a server restart
 - A dropped WebSocket (a proxy's idle timeout, a network blip) reconnects

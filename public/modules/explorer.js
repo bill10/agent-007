@@ -1,7 +1,7 @@
 // File explorer panel — repo sections, branch trees, inline diffs
 import { agents, repos, orphans, activeSessionId, setView, billionEnabled, canControlAgent } from './state.js';
 import { send } from './ws.js';
-import { switchToSession, restartAgent, restartPending } from './terminal.js';
+import { switchToSession, restartAgent, restartPending, updateTabs } from './terminal.js';
 
 // Restart, for an agent that is not running (terminal.js restartAgent): the
 // same button on an exited session's row and an orphan's.
@@ -119,7 +119,7 @@ export function handleRepoRemovalPreview(msg) {
   const closes = live.length ? `This closes its ${plural(live.length, 'agent')} (${live.map(a => a.name).join(', ')}) and deletes their worktrees and branches. ` : '';
   const orphanNames = msg.agents.filter(a => a.kind === 'orphan').map(a => a.name);
   const sweeps = orphanNames.length ? `${live.length ? 'It also deletes' : 'This deletes'} ${plural(orphanNames.length, 'orphaned worktree')} (${joinNames(orphanNames)}). ` : '';
-  what.textContent = `${closes}${sweeps}The repo folder itself is not touched.`;
+  what.textContent = `${closes}${sweeps}The project folder itself is not touched.`;
   body.appendChild(what);
 
   if (lost.length) {
@@ -148,7 +148,7 @@ export function handleRepoRemovalPreview(msg) {
   const ok = document.createElement('button');
   ok.type = 'button';
   ok.className = 'confirm-btn confirm-danger';
-  ok.textContent = 'Remove repo';
+  ok.textContent = 'Remove project';
   ok.onclick = () => {
     dlg.close();
     send({ type: 'remove-repo', path: msg.path });
@@ -183,6 +183,7 @@ export function handleFileTree(msg) {
   agent.removals = msg.removals || 0;
   fullTreeCache.delete(msg.sessionId); // invalidate stale full tree
   renderExplorer();
+  updateTabs();   // the tab's screen shows the line counts
 }
 
 export function handleFullTree(msg) {
@@ -206,6 +207,7 @@ export function handleConflictsUpdate(msg) {
     }
   }
   renderExplorer();
+  updateTabs();   // and its desk the conflict mark
 }
 
 export function handleFileDiff(msg) {
@@ -236,7 +238,7 @@ export function renderExplorer() {
   if (repos.size === 0 && otherAgents === 0 && orphans.size === 0) {
     const empty = document.createElement('div');
     empty.className = 'explorer-empty';
-    empty.textContent = 'No repos yet. Add one with + above.';
+    empty.textContent = 'No projects yet. Add one with + above.';
     content.appendChild(empty);
   }
 
@@ -279,7 +281,7 @@ export function renderExplorer() {
     const addBtn = document.createElement('button');
     addBtn.className = 'explorer-icon-btn';
     addBtn.textContent = '+';
-    addBtn.title = 'Spawn agent on this repo';
+    addBtn.title = 'Start an agent in this project';
     addBtn.onclick = (e) => {
       e.stopPropagation();
       openSpawnFormWithRepo(repoPath);
@@ -290,7 +292,7 @@ export function renderExplorer() {
     const removeBtn = document.createElement('button');
     removeBtn.className = 'explorer-icon-btn explorer-remove-btn';
     removeBtn.textContent = '\u00d7';
-    removeBtn.title = 'Remove repo';
+    removeBtn.title = 'Remove project';
     removeBtn.onclick = (e) => {
       e.stopPropagation();
       collapsedRepos.delete(repoPath);
@@ -352,7 +354,7 @@ export function renderExplorer() {
   if (noRepoAgents.length > 0) {
     const section = document.createElement('div');
     section.className = 'explorer-repo';
-    const { header, isCollapsed } = makeRepoHeader('(no repo)', 'No repo');
+    const { header, isCollapsed } = makeRepoHeader('(no repo)', 'No project');
     if (isCollapsed) {
       header.appendChild(makeCollapsedBadge(noRepoAgents.map(([, a]) => a), noRepoAgents.length));
     }
@@ -782,44 +784,32 @@ function renderDiffHtml(diff) {
   }).join('\n');
 }
 
+// The diff covers the Agents viewport (terminals, board, chat) until closed;
+// on a phone it moves there from the file list.
 function showDiffViewer() {
   if (!activeDiff) return;
   const viewer = document.getElementById('diff-viewer');
-  const canvas = document.getElementById('office-canvas');
-  const empty = document.getElementById('office-empty');
-  const pathEl = document.getElementById('diff-viewer-path');
-  const contentEl = document.getElementById('diff-viewer-content');
-
-  pathEl.textContent = activeDiff.filePath;
-  contentEl.innerHTML = renderDiffHtml(activeDiff.diff);
-
-  canvas.style.display = 'none';
-  empty.style.display = 'none';
+  document.getElementById('diff-viewer-path').textContent = activeDiff.filePath;
+  document.getElementById('diff-viewer-content').innerHTML = renderDiffHtml(activeDiff.diff);
   viewer.style.display = 'flex';
-  setView('office');
-
-  // Close button
-  document.getElementById('diff-viewer-close').onclick = closeDiffViewer;
-
-  // Escape to close
+  setView('terminal');
+  document.getElementById('diff-viewer-close').onclick = () => closeDiffViewer();
   if (!closeDiffViewer._keyHandler) {
     closeDiffViewer._keyHandler = (e) => { if (e.key === 'Escape' && viewer.style.display !== 'none') closeDiffViewer(); };
     document.addEventListener('keydown', closeDiffViewer._keyHandler);
   }
 }
 
-export function closeDiffViewer() {
+// back: a phone was moved to the Agents panel to read this; closing it sends
+// it back to the file list it picked from (desktop CSS ignores the view).
+// Picking a tab closes it with back false: the owner stays on Agents.
+export function closeDiffViewer({ back = true } = {}) {
   activeDiff = null;
   const viewer = document.getElementById('diff-viewer');
-  const canvas = document.getElementById('office-canvas');
-  const empty = document.getElementById('office-empty');
-  // A phone was moved to the office panel to read this; send it back to the
-  // file list it picked from (desktop CSS ignores the view).
-  if (viewer && viewer.style.display !== 'none') setView('files');
-  if (viewer) viewer.style.display = 'none';
-  if (canvas) canvas.style.display = '';
-  // Restore empty state if no agents
-  if (empty && agents.size === 0) empty.style.display = 'flex';
+  if (viewer && viewer.style.display !== 'none') {
+    viewer.style.display = 'none';
+    if (back) setView('files');
+  }
 }
 
 function statusColor(status) {

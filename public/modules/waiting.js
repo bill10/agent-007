@@ -12,7 +12,7 @@
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
 // "Talk to Billion" (talk.js) is a hands-free voice conversation over the same thread.
 import { agents, activeSessionId, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus } from './state.js';
-import { switchToSession } from './terminal.js';
+import { switchToSession, viewSwitched } from './terminal.js';
 import { send, connected } from './ws.js';
 import { hideJobBoard, showJobBoard, attachmentName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import { stopVoice, toggleVoice, appendTranscript } from './voice.js';
@@ -86,6 +86,7 @@ export const openCount = () => waitingItems.filter(item => item.status === 'open
 export function showWaiting() {
   if (billionOff()) return showJobBoard();
   hideJobBoard();
+  viewSwitched();
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   if (agent) agent.termEl.style.display = 'none';
   document.getElementById('terminal-empty').style.display = 'none';
@@ -100,20 +101,6 @@ export function showWaiting() {
   setView(document.body.dataset.view);
   renderWaiting({ toBottom: true });
   if (window._onBoardVisibilityChanged) window._onBoardVisibilityChanged();
-}
-
-// The phone's Terminal button, pressed while this tab is showing: back to
-// the terminal that was open, else the first agent in the strip (never
-// Billion's hidden tab), or the empty state when there is none.
-export function leaveWaiting() {
-  hideWaiting();
-  if (activeSessionId && agents.has(activeSessionId)) {
-    agents.get(activeSessionId).termEl.style.display = 'block';
-    return;
-  }
-  const first = [...agents].find(([, a]) => !a.isBillion);
-  if (first) switchToSession(first[0]);
-  else document.getElementById('terminal-empty').style.display = 'flex';
 }
 
 export function hideWaiting() {

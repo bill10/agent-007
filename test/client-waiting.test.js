@@ -8,9 +8,9 @@ vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 import { send } from '../public/modules/ws.js';
 import { agents, setActiveSession, setBoardActive, setWaitingItems, setWaitingActive, setChatMessages, upsertChatMessage, setBillionTabOpen, activeSessionId, waitingActive, setBillionEnabled, setView } from '../public/modules/state.js';
-import { updateTabs, switchToSession, removeSession, setupUpload } from '../public/modules/terminal.js';
+import { updateTabs, switchToSession, removeSession, setupUpload, setupTabRow } from '../public/modules/terminal.js';
 import { readFileSync } from 'node:fs';
-import { showWaiting, renderWaiting, handleWaitingError, handleChatSent, handleChatMessage, leaveWaiting, answerTarget, replyToQuestion, setBillionNotice, _resetComposer, questionGroups, setQuestionsOpen, setTelegramState, setGroupBy, _reloadQuestionPrefs } from '../public/modules/waiting.js';
+import { showWaiting, renderWaiting, handleWaitingError, handleChatSent, handleChatMessage, hideWaiting, answerTarget, replyToQuestion, setBillionNotice, _resetComposer, questionGroups, setQuestionsOpen, setTelegramState, setGroupBy, _reloadQuestionPrefs } from '../public/modules/waiting.js';
 import { voiceTarget, stopVoice, setupVoice } from '../public/modules/voice.js';
 import { _resetReadAloud, speakingMessage, stopReading, autoReadOn } from '../public/modules/readaloud.js';
 
@@ -28,13 +28,13 @@ const type = (text, opts = {}) => {
   input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...opts }));
 };
 
-const CHAT_BUBBLE_PATH = 'M2 2h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5.5L3 11V9H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z';
 const hideWaitingState = () => document.body.classList.remove('billion-chat');
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="terminal-tabs"></div><div id="terminal-empty"></div><div id="job-board"></div>'
     + '<div id="waiting-board" style="display:none"><div id="waiting-list"></div></div>'
-    + '<nav class="mobile-nav"><button data-view="terminal"></button><button data-view="waiting"><span id="mobile-nav-waiting-count" hidden></span></button></nav>';
+    + '<nav class="mobile-nav"><button data-view="files"></button><button data-view="terminal"></button></nav>'
+    + '<div id="tab-menu" hidden><div class="tab-menu-title"></div><button role="menuitem" data-act="rename"><span>Rename</span></button><button role="menuitem" data-act="close"><span>Close agent</span></button></div>';
   agents.clear();
   setActiveSession(null);
   setBoardActive(false);
@@ -47,36 +47,33 @@ beforeEach(() => {
 });
 
 describe('the Billion tab', () => {
-  it('sits next to Jobs as a chat bubble and "Billion", badged with open questions only, here and in the phone bar', () => {
+  it('comes first, before Jobs, as Billion at its desk, badged with open questions only', () => {
     setWaitingItems([open(1), open(2), { ...open(3), status: 'answered', answer: 'yes' }]);
     updateTabs();
     const tabs = [...document.querySelectorAll('.terminal-tab')];
-    expect(tabs.map(t => t.textContent.replace(/\d/g, ''))).toEqual(['Jobs', 'Billion']);
-    const tab = tabs[1];
-    expect(tab.querySelector('.chat-icon svg path').getAttribute('d')).toBe(CHAT_BUBBLE_PATH);
-    expect(tab.querySelector('.chat-icon .board-tab-badge').textContent).toBe('2');
-    expect(tab.getAttribute('aria-label')).toBe('Talk to Billion, 2 open questions');
-    expect(tab.title).toBe('Talk to Billion');
-    const nav = document.getElementById('mobile-nav-waiting-count');
-    const navBtn = document.querySelector('.mobile-nav [data-view="waiting"]');
-    expect([nav.textContent, nav.hidden, navBtn.getAttribute('aria-label')]).toEqual(['2', false, 'Talk to Billion, 2 open questions']);
+    expect(tabs.map(t => t.querySelector('.station-name').textContent)).toEqual(['Billion', 'Jobs']);
+    const tab = tabs[0];
+    expect(tab.classList.contains('waiting-tab')).toBe(true);
+    expect(tab.querySelector('canvas')).not.toBeNull();
+    expect(tab.querySelector('.station-badge').textContent).toBe('2');
+    expect(tab.getAttribute('aria-label')).toBe('Billion, 2 open questions');
+    expect(tab.title).toBe('Billion · 2 open questions');
 
     setWaitingItems([open(1)]);
     updateTabs();
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Talk to Billion, 1 open question');
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, 1 open question');
 
     setWaitingItems(Array.from({ length: 10 }, (_, i) => open(i + 1)));
     updateTabs();
-    expect(document.querySelector('.waiting-tab .board-tab-badge').textContent).toBe('9+');
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Talk to Billion, 10 open questions');
-    expect(nav.textContent).toBe('9+');
+    expect(document.querySelector('.waiting-tab .station-badge').textContent).toBe('9+');
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, 10 open questions');
 
     setWaitingItems([]);
     updateTabs();
-    expect(document.querySelector('.waiting-tab .board-tab-badge').hidden).toBe(true);
+    expect(document.querySelector('.waiting-tab .station-badge')).toBeNull();
     expect(document.querySelector('.waiting-tab').classList.contains('empty')).toBe(true);
-    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Talk to Billion');
-    expect([nav.hidden, navBtn.getAttribute('aria-label'), navBtn.title]).toEqual([true, 'Talk to Billion', 'Talk to Billion']);
+    // No Billion session yet: the empty chair, said in words too.
+    expect(document.querySelector('.waiting-tab').getAttribute('aria-label')).toBe('Billion, Not running');
   });
 
   it('opens on an empty thread with the text box, and lights the phone button', () => {
@@ -87,24 +84,10 @@ describe('the Billion tab', () => {
     expect(document.getElementById('waiting-list').textContent).toBe('Nothing here yet. Say something to Billion.');
     expect(input()).not.toBeNull();
     expect(document.getElementById('chat-strip').hidden).toBe(true);
-    expect(document.querySelector('.mobile-nav [data-view="waiting"]').getAttribute('aria-current')).toBe('true');
-    // The phone's Terminal button leaves it.
-    leaveWaiting();
-    expect(document.getElementById('waiting-board').style.display).toBe('none');
-    expect(document.getElementById('terminal-empty').style.display).toBe('flex');
+    // On a phone it is in the Agents panel, lit as Agents.
     expect(document.querySelector('.mobile-nav [data-view="terminal"]').getAttribute('aria-current')).toBe('true');
-  });
-
-  it("the phone's Terminal button opens the first agent when none is selected, never Billion's hidden tab", () => {
-    const agent = (extra) => ({ state: 'IDLE', termEl: document.createElement('div'), term: { dispose() {}, focus() {}, scrollToBottom() {} }, ...extra });
-    agents.set('b1', agent({ name: 'Billion', isBillion: true }));
-    agents.set('w1', agent({ name: 'viper' }));
-    agents.set('w2', agent({ name: 'cobra' }));
-    showWaiting();
-    leaveWaiting();
-    expect(activeSessionId).toBe('w1');
-    expect(agents.get('w1').termEl.style.display).toBe('block');
-    expect(document.getElementById('terminal-empty').style.display).toBe('none');
+    hideWaiting();
+    expect(document.getElementById('waiting-board').style.display).toBe('none');
   });
 });
 
@@ -115,7 +98,7 @@ describe("the chat tab and Billion's terminal tab", () => {
     termEl.style.display = 'none';
     return { name, state: 'IDLE', termEl, term: { dispose: vi.fn(), focus() {}, scrollToBottom() {} }, ...extra };
   };
-  const tabNames = () => [...document.querySelectorAll('.terminal-tab')].map(t => t.textContent.replace(/[\d\u00d7]/g, ''));
+  const tabNames = () => [...document.querySelectorAll('.terminal-tab .station-name')].map(t => t.textContent);
 
   it('is where the page opens: init shows the chat before the replay arrives', () => {
     const app = readFileSync('public/app.js', 'utf8');
@@ -128,14 +111,14 @@ describe("the chat tab and Billion's terminal tab", () => {
     expect(localStorage.getItem('agent007-active-tab')).toBeNull();
   });
 
-  it('is where a phone opens too, lit as Billion in the bottom bar', () => {
+  it('is where a phone opens too, in the Agents panel', () => {
     const app = readFileSync('public/app.js', 'utf8');
     expect(app.slice(app.indexOf('async function init()'))).toMatch(/showWaiting\(\);\s*setView\('terminal'\);/);
-    document.body.dataset.view = 'office';
+    document.body.dataset.view = 'files';
     showWaiting();
     setView('terminal');
     expect(document.body.dataset.view).toBe('terminal');
-    expect(document.querySelector('.mobile-nav [data-view="waiting"]').getAttribute('aria-current')).toBe('true');
+    expect(document.querySelector('.mobile-nav [data-view="terminal"]').getAttribute('aria-current')).toBe('true');
   });
 
   it('+ Agent starts on the only repo there is, rather than the home folder', () => {
@@ -143,18 +126,18 @@ describe("the chat tab and Billion's terminal tab", () => {
     expect(app).toContain("if (!repoInput.value.trim() && repos.size === 1) repoInput.value = [...repos.keys()][0];");
   });
 
-  it('has no close control, and orders Jobs, Billion chat, then agents with Billion first when open', () => {
+  it('has no close control, and orders Billion chat, Jobs, then agents with Billion first when open', () => {
     agents.set('w1', fakeAgent('viper'));
     agents.set('b1', fakeAgent('Billion', { isBillion: true }));
     showWaiting();
     updateTabs();
-    expect(tabNames()).toEqual(['Jobs', 'Billion', 'viper']);
+    expect(tabNames()).toEqual(['Billion', 'Jobs', 'viper']);
     expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
 
-    // What the office click on Billion (and its explorer row) calls.
+    // What Billion's explorer row calls.
     switchToSession('b1');
-    expect(tabNames()).toEqual(['Jobs', 'Billion', 'Billion', 'viper']);
+    expect(tabNames()).toEqual(['Billion', 'Jobs', 'Billion terminal', 'viper']);
     const billionTab = document.querySelector('.terminal-tab[data-session-id="b1"]');
     expect(billionTab.classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
@@ -168,7 +151,7 @@ describe("the chat tab and Billion's terminal tab", () => {
     billionTab.querySelector('.close-btn').click();
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'kill' }));
     expect(agents.has('b1')).toBe(true);
-    expect(tabNames()).toEqual(['Jobs', 'Billion', 'viper']);
+    expect(tabNames()).toEqual(['Billion', 'Jobs', 'viper']);
     expect([activeSessionId, waitingActive]).toEqual([null, true]);
     expect(agents.get('b1').termEl.style.display).toBe('none');
   });
@@ -177,19 +160,23 @@ describe("the chat tab and Billion's terminal tab", () => {
     agents.set('b1', fakeAgent('Billion', { isBillion: true }));
     switchToSession('b1');
     setBoardActive(true);
-    document.querySelector('.terminal-tab[data-session-id="b1"] .close-btn').click();
+    updateTabs();
+    setupTabRow();
+    const tab = document.querySelector('.terminal-tab[data-session-id="b1"]');
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+    document.querySelector('#tab-menu [data-act="close"]').click();
     expect([activeSessionId, waitingActive, agents.has('b1')]).toEqual([null, false, true]);
-    expect(tabNames()).toEqual(['Jobs', 'Billion']);
+    expect(tabNames()).toEqual(['Billion', 'Jobs']);
   });
 
   it("lands on the chat, not a hidden Billion, when the last shown terminal closes", () => {
     agents.set('b1', fakeAgent('Billion', { isBillion: true }));
     agents.set('w1', fakeAgent('viper', { state: 'DISCONNECTED' }));
-    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div><div id="office-empty"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div>');
     switchToSession('w1');
     removeSession('w1');
     expect([activeSessionId, waitingActive]).toEqual([null, true]);
-    expect(tabNames()).toEqual(['Jobs', 'Billion']);
+    expect(tabNames()).toEqual(['Billion', 'Jobs']);
   });
 });
 
@@ -199,9 +186,15 @@ describe('closing an agent keeps the tab in view', () => {
     termEl.style.display = 'none';
     return { name, state: 'DISCONNECTED', termEl, term: { dispose: vi.fn(), focus() {}, scrollToBottom() {} }, ...extra };
   };
-  const close = (id) => document.querySelector(`.terminal-tab[data-session-id="${id}"] .close-btn`).click();
+  // Close from the tab's right-click menu: any tab, in view or not.
+  const close = (id) => {
+    setupTabRow();
+    document.querySelector(`.terminal-tab[data-session-id="${id}"]`)
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+    document.querySelector('#tab-menu [data-act="close"]').click();
+  };
   beforeEach(() => {
-    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div><div id="office-empty"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div>');
     for (const [id, name] of [['w1', 'viper'], ['w2', 'cobra'], ['w3', 'mamba']]) agents.set(id, fakeAgent(name));
   });
 
@@ -705,7 +698,7 @@ describe('read aloud and dictation in the tab', () => {
     setChatMessages([billion('m1', 'Long.')]);
     renderWaiting();
     document.querySelector('.chat-speak').click();
-    leaveWaiting();
+    hideWaiting();
     expect(speakingMessage()).toBeNull();
     stopReading();
   });
@@ -884,7 +877,7 @@ describe('read aloud and dictation in the tab', () => {
     await flush();
     stopVoice({ only: 'terminal', notice: 'switched agents' });
     expect(voiceTarget()).toBe('chat');
-    leaveWaiting();
+    hideWaiting();
     expect(voiceTarget()).toBeNull();
   });
 });
@@ -1067,9 +1060,9 @@ describe('the Open questions panel', () => {
 
   it('opens from the tab\'s badge, which still counts every open question', () => {
     seed();
-    leaveWaiting();
+    hideWaiting();
     updateTabs();
-    const badge = document.querySelector('.waiting-tab .chat-badge');
+    const badge = document.querySelector('.waiting-tab .station-badge');
     expect(badge.textContent).toBe('6');
     badge.click();
     expect(waitingActive).toBe(true);

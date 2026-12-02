@@ -15,7 +15,7 @@ describe('session-created focus', () => {
       scrollToBottom() {} focus() {} dispose() {}
     };
     document.body.innerHTML = '<div id="terminal-viewport"></div><div id="terminal-tabs"></div>'
-      + '<div id="status-bar"></div><div id="office-empty"></div><div id="terminal-empty"></div>'
+      + '<div id="status-bar"></div><div id="terminal-empty"></div>'
       + '<span id="topbar-agent-info"></span><div id="terminal-panel"></div><div id="job-board"></div>';
     agents.clear();
     setActiveSession(null);
@@ -56,7 +56,7 @@ describe('session-removed', () => {
       scrollToBottom() {} focus() {} dispose() {}
     };
     document.body.innerHTML = '<div id="terminal-viewport"></div><div id="terminal-tabs"></div>'
-      + '<div id="status-bar"></div><div id="office-empty"></div><div id="terminal-empty"></div>'
+      + '<div id="status-bar"></div><div id="terminal-empty"></div>'
       + '<span id="topbar-agent-info"></span><div id="terminal-panel"></div><div id="job-board"></div>';
     agents.clear();
     setActiveSession(null);

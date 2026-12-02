@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body data-view="office">
+<body data-view="terminal">
   <span class="topbar-status" id="status-bar" style="display:none"></span>
 
   <!-- Spawn form (hidden by default) -->
@@ -18,7 +18,7 @@
       <div class="spawn-form-main">
         <label class="spawn-repo-label">Repository
           <div class="spawn-repo-wrapper">
-            <input type="text" id="spawn-repo" placeholder="/path/to/repo" spellcheck="false" autocomplete="off"><button type="button" class="spawn-browse-btn" id="btn-browse-repo" title="Browse directories">&#128194;</button>
+            <input type="text" id="spawn-repo" placeholder="/path/to/repo" spellcheck="false" autocomplete="off"><button type="button" class="spawn-browse-btn" id="btn-browse-repo" title="Browse" aria-label="Browse folders"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/></svg></button>
             <div class="repo-dropdown" id="repo-dropdown" style="display:none"></div>
           </div>
         </label>
@@ -43,7 +43,7 @@
     <div class="dir-browser-inner">
       <div class="dir-browser-header">
         <span class="dir-browser-title">Select Repository</span>
-        <button class="dir-browser-close" id="btn-dir-browser-close">&times;</button>
+        <button class="dir-browser-close" id="btn-dir-browser-close" title="Close" aria-label="Close"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
       </div>
       <div class="dir-browser-path" id="dir-browser-path"></div>
       <div class="dir-browser-list" id="dir-browser-list"></div>
@@ -62,11 +62,11 @@
         <span class="topbar-title">Agent<svg class="app-logo" width="16" height="16" viewBox="0 0 32 32"><path d="M4 4 L16 16 L28 4 Z" fill="#d4a847" opacity="0.2" stroke="#d4a847" stroke-width="2" stroke-linejoin="round"/><line x1="16" y1="16" x2="16" y2="26" stroke="#d4a847" stroke-width="2"/><line x1="10" y1="26" x2="22" y2="26" stroke="#d4a847" stroke-width="2.5" stroke-linecap="round"/><circle cx="22" cy="6" r="2.5" fill="#d4a847"/></svg>007</span>
       </div>
       <div class="explorer-header">
-        <span class="explorer-label">REPOS</span>
+        <span class="explorer-label">Projects</span>
         <span class="explorer-header-actions">
-          <button class="explorer-icon-btn" id="btn-add-repo" title="Add repository"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
-          <button class="explorer-icon-btn" id="btn-refresh-tree" title="Refresh file trees"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M10 4.5A4 4 0 1 0 9 9" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M10 1.5v3h-3" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
-          <button class="explorer-icon-btn" id="btn-toggle-explorer" title="Toggle explorer (Cmd+E)"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 1L3 6l5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+          <button class="explorer-icon-btn" id="btn-add-repo" title="Add project" aria-label="Add project"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+          <button class="explorer-icon-btn" id="btn-refresh-tree" title="Refresh" aria-label="Refresh"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M10 4.5A4 4 0 1 0 9 9" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M10 1.5v3h-3" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+          <button class="explorer-icon-btn" id="btn-toggle-explorer" title="Hide panel (Cmd+E)" aria-label="Hide panel"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M8 1L3 6l5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
         </span>
       </div>
       <div class="add-repo-bar" id="add-repo-bar" style="display:none">
@@ -79,38 +79,17 @@
     </div>
 
     <!-- Explorer reopen button (visible when collapsed) -->
-    <button class="explorer-reopen-btn" id="btn-reopen-explorer" title="Show file explorer (Cmd+E)" style="display:none"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+    <button class="explorer-reopen-btn" id="btn-reopen-explorer" title="Show projects (Cmd+E)" aria-label="Show projects" style="display:none"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
 
-    <!-- Divider: Explorer | Office -->
+    <!-- Divider: Projects | Agents -->
     <div class="divider" id="divider-explorer"></div>
-
-    <!-- Middle panel: Pixel Office / Diff Viewer -->
-    <div class="office" id="office-panel">
-      <div class="panel-header office-header">
-        <button class="topbar-btn" id="btn-new-agent">+ Agent</button>
-        <button class="topbar-btn" id="btn-new-job-shortcut" title="Post a job on the board">+ Job</button>
-      </div>
-      <canvas id="office-canvas"></canvas>
-      <div class="office-empty" id="office-empty">
-        <p>No agents yet</p>
-        <p class="dim">Click "+ Agent" to get started</p>
-      </div>
-      <div class="diff-viewer" id="diff-viewer" style="display:none">
-        <div class="diff-viewer-header">
-          <span class="diff-viewer-path" id="diff-viewer-path"></span>
-          <button class="diff-viewer-close" id="diff-viewer-close" title="Back to office">&times;</button>
-        </div>
-        <pre class="diff-viewer-content" id="diff-viewer-content"></pre>
-      </div>
-    </div>
-
-    <!-- Divider: Office | Terminal -->
-    <div class="divider" id="divider"></div>
 
     <!-- Right panel: Terminal -->
     <div class="terminal-panel" id="terminal-panel">
       <div class="panel-header terminal-header">
         <span class="topbar-agent-info" id="topbar-agent-info"></span>
+        <button class="topbar-btn" id="btn-new-agent" title="Start an agent"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Agent</button>
+        <button class="topbar-btn" id="btn-new-job-shortcut" title="Post a job on the board"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Job</button>
         <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false">
           <!-- Lucide "settings" (MIT, lucide.dev); 24-box at 14px makes stroke 2 ≈ the 1.2 of the other header icons -->
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -165,10 +144,21 @@
           <svg id="theme-icon-sun" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M11.2 2.8l-1.4 1.4M4.2 9.8l-1.4 1.4" stroke="currentColor" stroke-width="1.2"/></svg>
         </button>
       </div>
-      <div class="terminal-tabs" id="terminal-tabs"></div>
+      <div class="tabs-wrap">
+        <div class="terminal-tabs" id="terminal-tabs" role="tablist" aria-label="Agents"></div>
+        <span class="tabs-fade" aria-hidden="true"></span>
+      </div>
       <div class="terminal-viewport" id="terminal-viewport">
         <div class="terminal-empty" id="terminal-empty">
           <p>No agent selected</p>
+        </div>
+        <!-- A file's diff, opened from the Projects panel; covers the viewport until closed -->
+        <div class="diff-viewer" id="diff-viewer" style="display:none">
+          <div class="diff-viewer-header">
+            <span class="diff-viewer-path" id="diff-viewer-path"></span>
+            <button class="diff-viewer-close" id="diff-viewer-close" title="Close (Esc)" aria-label="Close diff"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+          </div>
+          <pre class="diff-viewer-content" id="diff-viewer-content"></pre>
         </div>
 
         <!-- Job board (shares the viewport with the terminals) -->
@@ -310,11 +300,16 @@
 
   <!-- Phone-width bottom nav: picks the one panel shown (see style.css) -->
   <nav class="mobile-nav" id="mobile-nav" aria-label="Panels">
-    <button data-view="files">Files</button>
-    <button data-view="office" aria-current="true">Office</button>
-    <button data-view="terminal">Terminal</button>
-    <button data-view="waiting" class="mobile-nav-waiting empty" aria-label="Talk to Billion" title="Talk to Billion"><span class="chat-icon"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5.5L3 11V9H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/></svg><span class="board-tab-badge chat-badge" id="mobile-nav-waiting-count" hidden></span></span>Billion</button>
+    <button data-view="files"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 3.5h4l1 1h6v7h-11z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>Projects</button>
+    <button data-view="terminal" aria-current="true"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="9" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4 6l2 1.5L4 9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>Agents</button>
   </nav>
+
+  <!-- Right-click (long-press) menu on an agent tab -->
+  <div class="tab-menu" id="tab-menu" role="menu" aria-label="Agent tab" hidden>
+    <div class="tab-menu-title" aria-hidden="true"></div>
+    <button type="button" role="menuitem" data-act="rename"><span>Rename</span><kbd>F2</kbd></button>
+    <button type="button" role="menuitem" data-act="close" class="danger"><span>Close agent</span></button>
+  </div>
 
   <!-- Reconnecting banner -->
   <div class="reconnecting" id="reconnecting" style="display:none">

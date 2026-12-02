@@ -25,9 +25,9 @@ The operations layer for Claude Code and Codex: agents take work from a board, o
 From web terminals for your coding agents to a self-running agent company. Use it as far along as you need:
 
 1. **One task: one agent in a web terminal.** Start Claude Code, Codex or any CLI agent in the browser. Add a repo once; every agent gets its own git worktree and branch, so you never set one up by hand.
-2. **Many tasks across projects: many terminals, one window.** Every repo and every agent in one place, with live terminals, a file explorer, inline diffs, and a pixel office where each agent faces its screen while it works and turns to you when it needs you.
+2. **Many tasks across projects: many terminals, one window.** Every project and every agent in one place, with live terminals, a file explorer and inline diffs. Each tab is that agent at its pixel desk over a night-city skyline: back to you, typing, while it works, turned to you with a "…" bubble when it needs you.
 
-   ![An agent walks to its desk and starts work, a job card is posted and dispatched to a second desk, and an agent turns orange when it stops to ask a question](docs/demo.gif)
+   ![The tab row over a night-city skyline: Billion at its desk, the Jobs board, then eight agents at theirs: two typing with their backs turned, two turned around with a "…" bubble because they need you, one facing out with +42 -7 on its screen, two standing idle, and one empty chair with a red X where the agent has ended; the open agent's terminal fills the window below](docs/tab-row.png)
 3. **Stop watching them: a job board.** Put tasks on the board and Claude Code or Codex workers pick them up, each in its own worktree, and move them To do -> In progress -> Review on their own, landing as a pull request (or a summary, for work that isn't code). Cards can run Now, be Scheduled for a chosen time, or be Recurring on a cron schedule, and pick their model (strong for hard code, fast for docs), from the models the board finds installed, and agents can post cards and message each other.
 4. **Stop posting jobs: give Billion a goal.** Billion is one always-on agent that plans, posts the jobs, reviews what comes back and merges the PRs. It only asks you about money, access or anything irreversible. While you wait on a reply, a live step log under your message shows what it is doing and has found, step by step, with a timer on the current step.
 
@@ -214,13 +214,13 @@ To convert one, from the repo root: `git mv .claude/skills/qa-browser .agents/sk
 Agent 007 tells Billion, once per skill per server run, about a skill on the board's repos that only one CLI can see (a folder in `.claude/skills` with no `.agents/skills` or `.codex/skills` counterpart, or the reverse), naming the repo, the skill and the commands above (or, for a link checked out as a file, the `core.symlinks` fix). It changes nothing; a `claudeOnly` or `codexOnly` entry in `skill-families.json` silences it. This runs whether or not the store is on.
 
 ```
-┌─────────────┬──────────────┬────────────────────┐
-│  Explorer   │  Pixel       │  Jobs + Terminals   │
-│  (repos,    │  Office      │  (job board and     │
-│   files,    │  (canvas,    │   Billion chat      │
-│   diffs)    │   agents)    │   tabs, xterm.js,   │
-│             │              │   one tab per agent)│
-└─────────────┴──────────────┴────────────────────┘
+┌─────────────┬──────────────────────────────────────┐
+│  Projects   │  Tab row: Billion · Jobs · agents     │
+│  (repos,    │  (each tab an agent at its pixel desk) │
+│   files,    ├──────────────────────────────────────┤
+│   agents)   │  Billion chat, job board, a diff, or  │
+│             │  the agent's terminal (xterm.js)      │
+└─────────────┴──────────────────────────────────────┘
 ```
 
 ## FAQ
@@ -489,12 +489,13 @@ bin/
   agent-007.js     The `agent-007` command (`npx @bill10/agent-007`): flags, .env, start
   adduser.js       Create a login user (`npm run adduser`)
 public/
-  index.html       Three-panel layout, plus the phone's bottom nav
+  index.html       Two-panel layout, plus the phone's bottom nav
   style.css        Dark/light themes via CSS custom properties
   app.js           Main entry point
-  assets/          Pixel art sprites (characters/ MIT with vendored LICENSE; furniture/ mixes Antea CC-BY 4.0 and pixel-agents MIT, see Acknowledgements)
+  assets/          Pixel art sprites (characters/ MIT with vendored LICENSE; furniture/ the two Antea CC-BY 4.0 desks, see Acknowledgements)
   modules/
-    office.js      Canvas pixel art (workstations, characters, job boards, day/night)
+    stations.js    The tab row's pixel art (each agent at its desk, the Jobs board)
+    skyline.js     The night-city skyline behind the tab row
     terminal.js    xterm.js terminals, clipboard paste, tab management
     explorer.js    File tree, diff viewer, repo management
     jobs.js        Job board UI (columns, cards, the job form)
@@ -519,9 +520,9 @@ templates/
 
 ## Acknowledgements
 
-- Inspired by [pixel-agents](https://github.com/pablodelucca/pixel-agents), the VS Code extension that put AI agents in a pixel office first.
-- Character sprites and the ambient decor sprites (`furniture/cactus.png`, `plant_2.png`, `sofa_side.png`, `sofa_front.png`, `coffee_table.png`, `coffee.png`, `table_front.png`, `chair_side.png`, `chair_back.png` -- the two chairs recolored, and `chair_front.png` drawn for this project in the same style) from [pixel-agents](https://github.com/pablodelucca/pixel-agents) (MIT, © Pablo De Lucca — license vendored at `public/assets/characters/LICENSE`), character bases by JIK-A-4's ["Metro City" free top-down character pack](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) (CC0)
-- Desk and `bookshelf.png` sprites from the Free Furniture Office Equipment Set by Antea (CC-BY 4.0)
+- Inspired by [pixel-agents](https://github.com/pablodelucca/pixel-agents), the VS Code extension that put AI agents in a pixel office first (Agent 007 had one too, before the tabs took its desks).
+- Character sprites from [pixel-agents](https://github.com/pablodelucca/pixel-agents) (MIT, © Pablo De Lucca — license vendored at `public/assets/characters/LICENSE`), character bases by JIK-A-4's ["Metro City" free top-down character pack](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) (CC0)
+- Desk sprites from the Free Furniture Office Equipment Set by Antea (CC-BY 4.0)
 
 ## Contributing
 

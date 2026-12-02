@@ -5,13 +5,12 @@
   color-scheme: dark;
   --bg-dark: #090a0c;
   --bg-panel: #0f1114;
-  --bg-office: #131519;
   --bg-terminal: #07080a;
   --bg-tabs: #0d0e11;
   --border: #1f2228;
   --text: #d8dce4;
   --text-muted: #9ca3af;
-  --text-dim: #6b7280;
+  --text-dim: #7a818e;   /* 4.7:1 on --bg-panel (was #6b7280, 3.9:1) */
   --accent: #d4a847;
   --accent-contrast: #111;
   --hover: rgba(255,255,255,0.05);
@@ -30,7 +29,6 @@
   color-scheme: light;
   --bg-dark: #e6e4d9;
   --bg-panel: #f2f0e5;
-  --bg-office: #dad8ce;
   --bg-terminal: #f2f0e5;
   --bg-tabs: #e6e4d9;
   --border: #c6c3b6;
@@ -77,11 +75,8 @@ body {
   border-bottom: 1px solid var(--border);
   background: var(--bg-dark);
 }
-.office-header {
-  justify-content: center;
-}
 .terminal-header {
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 .app-logo {
   vertical-align: -2px;
@@ -104,15 +99,18 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  /* Two buttons now share this header, and it can be dragged down to 160px.
-     Without nowrap the labels wrap and get clipped by the 36px header. */
+  /* Without nowrap a narrow header wraps the labels and the 36px header clips them. */
   white-space: nowrap;
   transition: color 0.15s;
 }
 .topbar-btn:hover { color: var(--accent); }
 /* Primary action — give it button chrome so it reads as a CTA, not a label. */
 #btn-new-agent, #btn-new-job-shortcut {
-  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--text);
@@ -124,27 +122,43 @@ body {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .topbar-agent-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.topbar-agent-info .topbar-rename { margin-left: -4px; flex-shrink: 0; }
+.topbar-name { flex-shrink: 0; font-weight: 600; }
+.topbar-sep { color: var(--text-dim); }
+.topbar-repo-name { color: var(--text-muted); }
+.topbar-branch {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-.topbar-repo-label {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.topbar-repo-name {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-.topbar-branch-icon {
+  gap: 5px;
+  margin-left: 4px;
   color: var(--text-dim);
-  flex-shrink: 0;
-}
-.topbar-branch-name {
-  color: var(--text-muted);
   font-size: 12px;
+}
+.topbar-branch-icon { flex-shrink: 0; }
+.topbar-branch-name { overflow: hidden; text-overflow: ellipsis; }
+.terminal-header .icon-btn { flex-shrink: 0; }
+#btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
+#btn-new-job-shortcut { margin-right: 6px; }
+@media (max-width: 700px) {
+  .terminal-header { padding: 4px 8px; gap: 6px; }
+  .topbar-agent-info { font-size: 12px; gap: 6px; }
+  .topbar-sep, .topbar-repo-name { display: none; }
+  .topbar-branch { margin-left: 0; }
+  .topbar-agent-info .topbar-rename { margin-left: 0; }
+  /* The moon would sit on a tab; the city alone on a phone. */
+  .terminal-tabs { background-image: var(--skyline); background-repeat: repeat-x; background-position: left bottom; background-size: 640px 132px; background-attachment: local; }
+  #btn-new-agent, #btn-new-job-shortcut { padding: 0 8px; }
+  #btn-new-job-shortcut { margin-right: 0; }
 }
 .topbar-status {
   margin-left: auto;
@@ -412,10 +426,10 @@ body {
   border-left: none;
   border-radius: 0 4px 4px 0;
   color: var(--text-dim);
-  font-size: 14px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  padding: 0 8px;
-  line-height: 1;
+  padding: 0 9px;
   transition: border-color 0.15s, color 0.15s;
 }
 .spawn-browse-btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -538,15 +552,17 @@ body {
   color: var(--accent);
 }
 .dir-browser-close {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
   background: none;
   border: none;
+  border-radius: 4px;
   color: var(--text-dim);
-  font-size: 18px;
   cursor: pointer;
-  padding: 0 4px;
-  line-height: 1;
 }
-.dir-browser-close:hover { color: var(--text); }
+.dir-browser-close:hover { color: var(--text); background: var(--hover); }
 .dir-browser-path {
   padding: 8px 16px;
   font-size: 12px;
@@ -579,7 +595,8 @@ body {
 }
 .dir-browser-entry:hover { background: var(--hover); }
 .dir-browser-entry.is-git { color: var(--accent); }
-.dir-browser-entry-icon { font-size: 14px; flex-shrink: 0; width: 18px; text-align: center; }
+.dir-browser-entry-icon { flex-shrink: 0; width: 18px; display: grid; place-items: center; color: var(--text-dim); }
+.dir-browser-entry.is-git .dir-browser-entry-icon { color: var(--accent); }
 .dir-browser-entry-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dir-browser-git-badge {
   font-size: 9px;
@@ -1075,14 +1092,14 @@ body {
 .explorer-diff .diff-hunk { color: var(--accent); }
 .explorer-diff .diff-empty { color: var(--text-dim); font-style: italic; }
 
-/* Diff viewer (replaces office canvas in center panel) */
+/* Diff viewer (covers the Agents viewport, opened from the Projects panel) */
 .diff-viewer {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  z-index: 2;
+  z-index: 20;
 }
 .diff-viewer-header {
   display: flex;
@@ -1101,16 +1118,18 @@ body {
   white-space: nowrap;
 }
 .diff-viewer-close {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
   background: none;
   border: none;
+  border-radius: 4px;
   color: var(--text-dim);
-  font-size: 16px;
   cursor: pointer;
-  padding: 2px 6px;
-  line-height: 1;
   flex-shrink: 0;
 }
-.diff-viewer-close:hover { color: var(--text); }
+.diff-viewer-close:hover { color: var(--text); background: var(--hover); }
 .diff-viewer-content {
   flex: 1;
   overflow: auto;
@@ -1136,41 +1155,6 @@ body {
   font-size: 11px;
 }
 
-/* Office panel */
-.office {
-  width: 440px;
-  min-width: 160px;
-  max-width: 80vw;
-  background: var(--bg-office);
-  position: relative;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-}
-#office-canvas {
-  width: 100%;
-  flex: 1;
-  min-height: 0; /* else the h*dpr height attribute becomes the flex minimum and the canvas grows every frame on HiDPI */
-  display: block;
-  image-rendering: pixelated;
-}
-.office-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-dim);
-  font-size: 14px;
-  /* Passive text overlay — must not intercept clicks on the header's
-     "+ New Agent" button, which sits beneath it when the office is empty. */
-  pointer-events: none;
-}
-.office-empty .dim { font-size: 12px; color: var(--text-dim); }
-
 /* Divider */
 .divider {
   width: 5px;
@@ -1191,64 +1175,166 @@ body {
   overflow: hidden;
 }
 
-/* Terminal tabs */
+
+/* ============================================================
+   The tab row: stations over a night skyline
+   Each tab is its agent at its desk (public/modules/stations.js), the
+   name under it. The row is a scene, not chrome: night in both themes,
+   so its colours are fixed rather than theme tokens.
+   ============================================================ */
+:root {
+  --sky: #0a0d17;
+  --sky-ink: #e4e8f0;
+  --sky-ink-dim: #a9b1c2;
+  --sky-gold: #d4a847;
+  --sky-plate: rgba(6, 8, 14, 0.82);
+  --tab-h: 132px;   /* 8 pad + 98 art (desk at 3x, character at 2x) + 2 + 18 name + 6 pad: the skyline's height */
+}
+.tabs-wrap {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--sky);
+  border-bottom: 1px solid #000;
+}
 .terminal-tabs {
   display: flex;
-  background: var(--bg-tabs);
-  border-bottom: 1px solid var(--border);
-  height: 34px;
-  flex-shrink: 0;
+  align-items: stretch;
+  height: var(--tab-h);
+  padding: 0 4px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  background-image: var(--moon), var(--skyline);
+  background-repeat: no-repeat, repeat-x;
+  background-position: right 72px top 14px, left bottom;
+  background-size: 8px 12px, 640px 132px;
+  background-attachment: scroll, local;   /* the city scrolls with the tabs; the moon stays */
 }
 .terminal-tabs::-webkit-scrollbar { display: none; }
-.terminal-tab {
-  padding: 0 16px;
-  font-size: 12px;
-  font-family: inherit;
-  color: var(--text-dim);
-  border-right: 1px solid var(--border);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  transition: background 0.15s;
+.tabs-fade {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 48px;
+  background: linear-gradient(to right, transparent, var(--sky) 85%);
+  pointer-events: none; opacity: 0; transition: opacity 0.2s;
+}
+.tabs-wrap.has-more .tabs-fade { opacity: 1; }
+
+.station {
   position: relative;
-}
-.terminal-tab:hover { background: var(--hover); }
-.terminal-tab.active {
-  color: var(--text);
-  background: var(--bg-terminal);
-}
-.terminal-tab.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--accent);
-}
-.terminal-tab.dragging {
-  opacity: 0.4;
-}
-.terminal-tab .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
   flex-shrink: 0;
-}
-.terminal-tab .close-btn {
-  margin-left: 4px;
-  opacity: 0;
-  color: var(--text-dim);
-  font-size: 14px;
-  line-height: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px 6px;
   cursor: pointer;
-  transition: opacity 0.15s;
+  color: var(--sky-ink-dim);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.terminal-tab:hover .close-btn { opacity: 0.7; }
-.terminal-tab .close-btn:hover { opacity: 1; color: var(--state-disconnected); }
+.station:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: -2px; border-radius: 4px; }
+.station-art { position: relative; width: 96px; height: 98px; flex-shrink: 0; }
+.station-art canvas { display: block; width: 96px; height: 98px; image-rendering: pixelated; }
+.station-name {
+  max-width: 160px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--sky-plate);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+}
+.station:hover .station-name, .station.menu-open .station-name { color: var(--sky-ink); }
+.station.active .station-name { color: #f1e3b8; font-weight: 600; }
+.station.active::after, .station.menu-open::after {
+  content: '';
+  position: absolute; left: 10px; right: 10px; bottom: 0;
+  height: 2px; background: var(--sky-gold);
+}
+.station.menu-open:not(.active)::after { background: rgba(228, 232, 240, 0.45); }
+.station.dragging { opacity: 0.4; }
+/* A colleague's agent: view only, dimmed as the office dimmed it. */
+.station.readonly .station-art { opacity: 0.5; }
+.station-name[contenteditable="true"] {
+  max-width: none; overflow: visible; text-overflow: clip;
+  background: #000; box-shadow: 0 0 0 1px var(--sky-gold); color: #fff; cursor: text;
+  user-select: text; -webkit-user-select: text;
+}
+/* The pinned pair, Billion and Jobs, set apart from the agents. */
+.station-jobs { margin-right: 13px; }
+.station-jobs::before {
+  content: ''; position: absolute; right: -7px; top: 28px; bottom: 28px;
+  width: 1px; background: rgba(228, 232, 240, 0.18);
+}
+.station-badge {
+  position: absolute; top: -5px; right: -7px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px;
+  background: #e0853a; color: #1a1206;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--sky);
+}
+/* The open agent tab's small x, shown on hover or keyboard focus. */
+.station .close-btn {
+  position: absolute; top: 4px; right: 2px;
+  width: 20px; height: 20px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 3px;
+  background: var(--sky-plate); color: var(--sky-ink-dim);
+  font: inherit; font-size: 14px; line-height: 1;
+  cursor: pointer;
+  opacity: 0; transition: opacity 0.15s;
+}
+.station:hover .close-btn, .station:focus-visible .close-btn { opacity: 1; }
+.station .close-btn:hover { color: #fff; background: rgba(224, 84, 70, 0.75); }
+@media (hover: none) { .station .close-btn { display: none; } }
+
+/* Narrow tabs once the row overflows: the art never shrinks, so an agent tab
+   gets no wider than its desk and a long name is cut (whole in the tooltip).
+   Billion, Jobs and the open tab keep their whole names. */
+.terminal-tabs.compact .station { padding-left: 4px; padding-right: 4px; }
+.terminal-tabs.compact .station-agent:not(.active):not(.renaming) .station-name { max-width: 96px; }
+.terminal-tabs.compact .station-jobs { margin-right: 11px; }
+.terminal-tabs ::selection, .tab-menu ::selection { background: rgba(212, 168, 71, 0.45); color: #fff; }
+
+/* Right-click (long-press) menu on an agent tab */
+.tab-menu {
+  position: fixed; z-index: 300;
+  min-width: 168px;
+  padding: 4px;
+  background: #161922;
+  border: 1px solid #2c313c;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--sky-ink);
+  font-size: 12px;
+}
+.tab-menu[hidden] { display: none; }
+.tab-menu-title {
+  padding: 4px 8px 6px;
+  margin-bottom: 4px;
+  font-size: 11px; color: var(--sky-ink-dim);
+  border-bottom: 1px solid #2c313c;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;
+}
+.tab-menu button {
+  width: 100%; height: 28px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 0 8px;
+  border: 0; border-radius: 4px;
+  background: none; color: inherit;
+  font: inherit; text-align: left;
+  cursor: pointer;
+}
+.tab-menu button[hidden] { display: none; }
+.tab-menu button:hover, .tab-menu button:focus-visible { background: rgba(255, 255, 255, 0.07); outline: none; }
+.tab-menu kbd { font: inherit; font-size: 10px; color: #8b93a5; }
+.tab-menu .danger { color: #f08a7e; }
+.tab-menu .danger:hover, .tab-menu .danger:focus-visible { background: rgba(224, 84, 70, 0.16); }
 
 /* Drop overlay */
 .upload-drop-overlay {
@@ -1345,11 +1431,10 @@ body {
   .divider, .explorer-reopen-btn, #btn-toggle-explorer { display: none !important; }
   .explorer-billion-start, .explorer-billion-cli, .waiting-dismiss, .chat-link { min-width: 44px; min-height: 44px; }
   .account-btn, .account-folder { min-height: 44px; }
-  #explorer-panel, #office-panel, #terminal-panel {
+  #explorer-panel, #terminal-panel {
     display: none; width: 100% !important; min-width: 0; max-width: none; flex: 1;
   }
   body[data-view="files"] #explorer-panel,
-  body[data-view="office"] #office-panel,
   body[data-view="terminal"] #terminal-panel { display: flex; }
   .mobile-nav {
     display: flex;
@@ -1359,18 +1444,21 @@ body {
   }
   .mobile-nav button {
     flex: 1;
-    min-height: 44px; /* touch target */
+    min-height: 52px; /* touch target */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
     background: none;
     border: none;
     color: var(--text-dim);
     font-family: inherit;
     font-size: 11px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
     cursor: pointer;
   }
   .mobile-nav button:hover, .mobile-nav button[aria-current="true"] { color: var(--accent); }
-  .mobile-nav-waiting { display: inline-flex; align-items: center; justify-content: center; gap: 12px; }
+  .tab-menu button { min-height: 44px; }
   .waiting-choice { min-height: 44px; }
   #chat-input { font-size: 16px; }
   .chat-bubble { max-width: 88%; }
@@ -1391,7 +1479,7 @@ body {
 .login-overlay {
   position: fixed; inset: 0; z-index: 1000;
   display: flex; align-items: center; justify-content: center;
-  background: var(--bg-office);
+  background: var(--bg-dark);
 }
 .login-box {
   display: flex; flex-direction: column; gap: 12px;
@@ -1448,49 +1536,6 @@ body {
    Shares the terminal viewport with the xterm containers; the
    pinned "Jobs" tab swaps between them.
    ============================================================ */
-
-.terminal-tab.board-tab {
-  gap: 6px;
-  color: var(--text-muted);
-  /* Visually pinned: a hairline separates it from the agent tabs, which are
-     draggable and closable while this one is neither. */
-  border-right: 1px solid var(--border);
-}
-.terminal-tab.board-tab .board-tab-icon { opacity: 0.75; flex-shrink: 0; }
-.terminal-tab.board-tab.active { color: var(--accent); }
-.terminal-tab.board-tab.active .board-tab-icon { opacity: 1; }
-
-.board-tab-badge {
-  min-width: 15px;
-  padding: 0 4px;
-  border-radius: 7px;
-  background: var(--state-message);
-  color: #0b0c0e;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 15px;
-  text-align: center;
-}
-
-/* The Billion tab and phone button: a chat bubble and "Billion", with a phone-style
-   count badge on the bubble's top-right corner; dimmed when nothing is open. */
-.terminal-tab.waiting-tab { padding: 0 14px; gap: 12px; }
-.chat-icon { position: relative; display: inline-flex; flex-shrink: 0; }
-.chat-badge {
-  position: absolute;
-  top: -7px;
-  left: 8px;
-  min-width: 14px;
-  padding: 0 3px;
-  line-height: 14px;
-  letter-spacing: 0;
-  box-shadow: 0 0 0 2px var(--bg-tabs);
-}
-.terminal-tab.waiting-tab.active .chat-badge { box-shadow: 0 0 0 2px var(--bg-terminal); }
-.mobile-nav .chat-badge { box-shadow: 0 0 0 2px var(--bg-dark); }
-.terminal-tab.waiting-tab.empty:not(.active) .board-tab-icon,
-.no-billion .mobile-nav-waiting { display: none; }
-.mobile-nav-waiting.empty:not([aria-current="true"]) svg { opacity: 0.45; }
 
 /* ============================================================
    The Billion tab
@@ -2353,11 +2398,6 @@ a.chat-file-chip:hover { border-color: var(--accent); }
   .chat-compose-row .waiting-send { padding-inline: 10px; }
 }
 
-/* An agent the board created, not you. Subtle — it is still an ordinary agent
-   you can type into; the marker only explains where it came from. */
-.terminal-tab.board-spawned .dot {
-  box-shadow: 0 0 0 1px var(--bg-tabs), 0 0 0 2px var(--text-dim);
-}
 
 .job-board {
   position: absolute;

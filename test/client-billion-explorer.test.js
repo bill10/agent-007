@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
-vi.mock('../public/modules/terminal.js', () => ({ switchToSession: vi.fn(), restartAgent: vi.fn(), restartPending: () => false }));
+vi.mock('../public/modules/terminal.js', () => ({ switchToSession: vi.fn(), restartAgent: vi.fn(), restartPending: () => false, updateTabs: vi.fn(), viewSwitched: vi.fn() }));
 
 import { send } from '../public/modules/ws.js';
 import { switchToSession } from '../public/modules/terminal.js';
@@ -70,10 +70,10 @@ describe('Billion in the explorer', () => {
     expect(row().querySelector('.explorer-billion-start')).not.toBeNull();
   });
 
-  it('still says "No repos yet" when Billion is the only agent', () => {
+  it('still says "No projects yet" when Billion is the only agent', () => {
     agents.set('b', { name: 'Billion', isBillion: true, state: 'WAITING' });
     renderExplorer();
-    expect(document.querySelector('.explorer-empty').textContent).toBe('No repos yet. Add one with + above.');
+    expect(document.querySelector('.explorer-empty').textContent).toBe('No projects yet. Add one with + above.');
   });
 
   it('has no row on a server without Billion', () => {

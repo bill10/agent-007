@@ -68,7 +68,7 @@ export let waitingActive = false;
 export function setWaitingActive(on) { waitingActive = !!on; }
 
 // Billion's terminal tab is hidden until the owner opens it (switching to
-// Billion: its office character, its explorer row). Closing it hides it again;
+// Billion: its explorer row). Closing it hides it again;
 // the session keeps running.
 export let billionTabOpen = false;
 export function setBillionTabOpen(on) { billionTabOpen = !!on; }
@@ -76,6 +76,19 @@ export function setBillionTabOpen(on) { billionTabOpen = !!on; }
 // Billion's tab first, then the rest in their own order.
 export function billionFirst(entries) {
   return [...entries].sort(([, a], [, b]) => Number(!!b.isBillion) - Number(!!a.isBillion));
+}
+
+// The tab row, left to right: the main agent (Billion's chat), the Jobs
+// board, then the agent tabs (Billion's own terminal first while it is open,
+// then the rest in their own order). Without Billion there is no main tab.
+export function stationOrder(entries, { billionOff: off = false, billionTabOpen: open = false } = {}) {
+  const order = off ? [] : [{ kind: 'main' }];
+  order.push({ kind: 'jobs' });
+  for (const [id, a] of billionFirst(entries)) {
+    if (a.isBillion && (!open || off)) continue;
+    order.push({ kind: 'agent', id });
+  }
+  return order;
 }
 
 // Where closing a terminal tab leaves the owner. `tabs` are the shown tabs in
@@ -117,11 +130,11 @@ export function canControlAgent(agent) {
 
 // Which panel a phone shows (body[data-view], see .mobile-nav in style.css).
 // Set unconditionally: desktop CSS ignores it, so no width check is needed.
-// The Waiting button is the terminal panel showing the Waiting tab.
+// Projects is the left panel; Agents the tab row and what it shows (the chat
+// with Billion included).
 export function setView(view) {
   document.body.dataset.view = view;
-  const lit = view === 'terminal' && waitingActive ? 'waiting' : view;
-  for (const b of document.querySelectorAll('.mobile-nav button')) b.setAttribute('aria-current', b.dataset.view === lit);
+  for (const b of document.querySelectorAll('.mobile-nav button')) b.setAttribute('aria-current', b.dataset.view === view);
 }
 
 export function stateColor(state) {

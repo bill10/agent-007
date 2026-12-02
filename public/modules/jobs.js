@@ -17,7 +17,7 @@ import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardAct
 import { hideWaiting } from './waiting.js';
 import { send } from './ws.js';
 import { escapeHtml, getToken } from './auth.js';
-import { switchToSession } from './terminal.js';
+import { switchToSession, viewSwitched } from './terminal.js';
 import { patchChildren, rev } from './dom-patch.js';
 import { renderScheduleStatus } from './schedule-status.js';
 
@@ -1273,6 +1273,7 @@ export function closeJobForm() {
 
 export function showJobBoard() {
   hideWaiting();
+  viewSwitched();
   // Always open on the columns. Opening the board is the user asking for the
   // live work; the archive is somewhere you go on purpose, not somewhere the
   // Jobs tab can strand you.

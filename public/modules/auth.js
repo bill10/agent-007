@@ -62,8 +62,8 @@ export function showLogin(message = DEFAULT_LOGIN_MESSAGE) {
   overlay.querySelector('#login-token').focus();
 }
 
-// Minimal presence pill: who's online right now (Phase 3 grows this into the
-// office). Hidden when auth is off or nobody is present.
+// Minimal presence pill: who's online right now. Hidden when auth is off or
+// nobody is present.
 export function renderPresence(users, selfId) {
   let el = document.getElementById('presence');
   if (!el) {
