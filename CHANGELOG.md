@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.87.0.0] - 2026-12-02
+
+### Changed
+
+- **An agent tab's project and branch move into a bar under the tab row.** It sits where the Agent007 tab has its Chat/Briefing/Terminal bar, at the same height and in the same style, with the project, the branch (or the "no git" chip), Rename at the end, or the "view only" badge for someone else's agent. The top bar now shows only the view's title (the agent's name, Jobs or Agent007), the same way for every tab. Long branch names end in an ellipsis with the full name in the tooltip, and on a phone the bar stays one row.
+
 ## [0.86.0.1] - 2026-12-02
 
 ### Fixed
