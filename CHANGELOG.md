@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.88.0.0] - 2026-12-02
+
+### Added
+
+- **Quote any message in the Agent007 chat.** Every bubble (Agent007's, yours, system updates) has a quiet Quote beside its time: it shows on hover or focus on a desktop and is always there on a phone. Quote puts `re: “…”` over the text box, like answering a question's "Answers Qn" (picking one replaces the other; × drops it). The sent message keeps what it quotes (`quotes`/`quoted` in chat.json) and shows the same `re: “…”` line on top, which scrolls to and flashes the quoted message. Agent007 gets the quoted words on a first line, `[Owner via app] (re: "…")`, then your message with its line breaks. A `/command` sent with a quote goes as a message about the quote, never run; drop the quote to run it.
+
 ## [0.87.0.0] - 2026-12-02
 
 ### Changed
