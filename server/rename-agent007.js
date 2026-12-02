@@ -39,8 +39,9 @@
 //                session by id. Nothing is copied: the session's id is
 //                recorded here and resumed with tui.resume_cwd="current", so
 //                Codex runs it in the new folder without asking which one.
-//                Starts keep resuming it until a session begun in the new
-//                folder (after a CLI switch, say) is newer.
+//                Starts keep resuming it until a session begins in the new
+//                folder or a CLI switch starts a new one (endCarriedSession);
+//                a switch away hands it over from its rollout.
 //
 // Gemini is not a CLI the agent runs on, so it has nothing to carry.
 // Only when there is no conversation to carry (or carrying it fails) is the
@@ -243,7 +244,9 @@ function lastConversation(agent, folder, homes) {
 }
 
 // Copies Claude Code's project dir for `from` into the one for `to`: every
-// file, never one already there, timestamps kept; nothing is moved or deleted.
+// file, timestamps kept; nothing is moved or deleted. A file already there is
+// replaced only by a newer one: a copy left by a start whose folder move then
+// failed is refreshed with what the conversation added since.
 // Then the session `sessionId` is made the newest there, so --continue picks
 // it too. Returns how many conversations the copy brought.
 function copyClaudeProject(home, from, to, sessionId, now) {
@@ -252,7 +255,11 @@ function copyClaudeProject(home, from, to, sessionId, now) {
   for (const form of pathForms(from)) {
     const src = claudeProjectDir(home, form);
     if (src === dest || !existsSync(src)) continue;
-    cpSync(src, dest, { recursive: true, force: false, errorOnExist: false, preserveTimestamps: true });
+    cpSync(src, dest, { recursive: true, force: true, preserveTimestamps: true, filter: (s, d) => {
+      let there;
+      try { there = statSync(d); } catch { return true; }
+      return there.isDirectory() || statSync(s).mtimeMs > there.mtimeMs;
+    } });
     copied++;
   }
   if (sessionId) {
@@ -271,7 +278,11 @@ function copyClaudeProject(home, from, to, sessionId, now) {
 export function carryConversation({ agent, from, to, homes = {}, now = () => new Date() }) {
   const h = { claude: homes.claude || claudeHome(), codex: homes.codex || codexHome() };
   const last = lastConversation(agent, from, h);
-  copyClaudeProject(h.claude, from, to, agent === 'claude' ? last?.sessionId : null, now);
+  if (agent === 'claude') copyClaudeProject(h.claude, from, to, last?.sessionId, now);
+  else {
+    // Best effort: a Codex agent's conversation needs no copy.
+    try { copyClaudeProject(h.claude, from, to, null, now); } catch {}
+  }
   return last;
 }
 
@@ -403,6 +414,18 @@ export function carriedCodexSession(dir = CONFIG_DIR) {
   let state;
   try { state = readJson(join(dir, RENAME_STATE_FILE)); } catch { return null; }
   const c = state?.carried;
-  if (c?.agent !== 'codex' || !isCodexSessionId(c.sessionId)) return null;
+  if (c?.agent !== 'codex' || c.ended || !isCodexSessionId(c.sessionId)) return null;
   return { id: c.sessionId, since: atMs(c.at) ?? -Infinity };
+}
+
+// The carried conversation is over: a conversation of its own began in the
+// new folder, or a switch between CLIs started a new one. Kept on record,
+// never resumed again.
+export function endCarriedSession(dir = CONFIG_DIR, now = () => new Date()) {
+  const statePath = join(dir, RENAME_STATE_FILE);
+  let state;
+  try { state = readJson(statePath); } catch { return false; }
+  if (!state?.carried || state.carried.ended) return false;
+  state.carried = { ...state.carried, ended: now().toISOString() };
+  try { writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`); return true; } catch { return false; }
 }

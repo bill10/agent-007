@@ -39,7 +39,7 @@ import { sweepMcpConfigs, startCodexHookLookup, boardBaseUrl } from './server/ag
 import { withDefaultPermission, envPermissionMode, PERMISSION_MODES, ENV_PERMISSION_MODE, sessionAgentFromCommand, deriveJobStatus, isCodexSessionId } from './lib/jobs.js';
 import { BILLION_NAME, billionEnabled, billionRuns, billionDir, ensureBillionRepo, refreshCharter, suggestProjectsDir, billionCommand, noAgentCommand, changedBoardTools, saveBoardTools, charterChanges, writeAgentsMd, billionAgent, saveBillionAgent, billionAgentWarning, noAgentNotice, notLoggedInNotice, setBillionNotice, switchBillion as switchBillionSteps, liveBillion, withBillionStopped } from './server/billion.js';
 import { writeHandover } from './server/billion-handover.js';
-import { migrateRename, carryConversation, takeRenameStart, carriedCodexSession, deprecatedEnvNotices, OLD_NAME, OLD_AGENT_FOLDER } from './server/rename-agent007.js';
+import { migrateRename, carryConversation, takeRenameStart, carriedCodexSession, endCarriedSession, deprecatedEnvNotices, OLD_NAME, OLD_AGENT_FOLDER } from './server/rename-agent007.js';
 import { wakeTick, billionBusy, WAKE_TICK_MS } from './server/billion-wake.js';
 import { limitTick, cliReady, matchLimit, SETTLE_MS } from './server/billion-limit.js';
 import { migrate as migrateAccount, rollback as rollbackAccount, retire as retireAccount, setup as setupAccount, setArmed as armAccount, isArmed as accountArmed, publicState as accountState, canMigrate, checkSwitch, recheck as recheckAccount, BUSY_ERROR } from './server/account-migration.js';
@@ -319,6 +319,9 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // id until one begun here is newer.
   const carriedCodex = !created && agent === 'codex' ? carriedCodexSession() : null;
   const ownCodex = !created && agent === 'codex' ? codexSessionIdFor(dir, undefined, carriedCodex ? carriedCodex.since : -Infinity) : null;
+  // Over once a conversation of its own began here, or a switch (or a new
+  // folder) starts a new one: never resumed again after that.
+  if (hasCli && (handover || created || ownCodex)) endCarriedSession();
   // Agent007 reports its turns through its CLI's hooks (server/billion-turns.js):
   // Claude Code's, or Codex's on a Codex new enough for them
   // (server/billion-codex-hooks.js), with a token of their own, new for each

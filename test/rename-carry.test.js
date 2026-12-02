@@ -179,3 +179,40 @@ describe('the rename carries the CLI conversation over', () => {
     expect(existsSync(join(newProject, `${LAST_ID}.jsonl`))).toBe(true);
   });
 });
+
+describe('after the carry', () => {
+  it('a switch away from Codex hands over the carried conversation, whose rollout names the old folder', async () => {
+    const { writeHandover } = await import('../server/billion-handover.js');
+    const { folder, newFolder } = oldInstall('codex');
+    mkdirSync(newFolder, { recursive: true });
+    codexRollout(folder, CODEX_ID, new Date('2026-11-30T09:05:00Z'));
+    const none = writeHandover(newFolder, { from: 'codex', to: 'claude', homes: homes(), carried: null });
+    expect(none.messages).toBe(0);
+    writeHandover(newFolder, { from: 'codex', to: 'claude', homes: homes(), carried: { id: CODEX_ID } });
+    expect(readFileSync(join(newFolder, 'HANDOVER.md'), 'utf8')).toContain(`${CODEX_ID}.jsonl`);
+  });
+
+  it('a switch or a conversation begun in the new folder ends the carried Codex session', async () => {
+    const { endCarriedSession } = await import('../server/rename-agent007.js');
+    const { dir, folder } = oldInstall('codex');
+    codexRollout(folder, CODEX_ID, new Date('2026-11-30T09:05:00Z'));
+    migrateRename({ dir, env: {}, log: () => {}, carry: (from, to) => carryConversation({ agent: 'codex', from, to, homes: homes() }) });
+    expect(carriedCodexSession(dir)?.id).toBe(CODEX_ID);
+    expect(endCarriedSession(dir)).toBe(true);
+    expect(carriedCodexSession(dir)).toBe(null);
+    expect(endCarriedSession(dir)).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, RENAME_STATE_FILE), 'utf8')).carried).toMatchObject({ agent: 'codex', sessionId: CODEX_ID });
+  });
+
+  it('a retry after a failed folder move refreshes the copy with what the conversation added since', () => {
+    const { folder, newFolder } = oldInstall('claude');
+    const oldProject = claudeTranscripts(folder);
+    carryConversation({ agent: 'claude', from: folder, to: newFolder, homes: homes(), now: () => new Date('2026-12-01T10:00:00Z') });
+    // The move failed; the agent ran on in the old folder.
+    writeFileSync(join(oldProject, `${LAST_ID}.jsonl`), `${readFileSync(join(oldProject, `${LAST_ID}.jsonl`), 'utf8')}{"type":"user","message":{"content":"later turn"}}\n`);
+    utimesSync(join(oldProject, `${LAST_ID}.jsonl`), new Date('2026-12-01T11:00:00Z'), new Date('2026-12-01T11:00:00Z'));
+    carryConversation({ agent: 'claude', from: folder, to: newFolder, homes: homes(), now: () => new Date('2026-12-02T10:00:00Z') });
+    const copy = join(home, '.claude', 'projects', mangle(newFolder), `${LAST_ID}.jsonl`);
+    expect(readFileSync(copy, 'utf8')).toBe(readFileSync(join(oldProject, `${LAST_ID}.jsonl`), 'utf8'));
+  });
+});

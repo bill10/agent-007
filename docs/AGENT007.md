@@ -21,8 +21,8 @@ moves what an older install saved under that name, once, and logs it
   (later starts' `--continue` picks it as the newest). Codex resumes any
   session by id, so nothing is copied: the session's id is recorded in
   `agent007-rename.json` and resumed with `-c tui.resume_cwd="current"`, which
-  runs it in the new folder without asking, until a conversation begun in the
-  new folder is newer. Only when there is no conversation on disk to carry is
+  runs it in the new folder without asking, until a conversation begins in the
+  new folder or a switch between CLIs starts a new one. Only when there is no conversation on disk to carry is
   the end of it written to `HANDOVER.md` instead, as a switch between CLIs
   does, for a new conversation pointed at `STATE.md` and `HANDOVER.md`. A
   folder `AGENT007_DIR` (or `BILLION_DIR`) points at stays where it is, and
