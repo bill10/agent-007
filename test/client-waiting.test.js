@@ -639,7 +639,7 @@ describe('read aloud and dictation in the tab', () => {
 
   const billion = (id, text) => ({ id, at: new Date().toISOString(), from: 'agent007', text });
 
-  it('lays a reply\'s footer out in one row: Work details left, then the time and the speaker', () => {
+  it('lays a reply\'s footer out in one row: Work details left, then Quote, the time and the speaker', () => {
     setChatMessages([
       { id: 'o1', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'go' },
       { id: 'r1', at: new Date().toISOString(), from: 'agent007', replyTo: 'o1', text: 'Done.', workDetails: [{ text: 'Reading', at: new Date().toISOString(), kind: 'status' }] },
@@ -649,9 +649,9 @@ describe('read aloud and dictation in the tab', () => {
     const foot = document.querySelector('.chat-msg[data-id="r1"] .chat-foot');
     expect(foot.parentElement.lastElementChild).toBe(foot);
     expect([...foot.children].map(c => c.className)).toEqual(['chat-work-details', 'chat-foot-end']);
-    expect([...foot.querySelector('.chat-foot-end').children].map(c => c.className)).toEqual(['chat-meta', 'chat-speak']);
+    expect([...foot.querySelector('.chat-foot-end').children].map(c => c.className)).toEqual(['chat-quote', 'chat-meta', 'chat-speak']);
     expect(foot.querySelector('summary').textContent).toBe('Work details (1 step)');
-    // Without steps, only the time and the speaker, still on the right.
+    // Without steps, only Quote, the time and the speaker, still on the right.
     const bare = document.querySelector('.chat-msg[data-id="r2"] .chat-foot');
     expect([...bare.children].map(c => c.className)).toEqual(['chat-foot-end']);
     // The owner's bubble keeps its plain time line.
@@ -1257,3 +1257,121 @@ describe('Telegram in Settings', async () => {
     expect(box().textContent).toContain('Press "Use this chat" in the Agent007 tab');
   });
 });
+
+// Quote on any bubble: "re: “…”" over the box, sent as quotes: <id>, and the
+// sent bubble's re: line that leads back to the quoted one.
+describe('quoting a message', () => {
+  const at = new Date().toISOString();
+  const thread = [
+    { id: 'm1', at, from: 'owner', via: 'app', text: 'Is the nightly backup for the garden-planner repo fixed?' },
+    { id: 'm2', at, from: 'agent007', replyTo: 'm1', text: `Yes: the **build box** ran out of disk.\n\n${'Cleared old artifacts. '.repeat(10)}` },
+    { id: 'm3', at, from: 'agent007', notice: true, text: 'Agent 007 was updated.' },
+    { id: 'm4', at, from: 'owner', via: 'app', text: 'gone', cancelled: true },
+  ];
+  const quoteOf = (id) => document.querySelector(`.chat-msg[data-id="${id}"] .chat-quote`);
+  const chip = () => document.getElementById('chat-target');
+  beforeEach(() => {
+    showWaiting();
+    setChatMessages(thread.map(m => ({ ...m })));
+    renderWaiting();
+  });
+  afterEach(() => _resetComposer());
+
+  it('puts a quiet Quote on every bubble, in its one footer row, and none on a cancelled one', () => {
+    expect(quoteOf('m1').parentElement.className).toBe('chat-own-foot');
+    expect([...quoteOf('m1').parentElement.children].map(c => c.className)).toEqual(['chat-quote', 'chat-meta']);
+    expect(quoteOf('m2').parentElement.className).toBe('chat-foot-end');
+    expect(quoteOf('m3')).not.toBeNull();
+    expect(quoteOf('m4')).toBeNull();
+    expect(quoteOf('m2').tagName).toBe('BUTTON');
+    expect(quoteOf('m2').getAttribute('aria-label')).toMatch(/^Quote Agent007's message: Yes: the build box/);
+  });
+
+  it('shows the chip with the first 120 characters, focuses the box, and × drops it', () => {
+    quoteOf('m2').click();
+    expect(chip().hidden).toBe(false);
+    const words = chip().querySelector('.chat-target-text').textContent;
+    expect(chip().textContent).toMatch(/^re: “Yes: the build box ran out of disk\. Cleared/);
+    expect(words.endsWith('…”')).toBe(true);
+    expect(words.length).toBe(120 + 3);
+    expect(document.activeElement).toBe(input());
+    chip().querySelector('.chat-target-x').click();
+    expect(chip().hidden).toBe(true);
+    type('no quote now');
+    expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'no quote now' });
+  });
+
+  it('sends what it quotes, and the box is clear of it once the server took the message', () => {
+    quoteOf('m1').click();
+    quoteOf('m2').click();   // another quote replaces the first
+    type('and the other box?');
+    expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'and the other box?', quotes: 'm2' });
+    handleChatSent({ nonce: send.mock.calls.at(-1)[0].nonce });
+    expect(chip().hidden).toBe(true);
+    type('plain');
+    expect(send.mock.calls.at(-1)[0]).not.toHaveProperty('quotes');
+  });
+
+  it('answering a question and quoting are one at a time: picking one drops the other', () => {
+    const q = open(1);
+    setWaitingItems([q]);
+    setChatMessages([...thread.map(m => ({ ...m })), qMsg(q)]);
+    renderWaiting();
+    quoteOf('m2').click();
+    bubbleOf('w1').querySelector('.chat-reply').click();
+    expect(chip().textContent).toMatch(/^Answers Q1: /);
+    type('yes');
+    expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'yes', answers: 'w1' });
+    handleChatSent({ nonce: send.mock.calls.at(-1)[0].nonce });
+    bubbleOf('w1').querySelector('.chat-reply').click();
+    quoteOf('m1').click();
+    expect(answerTarget()).toBeNull();
+    expect(chip().textContent).toMatch(/^re: “Is the nightly/);
+    type('this one');
+    expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'this one', quotes: 'm1' });
+  });
+
+  it('keeps a quote picked while the last message was still sending', () => {
+    quoteOf('m1').click();
+    type('first');
+    const { nonce } = send.mock.calls.at(-1)[0];
+    quoteOf('m2').click();
+    handleChatSent({ nonce });
+    expect(chip().textContent).toMatch(/^re: “Yes: the build box/);
+  });
+
+  it('says a slash command with a quote goes as a message', () => {
+    quoteOf('m2').click();
+    input().value = '/compact';
+    input().dispatchEvent(new Event('input'));
+    const hint = document.getElementById('chat-slash-hint');
+    expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toMatch(/as a message with the quote/);
+    chip().querySelector('.chat-target-x').click();
+    expect(hint.textContent).toMatch(/^Runs in Agent007's terminal/);
+  });
+
+  it('shows the sent message\'s re: line, which scrolls to and flashes the quoted bubble while it is there', () => {
+    handleChatMessage({ id: 'm5', at, from: 'owner', via: 'app', text: 'and the other box?', quotes: 'm2', quoted: 'Yes: the build box ran out of disk.' });
+    const line = document.querySelector('.chat-msg[data-id="m5"] .chat-re-line');
+    expect(line.textContent).toBe('re: “Yes: the build box ran out of disk.”');
+    expect(line.tagName).toBe('BUTTON');
+    const target = document.querySelector('.chat-msg[data-id="m2"]');
+    target.scrollIntoView = vi.fn();
+    line.click();
+    expect(target.scrollIntoView).toHaveBeenCalled();
+    expect(target.classList.contains('flash')).toBe(true);
+    // The quoted message has left the thread: the words stay, as a plain line.
+    setChatMessages(chatAfter(['m2']));
+    renderWaiting();
+    const still = document.querySelector('.chat-msg[data-id="m5"] .chat-re-line');
+    expect(still.tagName).toBe('SPAN');
+    expect(still.textContent).toBe('re: “Yes: the build box ran out of disk.”');
+  });
+});
+
+function chatAfter(dropped) {
+  return [...document.querySelectorAll('#waiting-list .chat-msg[data-id]')].map(row => row.dataset.id)
+    .filter(id => !dropped.includes(id))
+    .map(id => ({ id, at: new Date().toISOString(), from: id === 'm5' ? 'owner' : 'agent007', text: id, ...(id === 'm5' ? { quotes: 'm2', quoted: 'Yes: the build box ran out of disk.' } : {}) }));
+}

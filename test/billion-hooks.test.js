@@ -237,6 +237,25 @@ describe('openingMessage', () => {
     expect(openingMessage('Run one operating cycle.', T0, msgs)).toBeNull();
     expect(openingMessage('[Owner via app] Q3: yes', T0 + 120_000, msgs)).toBeNull();
   });
+
+  it('finds a message that quotes another by its quote line and words', () => {
+    const msgs = [
+      { id: 'aaaaaaaa-1', text: 'Second thought', deliveredAt: new Date(T0 - 5000).toISOString() },
+      { id: 'bbbbbbbb-2', text: 'Second thought', quotes: 'x', quoted: 'The backup ran out of disk.', deliveredAt: new Date(T0 - 90_000).toISOString() },
+    ];
+    expect(openingMessage('[Owner via app] (re: "The backup ran out of disk.")\nSecond thought', T0, msgs)).toBe('bbbbbbbb-2');
+    expect(openingMessage('[Owner via app] Second thought', T0, msgs)).toBe('aaaaaaaa-1');
+    // Two messages quoting the same long one: told apart by their own words.
+    const plan = 'step '.repeat(40).trim();
+    const two = [
+      { id: 'cccccccc-3', text: 'yes', quotes: 'p', quoted: plan, deliveredAt: new Date(T0 - 5000).toISOString() },
+      { id: 'dddddddd-4', text: 'actually wait', quotes: 'p', quoted: plan, queued: true },
+    ];
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nyes`, T0, two)).toBe('cccccccc-3');
+    two[1].queued = false;
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nyes`, T0, two)).toBe('cccccccc-3');
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nactually wait`, T0, two)).toBe('dddddddd-4');
+  });
 });
 
 describe('a tell_owner in the owner\'s turn (one rule: the closing text is the answer)', () => {

@@ -8,7 +8,7 @@ import { rmSync, writeFileSync, readFileSync, statSync, existsSync, readdirSync 
 import { join } from 'path';
 import {
   ownerSays, chatMessages, chatFilePath, chatPayload, notifyOwner, tellOwner, handleUpdate, dismissWaiting, waitingItems,
-  APP_PREFIX, OWNER_PREFIX, CHAT_CAP, NOTIFY_WINDOW_MS, MAX_OWNER_CHARS,
+  requeueOwnerMessages, quoteSnippet, QUOTE_CHARS, APP_PREFIX, OWNER_PREFIX, CHAT_CAP, NOTIFY_WINDOW_MS, MAX_OWNER_CHARS,
 } from '../server/owner.js';
 import { dropMessages } from '../server/messages.js';
 import { sessions, CONFIG_DIR } from '../server/state.js';
@@ -88,6 +88,61 @@ describe('the owner typing in the Agent007 tab', () => {
     const [question, answer] = chatMessages();
     expect(question.q).toMatchObject({ n: 1, status: 'answered', answer: 'yes, after CI', answeredVia: 'app', choices: ['yes', 'no'], recommended: 'yes' });
     expect(answer).toMatchObject({ from: 'owner', via: 'app', text: 'yes, after CI', re: 1 });
+  });
+});
+
+describe('the owner quoting a message in the thread', () => {
+  const seed = (messages) => writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify(messages));
+  const reply = { id: 'r1', at: new Date(1).toISOString(), from: 'agent007', text: 'The **backup** ran out of disk on the build box.\n\nCleared it.' };
+
+  it('records what it quotes in chat.json, and gives Agent007 the quoted words on a first line, line breaks kept', async () => {
+    seed([reply]);
+    const words = 'Keep two weeks.\nAnd check the other box.';
+    expect(await ownerSays(words, { quotes: 'r1' })).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} (re: "The backup ran out of disk on the build box. Cleared it.")\n${words}\r`));
+    const sent = chatMessages().at(-1);
+    expect(sent).toMatchObject({ from: 'owner', text: words, quotes: 'r1', quoted: 'The backup ran out of disk on the build box. Cleared it.' });
+    expect(JSON.parse(readFileSync(join(CONFIG_DIR, 'chat.json'), 'utf8')).at(-1)).toMatchObject({ quotes: 'r1' });
+  });
+
+  it('trims a long quote, and reads the words from the thread, not the browser', async () => {
+    const long = { ...reply, text: 'word '.repeat(100) };
+    seed([long]);
+    expect(quoteSnippet(long).length).toBeLessThanOrEqual(QUOTE_CHARS + 1);
+    expect(quoteSnippet(long).endsWith('…')).toBe(true);
+    await ownerSays('ok', { quotes: 'r1' });
+    await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} (re: "${quoteSnippet(long)}")\nok\r`));
+  });
+
+  it('refuses a quote of a message no longer in the thread, so a /command in the box never runs', async () => {
+    seed([reply]);
+    expect((await ownerSays('/clear', { quotes: 'nope' })).error).toMatch(/no longer in the thread/);
+    expect((await ownerSays('1d 3d', { quotes: 'nope' })).error).toMatch(/no longer in the thread/);
+    expect(b.pty.write).not.toHaveBeenCalled();
+    expect(chatMessages()).toHaveLength(1);
+  });
+
+  it('a slash command with a quote is a message about the quote, never run as a command', async () => {
+    seed([reply]);
+    expect(await ownerSays('/compact', { quotes: 'r1' })).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} (re: "The backup ran out of disk on the build box. Cleared it.")\n/compact\r`));
+    expect(chatMessages().at(-1)).toMatchObject({ text: '/compact', quotes: 'r1', awaitsReply: true });
+    expect(chatMessages().at(-1).command).toBeUndefined();
+  });
+
+  it('answers a question when both come: the answer wins and no quote is kept', async () => {
+    seed([reply]);
+    await notifyOwner('Merge #12?', { env: {}, now: now(), queue: false });
+    const [q] = waitingItems();
+    await ownerSays('yes', { answers: q.id, quotes: 'r1' });
+    expect(typed()).toContain(`${APP_PREFIX} Q1: yes (re: "Merge #12?")`);
+    expect(chatMessages().at(-1)).not.toHaveProperty('quotes');
+  });
+
+  it('types the quote in again when a restart requeues the message', async () => {
+    seed([reply, { id: 'o1', at: new Date(2).toISOString(), from: 'owner', via: 'app', text: 'Two weeks.\nPlease.', quotes: 'r1', quoted: 'The backup ran out.', awaitsReply: true, queued: true }]);
+    expect(requeueOwnerMessages(b)).toBe(1);
+    await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} (re: "The backup ran out.")\nTwo weeks.\nPlease.\r`));
   });
 });
 
