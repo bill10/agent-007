@@ -6,11 +6,11 @@ import { randomUUID } from 'crypto';
 import {
   config, sessions, orphans, adoptingOrphans,
   codenamePool, colorCycler, nextSessionId,
-  GIT_USER_TIMEOUT, isAllowedOrigin, PUBLIC_URL,
+  GIT_USER_TIMEOUT, isAllowedOrigin, PUBLIC_URL, CONFIG_DIR,
 } from './state.js';
 import { authEnabled, resolveToken, tokenFromRequest, publicUser, userById, loadUsers, WS_UNAUTHORIZED } from './auth.js';
 import { saveActiveSession, removeActiveSession, syncOrphansToConfig, saveConfig, sessionOrigin, sessionPermissionFlags } from './config.js';
-import { addRepo, removeRepo, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
+import { addRepo, removeRepo, folderBusy, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
 import { createSessionFromConfig } from './pty.js';
 import { isTyping, sendText } from './messages.js';
 import { redactEmails } from './account-migration.js';
@@ -106,6 +106,7 @@ export function sessionPayload(session) {
     repoPath: session.repoPath,
     repoSlug: session.repoSlug,
     branchName: session.branchName,
+    folder: !!session.folder,   // in a plain folder: no branch, diff or PR (server/git.js isFolderProject)
     changedCount: session.changedCount,
     additions: session.additions || 0,
     removals: session.removals || 0,
@@ -355,11 +356,15 @@ export async function restartSession(sessionId, { requester = null } = {}) {
   if (!old || old.closing) return { error: 'Agent not found' };
   if (!old.exited || old.accountRotating) return { error: `${old.name} is already running` };
   if (restarting.has(sessionId)) return { error: `${old.name} is already restarting` };
+  // A plain folder takes one agent at a time (server/git.js folderBusy).
+  const busy = old.folder ? folderBusy(old.repoPath) : null;
+  if (busy) return { error: `${old.repoSlug} is a plain folder (no git), and ${busy} is already working in it. Only one agent at a time works in a folder without git.` };
   restarting.add(sessionId);
   try {
     const { command, mode, flags } = restartPlan(old);
-    const autoTrust = autoTrusts({ spawnedBy: old.spawnedBy, worktreePath: old.worktreePath, command });
-    if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(old.worktreePath);
+    const workDir = old.worktreePath || (old.folder ? old.cwd : null);
+    const autoTrust = autoTrusts({ spawnedBy: old.spawnedBy, worktreePath: workDir, command });
+    if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(workDir);
     const result = createSessionFromConfig({
       ...old, sessionId: old.id, command, autoTrust,
       permissionFlags: mode ? [] : flags,
@@ -560,7 +565,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
     // Send repos list
     ws.send(JSON.stringify({
       type: 'repos-list',
-      repos: config.repos.map(r => ({ path: r.path, slug: basename(r.path), exists: existsSync(r.path) })),
+      repos: config.repos.map(r => ({ path: r.path, slug: basename(r.path), exists: existsSync(r.path), kind: r.kind === 'folder' ? 'folder' : 'git' })),
     }));
 
     // Send existing sessions, Agent007 first: a window that has not picked a
@@ -916,11 +921,13 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'upload-file': {
           const session = sessions.get(msg.sessionId);
           if (session && !owns(ws, session.ownerId)) { denyControl(ws, session.name, session.ownerId); break; }
-          if (!session || !session.worktreePath) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'No worktree for file upload' })); break; }
+          // A plain folder is the owner's own: its uploads go in the app's folder, by absolute path.
+          const uploadRoot = session?.worktreePath || (session?.folder ? join(CONFIG_DIR, 'uploads', session.id) : null);
+          if (!session || !uploadRoot) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'No worktree for file upload' })); break; }
           if (!msg.filename || !msg.data) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'Invalid upload data' })); break; }
           const buf = Buffer.from(msg.data, 'base64');
           if (buf.length > 10 * 1024 * 1024) { ws.send(JSON.stringify({ type: 'notification', level: 'error', message: 'File too large (max 10MB)' })); break; }
-          const uploadsDir = join(session.worktreePath, '.uploads');
+          const uploadsDir = session.worktreePath ? join(uploadRoot, '.uploads') : uploadRoot;
           mkdirSync(uploadsDir, { recursive: true });
           let finalName = safeFilename(msg.filename);
           if (existsSync(join(uploadsDir, finalName))) {
@@ -931,7 +938,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
             finalName = `${base}-${counter}${ext}`;
           }
           writeFileSync(join(uploadsDir, finalName), buf);
-          const relativePath = `.uploads/${finalName}`;
+          const relativePath = session.worktreePath ? `.uploads/${finalName}` : join(uploadsDir, finalName);
           if (!session.exited) {
             // Typed into the composer like a keystroke: holds agent messages back.
             session.lastUserInputAt = Date.now();

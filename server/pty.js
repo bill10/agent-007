@@ -232,7 +232,7 @@ function answerTrustDialog(session, data, now) {
  * Used by both fresh spawn and orphan re-adopt.
  */
 export const CODEX_NO_UPDATE_ARGS = ['-c', 'check_for_update_on_startup=false'];
-export function createSessionFromConfig({ sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId, agent, permissionFlags, origin, cwd: ownCwd, isBillion, approvalsToBillion, autoTrust, ghEnv = {}, rotationRestart = false, skills = [] }, broadcast) {
+export function createSessionFromConfig({ sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId, agent, permissionFlags, origin, cwd: ownCwd, isBillion, approvalsToBillion, autoTrust, ghEnv = {}, rotationRestart = false, skills = [], folder = false }, broadcast) {
   const { file, args } = parseCommand(command);
   const cli = sessionAgentFromCommand(command);
   const isClaude = cli === 'claude';
@@ -399,6 +399,7 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
     stateCheckInterval: null,
     repoPath,
     worktreePath,
+    folder: !!folder,          // in a plain folder (no git): cwd is the project folder itself
     cwd,
     branchName,
     repoSlug,

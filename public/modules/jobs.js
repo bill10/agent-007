@@ -382,14 +382,22 @@ function renderCard(job) {
   }
   // A chip marks the setting that differs from its type's default: no PR on a
   // one-time card, PR runs on a schedule.
-  if (isScheduled(job) && job.requiresPr === true) {
+  // A plain folder (no git): no branch, so no PR or merge; one agent at a time.
+  if (job.folder) {
+    const chip = document.createElement('span');
+    chip.className = 'job-card-type';
+    chip.textContent = 'folder';
+    chip.title = 'Plain folder, no git: its agent works in the folder itself, one at a time, and finishes with a summary (no branch or pull request)';
+    chips.appendChild(chip);
+  }
+  if (isScheduled(job) && job.requiresPr === true && !job.folder) {
     const chip = document.createElement('span');
     chip.className = 'job-card-type';
     chip.textContent = 'PR runs';
     chip.title = 'Each run opens a pull request';
     chips.appendChild(chip);
   }
-  if (!isScheduled(job) && job.requiresPr === false) {
+  if (!isScheduled(job) && job.requiresPr === false && !job.folder) {
     const chip = document.createElement('span');
     chip.className = 'job-card-type';
     chip.textContent = 'no PR';
@@ -528,7 +536,9 @@ function renderCard(job) {
   const where = document.createElement('div');
   where.className = 'job-card-where';
   const slug = escapeHtml(repoSlug(job.repoPath));
-  where.innerHTML = `<span class="job-card-repo" title="Repository: ${slug}">${slug}</span>`
+  where.innerHTML = (job.folder
+    ? `<span class="job-card-repo" title="Plain folder (no git): its agent works in the folder itself, one at a time, with no branch or pull request">${slug}</span>`
+    : `<span class="job-card-repo" title="Repository: ${slug}">${slug}</span>`)
     + (job.branchName ? `<span class="job-card-branch" title="Branch: ${escapeHtml(job.branchName)}">${escapeHtml(job.branchName)}</span>` : '');
   put('where', where);
 
@@ -784,9 +794,14 @@ function renderRunLine(job) {
       .sort(dispatchOrder);
     const inFlight = [...jobs.values()]
       .filter(j => j.state === 'in-progress' && j.repoPath === job.repoPath && agents.has(j.agentSessionId)).length;
-    const free = Math.max(0, (Number(boardSettings.maxPerRepo) || 1) - inFlight);
+    // A plain folder (no git) takes one agent at a time, a hand-started one too.
+    const folderAgent = job.folder ? [...agents.values()].find(a => a.folder && a.repoPath === job.repoPath && a.state !== 'DISCONNECTED') : null;
+    const cap = job.folder ? 1 : (Number(boardSettings.maxPerRepo) || 1);
+    const free = Math.max(0, cap - Math.max(inFlight, folderAgent ? 1 : 0));
     const ahead = queue.indexOf(job) - free;
     if (ahead < 0) say('runs next', false, 'Goes out on the board\'s next scan');
+    else if (job.folder) say(`waits for the folder${ahead ? ` (${ahead} ahead)` : ''}`, true,
+      `A plain folder (no git) takes one agent at a time${folderAgent ? `; ${folderAgent.name} is working in it` : ''}`);
     else say(`runs when a slot frees${ahead ? ` (${ahead} ahead)` : ''}`, true,
       `This repo is at its limit of ${boardSettings.maxPerRepo} agent${boardSettings.maxPerRepo === 1 ? '' : 's'} at once`);
   }
@@ -845,7 +860,9 @@ function renderCardActions(job) {
   if (job.state === 'in-progress' && !isScheduled(job)) {
     actions.appendChild(mk('→ Review', 'Mark as ready for review (use when the agent finished without calling finish_job). The agent is kept.', () => send({ type: 'job-move', jobId: job.id, state: 'review' })));
     actions.appendChild(mk('← To do', 'Requeue this job and close its agent. Uncommitted or unpushed work is kept as an orphan.', () => {
-      if (confirm(`Return "${job.title}" to To do?\n\n${job.agentName || 'The agent'} is closed and its worktree released, then the board dispatches a fresh agent for this job. Any uncommitted or unpushed work is kept as an orphan.`)) {
+      if (confirm(job.folder
+        ? `Return "${job.title}" to To do?\n\n${job.agentName || 'The agent'} is closed, then the board dispatches a fresh agent for this job. What it changed in the folder stays as it is.`
+        : `Return "${job.title}" to To do?\n\n${job.agentName || 'The agent'} is closed and its worktree released, then the board dispatches a fresh agent for this job. Any uncommitted or unpushed work is kept as an orphan.`)) {
         send({ type: 'job-move', jobId: job.id, state: 'todo' });
       }
     }));

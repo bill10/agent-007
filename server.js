@@ -26,7 +26,7 @@ import {
   codenamePool, colorCycler, nextSessionId,
 } from './server/state.js';
 import { loadConfig, recoverCrashedSessions, saveActiveSession, removeActiveSession, syncOrphansToConfig, sessionAgent, sessionPermissionFlags, sessionOrigin } from './server/config.js';
-import { addRepo, createWorktree, removeWorktree, pruneWorktrees, discardWorktree, scanForOrphanedWorktrees, startTreeScanLoop, detectConflicts, deleteBranch } from './server/git.js';
+import { addRepo, recheckRepoKinds, isFolderProject, folderBusy, folderClaims, repoKind, createWorktree, removeWorktree, pruneWorktrees, discardWorktree, scanForOrphanedWorktrees, startTreeScanLoop, detectConflicts, deleteBranch } from './server/git.js';
 import { createSessionFromConfig, killSessionProcesses, blockSpawns } from './server/pty.js';
 import { setupWebSocket, broadcast, broadcastToBrowsers, sessionPayload, broadcastOrphansList, verifyClient, respawnAgent, respawnBoardWorkers, mayAnswerOwner } from './server/ws.js';
 import { setupRoutes, checkOrigin } from './server/http.js';
@@ -130,11 +130,27 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   let resolvedRepoPath = null;
   let cocktail = null;
 
+  let folderCwd = null;
+  let folderClaim = null;
   if (repoPath) {
     const result = await addRepo(repoPath, broadcast);
     if (result.error) { codenamePool.recycle(agentName); return { error: result.error }; }
     resolvedRepoPath = result.path;
     repoSlug = result.slug;
+  }
+  if (resolvedRepoPath && isFolderProject(resolvedRepoPath)) {
+    // A plain folder (no git): the agent works in the folder itself, with no
+    // worktree or branch, so only one agent at a time may run there. Claimed
+    // synchronously, so two starts in the same tick cannot both get in.
+    const busy = folderBusy(resolvedRepoPath);
+    if (busy) {
+      codenamePool.recycle(agentName);
+      return { error: `${repoSlug} is a plain folder (no git), and ${busy} is already working in it. Only one agent at a time works in a folder without git.`, folderBusy: true };
+    }
+    folderClaims.add(resolvedRepoPath);
+    folderClaim = resolvedRepoPath;
+    folderCwd = resolvedRepoPath;
+  } else if (resolvedRepoPath) {
     // createWorktree picks the name by trying it against git, so it reports back
     // which cocktail actually landed. Nothing to reserve or release here.
     const wtResult = await createWorktree(resolvedRepoPath, agentName, customBranch, {
@@ -154,12 +170,14 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   // A board worker's worktree is brand new, so Claude Code would stop at its
   // workspace-trust dialog until someone clicked (server/claude-trust.js).
   // Codex's is skipped by a flag instead (server/pty.js).
-  const autoTrust = autoTrusts({ spawnedBy: meta.spawnedBy, worktreePath, command });
-  if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(worktreePath);
+  // A plain folder the owner put on the board is trusted the same way.
+  const workDir = worktreePath || folderCwd;
+  const autoTrust = autoTrusts({ spawnedBy: meta.spawnedBy, worktreePath: workDir, command });
+  if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(workDir);
 
   const result = createSessionFromConfig({
     sessionId, name: agentName, color, command,
-    repoPath: resolvedRepoPath, worktreePath, branchName,
+    repoPath: resolvedRepoPath, worktreePath, branchName, cwd: folderCwd, folder: !!folderCwd,
     repoSlug, cocktail, ownerId: ownerId || null,
     spawnedBy: meta.spawnedBy || 'user', jobId: meta.jobId || null,
     approvalsToBillion: !!meta.approvalsToBillion, autoTrust,
@@ -168,9 +186,10 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     skills: meta.skills || (resolvedRepoPath ? ['engineering'] : []),
     // A board worker gets its repo's GitHub account (server/jobs.js).
     // A local job has no GitHub to reach, so it gets none.
-    ghEnv: meta.spawnedBy === 'board' && meta.local !== true ? await ghEnvForRepo(resolvedRepoPath) : {},
+    ghEnv: meta.spawnedBy === 'board' && meta.local !== true && !folderCwd ? await ghEnvForRepo(resolvedRepoPath) : {},
   }, broadcast);
 
+  if (folderClaim) folderClaims.delete(folderClaim);
   if (result.error) {
     codenamePool.recycle(agentName);
     // Spawn failed after the worktree was created — remove it and its branch
@@ -777,6 +796,8 @@ async function startup() {
   codenamePool.reserve(BILLION_NAME);
   codenamePool.reserve(OLD_NAME);
   recoverCrashedSessions(broadcast);
+  // A plain folder `git init`-ed while the server was down is a git project now.
+  for (const path of await recheckRepoKinds(broadcast)) console.log(`  ${path}: now a ${repoKind(path) === 'git' ? 'git project' : 'plain folder (no git)'}`);
   mkdirSync(WORKTREE_DIR, { recursive: true });
   await pruneWorktrees();
   await scanForOrphanedWorktrees(broadcast);

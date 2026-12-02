@@ -258,8 +258,11 @@ async function fetchDirectory(path) {
     dirBrowserIsGitRepo = data.isGitRepo;
     document.getElementById('dir-browser-path').textContent = data.path;
     const selectBtn = document.getElementById('btn-dir-browser-select');
-    selectBtn.disabled = !data.isGitRepo;
-    selectBtn.textContent = data.isGitRepo ? 'Select This Directory' : 'Select (not a git repo)';
+    // Any folder can be a project: a git repo gets worktrees and branches, a
+    // plain folder one agent at a time working in it directly.
+    selectBtn.disabled = false;
+    selectBtn.textContent = data.isGitRepo ? 'Select This Repo' : 'Select This Folder (no git)';
+    selectBtn.title = data.isGitRepo ? '' : 'A plain folder: agents work in it directly, one at a time, with no branches, diffs or pull requests';
     renderDirList(data);
   } catch (err) {
     list.innerHTML = `<div class="dir-browser-error">Network error: ${escapeHtml(err.message)}</div>`;

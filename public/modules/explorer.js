@@ -81,7 +81,7 @@ export function handleReposList(msg) {
   const hadRepos = repos.size;
   repos.clear();
   for (const r of msg.repos) {
-    repos.set(r.path, { slug: r.slug, exists: r.exists });
+    repos.set(r.path, { slug: r.slug, exists: r.exists, kind: r.kind === 'folder' ? 'folder' : 'git' });
   }
   renderExplorer();
   // Auto-expand explorer when first repo added
@@ -116,7 +116,8 @@ export function handleRepoRemovalPreview(msg) {
   const body = document.createElement('div');
   body.className = 'confirm-body';
   const what = document.createElement('p');
-  const closes = live.length ? `This closes its ${plural(live.length, 'agent')} (${live.map(a => a.name).join(', ')}) and deletes their worktrees and branches. ` : '';
+  const folder = repos.get(msg.path)?.kind === 'folder';
+  const closes = live.length ? `This closes its ${plural(live.length, 'agent')} (${live.map(a => a.name).join(', ')})${folder ? '. ' : ' and deletes their worktrees and branches. '}` : '';
   const orphanNames = msg.agents.filter(a => a.kind === 'orphan').map(a => a.name);
   const sweeps = orphanNames.length ? `${live.length ? 'It also deletes' : 'This deletes'} ${plural(orphanNames.length, 'orphaned worktree')} (${joinNames(orphanNames)}). ` : '';
   what.textContent = `${closes}${sweeps}The project folder itself is not touched.`;
@@ -273,6 +274,16 @@ export function renderExplorer() {
       err.textContent = 'not found';
       header.appendChild(err);
     }
+    const isFolder = repo.kind === 'folder';
+    if (isFolder && repo.exists) {
+      const tag = document.createElement('span');
+      tag.className = 'explorer-kind-badge';
+      tag.textContent = 'no git';
+      tag.title = 'Plain folder, no git: agents work in the folder itself, one at a time. Branches, diffs and pull requests need git.';
+      header.appendChild(tag);
+    }
+    // A plain folder takes one agent at a time (the server refuses a second).
+    const folderAgent = isFolder ? branchAgents.find(b => b.agent.state !== 'DISCONNECTED')?.agent : null;
 
     const headerActions = document.createElement('span');
     headerActions.className = 'explorer-repo-actions';
@@ -281,7 +292,11 @@ export function renderExplorer() {
     const addBtn = document.createElement('button');
     addBtn.className = 'explorer-icon-btn';
     addBtn.textContent = '+';
-    addBtn.title = 'Start an agent in this project';
+    addBtn.title = folderAgent
+      ? `${folderAgent.name} is working here. A plain folder takes one agent at a time`
+      : 'Start an agent in this project';
+    addBtn.setAttribute('aria-label', addBtn.title);
+    if (folderAgent) addBtn.disabled = true;
     addBtn.onclick = (e) => {
       e.stopPropagation();
       openSpawnFormWithRepo(repoPath);
@@ -552,8 +567,13 @@ function createBranchEntry(sessionId, agent) {
   };
   branchEl.appendChild(nameEl);
 
-  // Branch label: "on branch/vesper"
-  if (agent.branchName) {
+  // Branch label: "on branch/vesper"; an agent in a plain folder has none.
+  if (agent.folder) {
+    const inLabel = document.createElement('span');
+    inLabel.className = 'explorer-branch-label';
+    inLabel.textContent = 'in the folder';
+    branchEl.appendChild(inLabel);
+  } else if (agent.branchName) {
     const onLabel = document.createElement('span');
     onLabel.className = 'explorer-branch-label';
     onLabel.textContent = `on ${agent.branchName}`;
@@ -597,8 +617,16 @@ function createBranchEntry(sessionId, agent) {
 
   wrapper.appendChild(branchEl);
 
+  // A plain folder has no git status to list changes from.
+  if (isExpanded && agent.folder) {
+    const note = document.createElement('div');
+    note.className = 'explorer-no-agents explorer-folder-note';
+    note.textContent = 'Changed files need git';
+    wrapper.appendChild(note);
+  }
+
   // File tree (if expanded)
-  if (isExpanded) {
+  if (isExpanded && !agent.folder) {
     const showFull = fullTreeSessions.has(sessionId);
     const treeData = showFull ? fullTreeCache.get(sessionId) : agent.fileTree;
 
