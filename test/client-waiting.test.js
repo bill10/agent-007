@@ -1331,6 +1331,15 @@ describe('quoting a message', () => {
     expect(send).toHaveBeenLastCalledWith({ type: 'chat-send', nonce: expect.any(String), text: 'this one', quotes: 'm1' });
   });
 
+  it('keeps a quote picked while the last message was still sending', () => {
+    quoteOf('m1').click();
+    type('first');
+    const { nonce } = send.mock.calls.at(-1)[0];
+    quoteOf('m2').click();
+    handleChatSent({ nonce });
+    expect(chip().textContent).toMatch(/^re: “Yes: the build box/);
+  });
+
   it('says a slash command with a quote goes as a message', () => {
     quoteOf('m2').click();
     input().value = '/compact';

@@ -114,11 +114,12 @@ describe('the owner quoting a message in the thread', () => {
     await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} (re: "${quoteSnippet(long)}")\nok\r`));
   });
 
-  it('sends a message as it is when the quoted one is not in the thread; old messages have no quote', async () => {
+  it('refuses a quote of a message no longer in the thread, so a /command in the box never runs', async () => {
     seed([reply]);
-    await ownerSays('hello', { quotes: 'nope' });
-    await vi.waitFor(() => expect(typed()).toBe(`${APP_PREFIX} hello\r`));
-    expect(chatMessages().at(-1)).not.toHaveProperty('quotes');
+    expect((await ownerSays('/clear', { quotes: 'nope' })).error).toMatch(/no longer in the thread/);
+    expect((await ownerSays('1d 3d', { quotes: 'nope' })).error).toMatch(/no longer in the thread/);
+    expect(b.pty.write).not.toHaveBeenCalled();
+    expect(chatMessages()).toHaveLength(1);
   });
 
   it('a slash command with a quote is a message about the quote, never run as a command', async () => {

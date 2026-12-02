@@ -68,6 +68,28 @@ describe('a send on a slow link', () => {
     type('hello again');
     expect(send.mock.calls[2][0].nonce).not.toBe(first);
   });
+
+  it('sends the same words with another quote under a new nonce, never as the earlier send', async () => {
+    const { send, link, state, waiting } = await page();
+    const at = new Date().toISOString();
+    state.setChatMessages([{ id: 'a', at, from: 'agent007', text: 'Plan A' }, { id: 'b', at, from: 'agent007', text: 'Plan B' }]);
+    waiting.renderWaiting();
+    waiting.quoteMessage('a');
+    type('yes');
+    const first = send.mock.calls[0][0].nonce;
+    link.up = false;
+    vi.advanceTimersByTime(20_000);
+    link.up = true;
+    type('yes');
+    expect(send.mock.calls[1][0]).toMatchObject({ nonce: first, quotes: 'a' });
+    waiting.quoteMessage('b');
+    link.up = false;
+    vi.advanceTimersByTime(20_000);
+    link.up = true;
+    type('yes');
+    expect(send.mock.calls[2][0]).toMatchObject({ quotes: 'b' });
+    expect(send.mock.calls[2][0].nonce).not.toBe(first);
+  });
 });
 
 describe("the draft across a restart's reload", () => {

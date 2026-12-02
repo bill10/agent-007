@@ -245,6 +245,16 @@ describe('openingMessage', () => {
     ];
     expect(openingMessage('[Owner via app] (re: "The backup ran out of disk.")\nSecond thought', T0, msgs)).toBe('bbbbbbbb-2');
     expect(openingMessage('[Owner via app] Second thought', T0, msgs)).toBe('aaaaaaaa-1');
+    // Two messages quoting the same long one: told apart by their own words.
+    const plan = 'step '.repeat(40).trim();
+    const two = [
+      { id: 'cccccccc-3', text: 'yes', quotes: 'p', quoted: plan, deliveredAt: new Date(T0 - 5000).toISOString() },
+      { id: 'dddddddd-4', text: 'actually wait', quotes: 'p', quoted: plan, queued: true },
+    ];
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nyes`, T0, two)).toBe('cccccccc-3');
+    two[1].queued = false;
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nyes`, T0, two)).toBe('cccccccc-3');
+    expect(openingMessage(`[Owner via app] (re: "${plan}")\nactually wait`, T0, two)).toBe('dddddddd-4');
   });
 });
 

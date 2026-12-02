@@ -82,7 +82,9 @@ function saveDraft() {
   try { sessionStorage.removeItem(DRAFT_KEY); } catch {}
 }
 const newNonce = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-const draftKey = (text) => [text, ...attached.map(a => `${a.name}:${a.size}`)].join('\0');
+// What the message is about counts too: the same words with another quote or
+// answer are a new message, never the earlier send.
+const draftKey = (text) => [text, `re:${answerTarget()?.id || ''}:${quoting?.id || ''}`, ...attached.map(a => `${a.name}:${a.size}`)].join('\0');
 
 export const openCount = () => waitingItems.filter(item => item.status === 'open').length;
 
@@ -441,7 +443,7 @@ function submit() {
     sendError = 'Not connected to the server; try again in a moment.';
   } else {
     sending = nonce;
-    unsettled = { nonce, key };
+    unsettled = { nonce, key, ...(about.quotes ? { quote: about.quotes } : {}) };
     sendError = '';
     awaitAnswer(nonce);
   }
@@ -469,6 +471,7 @@ export function handleChatSent(msg) {
 }
 
 function settle(error) {
+  const sentQuote = unsettled?.quote;
   sending = null;
   unsettled = null;
   sendError = error;
@@ -480,7 +483,8 @@ function settle(error) {
     }
     for (const a of attached) if (a.url) URL.revokeObjectURL(a.url);
     attached = [];
-    quoting = null;
+    // Only the quote that went: one picked while it was sending stays for the next.
+    if (quoting && quoting.id === sentQuote) quoting = null;
   }
   renderComposer();
 }

@@ -240,7 +240,10 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
   const byWords = [...given].reverse().find(m => {
     // A typed answer to a question reaches Agent007 as "Q3: <answer> (re: …)",
     // a message quoting another as "(re: "<quoted>")" then its words.
-    const head = words(m.re ? `Q${m.re}: ${m.text || ''}` : withQuote(m.quoted, m.text)).slice(0, 120);
+    // The quote's line whole (it can be longer than the 120 compared), so two
+    // messages quoting the same one still differ by their own words.
+    const head = m.quoted && !m.re ? words(withQuote(m.quoted, words(m.text).slice(0, 120)))
+      : words(m.re ? `Q${m.re}: ${m.text || ''}` : m.text).slice(0, 120);
     return head ? said.startsWith(head) : said === '' || said.startsWith('(attached:');
   });
   if (byWords) return byWords.id;

@@ -752,6 +752,9 @@ export async function ownerSays(text, { answers, quotes, files: list, broadcast,
   // with a quote reaches Agent007 as words about the quote, never as a
   // command or a round shortcut (the tab says so under the box).
   const quote = voice ? null : quoteOf(quotes);
+  // Asked for but gone from the thread (the cap): refused, so the words stay
+  // in the box and a "/command" the page said would go as words never runs.
+  if (!voice && typeof quotes === 'string' && quotes && !quote) return { error: 'The quoted message is no longer in the thread; drop the quote (×) and send again.' };
   if (!voice && !quote && !files.length && slashCommand(body)) return runCommand(body, 'app', { broadcast, env });
   // Two things the server does itself, never a turn of Agent007's: start the
   // round now, and "1d 3d". The words still show in the thread.
