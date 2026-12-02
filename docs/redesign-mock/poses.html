@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Station poses</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { overflow: auto; background: var(--sky); color: var(--sky-ink); }
+    .sheet { max-width: 1040px; margin: 0 auto; padding: 40px 24px 64px; }
+    h1 { font-size: 14px; letter-spacing: 1px; color: #d4a847; margin: 0 0 4px; }
+    .spec { color: var(--sky-ink-dim); margin: 0 0 32px; font-size: 12px; }
+    .poses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    figure { margin: 0; display: grid; justify-items: center; gap: 14px; padding: 24px 12px; background: #0e1220; border-radius: 12px; }
+    figcaption { text-align: center; }
+    figcaption strong { display: block; font-size: 13px; }
+    figcaption span { font-size: 12px; color: var(--sky-ink-dim); }
+    .in-row { margin-top: 40px; }
+    .in-row h2 { font-size: 11px; font-weight: 400; letter-spacing: 2px; text-transform: uppercase; color: var(--sky-ink-dim); margin: 0 0 10px; }
+    .in-row .tabs { border-radius: 6px; }
+    .back { display: inline-block; margin-top: 32px; color: #d4a847; }
+    @media (max-width: 700px) { .poses { grid-template-columns: 1fr; } .app { height: auto; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>Station poses</h1>
+    <p class="spec">Placeholder art · 22×20 art px (20×18 room in a 1px window frame) · 2× in the tab row (44×40 CSS px) · 6× here · image-rendering: pixelated</p>
+    <div class="poses" id="poses"></div>
+    <div class="in-row">
+      <h2>At tab size</h2>
+      <nav class="tabs" id="row"></nav>
+    </div>
+    <a class="back" href="index.html">Back to the mock</a>
+  </div>
+  <script src="sprites.js"></script>
+  <script>
+    document.documentElement.style.setProperty('--skyline', Pixel.skyline());
+    document.documentElement.style.setProperty('--moon', Pixel.moon());
+    const look = { H: '#141418', S: '#f1c9a5', B: '#6d4fa3', T: '#523a7d' };
+    const P = [
+      ['working', 'Working', 'typing; laptop open, window lit'],
+      ['waiting', 'Needs you', 'hand up, orange “!” bubble'],
+      ['idle', 'Idle / done', 'head down, lid shut, z’s; window dimmed'],
+    ];
+    document.getElementById('poses').innerHTML = P.map(([p, t, d]) =>
+      `<figure>${Pixel.station(look, p, 6)}<figcaption><strong>${t}</strong><span>${d}</span></figcaption></figure>`).join('');
+    document.getElementById('row').innerHTML = P.map(([p, t], i) =>
+      `<div class="tab pose-${p}${i === 0 ? ' active' : ''}"><span class="station">${Pixel.station(look, p)}</span><span class="name">Raven</span></div>`).join('');
+  </script>
+</body>
+</html>
