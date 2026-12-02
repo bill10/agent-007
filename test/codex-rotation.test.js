@@ -341,3 +341,11 @@ describe.skipIf(!POSIX)('the per-CLI spawn gate', () => {
     }
   });
 });
+
+describe('resumeCodexCommand after global options', () => {
+  it('finds the resume subcommand after Agent007\'s hook -c flags', () => {
+    const id = '019a0000-0000-7000-8000-000000000001';
+    const cmd = resumeCodexCommand(`codex -c 'hooks.Stop=[]' resume ${id} -c 'tui.resume_cwd="current"' --dangerously-bypass-approvals-and-sandbox 'You were restarted.'`, id);
+    expect(parseCommand(cmd).args.slice(0, 6)).toEqual(['resume', id, '-c', 'hooks.Stop=[]', '-c', 'tui.resume_cwd="current"']);
+  });
+});

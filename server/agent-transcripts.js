@@ -214,3 +214,22 @@ export function claudeSessionIdFor(dir, homes) {
   const id = file && basename(file, '.jsonl');
   return isCodexSessionId(id) ? id : null;
 }
+
+// The rollout file of the Codex session `id`, wherever it began, or null:
+// Codex names each rollout-<time>-<id>.jsonl. For the rename's carried
+// session (server/rename-agent007.js), whose rollout names the old folder.
+export function codexRolloutFile(id, { codex = codexHome() } = {}) {
+  if (!isCodexSessionId(id)) return null;
+  let found = null;
+  const walk = (dir, depth) => {
+    for (const ent of safeReaddir(dir, { withFileTypes: true })) {
+      const path = join(dir, ent.name);
+      if (ent.isDirectory()) { if (depth < 3) walk(path, depth + 1); continue; }
+      if (!ent.isFile() || !ent.name.endsWith(`-${id}.jsonl`)) continue;
+      const m = transcriptMtime(path);
+      if (m !== null && (!found || m > found.m)) found = { m, path };
+    }
+  };
+  walk(join(codex, 'sessions'), 0);
+  return found?.path ?? null;
+}

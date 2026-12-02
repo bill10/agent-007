@@ -12,7 +12,8 @@
 
 import { openSync, readSync, fstatSync, closeSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { newestTranscriptFile } from './agent-transcripts.js';
+import { newestTranscriptFile, codexRolloutFile } from './agent-transcripts.js';
+import { carriedCodexSession } from './rename-agent007.js';
 
 export const HANDOVER_FILE = 'HANDOVER.md';
 export const HANDOVER_MESSAGES = 80;
@@ -123,8 +124,11 @@ export function handoverText({ from, to, file, messages, now = new Date(), reaso
 // Writes HANDOVER.md in the agent's folder from `from`'s newest conversation in `dir`.
 // `homes` is for tests, which must not read the developer's own transcripts.
 // `reason` replaces the line's "when ..." (the rename's folder move says why).
-export function writeHandover(dir, { from, to, homes, now, reason } = {}) {
-  const file = newestTranscriptFile(from, dir, homes);
+// `carried`: the Codex session the rename carried over ({ id }), whose rollout
+// still names the old folder: read when Codex has none of its own here.
+export function writeHandover(dir, { from, to, homes, now, reason, carried = from === 'codex' ? carriedCodexSession() : null } = {}) {
+  const file = newestTranscriptFile(from, dir, homes)
+    || (carried ? codexRolloutFile(carried.id, homes?.codex ? { codex: homes.codex } : undefined) : null);
   const messages = file ? transcriptMessages(from, readTail(file)) : [];
   const path = join(dir, HANDOVER_FILE);
   writeFileSync(path, handoverText({ from, to, file, messages, now, reason }), { mode: 0o600 });

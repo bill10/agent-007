@@ -23,16 +23,39 @@
 // again next start. Nothing is ever deleted: where both names exist the old
 // one is left alone and the new one is used.
 //
-// Moving the folder ends the conversation the agent's CLI was in: Claude Code
-// and Codex find a conversation by its folder. So before the move the end of
-// that conversation is written to HANDOVER.md, as a switch between CLIs does
-// (server/billion-handover.js), and the next start begins a new conversation
-// that reads it (takeRenameHandover). An agent folder moved with AGENT007_DIR
-// (or BILLION_DIR) stays where it is, and its conversation resumes.
+// Moving the folder would end the conversation the agent's CLI was in:
+// Claude Code and Codex find a conversation by its folder. So the migration
+// carries that conversation over (carryConversation) and the next start
+// resumes it, told its new name and folder:
+//
+//   Claude Code  keeps transcripts in ~/.claude/projects/<folder, every
+//                character not a letter or digit a dash>. The old folder's
+//                project dir is copied (never moved) into the new folder's,
+//                the session the agent was in made the newest there, and the
+//                next start resumes it by id (--resume); later starts'
+//                --continue picks it as the newest.
+//   Codex        keeps one rollout per session under ~/.codex/sessions, its
+//                first line naming the folder it began in, and resumes any
+//                session by id. Nothing is copied: the session's id is
+//                recorded here and resumed with tui.resume_cwd="current", so
+//                Codex runs it in the new folder without asking which one.
+//                Starts keep resuming it until a session begins in the new
+//                folder or a CLI switch starts a new one (endCarriedSession);
+//                a switch away hands it over from its rollout.
+//
+// Gemini is not a CLI the agent runs on, so it has nothing to carry.
+// Only when there is no conversation to carry (or carrying it fails) is the
+// end of it written to HANDOVER.md instead, as a switch between CLIs does
+// (server/billion-handover.js), for a new conversation that reads it
+// (takeRenameStart). An agent folder moved with AGENT007_DIR (or BILLION_DIR)
+// stays where it is, and its conversation resumes as always.
 
-import { existsSync, readFileSync, renameSync, writeFileSync, unlinkSync, rmSync } from 'fs';
+import { existsSync, readFileSync, renameSync, writeFileSync, unlinkSync, rmSync, readdirSync, statSync, cpSync, utimesSync, realpathSync } from 'fs';
 import { execFileSync } from 'child_process';
-import { join } from 'path';
+import { homedir } from 'os';
+import { join, dirname, basename } from 'path';
+import { codexSessionIdFor } from './agent-transcripts.js';
+import { isCodexSessionId } from '../lib/jobs.js';
 import { CONFIG_DIR } from './state.js';
 
 export const OLD_NAME = 'Billion';
@@ -77,7 +100,7 @@ export const OLD_MARKER = { name: '.billion', text: 'This folder is Billion\'s, 
 // What chat.json's from says for the agent's own messages.
 export const AGENT_FROM = 'agent007';
 export const OLD_AGENT_FROM = 'billion';
-// The file that says what the migration did, and whether a handover is owed.
+// The file that says what the migration did, and what the next start owes.
 export const RENAME_STATE_FILE = 'agent007-rename.json';
 
 // A config-dir path under its new name, or the old one when only that exists
@@ -173,14 +196,107 @@ function writeAtomic(path, text) {
   renameSync(`${path}.tmp`, path);
 }
 
-// The migration. `writeHandover(oldFolder)` writes HANDOVER.md from the CLI's
-// conversation in the folder before it moves (server.js passes the real one).
-// Returns { moved: [...], notes: [...], handover } where each moved entry is
-// "old -> new"; empty when there was nothing to do.
-export function migrateRename({ dir = CONFIG_DIR, env = process.env, log = console.log, writeHandover = null, git = defaultGit, now = () => new Date() } = {}) {
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+const codexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex');
+// A folder as the CLIs record it (getcwd, symlinks resolved: /tmp is
+// /private/tmp on macOS), from its parent, so it works for a folder that has
+// moved away or not arrived yet. Both forms when they differ.
+function physical(path) {
+  try { return join(realpathSync.native(dirname(path)), basename(path)); } catch { return path; }
+}
+const pathForms = (path) => [...new Set([path, physical(path)])];
+const claudeProjectDir = (home, folder) => join(home, 'projects', folder.replace(/[^A-Za-z0-9]/g, '-'));
+
+// Claude Code's conversations in a folder: [{ id, path, m }], newest first.
+// Only top-level <uuid>.jsonl files with something in them: a subagent's
+// agent-*.jsonl is not a conversation of its own.
+function claudeSessions(home, folder) {
+  const out = [];
+  for (const form of pathForms(folder)) {
+    const dir = claudeProjectDir(home, form);
+    let names = [];
+    try { names = readdirSync(dir); } catch {}
+    for (const name of names) {
+      const id = name.endsWith('.jsonl') ? name.slice(0, -6) : null;
+      if (!isCodexSessionId(id) || out.some(s => s.id === id)) continue;
+      const path = join(dir, name);
+      try {
+        const st = statSync(path);
+        if (st.isFile() && st.size > 0) out.push({ id, path, m: st.mtimeMs });
+      } catch {}
+    }
+  }
+  return out.sort((a, b) => b.m - a.m);
+}
+
+// The conversation `agent` was last in, in `folder`: { agent, sessionId }, or
+// null when it has none on disk. What the folder's next start would resume.
+function lastConversation(agent, folder, homes) {
+  if (agent === 'codex') {
+    for (const form of pathForms(folder)) {
+      const id = codexSessionIdFor(form, { codex: homes.codex });
+      if (id) return { agent, sessionId: id };
+    }
+    return null;
+  }
+  const newest = claudeSessions(homes.claude, folder)[0];
+  return newest ? { agent: 'claude', sessionId: newest.id } : null;
+}
+
+// Copies Claude Code's project dir for `from` into the one for `to`: every
+// file, timestamps kept; nothing is moved or deleted. A file already there is
+// replaced only by a newer one: a copy left by a start whose folder move then
+// failed is refreshed with what the conversation added since.
+// Then the session `sessionId` is made the newest there, so --continue picks
+// it too. Returns how many conversations the copy brought.
+function copyClaudeProject(home, from, to, sessionId, now) {
+  const dest = claudeProjectDir(home, physical(to));
+  let copied = 0;
+  for (const form of pathForms(from)) {
+    const src = claudeProjectDir(home, form);
+    if (src === dest || !existsSync(src)) continue;
+    cpSync(src, dest, { recursive: true, force: true, preserveTimestamps: true, filter: (s, d) => {
+      let there;
+      try { there = statSync(d); } catch { return true; }
+      return there.isDirectory() || statSync(s).mtimeMs > there.mtimeMs;
+    } });
+    copied++;
+  }
+  if (sessionId) {
+    const file = join(dest, `${sessionId}.jsonl`);
+    if (!existsSync(file)) throw new Error(`the conversation ${sessionId} did not copy to ${dest}`);
+    const t = now();
+    utimesSync(file, t, t);
+  }
+  return copied;
+}
+
+// Carries the conversation `agent` was in from `from` to `to` (see the note at
+// the top): { agent, sessionId } to resume, or null when there was none.
+// Claude Code's transcripts are copied whichever CLI it runs on now, so a
+// later switch back finds them.
+export function carryConversation({ agent, from, to, homes = {}, now = () => new Date() }) {
+  const h = { claude: homes.claude || claudeHome(), codex: homes.codex || codexHome() };
+  const last = lastConversation(agent, from, h);
+  if (agent === 'claude') copyClaudeProject(h.claude, from, to, last?.sessionId, now);
+  else {
+    // Best effort: a Codex agent's conversation needs no copy.
+    try { copyClaudeProject(h.claude, from, to, null, now); } catch {}
+  }
+  return last;
+}
+
+// The migration. `carry(oldFolder, newFolder)` carries the CLI's conversation
+// over before the folder moves, returning { agent, sessionId } or null
+// (server.js passes carryConversation); `writeHandover(oldFolder)` writes
+// HANDOVER.md from it instead when there is none to carry.
+// Returns { moved: [...], notes: [...], handover, carried } where each moved
+// entry is "old -> new"; empty when there was nothing to do.
+export function migrateRename({ dir = CONFIG_DIR, env = process.env, log = console.log, carry = null, writeHandover = null, git = defaultGit, now = () => new Date() } = {}) {
   const moved = [];
   const notes = [];
   let handover = false;
+  let carried = null;
   const fail = (what, err) => log(`  Rename to Agent007: could not ${what}: ${err.message}. It is tried again at the next start; meanwhile the old name is read.`);
 
   // The agent's folder first: its handover reads the CLI's choice under either name.
@@ -193,7 +309,12 @@ export function migrateRename({ dir = CONFIG_DIR, env = process.env, log = conso
     const handoverFile = join(oldFolder, 'HANDOVER.md');
     let previous = null;
     try { previous = readFileSync(handoverFile); } catch {}
-    if (writeHandover) {
+    if (carry) {
+      try { carried = carry(oldFolder, newFolder); } catch (err) {
+        log(`  Rename to Agent007: could not carry its conversation over to the new folder (${err.message}); it hands over instead.`);
+      }
+    }
+    if (!carried && writeHandover) {
       try { writeHandover(oldFolder); handover = true; } catch (err) {
         log(`  Rename to Agent007: could not write HANDOVER.md before moving the folder (${err.message}); its new conversation starts from STATE.md alone.`);
       }
@@ -207,6 +328,7 @@ export function migrateRename({ dir = CONFIG_DIR, env = process.env, log = conso
         try { if (previous === null) rmSync(handoverFile, { force: true }); else writeFileSync(handoverFile, previous); } catch {}
       }
       handover = false;
+      carried = null;
       fail(`move ${oldFolder} to ${newFolder}`, err);
     }
   }
@@ -248,25 +370,62 @@ export function migrateRename({ dir = CONFIG_DIR, env = process.env, log = conso
     const statePath = join(dir, RENAME_STATE_FILE);
     let state = {};
     try { state = readJson(statePath); } catch {}
-    const record = { ...state, at: now().toISOString(), moved: [...(state.moved || []), ...moved], notes: [...(state.notes || []), ...notes], ...(folderMoved ? { renamePending: true, handover } : {}) };
+    const at = now().toISOString();
+    // A moved folder owes its next start either the carried conversation or a
+    // new one.
+    const owed = !folderMoved ? {}
+      : carried ? { carried: { ...carried, at }, resumePending: true }
+        : { renamePending: true, handover };
+    const record = { ...state, at, moved: [...(state.moved || []), ...moved], notes: [...(state.notes || []), ...notes], ...owed };
     try { writeFileSync(statePath, `${JSON.stringify(record, null, 2)}\n`); } catch (err) { fail(`write ${statePath}`, err); }
-    log(`  Renamed Billion to Agent007 in ${dir}: ${[...moved, ...notes].join('; ')}${folderMoved ? `. Its next start is a new conversation${handover ? ' that reads HANDOVER.md' : ''}` : ''}`);
+    const next = !folderMoved ? ''
+      : carried ? `. Its next start resumes the same conversation (${carried.agent} session ${carried.sessionId})`
+        : `. Its next start is a new conversation${handover ? ' that reads HANDOVER.md' : ''}`;
+    log(`  Renamed Billion to Agent007 in ${dir}: ${[...moved, ...notes].join('; ')}${next}`);
   }
-  return { moved, notes, handover };
+  return { moved, notes, handover, carried };
 }
 
 // What the agent's next start owes it after the folder moved: null when
-// nothing, else { handover } (whether HANDOVER.md was written before the move).
-// Cleared as it is read, so only one start gets it; server.js takes it on any
-// start that launches the CLI, a switch's included.
-export function takeRenameHandover(dir = CONFIG_DIR) {
+// nothing, { resume: { agent, sessionId } } when it resumes the conversation
+// carried over, else { handover } (whether HANDOVER.md was written before the
+// move) for a new one. Cleared as it is read, so only one start gets it;
+// server.js takes it on any start that launches the CLI, a switch's included.
+export function takeRenameStart(dir = CONFIG_DIR) {
   const statePath = join(dir, RENAME_STATE_FILE);
   let state;
   try { state = readJson(statePath); } catch { return null; }
-  if (!state?.renamePending) return null;
-  const owed = { handover: state.handover === true };
+  if (!state?.renamePending && !state?.resumePending) return null;
+  const owed = state.resumePending && state.carried
+    ? { resume: { agent: state.carried.agent, sessionId: state.carried.sessionId } }
+    : state.renamePending ? { handover: state.handover === true } : null;
   delete state.renamePending;
   delete state.handover;
+  delete state.resumePending;
   try { writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`); } catch {}
   return owed;
+}
+
+// The Codex session carried over from the old folder, for every start until
+// one begun in the new folder is newer: { id, since } (since: ms, when it was
+// carried), or null.
+const atMs = (iso) => { const t = Date.parse(iso); return Number.isNaN(t) ? null : t; };
+export function carriedCodexSession(dir = CONFIG_DIR) {
+  let state;
+  try { state = readJson(join(dir, RENAME_STATE_FILE)); } catch { return null; }
+  const c = state?.carried;
+  if (c?.agent !== 'codex' || c.ended || !isCodexSessionId(c.sessionId)) return null;
+  return { id: c.sessionId, since: atMs(c.at) ?? -Infinity };
+}
+
+// The carried conversation is over: a conversation of its own began in the
+// new folder, or a switch between CLIs started a new one. Kept on record,
+// never resumed again.
+export function endCarriedSession(dir = CONFIG_DIR, now = () => new Date()) {
+  const statePath = join(dir, RENAME_STATE_FILE);
+  let state;
+  try { state = readJson(statePath); } catch { return false; }
+  if (!state?.carried || state.carried.ended) return false;
+  state.carried = { ...state.carried, ended: now().toISOString() };
+  try { writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`); return true; } catch { return false; }
 }

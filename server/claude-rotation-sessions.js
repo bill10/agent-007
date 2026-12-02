@@ -43,7 +43,8 @@ export function resumeCodexCommand(command, id) {
     const arg = args[i], flag = arg.split('=')[0];
     if (arg === '--') break;
     if (arg === '--last') continue;
-    if (arg === 'resume' && !keep.length && !prompt) { if (args[i + 1] && !args[i + 1].startsWith('-')) i++; continue; }
+    // The subcommand, after any global options (Agent007's hook -c flags).
+    if (arg === 'resume' && !prompt) { if (args[i + 1] && !args[i + 1].startsWith('-')) i++; continue; }
     if (/^-[sacmpC]./.test(arg)) { keep.push(arg); continue; }   // a short option with its value attached: -sread-only, -a=never
     if (CODEX_VALUES.has(flag)) {
       keep.push(arg);

@@ -13,12 +13,20 @@ moves what an older install saved under that name, once, and logs it
 - `~/.agent-007/billion/` becomes `~/.agent-007/agent007/`, its git history,
   `STATE.md`, `COMPANY.md` and your rules in `CLAUDE.md` with it; its marker
   `.billion` becomes `.agent007` and `CLAUDE.md`'s `# Billion` heading
-  `# Agent007`, in one commit. Claude Code and Codex find a conversation by its
-  folder, so the move ends the one it was in: the end of it is written to
-  `HANDOVER.md` first, as a switch between CLIs does, and the next start is a
-  new conversation told its new name and pointed at `STATE.md` and
-  `HANDOVER.md`. A folder `AGENT007_DIR` (or `BILLION_DIR`) points at stays
-  where it is, and its conversation resumes.
+  `# Agent007`, in one commit. Its conversation comes with it: Claude Code and
+  Codex find a conversation by its folder, so the move carries it over and the
+  next start resumes the same session, told its new name and folder. For Claude
+  Code the old folder's transcripts in `~/.claude/projects/` are copied (never
+  moved) to the new folder's and the session resumed with `--resume <id>`
+  (later starts' `--continue` picks it as the newest). Codex resumes any
+  session by id, so nothing is copied: the session's id is recorded in
+  `agent007-rename.json` and resumed with `-c tui.resume_cwd="current"`, which
+  runs it in the new folder without asking, until a conversation begins in the
+  new folder or a switch between CLIs starts a new one. Only when there is no conversation on disk to carry is
+  the end of it written to `HANDOVER.md` instead, as a switch between CLIs
+  does, for a new conversation pointed at `STATE.md` and `HANDOVER.md`. A
+  folder `AGENT007_DIR` (or `BILLION_DIR`) points at stays where it is, and
+  its conversation resumes.
 - `billion-agent.json`, `billion-tools.json`, `billion-charter.md`,
   `billion-turn.json` and `billion-hook/` take the `agent007-` prefix.
 - `chat.json` keeps every message; the agent's say `from: "agent007"`.

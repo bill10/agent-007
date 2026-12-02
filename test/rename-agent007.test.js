@@ -7,7 +7,7 @@ import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import {
-  migrateRename, takeRenameHandover, envValue, deprecatedEnvNotices, readablePath, defaultAgentDir,
+  migrateRename, takeRenameStart, envValue, deprecatedEnvNotices, readablePath, defaultAgentDir,
   renameChatMessages, RENAME_STATE_FILE,
 } from '../server/rename-agent007.js';
 import { billionEnabled, billionAgent, billionAgentWarning, ensureBillionRepo, billionCommand } from '../server/billion.js';
@@ -52,11 +52,11 @@ describe('migrateRename', () => {
     const dir = tempDir();
     const log = vi.fn();
     const writeHandover = vi.fn();
-    expect(migrateRename({ dir, env: {}, log, writeHandover })).toEqual({ moved: [], notes: [], handover: false });
+    expect(migrateRename({ dir, env: {}, log, writeHandover })).toEqual({ moved: [], notes: [], handover: false, carried: null });
     expect(readdirSync(dir)).toEqual([]);
     expect(log).not.toHaveBeenCalled();
     expect(writeHandover).not.toHaveBeenCalled();
-    expect(takeRenameHandover(dir)).toBe(null);
+    expect(takeRenameStart(dir)).toBe(null);
   });
 
   it('moves an old install to the new names, keeping the chat, settings and the agent\'s folder', () => {
@@ -109,26 +109,26 @@ describe('migrateRename', () => {
 
     // The next start owes the handover once.
     expect(JSON.parse(readFileSync(join(dir, RENAME_STATE_FILE), 'utf8'))).toMatchObject({ at: '2026-12-01T10:00:00.000Z', renamePending: true, handover: true });
-    expect(takeRenameHandover(dir)).toEqual({ handover: true });
-    expect(takeRenameHandover(dir)).toBe(null);
+    expect(takeRenameStart(dir)).toEqual({ handover: true });
+    expect(takeRenameStart(dir)).toBe(null);
   });
 
   it('does nothing on a second start (already migrated)', () => {
     const { dir } = oldInstall();
     migrateRename({ dir, env: {}, log: () => {}, writeHandover: () => {} });
-    takeRenameHandover(dir);
+    takeRenameStart(dir);
     const snapshot = () => Object.fromEntries(['chat.json', 'skill-families.json', RENAME_STATE_FILE, 'agent007/CLAUDE.md', 'agent007/.agent007']
       .map(f => [f, readFileSync(join(dir, f), 'utf8')]));
     const before = snapshot();
     const head = git(join(dir, 'agent007'), 'rev-parse', 'HEAD');
     const log = vi.fn();
     const writeHandover = vi.fn();
-    expect(migrateRename({ dir, env: {}, log, writeHandover })).toEqual({ moved: [], notes: [], handover: false });
+    expect(migrateRename({ dir, env: {}, log, writeHandover })).toEqual({ moved: [], notes: [], handover: false, carried: null });
     expect(log).not.toHaveBeenCalled();
     expect(writeHandover).not.toHaveBeenCalled();
     expect(snapshot()).toEqual(before);
     expect(git(join(dir, 'agent007'), 'rev-parse', 'HEAD')).toBe(head);
-    expect(takeRenameHandover(dir)).toBe(null);
+    expect(takeRenameStart(dir)).toBe(null);
   });
 
   it('leaves the old name alone where the new one already exists', () => {
@@ -165,8 +165,8 @@ describe('migrateRename', () => {
     expect(result.handover).toBe(false);
     expect(log.mock.calls.map(c => c[0]).join('\n')).toMatch(/could not write HANDOVER\.md.*no transcript/);
     // Still a new conversation told its new name, just without the handover.
-    expect(takeRenameHandover(dir)).toEqual({ handover: false });
-    expect(takeRenameHandover(dir)).toBe(null);
+    expect(takeRenameStart(dir)).toEqual({ handover: false });
+    expect(takeRenameStart(dir)).toBe(null);
   });
 
   // chmod makes no folder read-only on Windows.
@@ -183,7 +183,7 @@ describe('migrateRename', () => {
     chmodSync(dir, 0o700);
     expect(result.moved).not.toContain('billion/ -> agent007/');
     expect(readFileSync(join(folder, 'HANDOVER.md'), 'utf8')).toBe('# From the last CLI switch\n');
-    expect(takeRenameHandover(dir)).toBe(null);
+    expect(takeRenameStart(dir)).toBe(null);
   });
 
   it('commits the marker in a folder without CLAUDE.md, and puts the files back when the commit fails', () => {
