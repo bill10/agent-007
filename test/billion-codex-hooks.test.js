@@ -1,4 +1,4 @@
-// Billion's turns from Codex's hooks (server/billion-hook.js --cli codex,
+// Agent007's turns from Codex's hooks (server/billion-hook.js --cli codex,
 // server/billion-codex-hooks.js, server/billion-turns.js): the payloads read
 // from a recorded turn (test/fixtures/codex-hooks/, made-up values), the step
 // lines for a shell call, apply_patch and an MCP tool, the closing text as the
@@ -31,7 +31,7 @@ const T0 = Date.parse('2026-11-30T10:00:00Z');
 const HOME = '/home/sam';
 const trimmed = () => FIXTURE.map(p => trimPayload(p, { cli: 'codex' }));
 const ownerMessage = (text) => addChat({ from: 'owner', via: 'app', text, awaitsReply: true, deliveredAt: new Date(T0 - 1000).toISOString() }).id;
-const replies = () => chatMessages().filter(m => m.from === 'billion');
+const replies = () => chatMessages().filter(m => m.from === 'agent007');
 const codexBillion = (extra = {}) => ({ state: 'WORKING', exited: false, agent: 'codex', turnHooks: true, ...extra });
 let tmp;
 
@@ -81,7 +81,7 @@ describe('the step line on Codex', () => {
 
   it('a shell call is its command, short: first line, wrapper off, cut, home as ~', () => {
     expect(line('Bash', { command: 'gh run list --limit 3' })).toBe('Running gh run list --limit 3');
-    expect(line('Bash', { command: "/bin/zsh -lc 'cat /home/sam/.agent-007/billion/STATE.md'" })).toBe('Running cat ~/.agent-007/billion/STATE.md');
+    expect(line('Bash', { command: "/bin/zsh -lc 'cat /home/sam/.agent-007/agent007/STATE.md'" })).toBe('Running cat ~/.agent-007/agent007/STATE.md');
     expect(line('Bash', { command: "python3 - <<'EOF'\nprint(1)\nEOF" })).toBe("Running python3 - <<'EOF' …");
     const long = line('Bash', { command: `echo ${'word '.repeat(40)}` });
     expect(long.length).toBeLessThanOrEqual('Running '.length + 80);
@@ -100,7 +100,7 @@ describe('the step line on Codex', () => {
   });
 
   it('apply_patch is "Editing" its files; an MCP tool its phrase or name and main input', () => {
-    expect(line('apply_patch', { files: ['/home/sam/.agent-007/billion/STATE.md', 'notes/docs-build.md'] })).toBe('Editing billion/STATE.md, notes/docs-build.md');
+    expect(line('apply_patch', { files: ['/home/sam/.agent-007/agent007/STATE.md', 'notes/docs-build.md'] })).toBe('Editing agent007/STATE.md, notes/docs-build.md');
     expect(line('apply_patch', { files: ['a', 'b', 'c', 'd', 'e'] })).toBe('Editing a, b, c and 2 more');
     expect(line('apply_patch', {})).toBe('Editing files');
     expect(line('mcp__agent_007_board__list_jobs', { input: 'review' })).toBe('Checking the job board: review');
@@ -109,7 +109,7 @@ describe('the step line on Codex', () => {
     expect(line('mcp__agent_007_board__set_status', { input: 'x' })).toBeNull();
     expect(line('mcp__agent_007_board__tell_owner', { input: 'x' })).toBeNull();
     expect(line('update_plan', {})).toBe('Planning the steps');
-    // Only the shell's command reads as one Billion ran.
+    // Only the shell's command reads as one Agent007 ran.
     expect(line('mcp__x__run', { command: 'ls' })).toBe('run: ls');
   });
 
@@ -150,7 +150,7 @@ describe('a Codex turn through the same pipeline', () => {
     expect(currentTurn()).not.toBeNull();
   });
 
-  it('with hooks, a Codex Billion reads no steps off its screen; the turn is closed on idle by its "esc to interrupt" mark', async () => {
+  it('with hooks, a Codex Agent007 reads no steps off its screen; the turn is closed on idle by its "esc to interrupt" mark', async () => {
     const id = ownerMessage('Is the docs site build green again?');
     const screen = '[Owner via app] Is the docs site build green again?\n• Ran gh run list\n';
     setStatusFacts(() => ({ billion: codexBillion({ ringBuffer: { getAll: () => [screen] } }) }));
@@ -185,7 +185,7 @@ describe('a Codex turn through the same pipeline', () => {
     expect(noteIdle(b('■ Conversation interrupted\n› ', '• Working (3s • esc to interrupt)', 100, 200), T0 + 1000 + IDLE_CLOSE_MS)).toBe(true);
   });
 
-  it('a Codex Billion started with hooks keeps an open turn for the spool and the retype; one without closes it', async () => {
+  it('a Codex Agent007 started with hooks keeps an open turn for the spool and the retype; one without closes it', async () => {
     ownerMessage('Is the docs site build green again?');
     await billionHookEvent(trimmed()[1], { now: T0 });
     billionStarted('codex', { hooks: true });
@@ -235,7 +235,7 @@ describe('a Codex too old for hooks keeps today\'s behaviour', () => {
   it('doctor says which', async () => {
     const probes = (can, over = {}) => ({ billionRuns: () => true, billionAgent: () => 'codex', which: () => '/bin/codex', codexHooks: async () => can, ...over });
     const [on] = await checkBillionHooks(probes({ version: '0.172.0', args: ['-c', 'x'] }));
-    expect(on).toEqual({ status: 'ok', text: "Billion on Codex 0.172.0: its steps and replies come from Codex's hooks" });
+    expect(on).toEqual({ status: 'ok', text: "Agent007 on Codex 0.172.0: its steps and replies come from Codex's hooks" });
     const [off] = await checkBillionHooks(probes({ version: '0.150.0', why: 'Codex 0.150.0 is older than 0.172.0, which has hooks' }));
     expect(off.status).toBe('na');
     expect(off.text).toMatch(/no hooks \(Codex 0\.150\.0 is older.*read off its screen and it answers with tell_owner/);
@@ -246,7 +246,7 @@ describe('a Codex too old for hooks keeps today\'s behaviour', () => {
   });
 });
 
-describe("the hooks on Billion's codex command line", () => {
+describe("the hooks on Agent007's codex command line", () => {
   const command = codexBillionCommand({ config: '/c/hook.json', spool: '/c/spool', node: '/bin/node', script: '/s/billion-hook.js' });
   const hash = (n) => `sha256:${String(n).repeat(64)}`;
   const listed = (over = {}) => ({

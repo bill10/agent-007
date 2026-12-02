@@ -45,7 +45,7 @@ export function setupShortcuts() {
       return;
     }
 
-    // Cmd+D: toggle voice input (into the Billion tab's box while it shows)
+    // Cmd+D: toggle voice input (into the Agent007 tab's box while it shows)
     if (e.key === 'd') {
       e.preventDefault();
       if (waitingActive) toggleChatVoice();

@@ -1,4 +1,4 @@
-// Billion switching CLI at a usage limit (server/billion-limit.js).
+// Agent007 switching CLI at a usage limit (server/billion-limit.js).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { matchLimit, limitTick, resetLimitWatch, SWITCH_GAP_MS, SETTLE_MS } from '../server/billion-limit.js';
 
@@ -62,7 +62,7 @@ describe('matchLimit', () => {
 
 const T0 = 1_000_000_000;
 let ids = 0;
-// Billion at rest, `screen` the last thing it printed.
+// Agent007 at rest, `screen` the last thing it printed.
 const billion = (screen, over = {}) => ({
   id: `lim-${++ids}`, isBillion: true, exited: false, agent: 'claude',
   state: 'WAITING', lastOutputAt: T0 - SETTLE_MS, ringBuffer: { getAll: () => [screen] }, ...over,
@@ -95,7 +95,7 @@ describe('limitTick', () => {
     expect(d.switchTo).not.toHaveBeenCalled();
   });
 
-  it('switches at the hard limit once Billion is quiet, and tells the owner', async () => {
+  it('switches at the hard limit once Agent007 is quiet, and tells the owner', async () => {
     const d = deps();
     expect(await limitTick(billion(CLAUDE_OUT, { state: 'WORKING' }), d)).toBeNull();
     expect(await limitTick(billion(CLAUDE_OUT, { lastOutputAt: T0 - 1000 }), d)).toBeNull();
@@ -103,7 +103,7 @@ describe('limitTick', () => {
     expect(await limitTick(billion(CLAUDE_OUT), d)).toBe('switched');
     expect(d.ready).toHaveBeenCalledWith('codex', expect.anything());
     expect(d.switchTo).toHaveBeenCalledWith('codex', 'Claude Code hit its limit');
-    expect(d.tell).toHaveBeenCalledWith('Switched Billion to Codex: Claude Code hit its limit. HANDOVER.md written.');
+    expect(d.tell).toHaveBeenCalledWith('Switched Agent007 to Codex: Claude Code hit its limit. HANDOVER.md written.');
     expect(d.notify).not.toHaveBeenCalled();
   });
 
@@ -116,7 +116,7 @@ describe('limitTick', () => {
     expect(await limitTick(codex, later)).toBeNull();
     expect(d.switchTo).toHaveBeenCalledTimes(1);
     expect(d.notify).toHaveBeenCalledTimes(1);
-    expect(d.notify.mock.calls[0][0]).toMatch(/^Billion paused: both Claude Code and Codex are at their limits/);
+    expect(d.notify.mock.calls[0][0]).toMatch(/^Agent007 paused: both Claude Code and Codex are at their limits/);
     // After the window it may switch again.
     expect(await limitTick(billion(codex.ringBuffer.getAll()[0], { agent: 'codex' }), { ...d, now: T0 + SWITCH_GAP_MS })).toBe('switched');
     expect(d.switchTo).toHaveBeenLastCalledWith('claude', 'Codex hit its limit');
@@ -130,15 +130,15 @@ describe('limitTick', () => {
     expect(d.switchTo).not.toHaveBeenCalled();
     expect(d.notify).toHaveBeenCalledTimes(1);
     expect(d.notify.mock.calls[0][0]).toMatch(/Codex is not installed or not logged in/);
-    // A new Billion (the owner pressed Start) is watched again.
+    // A new Agent007 (the owner pressed Start) is watched again.
     expect(await limitTick(billion(CLAUDE_OUT), d)).toBe('paused');
   });
 
-  it('reads Billion only, and nothing with BILLION_AUTO_SWITCH=0', async () => {
+  it('reads Agent007 only, and nothing with AGENT007_AUTO_SWITCH=0', async () => {
     const d = deps();
     expect(await limitTick(billion(CLAUDE_OUT, { isBillion: false }), d)).toBeNull();
     expect(await limitTick(billion(CLAUDE_WARN, { isBillion: false }), d)).toBeNull();
-    const off = { ...d, env: { BILLION_AUTO_SWITCH: '0' } };
+    const off = { ...d, env: { AGENT007_AUTO_SWITCH: '0' } };
     expect(await limitTick(billion(CLAUDE_OUT), off)).toBeNull();
     expect(await limitTick(billion(CLAUDE_WARN), off)).toBeNull();
     expect(d.send).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe('limitTick', () => {
 
   it('a limit scrolled above the bottom of the screen is old news', async () => {
     const d = deps();
-    const screen = [CLAUDE_OUT, ...Array.from({ length: 20 }, (_, i) => `line ${i} of Billion's own work`)].join('\n');
+    const screen = [CLAUDE_OUT, ...Array.from({ length: 20 }, (_, i) => `line ${i} of Agent007's own work`)].join('\n');
     expect(await limitTick(billion(screen), d)).toBeNull();
   });
 });
@@ -159,7 +159,7 @@ describe('saveBillionAgent', async () => {
   const { tmpdir } = await import('os');
 
   it('keeps the reason for a switch the server made', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'limit-')), 'billion-agent.json');
+    const file = join(mkdtempSync(join(tmpdir(), 'limit-')), 'agent007-agent.json');
     saveBillionAgent('codex', {}, file, 'Claude Code hit its limit');
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ agent: 'codex', reason: 'Claude Code hit its limit', at: expect.any(String) });
     saveBillionAgent('claude', {}, file);
@@ -195,7 +195,7 @@ describe('persistent account rotation before CLI fallback', () => {
   beforeEach(() => resetLimitWatch());
   const rotation = over => ({ run: vi.fn(async () => ({ ok: true })), prepare: vi.fn(async () => ({ ok: true })), fallback: () => true, ...over });
   it('keeps Codex running when CLI auto-switch is off even with account rotation enabled', async () => {
-    const r = rotation(), d = deps({ rotation: r, env: { BILLION_AUTO_SWITCH: '0' } });
+    const r = rotation(), d = deps({ rotation: r, env: { AGENT007_AUTO_SWITCH: '0' } });
     const s = billion("You've hit your usage limit", { agent: 'codex' });
     expect(await limitTick(s, d)).toBeNull();
     expect(r.prepare).not.toHaveBeenCalled();
@@ -290,14 +290,14 @@ describe('Codex account rotation before the handover to Claude Code', () => {
   it('still tells the owner of a pause after a failed handover', async () => {
     const c = pool({ run: vi.fn(async () => ({ exhausted: true, retryAt: T0 + 60_000 })) });
     const ready = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
-    const d = deps({ codexRotation: c, ready, switchTo: vi.fn(async () => ({ error: 'Billion is already switching', busy: true })) }), s = billion(CODEX_OUT, { agent: 'codex' });
+    const d = deps({ codexRotation: c, ready, switchTo: vi.fn(async () => ({ error: 'Agent007 is already switching', busy: true })) }), s = billion(CODEX_OUT, { agent: 'codex' });
     expect(await limitTick(s, d)).toBeNull();
     expect(await limitTick(s, { ...d, now: T0 + 10_000 })).toBe('paused');
     expect(d.notify).toHaveBeenCalledTimes(1);
   });
   it('retries next tick when the handover only met another switch in flight', async () => {
     const c = pool({ run: vi.fn(async () => ({ exhausted: true, retryAt: T0 + 60_000 })) });
-    const d = deps({ codexRotation: c, switchTo: vi.fn(async () => ({ error: 'Billion is already switching', busy: true })) }), s = billion(CODEX_OUT, { agent: 'codex' });
+    const d = deps({ codexRotation: c, switchTo: vi.fn(async () => ({ error: 'Agent007 is already switching', busy: true })) }), s = billion(CODEX_OUT, { agent: 'codex' });
     expect(await limitTick(s, d)).toBeNull();
     expect(s.rotationRetryAt).toBeUndefined();
   });
@@ -313,7 +313,7 @@ describe('Codex account rotation before the handover to Claude Code', () => {
     expect(order).toEqual(['claude login', 'handover']);
   });
   it('rotates Codex logins with CLI auto-switch off, and passes the wrapped notice for its reset time', async () => {
-    const c = pool(), d = deps({ codexRotation: c, env: { BILLION_AUTO_SWITCH: '0' } });
+    const c = pool(), d = deps({ codexRotation: c, env: { AGENT007_AUTO_SWITCH: '0' } });
     const wrapped = CODEX_OUT.replace('or try again', 'or\ntry again');
     expect(await limitTick(billion(wrapped, { agent: 'codex' }), d)).toBe('rotated');
     expect(c.run.mock.calls[0][0].retry).toContain('try again at Oct 25th, 2026 3:15 PM');
@@ -343,9 +343,9 @@ describe('Codex account rotation before the handover to Claude Code', () => {
   });
 });
 
-describe('a Codex Billion paused with only the Claude pool enabled', () => {
+describe('a Codex Agent007 paused with only the Claude pool enabled', () => {
   beforeEach(() => resetLimitWatch());
-  // Value: protects=a Codex Billion paused at both limits retries the handover to Claude once the switch gap passes, while only the Claude account pool is on;
+  // Value: protects=a Codex Agent007 paused at both limits retries the handover to Claude once the switch gap passes, while only the Claude account pool is on;
   //   fails_when=the pause/retry guards key on the Codex pool alone, so the Claude pool no longer re-arms the paused handover;
   //   why_new=existing Codex-side tests cover the prepare-failure path only, not the paused-by-switch-gap path; seam=none
   it('hands over to Claude after the switch gap instead of staying paused', async () => {

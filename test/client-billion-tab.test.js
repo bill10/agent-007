@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Billion's tab: first, fixed, and replaced in place by a restarted Billion.
+// Agent007's tab: first, fixed, and replaced in place by a restarted Agent007.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
@@ -25,10 +25,10 @@ beforeEach(() => {
 const created = (sessionId, extra = {}) => handleSessionCreated({ type: 'session-created', sessionId, name: sessionId, state: 'IDLE', ...extra });
 const tabIds = () => [...document.querySelectorAll('.terminal-tab[data-session-id]')].map(t => t.dataset.sessionId);
 
-describe('Billion\'s tab', () => {
+describe('Agent007\'s tab', () => {
   it('is hidden until opened, then comes first, cannot be dragged, and offers no rename', async () => {
     await created('w1');
-    await created('b1', { isBillion: true, name: 'Billion' });
+    await created('b1', { isBillion: true, name: 'Agent007' });
     expect(tabIds()).toEqual(['w1']);
     setBillionTabOpen(true);
     updateTabs();
@@ -39,7 +39,7 @@ describe('Billion\'s tab', () => {
     expect(document.querySelector('.terminal-tab[data-session-id="w1"]').draggable).toBe(true);
   });
 
-  it('a restarted Billion replaces the stopped tab and keeps focus where it was', async () => {
+  it('a restarted Agent007 replaces the stopped tab and keeps focus where it was', async () => {
     await created('b1', { isBillion: true });
     expect(activeSessionId).toBe('b1');
     await created('b2', { isBillion: true });
@@ -48,7 +48,7 @@ describe('Billion\'s tab', () => {
     expect(tabIds()).toEqual(['b2']);
   });
 
-  it('takes Billion\'s notice from session-created, and a re-emit without one clears it', async () => {
+  it('takes Agent007\'s notice from session-created, and a re-emit without one clears it', async () => {
     document.body.innerHTML += '<div id="waiting-board"><div id="waiting-list"></div></div>';
     const { showWaiting } = await import('../public/modules/waiting.js');
     showWaiting();
@@ -59,17 +59,17 @@ describe('Billion\'s tab', () => {
     setWaitingActive(false);
   });
 
-  it('a restart does not take over the chat, even with Billion\'s terminal behind it', async () => {
+  it('a restart does not take over the chat, even with Agent007\'s terminal behind it', async () => {
     await created('b1', { isBillion: true });
     expect(activeSessionId).toBe('b1');
-    setWaitingActive(true);   // the chat is up, Billion's terminal remembered behind it
+    setWaitingActive(true);   // the chat is up, Agent007's terminal remembered behind it
     await created('b2', { isBillion: true });
     expect(activeSessionId).toBe(null);
     expect(agents.get('b2').termEl.style.display).not.toBe('block');
     setWaitingActive(false);
   });
 
-  it('a Billion the owner switched or started from this window (focus) does not cover the chat or the board', async () => {
+  it('an Agent007 the owner switched or started from this window (focus) does not cover the chat or the board', async () => {
     await created('b1', { isBillion: true });
     setWaitingActive(true);
     await created('b2', { isBillion: true, focus: true });

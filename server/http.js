@@ -125,7 +125,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   const withView = (result) => { if (result.ok) broadcast?.(roundView()); return result; };
   app.use(noteProxy);
   app.use(express_static(staticDir));
-  // Talk to Billion's voice detector, served from this app, never a CDN: the
+  // Talk to Agent007's voice detector, served from this app, never a CDN: the
   // Silero VAD bundle, its worklet and model, and the onnxruntime-web build it runs on.
   for (const [route, file, names] of VENDOR) {
     let dir;
@@ -163,10 +163,10 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
         sendMessage: ({ to, text, replaces }) => sendMessage({ from: req.agentSession, to, text, replaces, sessions }),
         withdrawMessage: (id) => withdrawMessage({ from: req.agentSession, id, sessions }),
         finishJob: (fields) => finishJobForAgent({ ...fields, session: req.agentSession }, broadcast),
-        // Billion's own tools: toolsFor() lists them only for its session, and
+        // Agent007's own tools: toolsFor() lists them only for its session, and
         // each checks again here.
         addRepo: async (path, { create = false } = {}) => {
-          if (!req.agentSession.isBillion) return { error: 'Only Billion can add repositories.' };
+          if (!req.agentSession.isBillion) return { error: 'Only Agent007 can add repositories.' };
           const where = expandHome(String(path || ''));
           if (create) {
             const made = await createLocalRepo(where);
@@ -178,43 +178,43 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
         closeJob: (fields) => closeJobForAgent({ ...fields, session: req.agentSession }, broadcast, { killSession }),
         mergeJob: ({ id }) => (req.agentSession.isBillion
           ? mergeLocalJob({ id, session: req.agentSession }, broadcast, { killSession })
-          : { error: 'Only Billion merges cards.' }),
+          : { error: 'Only Agent007 merges cards.' }),
         answerPermission: ({ id, decision, reason }) => (req.agentSession.isBillion
           ? answerApproval(id, decision, reason)
-          : { error: 'Only Billion answers permission requests.' }),
+          : { error: 'Only Agent007 answers permission requests.' }),
         readApproval: (id) => (req.agentSession.isBillion
           ? readApproval(id)
-          : { error: 'Only Billion can read approval requests.' }),
+          : { error: 'Only Agent007 can read approval requests.' }),
         notifyOwner: async (text, { choices, recommended, urgency, project, type, telegram, rank } = {}) => (req.agentSession.isBillion
           ? { ...await notifyOwner(text, { choices, recommended, urgency, project, type, telegram, rank, broadcast }), nextRound: comingRound() }
-          : { error: 'Only Billion can notify the owner.' }),
+          : { error: 'Only Agent007 can notify the owner.' }),
         listRoundQueue: () => (req.agentSession.isBillion
           ? { ...roundQueue(), nextRound: comingRound() }
-          : { error: 'Only Billion has a briefing queue.' }),
+          : { error: 'Only Agent007 has a briefing queue.' }),
         dropQueued: (ref) => (req.agentSession.isBillion
           ? withView(dropQueued(ref))
-          : { error: 'Only Billion has a briefing queue.' }),
+          : { error: 'Only Agent007 has a briefing queue.' }),
         setRoundBrief: (text, which) => {
-          if (!req.agentSession.isBillion) return { error: 'Only Billion writes the brief.' };
+          if (!req.agentSession.isBillion) return { error: 'Only Agent007 writes the brief.' };
           const result = setRoundBrief(text, which);
           if (result.ok && which === 'current') broadcast(roundView());
           return result;
         },
         setStatus: (text) => {
-          if (!req.agentSession.isBillion) return { error: 'Only Billion has a status line.' };
+          if (!req.agentSession.isBillion) return { error: 'Only Agent007 has a status line.' };
           const result = setBillionStatus(text);
           if (result.ok) publishStatus(broadcast);
           return result;
         },
         tellOwner: (text, replyTo) => (req.agentSession.isBillion
           ? tellOwner(text, { broadcast, replyTo })
-          : { error: 'Only Billion can message the owner.' }),
+          : { error: 'Only Agent007 can message the owner.' }),
         resolveQuestion: (ref, answer) => (req.agentSession.isBillion
           ? resolveQuestion(ref, answer, { broadcast })
-          : { error: 'Only Billion can resolve the owner\'s questions.' }),
+          : { error: 'Only Agent007 can resolve the owner\'s questions.' }),
         reopenQuestion: (ref) => (req.agentSession.isBillion
           ? reopenQuestion(ref, { broadcast })
-          : { error: 'Only Billion can reopen the owner\'s questions.' }),
+          : { error: 'Only Agent007 can reopen the owner\'s questions.' }),
         // Never logged: a screen can hold a secret that scrolled by.
         readAgentScreen: ({ name, lines }) => readAgentScreen({
           from: req.agentSession, name, lines, sessions,
@@ -225,13 +225,13 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
           : { error: 'Re-spawning is not available.' }),
         mergeCheck: (pr) => (req.agentSession.isBillion
           ? mergeCheck(pr)
-          : { error: 'Only Billion checks merges.' }),
+          : { error: 'Only Agent007 checks merges.' }),
         setNextWake: (minutes) => (req.agentSession.isBillion
           ? setNextWake(req.agentSession, minutes)
-          : { error: 'Only Billion has an operating loop.' }),
+          : { error: 'Only Agent007 has an operating loop.' }),
         billionReady: () => {
           const session = req.agentSession;
-          if (!session.isBillion) return { error: 'Only Billion has an inbox to open.' };
+          if (!session.isBillion) return { error: 'Only Agent007 has an inbox to open.' };
           session.messagesHeld = false;
           setBillionNotice(session, null, broadcast);
           flushMessages(session);
@@ -248,7 +248,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   });
 
   // A worker's PermissionRequest hook (server/permission-hook.js), with that
-  // worker's own agent token. Answers with the hook's output: Billion's
+  // worker's own agent token. Answers with the hook's output: Agent007's
   // decision, or {} for none — which is also what anything unexpected gets,
   // so the dialog falls back to a person.
   app.post('/hook/permission', checkOrigin, express.json({ limit: '256kb' }), resolveIdentity, requireAgent, async (req, res) => {
@@ -266,7 +266,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   // that worker's own agent token: Claude Code's word that it waits on a
   // question, or that its turn ended (server/asks.js). The token names the
   // session, so a worker only ever reports on itself and its own card.
-  // Billion's own come through /billion-hook.
+  // Agent007's own come through /billion-hook.
   app.post('/hook/notice', checkOrigin, express.json({ limit: '16kb' }), resolveIdentity, requireAgent, (req, res) => {
     try {
       const worker = req.agentSession;
@@ -281,8 +281,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     }
   });
 
-  // Billion's Claude Code hooks (server/billion-hook.js), with the hooks' own
-  // token: it reports Billion's turns here and reaches nothing else, and no
+  // Agent007's Claude Code hooks (server/billion-hook.js), with the hooks' own
+  // token: it reports Agent007's turns here and reaches nothing else, and no
   // agent token reaches this route. A wrong one is a 401, which the hook
   // takes as final (nothing to spool).
   app.post('/billion-hook', checkOrigin, express.json({ limit: '1mb' }), async (req, res) => {
@@ -292,7 +292,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       publishStatus(broadcast);
       res.json({ ok: true, ...result });
     } catch (err) {
-      console.error('Billion: a hook could not be taken in:', err);
+      console.error('Agent007: a hook could not be taken in:', err);
       res.json({ ok: false });
     }
   });
@@ -333,7 +333,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   });
 
   // The card's poster, and only it, may read the card's state here, close it,
-  // and type into its worker — a headless poller with no Billion to ask
+  // and type into its worker — a headless poller with no Agent007 to ask
   // (README, "Job board HTTP API"). Anyone else gets 403, an unknown id 404.
   const posterCard = (req, res) => {
     const job = allJobs().find(j => j.id === req.params.id);
@@ -461,12 +461,12 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     }, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'Attachment missing on disk' }); });
   });
 
-  // A file the owner attached in the Billion tab, for the thumbnail and the
+  // A file the owner attached in the Agent007 tab, for the thumbnail and the
   // link in their bubble. The chat is the owner's alone (ws.js mayAnswerOwner):
   // with user accounts on nobody has it, so nobody gets its files either.
   // Served like a card's attachment, for the same reasons.
   app.get('/api/chat/:id/files/:name', (req, res) => {
-    if (authEnabled()) return res.status(403).json({ error: 'The Billion chat is the owner\'s alone' });
+    if (authEnabled()) return res.status(403).json({ error: 'The Agent007 chat is the owner\'s alone' });
     const path = chatFilePath(req.params.id, req.params.name);
     if (!path) return res.status(404).json({ error: 'No such file' });
     res.sendFile(path, {
@@ -479,12 +479,12 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     }, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on disk' }); });
   });
 
-  // "Talk to Billion" (server/talk.js). The chat is the owner's alone, as
+  // "Talk to Agent007" (server/talk.js). The chat is the owner's alone, as
   // above. The X-Agent007-Talk header is one no form or <audio> can send, and
   // a page on another origin cannot add it without a CORS preflight this
   // server never answers, so only the tab's own fetch reaches these.
   const talkGate = (req, res, next) => {
-    if (authEnabled()) return res.status(403).json({ error: 'The Billion chat is the owner\'s alone' });
+    if (authEnabled()) return res.status(403).json({ error: 'The Agent007 chat is the owner\'s alone' });
     if (req.get('X-Agent007-Talk') !== '1') return res.status(403).json({ error: 'Forbidden' });
     return next();
   };
@@ -494,7 +494,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     if (setup.tts) tts().warm();
     res.json(setup);
   });
-  // One recorded utterance (WAV), transcribed here and sent to Billion once.
+  // One recorded utterance (WAV), transcribed here and sent to Agent007 once.
   app.post('/api/talk/utterance', talkGate, express.raw({ type: 'audio/wav', limit: MAX_UTTERANCE_BYTES }), async (req, res) => {
     const result = await voiceUtterance(Buffer.isBuffer(req.body) ? req.body : null, {
       utterance: req.get('X-Utterance-Id'), echoOf: req.get('X-Echo-Of') || undefined, broadcast,
@@ -513,7 +513,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   app.post('/api/talk/text', talkGate, async (req, res) => {
     const { utterance, text, echoOf, continues } = req.body || {};
     const result = await voiceSays(text, { utterance, echoOf, continues, broadcast })
-      .catch(err => ({ error: `Could not send that to Billion: ${err.message}` }));
+      .catch(err => ({ error: `Could not send that to Agent007: ${err.message}` }));
     res.status(result.error ? 400 : 200).json(result);
   });
   // One spoken piece of a voice reply (a WAV made by Kokoro here).

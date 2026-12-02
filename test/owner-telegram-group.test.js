@@ -22,7 +22,7 @@ let fetchMock;
 let clock = 3e12;
 const now = () => (clock += 10 * NOTIFY_WINDOW_MS);
 const billion = () => ({
-  id: 'group-billion', name: 'Billion', isBillion: true, command: 'claude',
+  id: 'group-billion', name: 'Agent007', isBillion: true, command: 'claude',
   state: 'WAITING', exited: false, ownerId: null, stateChangedAt: Date.now() - 5000,
   recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
 });
@@ -150,7 +150,7 @@ describe('connecting a chat from the browser', () => {
     expect(telegramSettings(NOCHAT).chatId).toBe('777');
     expect(broadcast.mock.calls.at(-1)[0]).toMatchObject({ type: 'telegram-state', connected: true, connectedTo: 'Alice Liddell', offers: [] });
     expect(sent().at(-1)).toEqual({ method: 'sendMessage', body: { chat_id: '777', text: 'Connected to Agent 007.' } });
-    // No restart: the next message from that chat reaches Billion.
+    // No restart: the next message from that chat reaches Agent007.
     const b = billion();
     sessions.set(b.id, b);
     expect(await handleUpdate(text({ id: 777, type: 'private' }, ALICE, 'now?'), { env: NOCHAT })).toBe('delivered');

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Billion's chat replies as markdown (public/modules/markdown.js): what it
+// Agent007's chat replies as markdown (public/modules/markdown.js): what it
 // renders, and that nothing in a message ever becomes HTML of its own.
 import { describe, it, expect } from 'vitest';
 import { renderMarkdown, inline, safeHref } from '../public/modules/markdown.js';

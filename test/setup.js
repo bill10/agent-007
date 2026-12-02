@@ -12,9 +12,11 @@ import { tmpdir } from 'os';
 for (const [, key] of readFileSync(join(import.meta.dirname, '../.env.example'), 'utf8').matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)) {
   delete process.env[key];
 }
+// And their names before the rename to Agent007, still read (server/rename-agent007.js).
+for (const key of ['BILLION', 'BILLION_DIR', 'BILLION_AGENT', 'BILLION_AUTO_SWITCH']) delete process.env[key];
 
 // Skill families scan the real ~/.claude/skills at every Claude spawn and
-// tell Billion about unfiled ones; test/skill-families.test.js turns them on
+// tell Agent007 about unfiled ones; test/skill-families.test.js turns them on
 // with fixture folders of its own.
 process.env.SKILL_FAMILIES = '0';
 

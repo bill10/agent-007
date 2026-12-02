@@ -21,7 +21,7 @@ How it works: a job board. Each card gets its own git worktree and a Claude Code
 
 **3/5**
 
-One manager agent, Billion, runs the board. Give it a goal: it posts the cards, reads the diffs, waits for CI and merges.
+One manager agent, Agent007, runs the board. Give it a goal: it posts the cards, reads the diffs, waits for CI and merges.
 
 It asks me only about money, access, deploys, security or anything irreversible, in a briefing twice a day.
 

@@ -557,7 +557,7 @@ describe('what the reviews asked for', () => {
     expect((await setup(newDir, deps)).ok).toBe(true);
   });
 
-  it('checkSwitch is the preflight the server runs before stopping Billion, disarming on failure', async () => {
+  it('checkSwitch is the preflight the server runs before stopping Agent007, disarming on failure', async () => {
     await setup(newDir, deps);
     setArmed(true, { dir });
     expect(await checkSwitch(newDir, deps)).toEqual({ ok: true, newEmail: NEW, oldEmail: OLD });
@@ -640,7 +640,7 @@ describe('what the reviews asked for', () => {
     order.length = 0;
     await expect(withBillionStopped(() => { order.push('fn'); throw new Error('x'); }, { live: () => ({ id: 'b1' }), stop, start, announce })).rejects.toThrow('x');
     expect(order).toEqual(['stop', 'fn', 'start:mail']);
-    // No Billion: nothing stopped, nothing started.
+    // No Agent007: nothing stopped, nothing started.
     stop.mockClear(); start.mockClear();
     expect(await withBillionStopped(async () => 1, { live: () => null, stop, start, announce })).toBe(1);
     expect(stop).not.toHaveBeenCalled();
@@ -739,7 +739,7 @@ describe('what the reviews asked for', () => {
   });
 });
 
-// The armed trigger, through the same tick that switches Billion to Codex.
+// The armed trigger, through the same tick that switches Agent007 to Codex.
 describe('the armed switch at a usage limit', () => {
   const T0 = 1_000_000_000;
   const OUT = "You're out of usage credits. Run /usage-credits to keep using Fable 5.1 or /model to switch models.";
@@ -765,12 +765,12 @@ describe('the armed switch at a usage limit', () => {
     expect(switchTo).not.toHaveBeenCalled();
     expect(loadState(dir).status).toBe('migrated');
     expect(isArmed(dir)).toBe(false);
-    // The notice still on screen (say Billion did not restart yet): the ordinary switch now, not a second migration.
+    // The notice still on screen (say Agent007 did not restart yet): the ordinary switch now, not a second migration.
     expect(await tick(billion(), { migration: m, switchTo })).toBe('switched');
     expect(m.run).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for Billion to go quiet, and only a Claude Billion arms it', async () => {
+  it('waits for Agent007 to go quiet, and only a Claude Agent007 arms it', async () => {
     await setup(newDir, deps);
     setArmed(true, { dir });
     const m = migration();
@@ -782,13 +782,13 @@ describe('the armed switch at a usage limit', () => {
     expect(isArmed(dir)).toBe(true);
   });
 
-  it('runs even with BILLION_AUTO_SWITCH=0, which keeps the Codex switch off', async () => {
+  it('runs even with AGENT007_AUTO_SWITCH=0, which keeps the Codex switch off', async () => {
     await setup(newDir, deps);
     setArmed(true, { dir });
     const m = migration();
     const switchTo = vi.fn(async () => ({ session: {} }));
-    expect(await tick(billion(), { migration: m, switchTo, env: { BILLION_AUTO_SWITCH: '0' } })).toBe('migrated');
-    expect(await tick(billion(), { migration: m, switchTo, env: { BILLION_AUTO_SWITCH: '0' } })).toBeNull();
+    expect(await tick(billion(), { migration: m, switchTo, env: { AGENT007_AUTO_SWITCH: '0' } })).toBe('migrated');
+    expect(await tick(billion(), { migration: m, switchTo, env: { AGENT007_AUTO_SWITCH: '0' } })).toBeNull();
     expect(switchTo).not.toHaveBeenCalled();
   });
 
@@ -806,14 +806,14 @@ describe('the armed switch at a usage limit', () => {
     expect(m.run).toHaveBeenCalledTimes(1);
   });
 
-  it('a warning still needs BILLION_AUTO_SWITCH: armed alone never nudges, and never migrates', async () => {
+  it('a warning still needs AGENT007_AUTO_SWITCH: armed alone never nudges, and never migrates', async () => {
     const WARN = "You've used 92% of your weekly limit · resets 10am (America/Los_Angeles)";
     await setup(newDir, deps);
     setArmed(true, { dir });
     const m = migration();
     const send = vi.fn();
     // Auto-switch off: the armed gate lets the tick in, the warning branch sends it back out.
-    expect(await tick(billion(WARN), { migration: m, send, env: { BILLION_AUTO_SWITCH: '0' } })).toBeNull();
+    expect(await tick(billion(WARN), { migration: m, send, env: { AGENT007_AUTO_SWITCH: '0' } })).toBeNull();
     expect(send).not.toHaveBeenCalled();
     // Auto-switch on: the nudge as before, and no migration for a mere warning.
     expect(await tick(billion(WARN), { migration: m, send })).toBe('warned');
@@ -822,7 +822,7 @@ describe('the armed switch at a usage limit', () => {
     expect(isArmed(dir)).toBe(true);
   });
 
-  it('stays out of a paused Billion, and a Codex Billion with auto-switch off is left alone even when armed', async () => {
+  it('stays out of a paused Agent007, and a Codex Agent007 with auto-switch off is left alone even when armed', async () => {
     await setup(newDir, deps);
     setArmed(true, { dir });
     const m = migration();
@@ -830,10 +830,10 @@ describe('the armed switch at a usage limit', () => {
     resetLimitWatch({ pausedFor: s.id });
     expect(await tick(s, { migration: m })).toBeNull();
     resetLimitWatch();
-    expect(await tick(billion("■ You've hit your usage limit. Try again at 4:05 PM.", { agent: 'codex' }), { migration: m, env: { BILLION_AUTO_SWITCH: '0' } })).toBeNull();
+    expect(await tick(billion("■ You've hit your usage limit. Try again at 4:05 PM.", { agent: 'codex' }), { migration: m, env: { AGENT007_AUTO_SWITCH: '0' } })).toBeNull();
     expect(m.run).not.toHaveBeenCalled();
-    // migration given without armed() (or an exited Billion) is as good as none.
-    expect(await tick(billion(), { migration: {}, env: { BILLION_AUTO_SWITCH: '0' } })).toBeNull();
+    // migration given without armed() (or an exited Agent007) is as good as none.
+    expect(await tick(billion(), { migration: {}, env: { AGENT007_AUTO_SWITCH: '0' } })).toBeNull();
     expect(await tick(billion(OUT, { exited: true }), { migration: m })).toBeNull();
     expect(isArmed(dir)).toBe(true);
   });
@@ -854,7 +854,7 @@ describe('the armed switch at a usage limit', () => {
     const switchTo = vi.fn(async () => ({ session: {} }));
     expect(await tick(billion(), { migration: m, switchTo })).toBe('switched');
     expect(m.run).not.toHaveBeenCalled();
-    expect(await tick(billion(), { switchTo, env: { BILLION_AUTO_SWITCH: '0' } })).toBeNull();
+    expect(await tick(billion(), { switchTo, env: { AGENT007_AUTO_SWITCH: '0' } })).toBeNull();
     expect(keychain.get(DEFAULT_SERVICE).secret).toBe(OLD_TOKEN);
   });
 });

@@ -1,4 +1,4 @@
-// read_agent_screen: Billion reads the tail of a worker's terminal — only a
+// read_agent_screen: Agent007 reads the tail of a worker's terminal — only a
 // worker on one of its own cards, ANSI stripped, capped, quoted as untrusted.
 
 import { describe, it, expect } from 'vitest';
@@ -36,7 +36,7 @@ describe('screenTail', () => {
   });
 });
 
-describe('who Billion may read', () => {
+describe('who Agent007 may read', () => {
   it('reads a worker on its own card, with its status', () => {
     const b = billion();
     const w = agent('Cobra', { jobId: 'card-billion', state: 'MESSAGE' }, ['Do you trust this folder?\r\n']);
@@ -53,16 +53,16 @@ describe('who Billion may read', () => {
     expect(readAgentScreen({ from: b, name: 'Asp', sessions, isBillionCard }).error).toMatch(/on a card you posted/);
   });
 
-  it('refuses every agent but Billion', () => {
+  it('refuses every agent but Agent007', () => {
     const worker = agent('Cobra', { jobId: 'card-billion' });
     const peer = agent('Asp', { jobId: 'card-billion' }, ['x\n']);
     expect(readAgentScreen({ from: worker, name: 'Asp', sessions: mapOf(worker, peer), isBillionCard }).error)
-      .toMatch(/Only Billion/);
+      .toMatch(/Only Agent007/);
     expect(toolsFor(worker).map(t => t.name)).not.toContain('read_agent_screen');
     expect(toolsFor(billion()).map(t => t.name)).toContain('read_agent_screen');
   });
 
-  it('reads an exited worker, so Billion can see why it died', () => {
+  it('reads an exited worker, so Agent007 can see why it died', () => {
     const b = billion();
     const w = agent('Cobra', { jobId: 'card-billion', exited: true, state: 'DISCONNECTED' }, ['Error: ENOSPC\n']);
     expect(readAgentScreen({ from: b, name: 'Cobra', sessions: mapOf(b, w), isBillionCard }))

@@ -1,14 +1,14 @@
 // Claude Code's own word that an agent waits on a question: its Notification
-// hook (docs/BILLION.md, "Questions from Claude Code's Notification hook").
-// Billion's comes through its turn hooks (server/billion-hook.js), a board
+// hook (docs/AGENT007.md, "Questions from Claude Code's Notification hook").
+// Agent007's comes through its turn hooks (server/billion-hook.js), a board
 // worker's through server/notice-hook.js. The screen patterns (lib/helpers.js
 // MESSAGE_PATTERNS) still read every dialog they know; this is what holds when
-// they miss one, a new Claude Code wording, so the card and Billion's status
+// they miss one, a new Claude Code wording, so the card and Agent007's status
 // line say it is waiting even then. It is answered in the agent's terminal.
 //
 // Claude Code says when a question shows and never when it goes, so a wait
 // ends on what shows it is over:
-//   - a turn event: Stop, and for Billion UserPromptSubmit and PostToolUse;
+//   - a turn event: Stop, and for Agent007 UserPromptSubmit and PostToolUse;
 //   - a later notice that it is at its prompt (idle_prompt) or that the
 //     question is done (elicitation_complete, elicitation_response);
 //   - the screen showing it working again ("esc to interrupt") after a look

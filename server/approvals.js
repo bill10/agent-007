@@ -1,10 +1,10 @@
-// Billion answers workers' permission dialogs (docs/BILLION.md, part 4).
+// Agent007 answers workers' permission dialogs (docs/AGENT007.md, part 4).
 //
-// A worker on one of Billion's cards runs server/permission-hook.js whenever
+// A worker on one of Agent007's cards runs server/permission-hook.js whenever
 // it is about to ask for permission. The hook posts the request here; this
-// types it into Billion's terminal and waits for answer_permission. Billion
+// types it into Agent007's terminal and waits for answer_permission. Agent007
 // answers allow or deny — or leaves it to the owner, and so does silence: after
-// APPROVAL_WAIT_MS, or when Billion is not running or not ready, the answer is
+// APPROVAL_WAIT_MS, or when Agent007 is not running or not ready, the answer is
 // "no decision", and the worker shows its dialog to a person as it always did.
 
 import { randomBytes } from 'crypto';
@@ -17,19 +17,19 @@ const INPUT_CHARS = 2000;
 
 const pending = new Map();   // id -> { resolve, timer, worker, tool, input, cut, jobTitle, askedAt, deadline }
 
-// One line per request, so how long workers wait on Billion is on record: the
+// One line per request, so how long workers wait on Agent007 is on record: the
 // design keeps a separate answerer (claude -p with the charter) in reserve for
 // when these waits get long, and this is what would show it.
 function logWait(entry, outcome) {
   const secs = ((Date.now() - entry.askedAt) / 1000).toFixed(1);
-  console.log(`Billion approval: ${entry.worker.name} ${entry.tool} -> ${outcome} after ${secs}s`);
+  console.log(`Agent007 approval: ${entry.worker.name} ${entry.tool} -> ${outcome} after ${secs}s`);
 }
 
 const NO_DECISION = {};
 const decision = (behavior, message) => ({
   hookSpecificOutput: {
     hookEventName: 'PermissionRequest',
-    decision: behavior === 'deny' ? { behavior, message: message || 'Billion declined this.' } : { behavior },
+    decision: behavior === 'deny' ? { behavior, message: message || 'Agent007 declined this.' } : { behavior },
   },
 });
 
@@ -37,7 +37,7 @@ const decision = (behavior, message) => ({
 // is not a request any CLI made, and gets no decision.
 const TOOL_NAME = /^[\w.:-]{1,128}$/;
 // Dialogs that are the owner's by nature: a question put to a person, a plan
-// for them to approve. Billion never answers these.
+// for them to approve. Agent007 never answers these.
 const OWNER_ONLY_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 // A CLI waits on one dialog at a time; more than this from one worker is not
 // a CLI asking, and must not crowd out everyone else's requests.
@@ -56,9 +56,9 @@ const escapeChar = (c) => {
 };
 const showHidden = (text) => text.replace(HIDDEN, escapeChar);
 
-// The input as Billion sees it. Long input shows its beginning and its end —
+// The input as Agent007 sees it. Long input shows its beginning and its end —
 // where a padded command hides what it really does — and is marked cut, so an
-// allow cannot cover what Billion never saw (answerApproval).
+// allow cannot cover what Agent007 never saw (answerApproval).
 const INPUT_TAIL_CHARS = 500;
 function fullInput(request) {
   let text = '';
@@ -75,7 +75,7 @@ export function approvalInput(request, text = fullInput(request)) {
   };
 }
 
-// What Billion reads. The tool input is the worker's own words (a command, a
+// What Agent007 reads. The tool input is the worker's own words (a command, a
 // file's content), so it goes in quoted; every header field is flattened to
 // one line, so none of it can pose as a line of its own.
 export function formatApproval(id, worker, request, jobTitle) {
@@ -98,7 +98,7 @@ export function formatApproval(id, worker, request, jobTitle) {
  */
 export function requestApproval(worker, request, { jobTitle = null, waitMs = APPROVAL_WAIT_MS } = {}) {
   const billion = liveBillion();
-  // Not Billion's to answer: no Billion, one still introducing itself, or a
+  // Not Agent007's to answer: no Agent007, one still introducing itself, or a
   // request that is not from a worker at all.
   if (!billion || billion.messagesHeld || !worker || worker.isBillion || !worker.approvalsToBillion
     || !TOOL_NAME.test(String(request?.tool_name ?? '')) || OWNER_ONLY_TOOLS.has(request.tool_name)
@@ -116,7 +116,7 @@ export function requestApproval(worker, request, { jobTitle = null, waitMs = APP
     };
     entry.timer = setTimeout(() => {
       pending.delete(id);
-      // Still in Billion's queue if it never came to rest: answering it later
+      // Still in Agent007's queue if it never came to rest: answering it later
       // would only earn "ran out of time", so it goes.
       unqueueText(billion.id, text);
       logWait(entry, 'no answer, to the owner');
@@ -150,9 +150,9 @@ export function readApproval(id) {
   };
 }
 
-// Whether Billion holds a permission request from this worker. Claude Code's
+// Whether Agent007 holds a permission request from this worker. Claude Code's
 // permission_prompt notice for the same dialog (server/asks.js) then says
-// nothing new: the card shows that ask once, as Billion's to answer.
+// nothing new: the card shows that ask once, as Agent007's to answer.
 export function approvalPendingFor(worker) {
   return [...pending.values()].some(e => e.worker === worker);
 }
@@ -164,22 +164,22 @@ export function answerApproval(id, choice, reason) {
   if (!['allow', 'deny', 'owner'].includes(choice)) return { error: 'decision must be "allow", "deny" or "owner".' };
   clearTimeout(entry.timer);
   pending.delete(id);
-  // Billion saw only part of it: a deny stands, an allow goes to the owner.
+  // Agent007 saw only part of it: a deny stands, an allow goes to the owner.
   const given = choice === 'allow' && entry.cut ? 'owner' : choice;
   logWait(entry, given);
-  // Billion answered the dialog Claude Code's notice was about: the last one
+  // Agent007 answered the dialog Claude Code's notice was about: the last one
   // it held from this worker.
   if (given !== 'owner' && entry.worker.asks?.current?.type === 'permission_prompt' && !approvalPendingFor(entry.worker)) entry.worker.asks.clear();
   entry.resolve(given === 'owner' ? NO_DECISION : decision(given, typeof reason === 'string' ? reason.trim() : ''));
   return { worker: entry.worker.name, choice: given, cut: given !== choice };
 }
 
-// Billion is gone: nobody is left to answer, so every waiting worker gets its
+// Agent007 is gone: nobody is left to answer, so every waiting worker gets its
 // dialog now rather than at the end of the wait.
 export function dropApprovals() {
   for (const entry of pending.values()) {
     clearTimeout(entry.timer);
-    logWait(entry, 'Billion stopped, to the owner');
+    logWait(entry, 'Agent007 stopped, to the owner');
     entry.resolve(NO_DECISION);
   }
   pending.clear();

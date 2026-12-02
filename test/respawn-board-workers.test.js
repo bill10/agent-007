@@ -1,6 +1,6 @@
-// Billion's workers come back after a restart: the startup pass re-spawns each
-// orphan the restart made on one of Billion's In-progress cards, within the
-// cap, and respawn_agent lets Billion bring back one by name.
+// Agent007's workers come back after a restart: the startup pass re-spawns each
+// orphan the restart made on one of Agent007's In-progress cards, within the
+// cap, and respawn_agent lets Agent007 bring back one by name.
 
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync } from 'fs';
@@ -82,14 +82,14 @@ const live = () => [...sessions.values()].filter(s => !s.exited).map(s => s.name
 const billion = { id: 'billion', name: BILLION_NAME, isBillion: true, ownerId: null };
 
 describe.skipIf(!posix)('startup re-spawn', () => {
-  it('brings back only the restart orphans on Billion\'s In-progress cards, as their board workers', async () => {
+  it('brings back only the restart orphans on Agent007\'s In-progress cards, as their board workers', async () => {
     const mine = card();
     const back = orphan({ card: mine });
     const inReview = orphan({ card: card({ state: 'review' }) });
     const hand = orphan();
     const owners = orphan({ card: card({ billion: false }) });
     const closed = orphan({ card: card(), reason: 'unpushed' });
-    // Started by hand on a Billion card's branch: on the card's branch, but never its worker.
+    // Started by hand on an Agent007 card's branch: on the card's branch, but never its worker.
     const onBranch = orphan({ card: card(), jobId: null, origin: 'user' });
 
     expect(await respawnBoardWorkers({ paceMs: 0 })).toEqual([back.name]);
@@ -121,11 +121,11 @@ describe.skipIf(!posix)('startup re-spawn', () => {
 });
 
 describe.skipIf(!posix)('respawn_agent', () => {
-  it('is Billion\'s tool only', async () => {
+  it('is Agent007\'s tool only', async () => {
     expect(toolsFor(billion).map(t => t.name)).toContain('respawn_agent');
     expect(toolsFor({ id: 'w', name: 'Cobra' }).map(t => t.name)).not.toContain('respawn_agent');
     const o = orphan({ card: card() });
-    expect((await respawnAgent({ id: 'w', name: 'Cobra' }, o.name)).error).toMatch(/Only Billion/);
+    expect((await respawnAgent({ id: 'w', name: 'Cobra' }, o.name)).error).toMatch(/Only Agent007/);
   });
 
   it('refuses a missing orphan, a hand-started agent, someone else\'s card and a vanished worktree', async () => {
@@ -142,7 +142,7 @@ describe.skipIf(!posix)('respawn_agent', () => {
     expect(live()).toEqual([]);
   });
 
-  it('re-spawns one of Billion\'s orphans within the cap', async () => {
+  it('re-spawns one of Agent007\'s orphans within the cap', async () => {
     boardSettings().maxPerRepo = 1;
     const a = orphan({ card: card() });
     const b = orphan({ card: card({ state: 'review' }) });

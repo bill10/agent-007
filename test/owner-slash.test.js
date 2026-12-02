@@ -1,6 +1,6 @@
 // Slash commands from the owner (server/owner.js, runCommand): "/model opus"
-// in the Billion tab or the owner's private Telegram chat is typed bare into
-// Billion's terminal, at its prompt only, with no reply awaited; "//" sends a
+// in the Agent007 tab or the owner's private Telegram chat is typed bare into
+// Agent007's terminal, at its prompt only, with no reply awaited; "//" sends a
 // literal "/" message; the settled screen comes back into the thread.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, result: { message_id: 7 } }) })));
   rmSync(join(CONFIG_DIR, 'chat.json'), { force: true });
   b = {
-    id: 'slash-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
+    id: 'slash-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -61,7 +61,7 @@ describe('routing what the owner types', () => {
 });
 
 describe('running it', () => {
-  it('waits for Billion to rest at its prompt', async () => {
+  it('waits for Agent007 to rest at its prompt', async () => {
     b.state = 'WORKING';
     await ownerSays('/model opus');
     await vi.advanceTimersByTimeAsync(200);
@@ -81,7 +81,7 @@ describe('running it', () => {
     b.stateChangedAt = Date.now();
     expect(flushMessages(b)).toBe(false);
     await vi.advanceTimersByTimeAsync(COMMAND_SETTLE_MS);
-    expect(chatMessages().at(-1)).toMatchObject({ from: 'billion', screen: true, text: 'Select model\n❯ 1. Default (Opus)\n2. Sonnet' });
+    expect(chatMessages().at(-1)).toMatchObject({ from: 'agent007', screen: true, text: 'Select model\n❯ 1. Default (Opus)\n2. Sonnet' });
     expect(b.pty.write).toHaveBeenLastCalledWith('\x1b');
     expect(pendingOwnerMessages()).toEqual([]);
     b.stateChangedAt = Date.now() + 1;
@@ -94,7 +94,7 @@ describe('running it', () => {
     b.lastOutputAt = Date.now() + COMMAND_SETTLE_MS;
     await vi.advanceTimersByTimeAsync(COMMAND_SETTLE_MS);
     expect(b.pty.write).not.toHaveBeenCalledWith('\x1b');
-    expect(chatMessages().at(-1)).toMatchObject({ screen: true, text: 'Running in Billion\'s terminal.' });
+    expect(chatMessages().at(-1)).toMatchObject({ screen: true, text: 'Running in Agent007\'s terminal.' });
   });
 });
 

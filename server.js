@@ -39,6 +39,7 @@ import { sweepMcpConfigs, startCodexHookLookup, boardBaseUrl } from './server/ag
 import { withDefaultPermission, envPermissionMode, PERMISSION_MODES, ENV_PERMISSION_MODE, sessionAgentFromCommand, deriveJobStatus, isCodexSessionId } from './lib/jobs.js';
 import { BILLION_NAME, billionEnabled, billionRuns, billionDir, ensureBillionRepo, refreshCharter, suggestProjectsDir, billionCommand, noAgentCommand, changedBoardTools, saveBoardTools, charterChanges, writeAgentsMd, billionAgent, saveBillionAgent, billionAgentWarning, noAgentNotice, notLoggedInNotice, setBillionNotice, switchBillion as switchBillionSteps, liveBillion, withBillionStopped } from './server/billion.js';
 import { writeHandover } from './server/billion-handover.js';
+import { migrateRename, takeRenameHandover, deprecatedEnvNotices, OLD_NAME } from './server/rename-agent007.js';
 import { wakeTick, billionBusy, WAKE_TICK_MS } from './server/billion-wake.js';
 import { limitTick, cliReady, matchLimit, SETTLE_MS } from './server/billion-limit.js';
 import { migrate as migrateAccount, rollback as rollbackAccount, retire as retireAccount, setup as setupAccount, setArmed as armAccount, isArmed as accountArmed, publicState as accountState, canMigrate, checkSwitch, recheck as recheckAccount, BUSY_ERROR } from './server/account-migration.js';
@@ -241,13 +242,13 @@ async function killSession(sessionId, { discardChanges = false, force = false, l
   }
 }
 
-// Billion (server/billion.js): started at boot, and again only when someone
+// Agent007 (server/billion.js): started at boot, and again only when someone
 // asks — an agent that crashes in a loop is worse than one that stays stopped.
 // Returns the running one if there is one. On whichever CLI billionAgent()
 // says; `handover` starts it fresh after a switch, with `carried` the mail the
 // last one had waiting.
 // Async only for the model lists its prompt names (the first discovery is
-// waited for, at most 15 s) and, alongside, whether a Codex Billion takes its
+// waited for, at most 15 s) and, alongside, whether a Codex Agent007 takes its
 // hooks (server/billion-codex-hooks.js). Everything after that wait is
 // synchronous, so two starts at once still find each other's session.
 async function startBillion({ handover = false, carried = null } = {}) {
@@ -258,7 +259,7 @@ async function startBillion({ handover = false, carried = null } = {}) {
   const [modelsIn, codexFound] = await Promise.all([modelsReady(), codexHooks]);
   for (const [id, s] of sessions) {
     if (!s.isBillion) continue;
-    if (s.rotationResume) return { error: `Retry the paused ${CLI_LABEL[s.agent] || 'Claude'} conversations in Settings before starting Billion.` };
+    if (s.rotationResume) return { error: `Retry the paused ${CLI_LABEL[s.agent] || 'Claude'} conversations in Settings before starting Agent007.` };
     if (!s.exited) return { session: s, existing: true };
     sessions.delete(id);   // a stopped one's tab goes; the new one replaces it
   }
@@ -267,29 +268,35 @@ async function startBillion({ handover = false, carried = null } = {}) {
   try {
     ({ created } = ensureBillionRepo(dir));
   } catch (err) {
-    console.error(`Billion: could not set up ${dir}:`, err.message);
-    return { error: `Could not set up Billion's folder ${dir}: ${err.message}` };
+    console.error(`Agent007: could not set up ${dir}:`, err.message);
+    return { error: `Could not set up Agent007's folder ${dir}: ${err.message}` };
   }
   // Best effort: a charter that could not be committed is still the new one on
-  // disk, and a Billion on last version's charter beats no Billion.
+  // disk, and an Agent007 on last version's charter beats no Agent007.
   if (!created) {
     try {
-      if (refreshCharter(dir)) console.log('  Billion: charter updated to this version');
+      if (refreshCharter(dir)) console.log('  Agent007: charter updated to this version');
     } catch (err) {
-      console.error(`Billion: could not commit the updated charter in ${dir}:`, err.message);
+      console.error(`Agent007: could not commit the updated charter in ${dir}:`, err.message);
     }
   }
   // Codex's copy of the charter and the owner's rules. Best effort too: a
-  // Claude Billion never reads it.
+  // Claude Agent007 never reads it.
   try { writeAgentsMd(dir); } catch (err) {
-    console.error(`Billion: could not write AGENTS.md in ${dir}:`, err.message);
+    console.error(`Agent007: could not write AGENTS.md in ${dir}:`, err.message);
   }
   const agent = billionAgent();
   const hasCli = commandExists(agent, process.env, process.platform, dir);
-  // Billion reports its turns through its CLI's hooks (server/billion-turns.js):
+  // The first start after the rename moved its folder: a new conversation,
+  // told its new name, which reads the HANDOVER.md written before the move.
+  // Taken by any start that launches the CLI, so a switch uses it up too (its
+  // own handover is the newer one); a start without the CLI leaves it.
+  const owed = hasCli ? takeRenameHandover() : null;
+  const renamed = !handover && !!owed;
+  // Agent007 reports its turns through its CLI's hooks (server/billion-turns.js):
   // Claude Code's, or Codex's on a Codex new enough for them
   // (server/billion-codex-hooks.js), with a token of their own, new for each
-  // start, in a 0600 file. Best effort: without them Billion still runs; a
+  // start, in a 0600 file. Best effort: without them Agent007 still runs; a
   // Claude Code one with no steps and no reply from its turns, a Codex one as
   // before hooks (steps off its screen, replies by tell_owner).
   let hookSettings = null;
@@ -298,12 +305,12 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // old token's file goes (written again below).
   setHookToken(null);
   try { rmSync(hookConfigPath(), { force: true }); } catch {}
-  // An owner's turn the last Billion never finished (no Stop came, nor one
+  // An owner's turn the last Agent007 never finished (no Stop came, nor one
   // from the spool), typed in again below once the new one is up.
   const cut = currentTurn()?.replyTo || null;
   if (hasCli && agent === 'codex') {
     codexHookArgs = codexFound?.args || null;
-    if (!codexHookArgs) console.log(`  Billion on Codex: no hooks (${codexFound?.why || 'not looked up'}); its steps are read off its screen and it answers with tell_owner`);
+    if (!codexHookArgs) console.log(`  Agent007 on Codex: no hooks (${codexFound?.why || 'not looked up'}); its steps are read off its screen and it answers with tell_owner`);
   }
   billionStarted(agent, { hooks: agent === 'claude' || !!codexHookArgs });
   if (hasCli && (agent === 'claude' || codexHookArgs)) {
@@ -313,8 +320,8 @@ async function startBillion({ handover = false, carried = null } = {}) {
       setHookToken(token);
       if (agent === 'claude') hookSettings = billionHookSettings({ config: hookConfigPath(), spool: hookSpoolDir() });
     } catch (err) {
-      console.error('Billion: could not set up its hooks; its turns will not be reported:', err.message);
-      // Without the token file, a Codex Billion's hooks would report nothing:
+      console.error('Agent007: could not set up its hooks; its turns will not be reported:', err.message);
+      // Without the token file, a Codex Agent007's hooks would report nothing:
       // it runs as before hooks instead.
       if (agent === 'codex') { codexHookArgs = null; billionStarted(agent, { hooks: false }); }
     }
@@ -322,26 +329,27 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // With the model lists toolsFor adds, so a list that changed since the last
   // start names post_job. Only when the CLI starts, so no start without it
   // uses up the notice: it is about Claude Code's resumed conversations, but
-  // a Codex Billion reads the file too when its prompt had no model list.
+  // a Codex Agent007 reads the file too when its prompt had no model list.
   // Best effort, like the charter.
   let changedTools = [];
   if (hasCli) {
     try { changedTools = changedBoardTools(BILLION_TOOLS_FILE, billionTools()); } catch (err) {
-      console.error(`Billion: could not save the board tool definitions to ${BILLION_TOOLS_FILE}:`, err.message);
+      console.error(`Agent007: could not save the board tool definitions to ${BILLION_TOOLS_FILE}:`, err.message);
     }
   }
   // Only when the CLI starts, like the tools, so a start without it does not
-  // use up the notice. Best effort: a Billion without it still starts.
+  // use up the notice. Best effort: an Agent007 without it still starts.
   let charterNotice = '';
   if (hasCli) {
-    try { charterNotice = charterChanges(join(CONFIG_DIR, 'billion-charter.md'), readFileSync(join(dir, 'CHARTER.md'), 'utf8')); } catch (err) {
-      console.error('Billion: could not compare the charter with the last one:', err.message);
+    try { charterNotice = charterChanges(join(CONFIG_DIR, 'agent007-charter.md'), readFileSync(join(dir, 'CHARTER.md'), 'utf8')); } catch (err) {
+      console.error('Agent007: could not compare the charter with the last one:', err.message);
     }
   }
   const command = hasCli ? billionCommand({
     agent,
     created,
-    handover,
+    handover: handover || (renamed && owed.handover),
+    renamed,
     hasConversation: !created && agent === 'claude' && hasClaudeTranscript(dir),
     codexSessionId: !created && agent === 'codex' ? codexSessionIdFor(dir) : null,
     dir,
@@ -356,53 +364,53 @@ async function startBillion({ handover = false, carried = null } = {}) {
   const result = createSessionFromConfig({
     sessionId: nextSessionId(), name: BILLION_NAME, color: colorCycler.next(), command,
     repoPath: null, worktreePath: null, cwd: dir, isBillion: true, ownerId: null,
-    // Marketing and the review skills by default; skill-families.json's "billion" changes it.
-    skills: readFamilyMap().billion,
+    // Marketing and the review skills by default; skill-families.json's "agent007" changes it.
+    skills: readFamilyMap().agent007,
   }, broadcast);
   if (result.error) return result;
-  // Read by billion-turns.js reportsTurns: a Codex Billion started with hooks.
+  // Read by billion-turns.js reportsTurns: a Codex Agent007 started with hooks.
   if (codexHookArgs) result.session.turnHooks = true;
-  // Mail waits until Billion calls billion_ready: at the end of its
+  // Mail waits until Agent007 calls agent007_ready: at the end of its
   // introduction, and at the start of every cycle after a restart.
   result.session.messagesHeld = true;
   restoreMessages(result.session.id, carried);
   sessions.set(result.session.id, result.session);
   // What the owner sent that the last session never got.
   const requeued = requeueOwnerMessages(result.session, { broadcast });
-  if (requeued) console.log(`  Billion: queued ${requeued} owner message(s) the last session never got`);
-  if (cut && retypeOwnerMessage(result.session, cut, { broadcast })) console.log('  Billion: typed in again the owner message its last turn never answered');
+  if (requeued) console.log(`  Agent007: queued ${requeued} owner message(s) the last session never got`);
+  if (cut && retypeOwnerMessage(result.session, cut, { broadcast })) console.log('  Agent007: typed in again the owner message its last turn never answered');
   reportUngrouped(result.session, sendNotice);
   reportDuplicates(result.session, sendNotice);
   reportStoreConflicts(result.session, sendNotice);
   reportRepoSkills(result.session, sendNotice);
   // Why it cannot talk yet, for its chat tab. Logged out, the CLI sits at its
-  // own sign-in and never calls billion_ready, so mail would wait unexplained.
+  // own sign-in and never calls agent007_ready, so mail would wait unexplained.
   const session = result.session;
   const cli = agent === 'codex' ? 'Codex (codex)' : 'Claude Code (claude)';
   if (!hasCli) session.notice = noAgentNotice(agent);
   else cliReady(agent).then((ok) => {
     // Only a definite no: a slow or failed check says nothing either way.
     if (ok !== false || session.exited || !session.messagesHeld) return;
-    console.log(`  Billion: ${cli} is not logged in; its tab is at the sign-in`);
+    console.log(`  Agent007: ${cli} is not logged in; its tab is at the sign-in`);
     setBillionNotice(session, notLoggedInNotice(agent), broadcast);
-    // Its sign-in goes with it; a stopped Billion's bar says Start instead.
+    // Its sign-in goes with it; a stopped Agent007's bar says Start instead.
     session.pty.onExit(() => setBillionNotice(session, null, broadcast));
   });
   return { session: result.session, ...(hasCli ? {} : { notice: `${cli} is not installed; its tab says how to fix that` }) };
 }
 
-// Billion's board tools as it sees them, model lists included. Rewritten when
+// Agent007's board tools as it sees them, model lists included. Rewritten when
 // a refresh finds new lists, so the copy its prompt points to stays current.
-const BILLION_TOOLS_FILE = join(CONFIG_DIR, 'billion-tools.json');
+const BILLION_TOOLS_FILE = join(CONFIG_DIR, 'agent007-tools.json');
 const billionTools = () => toolsFor({ isBillion: true, agent: billionAgent() }, availableModels());
 onModelsChange(() => {
   if (!liveBillion()) return;
   try { saveBoardTools(BILLION_TOOLS_FILE, billionTools()); } catch (err) {
-    console.error(`Billion: could not save the board tool definitions to ${BILLION_TOOLS_FILE}:`, err.message);
+    console.error(`Agent007: could not save the board tool definitions to ${BILLION_TOOLS_FILE}:`, err.message);
   }
 });
 
-// Stops a running Billion and waits for it to go, handing back the mail it
+// Stops a running Agent007 and waits for it to go, handing back the mail it
 // had waiting. SIGKILL after a few seconds, as at shutdown.
 function stopBillion(session) {
   const carried = takeMessages(session.id);
@@ -417,12 +425,12 @@ function stopBillion(session) {
   });
 }
 
-// Moves Billion to the other CLI, or to `to` (server/billion.js). One at a
+// Moves Agent007 to the other CLI, or to `to` (server/billion.js). One at a
 // time: a second click while the first waits on the old one to exit would
-// otherwise start a second Billion. `reason` is saved when the server made
+// otherwise start a second Agent007. `reason` is saved when the server made
 // the switch itself (server/billion-limit.js).
 let switching = null;
-const BILLION_SWITCHING = 'Billion is already switching';
+const BILLION_SWITCHING = 'Agent007 is already switching';
 async function switchBillion(to, reason) {
   if (switching) return { error: BILLION_SWITCHING };
   const current = liveBillion() || [...sessions.values()].find(s => s.isBillion) || null;
@@ -436,11 +444,11 @@ async function switchBillion(to, reason) {
 // The owner's Claude account switch (server/account-migration.js): every
 // action here is the browser's, gated in server/ws.js to the owner's browser
 // alone; no board tool reaches any of it. The checks run first; only a switch
-// that can start stops Billion (server/billion.js, withBillionStopped: its
+// that can start stops Agent007 (server/billion.js, withBillionStopped: its
 // running claude would otherwise keep the old account's session and could
 // write that account's token back) and starts it again after, on whatever
 // login the swap left. A switch or rollback also holds the CLI-switch lock,
-// so the button next to Billion's name cannot restart it mid-swap. The owner
+// so the button next to Agent007's name cannot restart it mid-swap. The owner
 // is told the emails and the result, never a token: on Telegram, and in the
 // browser only for the armed switch (a click already gets its answer over the
 // socket). Workers are left alone: claude re-reads its token every 30
@@ -453,7 +461,7 @@ const rotationPayload = cli => ({ ...publicRotationState(undefined, undefined, c
 const accountStatePayload = () => ({ type: 'account-state', ...accountState(), rotation: rotationPayload('claude'), codexRotation: rotationPayload('codex'), billionCli: liveBillion()?.agent || null });
 const announceAccount = () => { if (mayAnswerOwner()) broadcastToBrowsers(accountStatePayload()); };
 async function tellOwnerOrShow(text, level, { show = true } = {}) {
-  // In the Billion tab either way; a toast too unless it reached the phone.
+  // In the Agent007 tab either way; a toast too unless it reached the phone.
   const result = await tellOwner(text, { broadcast, notice: true });
   if (!result.telegram && show && mayAnswerOwner()) broadcastToBrowsers({ type: 'notification', level, message: text });
 }
@@ -463,7 +471,7 @@ async function aroundBillion(fn) {
   switching = withBillionStopped(fn, {
     live: liveBillion, stop: stopBillion, start: startBillion,
     announce: (session) => broadcast(sessionPayload(session)),
-    failed: (error) => tellOwnerOrShow(`Billion did not restart after the Claude account action: ${error}. Press Start next to Billion.`, 'error'),
+    failed: (error) => tellOwnerOrShow(`Agent007 did not restart after the Claude account action: ${error}. Press Start next to Agent007.`, 'error'),
   });
   try { return await switching; } finally { switching = null; }
 }
@@ -552,7 +560,7 @@ async function rotate(cli, options = {}) {
 }
 // Every logged-in Claude and Codex login a scan finds joins the one Accounts
 // list, Claude first, then Codex; a new one joins the end, unselected while
-// switching is on. Only where the owner sees the list (Billion on, user accounts off).
+// switching is on. Only where the owner sees the list (Agent007 on, user accounts off).
 async function enrollScanned(scan) {
   if (!billionRuns()) return;
   for (const cli of ROTATION_CLIS) {
@@ -569,7 +577,7 @@ async function enrollScanned(scan) {
 }
 setOnScan(scan => enrollScanned(scan).catch(err => console.error(`Accounts: enrolling scanned logins failed: ${err.message}`)));
 
-// While Billion is out of the way for a swap, nobody starts another one under it.
+// While Agent007 is out of the way for a swap, nobody starts another one under it.
 const startBillionUnlessSwitching = async () => (switching ? { error: BILLION_SWITCHING } : startBillion());
 async function switchAccount(how, { fromBrowser = false } = {}) {
   const can = canMigrate();
@@ -626,7 +634,7 @@ async function accountAction(msg) {
   return result;
 }
 
-// The server's operating loop for Billion (server/billion-wake.js): sooner
+// The server's operating loop for Agent007 (server/billion-wake.js): sooner
 // while one of its cards is being worked, or just reached Review or finished CI.
 let wakeTimer = null;
 let accountLimitRunning = false;
@@ -652,7 +660,7 @@ async function workerAccountLimitTick(now) {
   } finally { accountLimitRunning = false; }
 }
 // An enabled account pool for limitTick, or null: switching on and a selected
-// account of this CLI in the list. Billion hands over to the other CLI only
+// account of this CLI in the list. Agent007 hands over to the other CLI only
 // when the list has a selected account of that one.
 const pool = cli => (mayAnswerOwner() && poolOn(cli) ? {
   run: (hit, { limited }) => rotate(cli, { limited, line: hit.retry ?? hit.line, allowCurrent: !limited }),
@@ -676,7 +684,7 @@ function startBillionWakes() {
         if (!result.error && !result.existing) broadcast(sessionPayload(result.session));
         return result.error === BILLION_SWITCHING ? { ...result, busy: true } : result;
       },
-      // Billion stalled with no one to unstick it: super urgent, so the phone too.
+      // Agent007 stalled with no one to unstick it: super urgent, so the phone too.
       notify: (text) => notifyOwner(text, { broadcast, telegram: true }),
       // No Telegram: the browser's notice instead.
       tell: (text) => tellOwnerOrShow(text, 'info'),
@@ -688,13 +696,13 @@ function startBillionWakes() {
         armed: () => mayAnswerOwner() && !rotationState().accounts.length && !rotationState().damaged && accountArmed(),
         run: (hit) => switchAccount(`armed: Claude Code said "${hit.line}"`).finally(announceAccount),
       },
-    }).catch(err => console.error('Billion: usage-limit check failed:', err.message));
+    }).catch(err => console.error('Agent007: usage-limit check failed:', err.message));
   }, WAKE_TICK_MS);
   wakeTimer.unref?.();
 }
 
-// Rounds (server/rounds.js) and the Billion tab's status line
-// (server/billion-status.js): whether or not Billion runs, a round still
+// Rounds (server/rounds.js) and the Agent007 tab's status line
+// (server/billion-status.js): whether or not Agent007 runs, a round still
 // comes due and the line still says so.
 let roundTimer = null;
 let stepTimer = null;
@@ -712,7 +720,7 @@ function startRounds() {
     if (ticking) return;
     ticking = true;
     try {
-      // Here, not in the wake loop: board workers run with Billion off too.
+      // Here, not in the wake loop: board workers run with Agent007 off too.
       try { autoContinueWorkers(broadcast); } catch (err) { console.error('Worker auto-continue failed:', err.message); }
       await roundTick({ broadcast });
       publishStatus(broadcast);
@@ -723,20 +731,20 @@ function startRounds() {
     }
   }, WAKE_TICK_MS);
   roundTimer.unref?.();
-  // The step log under a waiting message: the tools Billion uses, read off its
+  // The step log under a waiting message: the tools Agent007 uses, read off its
   // screen this often. publishStatus sends only when something changed.
   clearInterval(stepTimer);
   stepTimer = setInterval(() => {
     try {
       if (noteScreenSteps().length) publishStatus(broadcast);
-      // A turn with no Stop closes once Billion rests at its prompt.
+      // A turn with no Stop closes once Agent007 rests at its prompt.
       if (noteIdle(liveBillion(), Date.now(), { broadcast })) publishStatus(broadcast);
       // What the hook spooled while it could not reach the server (a busy
       // moment), taken in now rather than at the next hook.
       receiveHook(null, { broadcast }).then(({ spooled }) => { if (spooled) publishStatus(broadcast); })
-        .catch(err => console.error('Billion: could not take in the hook spool:', err.message));
+        .catch(err => console.error('Agent007: could not take in the hook spool:', err.message));
     } catch (err) {
-      console.error('Billion: step log failed:', err.message);
+      console.error('Agent007: step log failed:', err.message);
     }
   }, STEP_TICK_MS);
   stepTimer.unref?.();
@@ -755,13 +763,19 @@ async function startup() {
   // module-scope sweep would target the default port and wipe the configs of a
   // real server running on 7007 while the suite ran.
   sweepMcpConfigs();
-  // Before anything spawns: a Codex worker on Billion's card is hooked only
+  // Before anything spawns: a Codex worker on Agent007's card is hooked only
   // once Codex has told us the hook's hash (a second or so, 10 at most; skipped without codex).
   await startCodexHookLookup();
+  // Before anything reads them: what an install from before the rename saved
+  // under Billion's names moves to Agent007's (server/rename-agent007.js).
+  // The folder's handover is read off the CLI it ran on, under either name.
+  for (const line of deprecatedEnvNotices()) console.warn(`  ${line}`);
+  migrateRename({ writeHandover: (folder) => writeHandover(folder, { from: billionAgent(), reason: 'when Billion was renamed Agent007 and its folder moved, which ends its conversation' }) });
   loadConfig();
   // Reserved whether or not it runs: no other agent may take the name that
-  // send_message delivers to Billion by.
+  // send_message delivers to Agent007 by, nor its old one, still taken for it.
   codenamePool.reserve(BILLION_NAME);
+  codenamePool.reserve(OLD_NAME);
   recoverCrashedSessions(broadcast);
   mkdirSync(WORKTREE_DIR, { recursive: true });
   await pruneWorktrees();
@@ -790,7 +804,7 @@ async function startup() {
   startDispatcher(createSession, broadcast, {
     onSessionCreated: (s) => broadcast(sessionPayload(s)),
     killSession,
-    // Billion's workers orphaned by this restart come back on the first scan.
+    // Agent007's workers orphaned by this restart come back on the first scan.
     respawnWorkers: () => respawnBoardWorkers(),
   });
   if (boardSettings().running) console.log('  Job board dispatcher: running');
@@ -802,23 +816,23 @@ async function startup() {
     else if (raw) console.log(`  ${agent} agents start in ${raw} unless told otherwise`);
   }
   if (billionRuns()) {
-    // What Billion's hooks spooled while the server was down (a restart), in
-    // before the new Billion's first turn: a reply written then still arrives.
+    // What Agent007's hooks spooled while the server was down (a restart), in
+    // before the new Agent007's first turn: a reply written then still arrives.
     try {
       const { spooled } = await receiveHook(null, { broadcast });
-      if (spooled) console.log(`  Billion: took in ${spooled} hook report(s) spooled while the server was down`);
+      if (spooled) console.log(`  Agent007: took in ${spooled} hook report(s) spooled while the server was down`);
     } catch (err) {
-      console.error('Billion: could not take in the hook spool:', err.message);
+      console.error('Agent007: could not take in the hook spool:', err.message);
     }
     const warning = billionAgentWarning();
     if (warning) console.warn(`  ${warning}`);
     const { error, notice, session } = await startBillion();
     startBillionWakes();
-    console.log(error ? `  Billion: not started (${error})` : notice ? `  Billion: ${notice}` : `  Billion: running on ${session.agent} in ${billionDir()}`);
+    console.log(error ? `  Agent007: not started (${error})` : notice ? `  Agent007: ${notice}` : `  Agent007: running on ${session.agent} in ${billionDir()}`);
   } else if (billionEnabled()) {
-    console.log('  Billion: off while user accounts are enabled');
+    console.log('  Agent007: off while user accounts are enabled');
   }
-  // After Billion, so a reply waiting in Telegram finds it running.
+  // After Agent007, so a reply waiting in Telegram finds it running.
   startTelegram({ broadcast });
   startRounds();
   server.listen(PORT, HOST, () => {

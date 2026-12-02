@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// The PermissionRequest hook (Claude Code's and Codex's) for a worker on one of Billion's cards
-// (docs/BILLION.md, part 4). Runs as its own process whenever the worker is
+// The PermissionRequest hook (Claude Code's and Codex's) for a worker on one of Agent007's cards
+// (docs/AGENT007.md, part 4). Runs as its own process whenever the worker is
 // about to show a permission dialog: it hands the request to the Agent 007
-// server, which asks Billion, and prints Billion's answer.
+// server, which asks Agent007, and prints Agent007's answer.
 //
 // Anything short of a clear answer prints nothing, and printing nothing means
 // "no decision": the dialog appears for a person as it always did. So a

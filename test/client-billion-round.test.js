@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The Billion tab's "Briefing" view and status line (public/modules/round.js):
+// The Agent007 tab's "Briefing" view and status line (public/modules/round.js):
 // the round's brief, one section per project with its cards, answered cards
 // folding where they stand, the "3 of 7 done" counter, Earlier closed by
 // default, a typed draft and the scroll kept through an update, the Briefing
@@ -91,8 +91,8 @@ describe('Briefing', () => {
   it('shows why a tap did not go through on its card', () => {
     show([q(1, { choices: ['yes', 'no'] })]);
     document.querySelector('.waiting-choice').click();
-    handleRoundError({ id: 'q1', error: 'Billion is not running' });
-    expect(document.querySelector('[data-q="q1"] .waiting-error').textContent).toBe('Billion is not running');
+    handleRoundError({ id: 'q1', error: 'Agent007 is not running' });
+    expect(document.querySelector('[data-q="q1"] .waiting-error').textContent).toBe('Agent007 is not running');
     expect(document.querySelector('.waiting-choice').disabled).toBe(false);
   });
 
@@ -107,7 +107,7 @@ describe('Briefing', () => {
   it('says when the next briefing is when there is nothing for the owner', () => {
     show([], { ...INFO, current: null });
     expect(document.querySelector('.round-title').textContent).toBe('No briefing yet');
-    expect(document.querySelector('.round-empty').textContent).toMatch(/^Billion's questions come in briefings, twice a day\. Next briefing .* Until then they show here as soon as Billion asks\.$/);
+    expect(document.querySelector('.round-empty').textContent).toMatch(/^Agent007's questions come in briefings, twice a day\. Next briefing .* Until then they show here as soon as Agent007 asks\.$/);
   });
 
   it('before the first round, shows each question as Open questions rather than an emergency', () => {
@@ -152,16 +152,16 @@ describe('the switch between This round and Chat', () => {
 describe('the status line', () => {
   const next = Date.parse('2026-10-01T19:30:00Z');
   const now = Date.parse('2026-10-01T16:00:00Z');
-  it('says what Billion is doing, how many workers run and when the next briefing is', () => {
+  it('says what Agent007 is doing, how many workers run and when the next briefing is', () => {
     expect(statusLine({ running: true, working: true, text: 'reviewing PR #120', workers: 3, nextRoundAt: next }, { on: true }, now))
       .toMatch(/^Working: reviewing PR #120 · 3 workers running · next briefing \d{1,2}:30 (am|pm)$/);
     expect(statusLine({ running: true, working: true, workers: 1 }, { on: true }, now)).toBe('Thinking… · 1 worker running');
     expect(statusLine({ running: true, working: false }, { on: false }, now)).toBe('Idle');
     expect(statusLine({ running: true, working: false, awaitingReply: true, text: 'x' }, {}, now)).toBe('Replying shortly…');
-    expect(statusLine({ running: false }, {}, now)).toBe('Billion is not running');
+    expect(statusLine({ running: false }, {}, now)).toBe('Agent007 is not running');
   });
 
-  it('draws once per change, pulsing while Billion works', () => {
+  it('draws once per change, pulsing while Agent007 works', () => {
     setBillionStatus({ running: true, working: true, text: 'reviewing PR #120', workers: 0 });
     setRoundInfo({ on: false });
     renderBillionStatus();
@@ -219,7 +219,7 @@ describe('the placeholder reply', () => {
   const keys = () => [...document.getElementById('waiting-list').children].map(c => c.dataset.key);
   const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
 
-  it('appears on Billion\'s side as soon as the message is sent, a polite live region, with no box in the owner\'s bubble', () => {
+  it('appears on Agent007\'s side as soon as the message is sent, a polite live region, with no box in the owner\'s bubble', () => {
     setChatMessages([owner('m1', { deliveredAt: ago(5) })]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
     renderWaiting();
@@ -231,7 +231,7 @@ describe('the placeholder reply', () => {
     const live = p.querySelector('.chat-typing');
     expect(live.getAttribute('role')).toBe('status');
     expect(live.getAttribute('aria-live')).toBe('polite');
-    expect(live.textContent).toBe('Billion: Working on it');
+    expect(live.textContent).toBe('Agent007: Working on it');
     expect(p.querySelector('.chat-dots').getAttribute('aria-hidden')).toBe('true');
     // The timer sits outside the live region, so it is never read out each second.
     expect(live.querySelector('.chat-step-timer')).toBeNull();
@@ -266,7 +266,7 @@ describe('the placeholder reply', () => {
     expect(items.map(li => li.classList.contains('current'))).toEqual([false, true]);
     expect(items.every(li => li.querySelector('time'))).toBe(true);
     expect(p.querySelectorAll('.chat-step-timer')).toHaveLength(1);
-    // The whole turn's time, from when Billion was given it, beside the live line.
+    // The whole turn's time, from when Agent007 was given it, beside the live line.
     expect(p.querySelector('.chat-typing-meta .chat-step-timer').textContent).toBe('20 s');
     expect(p.querySelector('.chat-typing-row').contains(p.querySelector('.chat-typing-meta'))).toBe(true);
     expect(p.querySelector('.chat-typing').contains(p.querySelector('.chat-typing-meta'))).toBe(false);
@@ -307,7 +307,7 @@ describe('the placeholder reply', () => {
     setChatMessages([owner('m1', { workDetails: steps })]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: steps } });
     renderWaiting();
-    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', at: new Date().toISOString(), from: 'billion', text: 'Seven files; STATE.md says not started.', replyTo: 'm1', workDetails: steps }]);
+    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', at: new Date().toISOString(), from: 'agent007', text: 'Seven files; STATE.md says not started.', replyTo: 'm1', workDetails: steps }]);
     setBillionStatus({ running: true, working: false, pending: [], currentRequest: null, progress: {} });
     renderWaiting();
     expect(placeholders()).toHaveLength(0);
@@ -322,24 +322,24 @@ describe('the placeholder reply', () => {
     renderWaiting();
     expect(row('a1').querySelector('details')).toBe(details);
 
-    // Opened while Billion worked: still open on the reply.
+    // Opened while Agent007 worked: still open on the reply.
     setChatMessages([owner('m2')]);
     setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm2', progress: { m2: steps } });
     renderWaiting();
     placeholder().querySelector('details').open = true;
-    setChatMessages([owner('m2'), { id: 'a2', from: 'billion', text: 'Done.', replyTo: 'm2', workDetails: steps }]);
+    setChatMessages([owner('m2'), { id: 'a2', from: 'agent007', text: 'Done.', replyTo: 'm2', workDetails: steps }]);
     setBillionStatus({ running: true, working: false, pending: [], progress: {} });
     renderWaiting();
     expect(row('a2').querySelector('details').open).toBe(true);
   });
 
   it('never duplicates a tell_owner shown mid-turn: that bubble stays, the placeholder stays last, and when it binds as the reply the placeholder goes', () => {
-    setChatMessages([owner('m1'), { id: 't1', from: 'billion', text: 'Looking now, one sec.' }]);
+    setChatMessages([owner('m1'), { id: 't1', from: 'agent007', text: 'Looking now, one sec.' }]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: { m1: [] } });
     renderWaiting();
     expect(keys()).toEqual(['m1', 't1', 'turn:m1']);
     // The closing text said the same words: that bubble becomes the reply (owner.js turnReply).
-    setChatMessages([owner('m1'), { id: 't1', from: 'billion', text: 'Looking now, one sec.', replyTo: 'm1' }]);
+    setChatMessages([owner('m1'), { id: 't1', from: 'agent007', text: 'Looking now, one sec.', replyTo: 'm1' }]);
     setBillionStatus({ running: true, working: false, pending: [], progress: {} });
     renderWaiting();
     expect(keys()).toEqual(['m1', 'turn:m1']);
@@ -369,19 +369,19 @@ describe('the placeholder reply', () => {
     expect(placeholder().dataset.for).toBe('m1');
     expect(keys()).toEqual(['m1', 'm2', 'm3', 'turn:m1']);
     expect(said()).toBe('Checking first');
-    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Billion…');
+    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Agent007…');
     expect(row('m3').querySelector('.chat-meta').textContent).toContain('queued');
     expect(row('m3').classList.contains('queued')).toBe(true);
     expect(document.body.textContent).not.toMatch(/finish its current step|answering your earlier message/);
     // m1 answered: the placeholder moves on to m2, after the reply.
-    setChatMessages([owner('m1'), owner('m2', { deliveredAt: ago(2) }), owner('m3', { queued: true }), { id: 'a1', from: 'billion', text: 'First answer', replyTo: 'm1' }]);
+    setChatMessages([owner('m1'), owner('m2', { deliveredAt: ago(2) }), owner('m3', { queued: true }), { id: 'a1', from: 'agent007', text: 'First answer', replyTo: 'm1' }]);
     setBillionStatus({ running: true, working: true, pending: ['m2', 'm3'], currentRequest: 'm2', progress: { m2: ['Checking second'], m3: [] } });
     renderWaiting();
     expect(keys()).toEqual(['m1', 'm2', 'm3', 'turn:m1', 'turn:m2']);
     expect(said()).toBe('Checking second');
   });
 
-  it('shows none for a queued current message, an expired earlier request, a cancelled message or a stopped Billion', () => {
+  it('shows none for a queued current message, an expired earlier request, a cancelled message or a stopped Agent007', () => {
     setChatMessages([owner('m1', { queued: true })]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: {} });
     renderWaiting();
@@ -390,7 +390,7 @@ describe('the placeholder reply', () => {
     setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [] } });
     renderWaiting();
     expect(placeholders()).toHaveLength(0);
-    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Billion…');
+    expect(row('m2').querySelector('.chat-meta').textContent).toContain('waiting for Agent007…');
     setChatMessages([owner('m1', { cancelled: true, awaitsReply: false })]);
     setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: {} });
     renderWaiting();
@@ -404,7 +404,7 @@ describe('the placeholder reply', () => {
     expect(placeholders()).toHaveLength(0);
   });
 
-  it('comes back after a reload with the steps kept in chat.json, still and not pulsing while Billion is not working', () => {
+  it('comes back after a reload with the steps kept in chat.json, still and not pulsing while Agent007 is not working', () => {
     setChatMessages([owner('m1', { workDetails: ['Evidence found'] })]);
     setBillionStatus({ running: true, working: false, pending: ['m1'], currentRequest: 'm1' });
     renderWaiting();
@@ -424,13 +424,13 @@ describe('the placeholder reply', () => {
     expect(placeholder()).not.toBe(before);
     expect(placeholder().querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
     expect(placeholders()).toHaveLength(1);
-    setChatMessages([owner('m1', { text: 'Check the Fernway inbox' }), owner('m2', { queued: true }), { id: 'a1', from: 'billion', text: 'Three files.', replyTo: 'm1' }]);
+    setChatMessages([owner('m1', { text: 'Check the Fernway inbox' }), owner('m2', { queued: true }), { id: 'a1', from: 'agent007', text: 'Three files.', replyTo: 'm1' }]);
     setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm2', progress: {} });
     renderWaiting();
     expect(row('a1').querySelector('.chat-re-line').textContent).toBe('re: \u201cCheck the Fernway inbox\u201d');
     // A reply straight under its message needs no such line, even when the
     // owner wrote again afterwards.
-    setChatMessages([owner('m3'), { id: 'a3', from: 'billion', text: 'Done.', replyTo: 'm3' }, owner('m4', { awaitsReply: false })]);
+    setChatMessages([owner('m3'), { id: 'a3', from: 'agent007', text: 'Done.', replyTo: 'm3' }, owner('m4', { awaitsReply: false })]);
     renderWaiting();
     expect(row('a3').querySelector('.chat-re-line')).toBeNull();
   });
@@ -442,7 +442,7 @@ describe('the placeholder reply', () => {
     renderWaiting();
     placeholder().querySelector('summary').focus();
     expect(document.activeElement).toBe(placeholder().querySelector('summary'));
-    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', from: 'billion', text: 'Done.', replyTo: 'm1', workDetails: steps }]);
+    setChatMessages([owner('m1', { workDetails: steps }), { id: 'a1', from: 'agent007', text: 'Done.', replyTo: 'm1', workDetails: steps }]);
     setBillionStatus({ running: true, working: false, pending: [], progress: {} });
     renderWaiting();
     expect(document.activeElement).toBe(row('a1').querySelector('.chat-work-details summary'));
@@ -457,7 +457,7 @@ describe('the placeholder reply', () => {
     expect(said()).toBe(text);
     expect(placeholder().querySelectorAll('.chat-step')).toHaveLength(1);
     expect(document.querySelector('.chat-msg img')).toBeNull();
-    setChatMessages([owner('m2', { awaitsReply: false }), { id: 'a2', from: 'billion', replyTo: 'm2', text: 'Done', workDetails: [null, '', '  ', 42] }]);
+    setChatMessages([owner('m2', { awaitsReply: false }), { id: 'a2', from: 'agent007', replyTo: 'm2', text: 'Done', workDetails: [null, '', '  ', 42] }]);
     setBillionStatus({ running: true, working: false, pending: [], progress: {} });
     renderWaiting();
     expect(row('a2').querySelector('details')).toBeNull();
@@ -493,10 +493,10 @@ describe('cancelling a queued message', () => {
     expect(row('m1').querySelector('.chat-meta').textContent).toContain('Cancelled');
   });
 
-  it('says "Already sent to Billion" when delivery won the race', async () => {
+  it('says "Already sent to Agent007" when delivery won the race', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="chat-toast" hidden></div>');
     const { handleChatCancelled } = await import('../public/modules/waiting.js');
-    handleChatCancelled({ id: 'm1', delivered: true, error: 'Already sent to Billion.' });
-    expect(document.getElementById('chat-toast').textContent).toBe('Already sent to Billion');
+    handleChatCancelled({ id: 'm1', delivered: true, error: 'Already sent to Agent007.' });
+    expect(document.getElementById('chat-toast').textContent).toBe('Already sent to Agent007');
   });
 });

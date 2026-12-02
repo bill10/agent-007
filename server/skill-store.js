@@ -7,7 +7,7 @@
 // These are the owner's files, so: off until turned on in Settings (the
 // preview first); nothing is deleted, every folder it replaces is moved to
 // ~/.agent-007/skill-backup/<time>/ first; one name with different contents in
-// two places is left alone and Billion is told; anything already a link is
+// two places is left alone and Agent007 is told; anything already a link is
 // left alone (gstack and its aliases, `npx skills` installs), and so are
 // ~/.claude/skills/synced (claude.ai's), Codex's .system skills, gstack's own
 // checkout and aliases and any folder with a .git or .gstack-owned (another
@@ -339,7 +339,7 @@ export function autoSync({ file = STORE_FILE, ...opts } = {}) {
   }
 }
 
-// Billion is told once per conflict per server run, like a duplicate.
+// Agent007 is told once per conflict per server run, like a duplicate.
 const reported = new Set();
 export function reportStoreConflicts(billion, send) {
   if (!billion || !lastResult) return 0;
@@ -362,7 +362,7 @@ export const forgetStoreConflicts = () => { reported.clear(); settled.clear(); l
 // 007 never writes there. Claude Code reads <repo>/.claude/skills; Codex reads
 // <repo>/.agents/skills and <repo>/.codex/skills (from its cwd up to the repo
 // root) and never .claude/skills. A skill only one of them can see is told to
-// Billion with the fix: [{ repo, name, cli, dir, fix }].
+// Agent007 with the fix: [{ repo, name, cli, dir, fix }].
 export function findOneCliRepoSkills(repos = (config.repos || []).map(r => r?.path), map = readMap(FAMILIES_FILE)) {
   const skip = new Set([...map.claudeOnly, ...map.codexOnly]);
   const out = [];

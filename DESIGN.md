@@ -147,10 +147,10 @@ Two panels with per-panel headers:
 │ Agent🍸007  │ ✎ Raven / shop ⑂ agent/fizz   +Agent +Job ⚙ ☀│
 │ PROJECTS +↻<│                                              │
 ├─────────────┼──────────────────────────────────────────────┤
-│             │  night skyline: [Billion][Jobs] | [Viper]... │  132px
+│             │  night skyline: [Agent007][Jobs] | [Viper]... │  132px
 │  Projects   │──────────────────────────────────────────────│
 │  (repos,    │                                              │
-│   files,    │  Billion chat / job board / diff / terminal  │
+│   files,    │  Agent007 chat / job board / diff / terminal  │
 │   agents)   │                                              │
 └─────────────┴──────────────────────────────────────────────┘
 ```
@@ -193,14 +193,14 @@ clock (none under `prefers-reduced-motion`: drawn once and held still). The
 skyline is `public/modules/skyline.js`.
 
 ### Order
-1. **Billion** (the main agent; its chat), drawn at Billion's own desk
+1. **Agent007** (the main agent; its chat), drawn at Agent007's own desk
 2. **Jobs**, the office's "In progress" board on its A-frame stand
-3. a thin divider, then the agent tabs: Billion's own terminal first while it
-   is open (hidden until the owner clicks Billion's explorer row; "Billion
+3. a thin divider, then the agent tabs: Agent007's own terminal first while it
+   is open (hidden until the owner clicks Agent007's explorer row; "Agent007
    terminal"), then the rest in their own order, draggable, the order kept in
    localStorage
 
-`stationOrder` in `state.js` is the rule; without Billion (`BILLION=0`) the row
+`stationOrder` in `state.js` is the rule; without Agent007 (`AGENT007=0`) the row
 starts at Jobs.
 
 ### Size
@@ -211,8 +211,8 @@ starts at Jobs.
 - The row scrolls sideways (a vertical wheel scrolls it too) and a fade on the
   right says there is more. Once it overflows it goes compact: 4px sides, and
   an agent tab's name is cut at the desk's width (whole in the tooltip).
-  Billion, Jobs and the open tab keep their whole names. At 1440x900 with the
-  Projects panel open, Billion + Jobs + 8 agents just fit
+  Agent007, Jobs and the open tab keep their whole names. At 1440x900 with the
+  Projects panel open, Agent007 + Jobs + 8 agents just fit
 
 ### Workstation anatomy (back-to-front draw order)
 1. **Desk** — sprite (desk.png / desk2.png), top 13 rows cropped (their baked-in
@@ -236,7 +236,7 @@ starts at Jobs.
   dot (or the line counts). The office walked idle agents to the sofas; a tab
   keeps them at the desk
 - **DISCONNECTED (ended):** empty chair, a dark overlay and a red pixel X
-- Billion's tab shows MESSAGE while it has open questions, otherwise its
+- Agent007's tab shows MESSAGE while it has open questions, otherwise its
   session's state, and the empty chair when it is not running
 - A merge conflict adds the yellow ⚠ in the corner, as the office did
 
@@ -244,7 +244,7 @@ starts at Jobs.
 - Name on an 82% black plate (`--sky-plate`) so it reads over any building;
   `--sky-ink-dim` at rest, `--sky-ink` on hover, warm white and 600 when open,
   with a 2px gold bar under the tab
-- Billion's badge counts open questions, Jobs' badge counts in-progress jobs
+- Agent007's badge counts open questions, Jobs' badge counts in-progress jobs
   that need the owner (their agent asks, ended or is gone); both orange
   (`#e0853a`), ringed in the sky colour, "9+" above 9. The Jobs board pins one
   post per job in progress, with a "+N" note past six
@@ -254,8 +254,8 @@ starts at Jobs.
 ### Close and rename
 - A right-click on an agent tab (long-press on touch, Shift+F10 or the menu
   key from the keyboard) opens a small menu: the agent's name, **Rename**
-  (F2) and **Close agent** (danger red). On Billion's terminal tab it is only
-  **Close tab** (it hides; Billion keeps running). Billion and Jobs have no
+  (F2) and **Close agent** (danger red). On Agent007's terminal tab it is only
+  **Close tab** (it hides; Agent007 keeps running). Agent007 and Jobs have no
   menu: they never close
 - The open agent tab also shows a small × on hover or keyboard focus (not on
   touch screens, which long-press)
@@ -506,7 +506,7 @@ progress card saying "needs you" instead of a schedule silently losing firings.
   as agreed with the owner. The job's type pill (recurring, scheduled, run)
   rides inline on the title line, so the card says what kind of job it is at
   the very top. To do: title, repo, when it runs, who posted it
-  and when ("posted by Billion · 2h ago"), then the smaller kind chips
+  and when ("posted by Agent007 · 2h ago"), then the smaller kind chips
   (the agent·model pill first, then no PR, then a permission mode) and any blocker
   warning, then detail and attachments. In progress: title, status badge,
   repo · branch, agent · started, then any error, the chips and the rest.
@@ -854,37 +854,37 @@ the same shape as the terminal's upload, and land under
   stragglers every scan, so a deferred or OS-refused removal is reclaimed
   later instead of leaking. Deleting a card earlier removes its directory too.
 
-## The Billion tab
+## The Agent007 tab
 
-The owner's chat with Billion, in the first tab of the row: Billion at its
+The owner's chat with Agent007, in the first tab of the row: Agent007 at its
 desk (see *Tab row* above), its badge counting open questions, "9+" above 9.
 It has no close control, and it is the tab a page opens on (a remembered
-terminal tab wins on reload). Billion's own terminal tab is hidden until the
-owner clicks Billion's explorer row; closing it hides it again, and Billion
-keeps running. The tab's `aria-label` and tooltip carry the count ("Billion,
-3 open questions"), or Billion's state. On a phone it is in the Agents panel
+terminal tab wins on reload). Agent007's own terminal tab is hidden until the
+owner clicks Agent007's explorer row; closing it hides it again, and Agent007
+keeps running. The tab's `aria-label` and tooltip carry the count ("Agent007,
+3 open questions"), or Agent007's state. On a phone it is in the Agents panel
 like every other tab.
 
 - Three parts, top to bottom: a strip of open questions, the thread
   (`role="log"`), and the text box, both centred at up to 760px.
-- Bubbles in `--bg-dark` with a hairline border and 8px radius: Billion's on
+- Bubbles in `--bg-dark` with a hairline border and 8px radius: Agent007's on
   the left, the owner's on the right tinted with `--accent`, the corner nearest
   the speaker squared off. Time in `--text-dim` under the text; the owner's
   text is shown as typed, never as HTML; Telegram voice notes are marked
   *(voice)*.
-- Billion's messages render as markdown (`public/modules/markdown.js`, `.chat-text.md`),
+- Agent007's messages render as markdown (`public/modules/markdown.js`, `.chat-text.md`),
   sized for a bubble: headings a bold 12-13px line, lists with `--text-dim`
   markers, inline code and code blocks on a quiet panel (`--hover`,
   `--bg-terminal` with a hairline border), tables with hairline cells that
   scroll sideways in place, links in `--accent` opening in a new tab. Every
   character is escaped first; raw HTML shows as text.
-- Under each of Billion's messages, **one row** (`.chat-foot`): *Work details
+- Under each of Agent007's messages, **one row** (`.chat-foot`): *Work details
   (N steps)* on the left (11px `--text-muted`, a small drawn chevron that
   turns when open), the time and the speaker on the right. Opened, the steps
   take the bubble's full width below the row. 24px row on desktop, 44px on
   phones.
-- While Billion works on the owner's message, a **placeholder reply** sits last
-  in the thread on Billion's side, at a fixed width (the bubble's max), with a
+- While Agent007 works on the owner's message, a **placeholder reply** sits last
+  in the thread on Agent007's side, at a fixed width (the bubble's max), with a
   dashed border (`--text-dim` mixed into `--border`; `--state-working` mixed
   in while active) and no fill. One line in 12px `--text-muted`: three 5px
   dots (`--state-working`, pulsing 0.45 → 1 while active, `--text-dim` and
@@ -897,7 +897,7 @@ like every other tab.
   same line. The reply replaces it in place, keeping Work details open if the
   owner opened them; manual expansion survives chat updates. Other waiting
   messages say *queued* (text dimmed, Cancel at full contrast), *waiting
-  for Billion…* or *no reply* in their meta line. The disclosure has a
+  for Agent007…* or *no reply* in their meta line. The disclosure has a
   visible keyboard focus ring and a 44px row on a phone.
 - An open question's bubble has an `--state-message` left stripe. Head: `Q3`
   in accent (a bold "!" before it when blocking, dimmed when low). Choices
@@ -923,7 +923,7 @@ like every other tab.
   tapped *Reply* on a question: then a line above it says "Answers Q3: ..."
   with × to send as a plain message instead.
 - After a send or tap the controls dim until the server answers; a refusal
-  ("Billion is not running") shows in `--state-disconnected` and the text
+  ("Agent007 is not running") shows in `--state-disconnected` and the text
   stays in the box.
 - The terminal's floating voice mic is hidden on this tab. The tab has its
   own: `.chat-mic`, a square outline button beside the textarea that pulses `--state-recording` red while listening (`mic-pulse`).
@@ -951,12 +951,12 @@ like every other tab.
   reading messages aloud" above a select ("Auto · Evan" or a named voice), 32px, 16px type and 40px on
   phones so iOS does not zoom. Hidden while the browser offers one voice or
   none.
-- Each message from Billion has a speaker button (`.chat-speak`, 40px hit
+- Each message from Agent007 has a speaker button (`.chat-speak`, 40px hit
   area, 44px on phones, `--text-dim`) at the right end of its footer row, after the time; it turns accent and becomes a stop
   square while that message is spoken.
 - `prefers-reduced-motion: reduce` stops the mic pulse and the dot.
-- Empty: "Nothing here yet. Say something to Billion." in `--text-dim`,
-  hidden while the notice bar says Billion cannot hear you.
+- Empty: "Nothing here yet. Say something to Agent007." in `--text-dim`,
+  hidden while the notice bar says Agent007 cannot hear you.
 - Phones: choices and the `.chat-control` rows are 44px tall; the input is
   16px so iOS does not zoom, and Send and the header's labels 13px beside it;
   bubbles go up to 88% wide.

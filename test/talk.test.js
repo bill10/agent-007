@@ -1,7 +1,7 @@
-// Talk to Billion, the server side (server/talk.js, its routes in
+// Talk to Agent007, the server side (server/talk.js, its routes in
 // server/http.js): an utterance's audio transcribed by a stub whisper.cpp and
-// sent to Billion once as [Owner via app, voice], a retry or revised
-// transcript never a second message, Billion's own voice dropped as echo, and
+// sent to Agent007 once as [Owner via app, voice], a retry or revised
+// transcript never a second message, Agent007's own voice dropped as echo, and
 // a stand-in Kokoro speaker saying only a tell_owner reply bound to a voice
 // turn. spawn and the PATH lookup are mocked: nothing runs ffmpeg or whisper.
 
@@ -51,7 +51,7 @@ const now = () => (clock += 10 * NOTIFY_WINDOW_MS);
 let b;
 const typed = () => b.pty.write.mock.calls.map(c => c[0]).join('').replace(/\x1b\[20[01]~/g, '');
 const id = (n) => `utt-${n}-0123456789`;
-// Billion idle again, so what waits in its queue is typed.
+// Agent007 idle again, so what waits in its queue is typed.
 const deliver = () => { b.state = 'WAITING'; b.stateChangedAt = Date.now() + 1; b.messageDeliveredAt = 0; b.messageTyping = false; flushMessages(b); };
 
 // Kokoro, standing in: it says each piece it is asked for as WAV:<text>.
@@ -76,7 +76,7 @@ beforeEach(() => {
   tools.whisperOut = 'How is the launch going?';
   _resetTalk();
   b = {
-    id: 'talk-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
+    id: 'talk-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('an utterance', () => {
-  it('is transcribed by whisper.cpp here and reaches Billion once, marked as an app voice turn', async () => {
+  it('is transcribed by whisper.cpp here and reaches Agent007 once, marked as an app voice turn', async () => {
     const result = await voiceUtterance(WAV, { utterance: id(1), env: ENV });
     expect(result).toMatchObject({ ok: true, transcript: 'How is the launch going?' });
     expect(result.id).toEqual(expect.any(String));
@@ -120,7 +120,7 @@ describe('an utterance', () => {
     expect(tools.calls.filter(([cmd]) => cmd === 'whisper-cli')).toHaveLength(1);
   });
 
-  it('is never a round shortcut or an answer: a misheard "start the round" is a turn of Billion\'s', async () => {
+  it('is never a round shortcut or an answer: a misheard "start the round" is a turn of Agent007\'s', async () => {
     const result = await voiceSays('Start the round now', { utterance: id(4), env: ENV });
     expect(result.id).toEqual(expect.any(String));
     expect(typed()).toContain(`[Owner via app, voice #${result.id.slice(0, 8)}] Start the round now`);
@@ -147,7 +147,7 @@ describe('an utterance', () => {
 });
 
 describe('echo', () => {
-  it('drops Billion\'s own reply heard back through the speakers, but never a short barge-in', async () => {
+  it('drops Agent007\'s own reply heard back through the speakers, but never a short barge-in', async () => {
     const asked = await voiceSays('Remind me what we shipped', { utterance: id(7), env: ENV });
     await tellOwner('We shipped the background service and the whisper check.', { env: {}, now: now(), replyTo: asked.id.slice(0, 8) });
     const reply = chatMessages().at(-1);
@@ -172,7 +172,7 @@ describe('reply_to', () => {
   it('binds tell_owner to the voice turn it names, not the oldest waiting message', async () => {
     const typedTurn = await ownerSays('typed and left waiting', { env: {} });
     const asked = await voiceSays('What is my favourite colour?', { utterance: id(30), env: ENV });
-    // The id Billion sees after # (the first voice turn's line is checked above).
+    // The id Agent007 sees after # (the first voice turn's line is checked above).
     const short = asked.id.slice(0, 8);
     expect(await tellOwner('Teal.', { env: {}, now: now(), replyTo: short })).toMatchObject({ ok: true });
     expect(chatMessages().at(-1).replyTo).toBe(asked.id);
@@ -288,7 +288,7 @@ describe('a reply\'s audio', () => {
   });
 
 
-  it('a progress update ("status") is Billion\'s status line now, cut short; none without one', async () => {
+  it('a progress update ("status") is Agent007\'s status line now, cut short; none without one', async () => {
     _resetStatus();
     expect((await voiceAudio('status', 0, { env: ENV })).status).toBe(404);
     setBillionStatus('Reading server/talk.js and the progress box code');
@@ -326,7 +326,7 @@ describe('a reply\'s audio', () => {
 });
 
 describe('a turn gathered from segments', () => {
-  it('a segment is transcribed here and sent nowhere; the turn goes to Billion once', async () => {
+  it('a segment is transcribed here and sent nowhere; the turn goes to Agent007 once', async () => {
     tools.whisperOut = 'Check the release';
     expect(await voiceSegment(WAV, { segment: id(40), env: ENV })).toMatchObject({ text: 'Check the release' });
     expect(chatMessages()).toEqual([]);
@@ -364,7 +364,7 @@ describe('a turn gathered from segments', () => {
     _resetStatus();
   });
 
-  it('words added while the turn still waits in Billion\'s queue join it: one turn, typed once', async () => {
+  it('words added while the turn still waits in Agent007\'s queue join it: one turn, typed once', async () => {
     b.state = 'WORKING';
     const broadcast = vi.fn();
     const first = await voiceSays('Can you check the release', { utterance: id(50), env: ENV, broadcast });
@@ -381,7 +381,7 @@ describe('a turn gathered from segments', () => {
     expect(typed()).toContain(`[Owner via app, voice #${first.id.slice(0, 8)}] Can you check the release and the open pull requests.`);
   });
 
-  it('words added after Billion has the turn are sent naming it, and one answer closes both', async () => {
+  it('words added after Agent007 has the turn are sent naming it, and one answer closes both', async () => {
     const first = await voiceSays('Can you check the release', { utterance: id(52), env: ENV });
     const more = await voiceSays('and the open pull requests', { utterance: id(53), continues: first.id, env: ENV });
     deliver();

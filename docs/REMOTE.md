@@ -126,7 +126,7 @@ extra port is open and traffic is encrypted end to end.
 
 > **Voice input needs this HTTPS setup.** Browsers only grant microphone access
 > in a secure context (HTTPS or localhost), so the in-app voice input (the
-> terminal's mic button, the Billion tab's mic, `Cmd+D`) works over `tailscale serve` but not over the plain
+> terminal's mic button, the Agent007 tab's mic, `Cmd+D`) works over `tailscale serve` but not over the plain
 > `http://...:7007` bind above. The audio itself never leaves your machines:
 > whisper.cpp transcribes it on the computer running Agent 007.
 > Also note the microphone permission is granted per origin: the tailnet
@@ -170,7 +170,7 @@ sent (`proxy headers: last forwarded request 2m ago: https from 203.0.113.9`);
 `agent007 doctor` checks `PUBLIC_URL`, `HOST` and that requests are arriving as
 https.
 
-**Voice input and Talk to Billion work behind the proxy.** The browser decides
+**Voice input and Talk to Agent007 work behind the proxy.** The browser decides
 whether the microphone is allowed from the address it sees, so an
 `https://` page from the proxy is a secure context even though Agent 007 itself
 only sees plain http on localhost. The certificate must be one the browser

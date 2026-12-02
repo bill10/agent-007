@@ -7,18 +7,18 @@
 
 The operations layer for Claude Code and Codex: agents take work from a board, one manager agent reviews and merges what they ship, and you hear about it on a call.
 
-<a href="https://github.com/bill10/agent-007/releases/download/v0.54.1.0/phone-call.mp4"><img src="docs/phone-call-teaser.gif" width="360" alt="&quot;Ask for a change on a call.&quot; Then, on a call with Billion in its phone tab, the owner says &quot;Hey Billion, add a dark mode toggle to the settings page&quot;"></a>
+<a href="https://github.com/bill10/agent-007/releases/download/v0.54.1.0/phone-call.mp4"><img src="docs/phone-call-teaser.gif" width="360" alt="&quot;Ask for a change on a call.&quot; Then, on a call with Agent007 in its phone tab, the owner says &quot;Hey Agent007, add a dark mode toggle to the settings page&quot;"></a>
 
-*A Talk to Billion call, from the request to the merged PR: [watch the 38s video with sound](https://github.com/bill10/agent-007/releases/download/v0.54.1.0/phone-call.mp4). Scripted demo with stand-in agents, sped up; voices are text-to-speech (`scripts/demo/phone-call.mjs`).*
+*A Talk to Agent007 call, from the request to the merged PR: [watch the 38s video with sound](https://github.com/bill10/agent-007/releases/download/v0.54.1.0/phone-call.mp4). Scripted demo with stand-in agents, sped up; voices are text-to-speech (`scripts/demo/phone-call.mjs`).*
 
 - **A job board your agents work from.** Each card gets its own git worktree, a Claude Code or Codex worker and a real terminal you can type into, and ends as a pull request (or a summary, for work that isn't code). No GitHub? Jobs in a repo without one run as **local jobs**, merged on your machine.
-- **One manager agent, Billion.** Give it a goal: it posts the cards, reviews the diffs, merges the PRs, and brings you only what needs a person (money, access, security, anything irreversible) in a briefing twice a day.
+- **One manager agent, Agent007.** Give it a goal: it posts the cards, reviews the diffs, merges the PRs, and brings you only what needs a person (money, access, security, anything irreversible) in a briefing twice a day.
 - **Agents that find the right skill.** Claude Code fits every installed skill's description into about 1% of its context window; past a hundred or so skills most show as a bare name and get missed. Agent 007 groups them into [skill families](#skill-families-every-agent-sees-a-short-index-and-a-card-picks-what-it-needs): its agents see one line per family, and each card lists in full the families its job needs.
-- **Talk to it from your phone.** Open it in your phone's browser over Tailscale (`agent007 install --remote`), tap Talk to Billion, and hear progress spoken back. One command installs it as a service; Settings has an Update button, with a What's new window listing the changes first.
+- **Talk to it from your phone.** Open it in your phone's browser over Tailscale (`agent007 install --remote`), tap Talk to Agent007, and hear progress spoken back. One command installs it as a service; Settings has an Update button, with a What's new window listing the changes first.
 
-### The Billion tab
+### The Agent007 tab
 
-![In the Billion chat tab the owner types "Ship dark mode and fix the login bug"; Billion replies, two cards appear on the job board and two agents walk to their desks and work in their terminals; Billion merges the first pull request and the card files away, asks one question with Skip recommended, the owner taps Skip, and the chat ends on what shipped with the board empty](docs/billion-demo.gif)
+![In the Agent007 chat tab the owner types "Ship dark mode and fix the login bug"; Agent007 replies, two cards appear on the job board and two agents walk to their desks and work in their terminals; Agent007 merges the first pull request and the card files away, asks one question with Skip recommended, the owner taps Skip, and the chat ends on what shipped with the board empty](docs/billion-demo.gif)
 
 *Recorded from the running app, with stand-in agents so the run is repeatable (`scripts/demo/record.mjs`) -- [full 43s video](https://github.com/bill10/agent-007/releases/download/v0.29.0.0/billion-demo.mp4). If the capture does not load, there is a [still screenshot](docs/screenshot.png).*
 
@@ -27,13 +27,13 @@ From web terminals for your coding agents to a self-running agent company. Use i
 1. **One task: one agent in a web terminal.** Start Claude Code, Codex or any CLI agent in the browser. Add a repo once; every agent gets its own git worktree and branch, so you never set one up by hand.
 2. **Many tasks across projects: many terminals, one window.** Every project and every agent in one place, with live terminals, a file explorer and inline diffs. Each tab is that agent at its pixel desk over a night-city skyline: back to you, typing, while it works, turned to you with a "…" bubble when it needs you.
 
-   ![The tab row over a night-city skyline: Billion at its desk, the Jobs board, then eight agents at theirs: two typing with their backs turned, two turned around with a "…" bubble because they need you, one facing out with +42 -7 on its screen, two standing idle, and one empty chair with a red X where the agent has ended; the open agent's terminal fills the window below](docs/tab-row.png)
+   ![The tab row over a night-city skyline: Agent007 at its desk, the Jobs board, then eight agents at theirs: two typing with their backs turned, two turned around with a "…" bubble because they need you, one facing out with +42 -7 on its screen, two standing idle, and one empty chair with a red X where the agent has ended; the open agent's terminal fills the window below](docs/tab-row.png)
 3. **Stop watching them: a job board.** Put tasks on the board and Claude Code or Codex workers pick them up, each in its own worktree, and move them To do -> In progress -> Review on their own, landing as a pull request (or a summary, for work that isn't code). Cards can run Now, be Scheduled for a chosen time, or be Recurring on a cron schedule, and pick their model (strong for hard code, fast for docs), from the models the board finds installed, and agents can post cards and message each other.
-4. **Stop posting jobs: give Billion a goal.** Billion is one always-on agent that plans, posts the jobs, reviews what comes back and merges the PRs. It only asks you about money, access or anything irreversible. While you wait on a reply, a live step log under your message shows what it is doing and has found, step by step, with a timer on the current step.
+4. **Stop posting jobs: give Agent007 a goal.** Agent007 is one always-on agent that plans, posts the jobs, reviews what comes back and merges the PRs. It only asks you about money, access or anything irreversible. While you wait on a reply, a live step log under your message shows what it is doing and has found, step by step, with a timer on the current step.
 
 Claude Code, Codex, any terminal agent is supported -- use your existing subscriptions, no extra charge.
 
-It runs locally on your machine, so agents work while it is on and awake. Billion's plan and memory live in a git repo, so it picks up where it left off after a restart. Every worker is a real terminal you can open and type into, from your phone too ([remote access](docs/REMOTE.md)).
+It runs locally on your machine, so agents work while it is on and awake. Agent007's plan and memory live in a git repo, so it picks up where it left off after a restart. Every worker is a real terminal you can open and type into, from your phone too ([remote access](docs/REMOTE.md)).
 
 If you already run your agents this way with Claude Code and a few scripts, great: [tell us](https://github.com/bill10/agent-007/issues) what you'd do better. If you're tired of being the one who operates them, try this.
 
@@ -70,9 +70,9 @@ npm install
 npm start
 ```
 
-Open [http://localhost:7007](http://localhost:7007). It opens on the **Billion** tab's chat, where Billion, the agent that runs the board, introduces itself and asks for your mission and where new repos should go; answer in the chat. Billion runs on Claude Code, so install it and log in first (`claude auth login`); if it is missing or logged out, the chat says so. Its questions show as it asks them until its first round (08:30 or 15:30), then come twice a day.
+Open [http://localhost:7007](http://localhost:7007). It opens on the **Agent007** tab's chat, where Agent007, the agent that runs the board, introduces itself and asks for your mission and where new repos should go; answer in the chat. Agent007 runs on Claude Code, so install it and log in first (`claude auth login`); if it is missing or logged out, the chat says so. Its questions show as it asks them until its first round (08:30 or 15:30), then come twice a day.
 
-Add a repo with the **+** in the left panel's Repos header (or ask Billion to), then click **+ Job** to queue work on the board, or **+ Agent** to start one by hand -- preset buttons (Claude Code, Codex, Gemini, Bash; PowerShell on a Windows server) fill in the command, or type your own under Advanced. A card that ends in a pull request needs a GitHub remote on the repo and `gh` signed in; its worker opens the PR with [gstack](https://github.com/garrytan/gstack)'s ship skill, or with `gh pr create` itself when the skill is missing (the card notes it). Without GitHub the board still works: see [Works without GitHub](#works-without-github-local-jobs). Needs Node.js 20.12+ and Git ([full requirements](#requirements)).
+Add a repo with the **+** in the left panel's Repos header (or ask Agent007 to), then click **+ Job** to queue work on the board, or **+ Agent** to start one by hand -- preset buttons (Claude Code, Codex, Gemini, Bash; PowerShell on a Windows server) fill in the command, or type your own under Advanced. A card that ends in a pull request needs a GitHub remote on the repo and `gh` signed in; its worker opens the PR with [gstack](https://github.com/garrytan/gstack)'s ship skill, or with `gh pr create` itself when the skill is missing (the card notes it). Without GitHub the board still works: see [Works without GitHub](#works-without-github-local-jobs). Needs Node.js 20.12+ and Git ([full requirements](#requirements)).
 
 To check what it needs, at any time:
 
@@ -94,7 +94,7 @@ agent007 install --public-url https://agent.example.com  # the service behind yo
 agent007 install --all     # the service, voice and remote access (--yes also accepts the default model's download)
 ```
 
-Voice runs only on models downloaded to the computer running Agent 007: nothing is sent to a cloud service, and there is no browser fallback. **Hearing** is whisper.cpp, ffmpeg and a speech model, for the mic, Talk to Billion and Telegram voice notes. **Speaking** is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (open weights, Apache 2.0), for Read aloud, Talk's replies and Telegram's spoken messages. `install --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which speech model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB), installs kokoro-js (Kokoro's runtime, an optional dependency npm leaves out where onnxruntime's install fails, as it can on Linux) if it is missing, and asks which Kokoro model (full precision, about 330 MB, or 8-bit, about 90 MB), downloads each to `~/.agent-007/whisper/` and `~/.agent-007/models/kokoro/` after you confirm, checks each against the size and sha256 Hugging Face publishes, sets `WHISPER_MODEL` in `~/.agent-007/.env`, then has Kokoro say a test sentence and whisper.cpp transcribe it. Steps already done are skipped. From a clone, `npm start -- install --voice`. Until it has run, the mic, Talk and Read aloud say so in one line with that command.
+Voice runs only on models downloaded to the computer running Agent 007: nothing is sent to a cloud service, and there is no browser fallback. **Hearing** is whisper.cpp, ffmpeg and a speech model, for the mic, Talk to Agent007 and Telegram voice notes. **Speaking** is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (open weights, Apache 2.0), for Read aloud, Talk's replies and Telegram's spoken messages. `install --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which speech model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB), installs kokoro-js (Kokoro's runtime, an optional dependency npm leaves out where onnxruntime's install fails, as it can on Linux) if it is missing, and asks which Kokoro model (full precision, about 330 MB, or 8-bit, about 90 MB), downloads each to `~/.agent-007/whisper/` and `~/.agent-007/models/kokoro/` after you confirm, checks each against the size and sha256 Hugging Face publishes, sets `WHISPER_MODEL` in `~/.agent-007/.env`, then has Kokoro say a test sentence and whisper.cpp transcribe it. Steps already done are skipped. From a clone, `npm start -- install --voice`. Until it has run, the mic, Talk and Read aloud say so in one line with that command.
 
 ```bash
 agent007 status      # running or not, as a service or in a terminal, pid, version, port, uptime, workers, remote access
@@ -118,8 +118,8 @@ Uncomment what you want, then restart. The ones people change:
 
 | Setting | What it does |
 |---------|--------------|
-| `BILLION=0` | Turns off Billion, the always-on agent. The Billion tab and the phone's Billion button go too, and the page opens on the Jobs board |
-| `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | Billion's questions and replies reach your phone as well as the Billion tab, and you answer from either, with a tap when it is a pick ([setup](docs/BILLION.md#telegram)) |
+| `AGENT007=0` | Turns off Agent007, the always-on agent. The Agent007 tab and the phone's Agent007 button go too, and the page opens on the Jobs board |
+| `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` | Agent007's questions and replies reach your phone as well as the Agent007 tab, and you answer from either, with a tap when it is a pick ([setup](docs/AGENT007.md#telegram)) |
 | `HOST=0.0.0.0` + `ALLOWED_ORIGINS=<tailnet name>` | Reach it from your phone or another machine (behind Tailscale only, see [docs/REMOTE.md](docs/REMOTE.md)) |
 | `CLAUDE_PERMISSION_MODE` | Mode Claude Code agents start in, e.g. `bypassPermissions` |
 | `CODEX_PERMISSION_MODE` | The same for Codex |
@@ -143,7 +143,7 @@ Not technical? The [Solo Founder Field Guide](docs/SOLO-FOUNDER-GUIDE.md) covers
 | `Cmd+N` | Spawn a new agent |
 | `Cmd+1..9` | Switch to agent by tab position |
 | `Cmd+E` | Toggle the file explorer panel |
-| `Cmd+D` | Toggle voice input (dictation): the terminal mic, or the text box mic while the Billion tab shows |
+| `Cmd+D` | Toggle voice input (dictation): the terminal mic, or the text box mic while the Agent007 tab shows |
 
 ## How It Works
 
@@ -155,11 +155,11 @@ up a stale local base or whatever unrelated branch you happen to have checked
 out. Override it per agent with **Advanced -> Start from** when you want to
 branch off work in progress.
 
-The job board reuses that same machinery: a dispatched job is an ordinary agent, with a real terminal you can type into and take over at any point. Each job gets its own worktree and branch, so a job maps one-to-one onto a branch and a pull request. When the agent finishes it calls the board's `finish_job` tool (a card that requires a pull request hands over the PR it opened; one that does not hands over a summary), and the card moves to Review with the agent still running, so you can click straight into it to ask about the work. When the card reaches Done the board closes the agent and releases its worktree and local branch; the PR itself is untouched, and work that is on neither its remote branch nor the base branch is kept as an orphan rather than deleted (a squash-merged PR counts as on the base branch once every file it changed is there as the branch left it). **Restart** is the one way back for any agent that is not running: one whose CLI quit by itself (a crash, a stray `/exit`) shows it across the bottom of its terminal and on its left-panel row, and comes back in place, same tab, same card, resuming its own conversation (`codex resume <its session id>` or `claude --resume <its conversation id>`, with the model and permission flags it was started with). Codex's own in-terminal update prompt, which installs and then exits, is turned off for every agent Agent 007 starts (`-c check_for_update_on_startup=false`, never written to your `~/.codex/config.toml`); Settings shows the installed and latest Claude Code and Codex instead, with an **Update** that runs the CLI's own `update`, which running agents pick up on their next Restart. **Restart** on an orphan picks that conversation back up with the CLI it ran, `codex resume <session-id>` (the newest Codex session recorded in that exact worktree) or `claude --continue`, under the permission mode its job card was dispatched with (a board agent whose card is already finished or deleted follows the board's current setting), or, for an agent you spawned by hand, under the permission flags you started it with. A board worker re-spawned after a restart is its card's worker again: it counts toward the cap, sends its approvals where the card says, is told once to carry on if its card is still In progress, and leaves like any other board worker when the card is filed. Workers on Billion's own cards still In progress come back by themselves after a restart, one every couple of seconds within the per-repo cap (`RESPAWN_BOARD_WORKERS=0` turns that off), and Billion can bring back an orphan on one of its cards with its `respawn_agent` tool. A card sent back to To do (from the board or by Billion) waits a minute before it is dispatched again, so its text can be edited first; **Dispatch now** on the card skips the wait. A Scheduled card is the same kind of card with a start time: it waits in To do showing its date and is dispatched when that time comes (**Run now** starts it early), one card from start to finish. When the PR merges the job is filed away as finished -- the record is kept, the card is not.
+The job board reuses that same machinery: a dispatched job is an ordinary agent, with a real terminal you can type into and take over at any point. Each job gets its own worktree and branch, so a job maps one-to-one onto a branch and a pull request. When the agent finishes it calls the board's `finish_job` tool (a card that requires a pull request hands over the PR it opened; one that does not hands over a summary), and the card moves to Review with the agent still running, so you can click straight into it to ask about the work. When the card reaches Done the board closes the agent and releases its worktree and local branch; the PR itself is untouched, and work that is on neither its remote branch nor the base branch is kept as an orphan rather than deleted (a squash-merged PR counts as on the base branch once every file it changed is there as the branch left it). **Restart** is the one way back for any agent that is not running: one whose CLI quit by itself (a crash, a stray `/exit`) shows it across the bottom of its terminal and on its left-panel row, and comes back in place, same tab, same card, resuming its own conversation (`codex resume <its session id>` or `claude --resume <its conversation id>`, with the model and permission flags it was started with). Codex's own in-terminal update prompt, which installs and then exits, is turned off for every agent Agent 007 starts (`-c check_for_update_on_startup=false`, never written to your `~/.codex/config.toml`); Settings shows the installed and latest Claude Code and Codex instead, with an **Update** that runs the CLI's own `update`, which running agents pick up on their next Restart. **Restart** on an orphan picks that conversation back up with the CLI it ran, `codex resume <session-id>` (the newest Codex session recorded in that exact worktree) or `claude --continue`, under the permission mode its job card was dispatched with (a board agent whose card is already finished or deleted follows the board's current setting), or, for an agent you spawned by hand, under the permission flags you started it with. A board worker re-spawned after a restart is its card's worker again: it counts toward the cap, sends its approvals where the card says, is told once to carry on if its card is still In progress, and leaves like any other board worker when the card is filed. Workers on Agent007's own cards still In progress come back by themselves after a restart, one every couple of seconds within the per-repo cap (`RESPAWN_BOARD_WORKERS=0` turns that off), and Agent007 can bring back an orphan on one of its cards with its `respawn_agent` tool. A card sent back to To do (from the board or by Agent007) waits a minute before it is dispatched again, so its text can be edited first; **Dispatch now** on the card skips the wait. A Scheduled card is the same kind of card with a start time: it waits in To do showing its date and is dispatched when that time comes (**Run now** starts it early), one card from start to finish. When the PR merges the job is filed away as finished -- the record is kept, the card is not.
 
 ### Works without GitHub: local jobs
 
-GitHub is optional. A job is **local** when its repo has no remote, its remote is not on GitHub (github.com or a GitHub Enterprise host; an ssh alias for one in `~/.ssh/config` counts), or `gh` is missing or signed out on this machine. The board decides it when a worker picks the card up (a `gh` that can't be reached keeps a GitHub repo's card a GitHub one) and shows a small **Local** tag on the card. A local job's worker branches from the repo's own base branch (`main`, `master`, or what the checkout has out; nothing is fetched), commits on its branch, never pushes or opens a pull request, reviews its own diff (with a code review skill when it has one) and finishes with a summary of what changed, the commits and how it was tested. `finish_job` refuses while anything in its worktree is uncommitted. In Review the card shows the branch's commits and diff size against the base, and **Merge into main** (or Billion's `merge_job`, or `POST /api/jobs/:id/merge` for the card's poster) squashes the branch onto the base in the repo's own checkout as one commit titled like the card, then files the job as done. The merge refuses and changes nothing when the branch conflicts with the base, the job's worktree has uncommitted changes, or the repo's checkout has uncommitted changes or another branch out, and when the repo's own git config sets a merge driver or filter (a worker can write that file); it never stashes, resets or forces anything. It needs Git 2.38 or later. Sending a card back works as for any card, and the note names the kept branch for the next worker. A local job needs no `gh`, no remote and no ship skill, and gets no PR watch, CI notice or deploy check. `add_repo` with `create: true` (Billion's new-project flow) makes a new local repo on `main` with a README and a first commit; it goes on GitHub only if you want it there.
+GitHub is optional. A job is **local** when its repo has no remote, its remote is not on GitHub (github.com or a GitHub Enterprise host; an ssh alias for one in `~/.ssh/config` counts), or `gh` is missing or signed out on this machine. The board decides it when a worker picks the card up (a `gh` that can't be reached keeps a GitHub repo's card a GitHub one) and shows a small **Local** tag on the card. A local job's worker branches from the repo's own base branch (`main`, `master`, or what the checkout has out; nothing is fetched), commits on its branch, never pushes or opens a pull request, reviews its own diff (with a code review skill when it has one) and finishes with a summary of what changed, the commits and how it was tested. `finish_job` refuses while anything in its worktree is uncommitted. In Review the card shows the branch's commits and diff size against the base, and **Merge into main** (or Agent007's `merge_job`, or `POST /api/jobs/:id/merge` for the card's poster) squashes the branch onto the base in the repo's own checkout as one commit titled like the card, then files the job as done. The merge refuses and changes nothing when the branch conflicts with the base, the job's worktree has uncommitted changes, or the repo's checkout has uncommitted changes or another branch out, and when the repo's own git config sets a merge driver or filter (a worker can write that file); it never stashes, resets or forces anything. It needs Git 2.38 or later. Sending a card back works as for any card, and the note names the kept branch for the next worker. A local job needs no `gh`, no remote and no ship skill, and gets no PR watch, CI notice or deploy check. `add_repo` with `create: true` (Agent007's new-project flow) makes a new local repo on `main` with a README and a first commit; it goes on GitHub only if you want it there.
 
 ### Skill families: every agent sees a short index, and a card picks what it needs
 
@@ -167,17 +167,17 @@ Every Claude Code session lists every installed skill with its description, and 
 
 For the Claude Code agents it starts, Agent 007 groups the installed skills into families and lists one line per family instead:
 
-- **Families are built for you.** At every spawn it reads `~/.claude/skills`: a skill installed with `npx skills` is grouped by the source recorded in `~/.agents/.skill-lock.json` (marketingskills is `marketing`, hyperframes is `hyperframes`), a gstack skill by gstack's folder, and the engineering ones (ship, review, investigate, qa, code-review, land-and-deploy, careful, guard, ...) are carved out into `engineering`. A skill that fits no family stays fully listed, and Billion gets a board notice so it can file it.
-- **Built-in skills are a family too.** Claude Code's own skills (dataviz, claude-api, loop, schedule, update-config, the artifact ones, ...) and the ones synced from your claude.ai account (`anthropic-skills:pdf`, `docx`, `deep-research`, ...) form `built-in`, name-only unless a card asks for `["built-in"]`. There is no fixed list: at server start, and whenever `claude --version` changes, Agent 007 runs `claude -p` once against a stand-in API on `127.0.0.1` (a dummy key, request headers dropped, nothing reaches Anthropic and no usage is spent) and reads the skill listing out of the request, cached in `~/.agent-007/skill-listing.json`. Built-in is what that listing has minus your installed skills, plugin skills and the engineering ones. Skills Claude Code lists only in an interactive session (the artifact ones, claude-in-chrome) are taken from the newest session transcript of the same version. If the probe fails, there's no built-in family on that machine (those skills stay fully listed) and Billion is told why. `{"sources": {"anthropic-skills": null}}` or `{"sources": {"claude-code": null}}` keeps either kind fully listed.
+- **Families are built for you.** At every spawn it reads `~/.claude/skills`: a skill installed with `npx skills` is grouped by the source recorded in `~/.agents/.skill-lock.json` (marketingskills is `marketing`, hyperframes is `hyperframes`), a gstack skill by gstack's folder, and the engineering ones (ship, review, investigate, qa, code-review, land-and-deploy, careful, guard, ...) are carved out into `engineering`. A skill that fits no family stays fully listed, and Agent007 gets a board notice so it can file it.
+- **Built-in skills are a family too.** Claude Code's own skills (dataviz, claude-api, loop, schedule, update-config, the artifact ones, ...) and the ones synced from your claude.ai account (`anthropic-skills:pdf`, `docx`, `deep-research`, ...) form `built-in`, name-only unless a card asks for `["built-in"]`. There is no fixed list: at server start, and whenever `claude --version` changes, Agent 007 runs `claude -p` once against a stand-in API on `127.0.0.1` (a dummy key, request headers dropped, nothing reaches Anthropic and no usage is spent) and reads the skill listing out of the request, cached in `~/.agent-007/skill-listing.json`. Built-in is what that listing has minus your installed skills, plugin skills and the engineering ones. Skills Claude Code lists only in an interactive session (the artifact ones, claude-in-chrome) are taken from the newest session transcript of the same version. If the probe fails, there's no built-in family on that machine (those skills stay fully listed) and Agent007 is told why. `{"sources": {"anthropic-skills": null}}` or `{"sources": {"claude-code": null}}` keeps either kind fully listed.
 - **One index skill per family.** `families:marketing` and the rest have a one-line description and a body that catalogs every member with a line on when to use it. Members are set to `name-only`: still invocable by name, full instructions loaded on use, just without their description in the listing.
-- **Cards name the families they need.** The card form's **Skills** field, `post_job`'s and `edit_job`'s `skills` and `POST /api/jobs`' `skills` take family names (`["hyperframes"]`); those stay fully listed for that card's worker. A card that ends in a pull request always gets `engineering`; an agent you start in a repo does too. Billion gets `marketing` plus the review skills.
+- **Cards name the families they need.** The card form's **Skills** field, `post_job`'s and `edit_job`'s `skills` and `POST /api/jobs`' `skills` take family names (`["hyperframes"]`); those stay fully listed for that card's worker. A card that ends in a pull request always gets `engineering`; an agent you start in a repo does too. Agent007 gets `marketing` plus the review skills.
 - **Marketplace plugins are switched per card.** A plugin named under `"plugins"` in the map (Vanta by default: `{"plugins": {"vanta": "vanta-mcp-plugin@claude-plugins-official"}}`) is off for every agent Agent 007 starts, and on only for a card whose `skills` names it (`["vanta"]`), through `enabledPlugins` in the spawn's `--settings`. Plugins not in the map stay as you set them. If the plugin isn't installed, the worker starts anyway and the card says so.
 - **Nothing is locked.** Any agent can still run any skill by name.
 - **Your own sessions are untouched.** It all goes in per spawn (`--settings` with `skillOverrides`, and the family skills as a session-only `--plugin-dir`), never in `~/.claude/settings.json`, and no skill file is moved. A skill you set in your own `skillOverrides` keeps your setting.
 
-To change the grouping, write `~/.agent-007/skill-families.json` (Billion may edit it): `{"skills": {"my-skill": "data"}, "sources": {"owner/repo": "family"}, "summaries": {"data": "one line"}, "billion": ["marketing", "review"]}`. A skill or source mapped to `null` stays fully listed. Plugin skills from a marketplace are always listed in full: Claude Code applies no `skillOverrides` to them. Codex workers keep today's listing. `SKILL_FAMILIES=0` turns it all off.
+To change the grouping, write `~/.agent-007/skill-families.json` (Agent007 may edit it): `{"skills": {"my-skill": "data"}, "sources": {"owner/repo": "family"}, "summaries": {"data": "one line"}, "agent007": ["marketing", "review"]}` (`"billion"`, its key before the rename, is still read). A skill or source mapped to `null` stays fully listed. Plugin skills from a marketplace are always listed in full: Claude Code applies no `skillOverrides` to them. Codex workers keep today's listing. `SKILL_FAMILIES=0` turns it all off.
 
-Billion also gets one board notice per finding, per server run, for duplicate or superseded skills: the same name in `~/.claude/skills`, `~/.agents/skills`, a board repo's `.claude/skills` or a plugin; byte-identical folders under different names; or a skill whose description says it replaces, supersedes or deprecates another installed one. It names both paths and suggests the removal (a PR for a repo copy, the skills installer for a global one) but deletes nothing. gstack's `_gstack-command` and `connect-chrome` / `gstack-connect-chrome` aliases are left out.
+Agent007 also gets one board notice per finding, per server run, for duplicate or superseded skills: the same name in `~/.claude/skills`, `~/.agents/skills`, a board repo's `.claude/skills` or a plugin; byte-identical folders under different names; or a skill whose description says it replaces, supersedes or deprecates another installed one. It names both paths and suggests the removal (a PR for a repo copy, the skills installer for a global one) but deletes nothing. gstack's `_gstack-command` and `connect-chrome` / `gstack-connect-chrome` aliases are left out.
 
 On the machine this was built on (189 skills, a 30,000-character budget), a no-PR worker's listing went from over budget (75,831 characters wanted, 99 descriptions shown) to 22,977 characters with nothing cut; a pull-request worker fits too.
 
@@ -190,7 +190,7 @@ Claude Code reads `~/.claude/skills`; Codex reads `~/.codex/skills` and `~/.agen
 - **Off until you turn it on.** Only the owner sees the switch (it is hidden, and its routes refused, with user accounts on). Ticking **Keep every skill in one store** first shows a dry run of what it would do; **Turn on** runs it. `agent007 skills sync --dry-run` prints the same from a terminal, and `agent007 skills sync` runs it once whether the switch is on or not.
 - **It keeps itself up to date.** While on, it runs at server start and before every agent starts, so a skill installed later, for either CLI, reaches both before the next agent. Settings shows the last sync that changed something.
 - **What it does.** A real skill folder in `~/.claude/skills` or `~/.codex/skills` is moved into the store; in `~/.claude/skills` a link takes its place. `~/.codex/skills` gets no link back, because Codex already reads the store and would list the skill twice. A skill already in the store that Claude Code can't see gets its link.
-- **Never deletes.** The first copy is renamed into the store and copied to `~/.agent-007/skill-backup/<time>/<claude|codex>/<name>`; every other folder it replaces is moved there. A step that fails puts everything back. Identical copies in two or three places keep one. Left alone, with a board notice to Billion naming the paths: one name with different contents in two places, folder names that differ only in case, a name the store already holds as a link or a file, and a skill whose `SKILL.md` gives it the name of another installed skill (both CLIs would list that name twice). One sync runs at a time, the server's or the command's.
+- **Never deletes.** The first copy is renamed into the store and copied to `~/.agent-007/skill-backup/<time>/<claude|codex>/<name>`; every other folder it replaces is moved there. A step that fails puts everything back. Identical copies in two or three places keep one. Left alone, with a board notice to Agent007 naming the paths: one name with different contents in two places, folder names that differ only in case, a name the store already holds as a link or a file, and a skill whose `SKILL.md` gives it the name of another installed skill (both CLIs would list that name twice). One sync runs at a time, the server's or the command's.
 - **Left alone:** anything already a link (gstack's skills, `npx skills` installs), a folder whose `SKILL.md` is a link (gstack's per-skill folders), `gstack` itself, its aliases (`_gstack-command`, `connect-chrome`, `gstack-connect-chrome`), any folder with a `.git` or a `.gstack-owned` marker (gstack's copies on Windows), a folder holding a relative link that points outside it (it would point elsewhere from the store), a skills folder that is already a link to `~/.agents/skills`, `~/.claude/skills/synced` (claude.ai's skills), Codex's `.system`, plugin skills and every repo's own `.claude/skills`. `~/.claude/settings.json` is never written.
 - **Running Codex sessions keep their skills.** A Codex session reads each skill from the path it started with, so nothing in `~/.codex/skills` moves while Codex is running: an agent the app started, and, for Settings and `agent007 skills sync`, any `codex` process on the machine (its background server aside). It moves at the next sync with none running.
 - **`npx skills` keeps working.** `~/.agents/.skill-lock.json` is never written. `npx skills update` rewrites the store folder and finds the Claude link already pointing at it; a copy-mode install that puts a real folder back in `~/.claude/skills` is identical, so the next sync folds it in again.
@@ -211,14 +211,14 @@ So a repo skill both CLIs can use is a real folder in `.agents/skills` with a co
 
 To convert one, from the repo root: `git mv .claude/skills/qa-browser .agents/skills/qa-browser && ln -s ../../.agents/skills/qa-browser .claude/skills/qa-browser`, then commit both. On Windows, git checks a link out as a link only with `core.symlinks` on (Developer Mode, or an admin shell, lets it make one). Otherwise it writes a small text file holding the path, so Claude Code on that checkout finds no folder and loses the skill, while Codex still reads `.agents/skills`. Turn it on and re-check out the link: `git config core.symlinks true && git checkout -- .claude/skills`.
 
-Agent 007 tells Billion, once per skill per server run, about a skill on the board's repos that only one CLI can see (a folder in `.claude/skills` with no `.agents/skills` or `.codex/skills` counterpart, or the reverse), naming the repo, the skill and the commands above (or, for a link checked out as a file, the `core.symlinks` fix). It changes nothing; a `claudeOnly` or `codexOnly` entry in `skill-families.json` silences it. This runs whether or not the store is on.
+Agent 007 tells Agent007, once per skill per server run, about a skill on the board's repos that only one CLI can see (a folder in `.claude/skills` with no `.agents/skills` or `.codex/skills` counterpart, or the reverse), naming the repo, the skill and the commands above (or, for a link checked out as a file, the `core.symlinks` fix). It changes nothing; a `claudeOnly` or `codexOnly` entry in `skill-families.json` silences it. This runs whether or not the store is on.
 
 ```
 ┌─────────────┬──────────────────────────────────────┐
-│  Projects   │  Tab row: Billion · Jobs · agents     │
+│  Projects   │  Tab row: Agent007 · Jobs · agents     │
 │  (repos,    │  (each tab an agent at its pixel desk) │
 │   files,    ├──────────────────────────────────────┤
-│   agents)   │  Billion chat, job board, a diff, or  │
+│   agents)   │  Agent007 chat, job board, a diff, or  │
 │             │  the agent's terminal (xterm.js)      │
 └─────────────┴──────────────────────────────────────┘
 ```
@@ -232,7 +232,7 @@ Much of it, with enough setup: Claude Code can loop, run subagents in their own 
 [Munder Difflin](https://github.com/chaitanyagiri/munder-difflin) is a great, much bigger desktop app that builds many abilities in: memory, dictation, meetings, Slack, an editor. Agent 007 stays thin. It is a web app you start with one command and can open from any browser, even your phone, and it does only the operations: terminals, a job board, a manager, reviews, and a line to you. What your company can do comes from the agents themselves (Claude Code, Codex, and whatever tools, APIs and MCP servers they can reach), so it gets better every time they do. Free, with no paid tier.
 
 ### Is it safe to let agents merge on their own?
-Workers never merge their own work. Billion reads each diff, waits for CI and then merges or sends the card back. Anything that spends money, needs your credentials, can't be undone, or touches payments, security or secrets comes to you first, in the Billion tab (your chat with Billion) or on your phone. Before each merge Billion checks whether it would set off a deploy (a GitHub Actions workflow on the base branch that deploys or publishes) and asks you first when it would; tell Billion in its first-run chat (or any time) if you'd rather it never ask, or ask only for production. Paste a screenshot or drop a file into the Billion tab and Billion gets its path to read. Open questions group by project in a panel you work through from the tab's strip. Workers on Billion's cards, Claude Code and Codex alike, ask Billion for permissions before they ask you.
+Workers never merge their own work. Agent007 reads each diff, waits for CI and then merges or sends the card back. Anything that spends money, needs your credentials, can't be undone, or touches payments, security or secrets comes to you first, in the Agent007 tab (your chat with Agent007) or on your phone. Before each merge Agent007 checks whether it would set off a deploy (a GitHub Actions workflow on the base branch that deploys or publishes) and asks you first when it would; tell Agent007 in its first-run chat (or any time) if you'd rather it never ask, or ask only for production. Paste a screenshot or drop a file into the Agent007 tab and Agent007 gets its path to read. Open questions group by project in a panel you work through from the tab's strip. Workers on Agent007's cards, Claude Code and Codex alike, ask Agent007 for permissions before they ask you.
 
 ### Does it cost anything?
 No. It is free and open source, and it runs the CLIs you already have, on your existing subscriptions. Board workers use your subscription's usage like any session you start yourself.
@@ -241,13 +241,13 @@ No. It is free and open source, and it runs the CLIs you already have, on your e
 On your machine. Agents work while it is on and awake; a sleeping laptop pauses them. You can reach it from your phone (see [remote access](docs/REMOTE.md)).
 
 ### Which agents does it support?
-Any terminal agent runs in its web terminals. The job board and Billion work with Claude Code and Codex, and each card can pick its model from the ones the board finds installed.
+Any terminal agent runs in its web terminals. The job board and Agent007 work with Claude Code and Codex, and each card can pick its model from the ones the board finds installed.
 
-### Do I have to use Billion?
+### Do I have to use Agent007?
 No. Each step of the list above works on its own: stop at web terminals, or at the job board, and post the cards yourself.
 
 ### What happens when I hit a usage limit?
-Cards on that model wait for the reset unless you enable account rotation for that CLI. Billion itself warns as it nears its limit and can hand over between Claude Code and Codex, or rotate through selected Claude or Codex accounts first (see [Rotating accounts](#rotating-accounts)).
+Cards on that model wait for the reset unless you enable account rotation for that CLI. Agent007 itself warns as it nears its limit and can hand over between Claude Code and Codex, or rotate through selected Claude or Codex accounts first (see [Rotating accounts](#rotating-accounts)).
 
 ## Configuration
 
@@ -277,20 +277,22 @@ ALLOWED_ORIGINS=mac-mini.tailXXXX.ts.net npm start   # Allow a remote browser or
 | `CLAUDE_PERMISSION_MODE` | *(the CLI's own)* | Permission mode every Claude Code agent the app starts runs in (`auto`, `acceptEdits`, `bypassPermissions`, `manual`, `dontAsk`, `plan`). Flags in the command, a card's own mode or a mode picked in the board's dropdown win over it |
 | `CODEX_PERMISSION_MODE` | *(the CLI's own)* | The same for Codex agents, mapped onto Codex's sandbox and approval flags |
 | `AGENT_MESSAGING` | *(guarded)* | `open` lets any of your agents message any other. By default an agent that asks before acting cannot message one that never asks |
-| `RESPAWN_BOARD_WORKERS` | *(on)* | `0` leaves Billion's workers orphaned after a restart. On, each one whose card is still In progress comes back by itself, resuming its own worktree and conversation, within the board's per-repo cap |
-| `BILLION` | *(on)* | `0` (or `false`/`off`/`no`) turns Billion off. It is also off whenever user accounts exist, since it would belong to everyone |
-| `BILLION_DIR` | `~/.agent-007/billion` | Billion's own folder and git repo. Point it at a new or empty folder |
-| `BILLION_AGENT` | `claude` | The CLI Billion runs on: `claude` (Claude Code) or `codex`. The button next to Billion's name switches it, writing `HANDOVER.md` for the new CLI; that choice is saved in `~/.agent-007/billion-agent.json` and wins until you change `BILLION_AGENT`, which then wins again. See [docs/BILLION.md](docs/BILLION.md#claude-code-or-codex) |
-| `BILLION_AUTO_SWITCH` | *(on)* | `0` keeps Billion on its CLI at a usage limit. On, a hard limit on Billion's screen switches it to the other CLI (never back on a timer), a warning past 75% tells it to update `STATE.md` first, and if both are spent you are told. With [account rotation](#rotating-accounts) on for that CLI, Billion first moves to its next Claude or Codex login and switches CLI only once every one is unavailable; rotation works with this set to `0` too. See [docs/BILLION.md](docs/BILLION.md#claude-code-or-codex) |
-| `TELEGRAM_BOT_TOKEN` | *(off)* | A Telegram bot's token. Billion's blocking `notify_owner` questions (or ones it marks `telegram`) are sent through it, and replies come back into Billion's terminal. See [docs/BILLION.md](docs/BILLION.md#telegram) |
-| `TELEGRAM_CHAT_ID` | *(none)* | Your chat with the bot. The only chat whose messages reach Billion. Usually left unset: message the bot and press *Use this chat* in the Billion tab instead; when set, it wins over that |
-| `TELEGRAM_VOICE` | `mirror` | Voice on Telegram: `mirror` answers in the mode of your last message, `always` speaks, `never` is text. Speaking needs the Kokoro model and ffmpeg. See [Voice](docs/BILLION.md#voice) |
+| `RESPAWN_BOARD_WORKERS` | *(on)* | `0` leaves Agent007's workers orphaned after a restart. On, each one whose card is still In progress comes back by itself, resuming its own worktree and conversation, within the board's per-repo cap |
+| `AGENT007` | *(on)* | `0` (or `false`/`off`/`no`) turns Agent007 off. It is also off whenever user accounts exist, since it would belong to everyone |
+| `AGENT007_DIR` | `~/.agent-007/agent007` | Agent007's own folder and git repo. Point it at a new or empty folder |
+| `AGENT007_AGENT` | `claude` | The CLI Agent007 runs on: `claude` (Claude Code) or `codex`. The button next to Agent007's name switches it, writing `HANDOVER.md` for the new CLI; that choice is saved in `~/.agent-007/agent007-agent.json` and wins until you change `AGENT007_AGENT`, which then wins again. See [docs/AGENT007.md](docs/AGENT007.md#claude-code-or-codex) |
+| `AGENT007_AUTO_SWITCH` | *(on)* | `0` keeps Agent007 on its CLI at a usage limit. On, a hard limit on Agent007's screen switches it to the other CLI (never back on a timer), a warning past 75% tells it to update `STATE.md` first, and if both are spent you are told. With [account rotation](#rotating-accounts) on for that CLI, Agent007 first moves to its next Claude or Codex login and switches CLI only once every one is unavailable; rotation works with this set to `0` too. See [docs/AGENT007.md](docs/AGENT007.md#claude-code-or-codex) |
+| `TELEGRAM_BOT_TOKEN` | *(off)* | A Telegram bot's token. Agent007's blocking `notify_owner` questions (or ones it marks `telegram`) are sent through it, and replies come back into Agent007's terminal. See [docs/AGENT007.md](docs/AGENT007.md#telegram) |
+| `TELEGRAM_CHAT_ID` | *(none)* | Your chat with the bot. The only chat whose messages reach Agent007. Usually left unset: message the bot and press *Use this chat* in the Agent007 tab instead; when set, it wins over that |
+| `TELEGRAM_VOICE` | `mirror` | Voice on Telegram: `mirror` answers in the mode of your last message, `always` speaks, `never` is text. Speaking needs the Kokoro model and ffmpeg. See [Voice](docs/AGENT007.md#voice) |
 | `KOKORO_VOICE` | `af_heart` | The Kokoro voice Telegram speaks with, and Read aloud's and Talk's default until a browser picks its own in Settings → Voice (e.g. `af_bella`, `am_michael`, `bf_emma`, `bm_george`) |
 | `KOKORO_SPEED` | `1` | Its speed: `0.9`, `1`, `1.1`, `1.2`, `1.3` or `1.5` |
-| `WHISPER_MODEL` | *(none)* | Full path to a whisper.cpp ggml model (e.g. `ggml-base.en.bin`); with `whisper-cli` installed, the mic, Talk to Billion and your voice notes are transcribed locally |
+| `WHISPER_MODEL` | *(none)* | Full path to a whisper.cpp ggml model (e.g. `ggml-base.en.bin`); with `whisper-cli` installed, the mic, Talk to Agent007 and your voice notes are transcribed locally |
 | `WHISPER_CPP_BIN` | *(on PATH)* | whisper.cpp's CLI, when `whisper-cli`/`whisper-cpp`/`main` is not on `PATH` |
 | `SKILL_FAMILIES` | *(on)* | `0` (or `false`/`off`/`no`) lists every skill in full for the Claude Code agents the app starts, as Claude Code does on its own. See [Skill families](#skill-families-every-agent-sees-a-short-index-and-a-card-picks-what-it-needs) |
 | `TRUST_BOARD_WORKTREES` | *(on)* | Board-dispatched Claude Code and Codex workers skip the workspace-trust dialog, so queued jobs start unattended. That also lets the repo's own `.claude/settings.json` (or Codex project config, hooks and exec policies) apply without asking. `0` (or `false`/`off`/`no`) keeps the dialog. Hand-started agents always keep it |
+
+Agent007 was called Billion up to v0.83. Upgrading moves what it saved under that name (`~/.agent-007/billion/` and the `billion-*` files) to the new names on the first start, keeping your chat, settings, briefings and its folder; `BILLION`, `BILLION_DIR`, `BILLION_AGENT` and `BILLION_AUTO_SWITCH` still work for one release, with a notice at start. See [Renamed from Billion](docs/AGENT007.md#renamed-from-billion).
 
 > **Running remotely?** The server spawns real shells, so never expose it to the
 > open internet. See [docs/REMOTE.md](docs/REMOTE.md) for Tailscale, Cloudflare
@@ -308,7 +310,7 @@ folder under **Add an account folder manually**, picking Claude or Codex next to
 are added.** Arrange their order and click **Save settings** to apply changes. An explicitly saved off
 setting stays off, including after a restart or another account discovery. **Switch now** selects an account manually.
 
-At a hard usage limit on Billion or a Claude worker, the app selects the next
+At a hard usage limit on Agent007 or a Claude worker, the app selects the next
 eligible account. It saves refreshed credentials, switches only authentication
 and account metadata, and restarts its Claude sessions on their exact
 conversations. The same Claude config directory keeps settings, skills,
@@ -320,9 +322,9 @@ session before trying again.
 
 Limited accounts become eligible after an explicit reset time or a 30-minute
 retry delay when the notice's reset time is ambiguous. If all accounts are
-unavailable, workers wait; Billion can hand over to Codex when the list has a
-selected Codex account and `BILLION_AUTO_SWITCH` is not `0`. CLI changes use
-`HANDOVER.md` for recent conversation and tool activity; Billion's existing
+unavailable, workers wait; Agent007 can hand over to Codex when the list has a
+selected Codex account and `AGENT007_AUTO_SWITCH` is not `0`. CLI changes use
+`HANDOVER.md` for recent conversation and tool activity; Agent007's existing
 Git folder already holds its state and pending work. Returning from Codex
 also selects an eligible Claude account and writes a handover.
 
@@ -336,7 +338,7 @@ automatic rotation off until you enable it again. If a conversation fails to
 restart, fix the reported startup problem, then choose **Settings → Accounts →
 Retry paused Claude conversations**. Queued messages are retained
 for that retry; it restarts the app's Claude sessions without changing the login.
-Nothing is retired or deleted. Rotation controls require Billion enabled and app user
+Nothing is retired or deleted. Rotation controls require Agent007 enabled and app user
 accounts disabled. Details in [FEATURES.md](docs/FEATURES.md).
 
 **Codex** works the same way, in the same list: Claude and Codex accounts share
@@ -346,7 +348,7 @@ writes the saved `auth.json` over the one in your default Codex home (`~/.codex`
 or `CODEX_HOME`), atomically and 0600; `config.toml`, sessions, skills and
 history stay put. Before every switch the outgoing account's refreshed
 `auth.json` is saved back, so its refresh token stays current. At a hard limit
-on Billion or a Codex worker the app stops its Codex sessions, stops Codex's
+on Agent007 or a Codex worker the app stops its Codex sessions, stops Codex's
 shared background server (`codex app-server daemon stop`, then checks it is
 gone, so it reloads the new login when the next `codex` starts it), activates
 the next login and resumes each session with `codex resume <id>`. It refuses
@@ -354,8 +356,8 @@ before interrupting anything if a session's conversation id is unknown, two app 
 folder, or a `codex` process outside the app is running. Limited accounts
 become eligible again at the time the notice gives ("try again at Oct 25th,
 3:15 PM", read in this machine's time zone), otherwise after 30 minutes. Only
-when every selected Codex account is unavailable does Billion hand over to Claude Code
-(when the list has a selected Claude account, with `BILLION_AUTO_SWITCH` on). **Anything else
+when every selected Codex account is unavailable does Agent007 hand over to Claude Code
+(when the list has a selected Claude account, with `AGENT007_AUTO_SWITCH` on). **Anything else
 that reads `~/.codex/auth.json` follows the switch** (a tool that symlinks its
 Codex login to that file, the Codex IDE extension), just as if you had switched
 accounts yourself.
@@ -417,7 +419,7 @@ does its hold on the cards it posted.
 - Git
 - A modern browser (three panels at 900px+, explorer hidden below that, one panel at a time on a phone)
 - A CLI to run as the agent (defaults to `claude`, but works with any command)
-- For Billion: Claude Code, logged in (or Codex, with `BILLION_AGENT=codex`)
+- For Agent007: Claude Code, logged in (or Codex, with `AGENT007_AGENT=codex`)
 - For cards that open a pull request: a GitHub remote on the repo and [`gh`](https://cli.github.com) signed in. With [gstack](https://github.com/garrytan/gstack)'s ship skill for the card's CLI the worker finishes with it; without, it reviews its own diff, pushes and runs `gh pr create` itself. None of these is needed for [local jobs](#works-without-github-local-jobs)
 
 Agent 007 runs on macOS, Linux, and Windows -- spawning agents, adding repos, and browsing paths all handle Windows natively, and CI runs the test suite on both Ubuntu and Windows. One Windows caveat: the per-agent MCP config file protects its token with POSIX file permissions, which Windows doesn't have, so on a shared Windows machine other local users can read it.
@@ -434,7 +436,7 @@ Start with `agent007 doctor` (`npx @bill10/agent-007 doctor`, or `npm start -- d
 - **Linux:** `build-essential` and `python3` (`sudo apt install build-essential python3`)
 - **Windows:** [Visual Studio Build Tools](https://github.com/microsoft/node-pty#windows) with the C++ workload
 
-**An agent will not start: `"claude" is not installed, or not on the PATH Agent 007 was started with.`** The CLI the agent runs (`claude`, `codex` or `gemini`) was not found, and the message says how to install it. If it is installed, Agent 007 was started from somewhere with a shorter `PATH` than your shell (a launcher or a service manager, say); start it from a terminal where `which claude` finds it. Billion runs on Claude Code too, so without it the Billion chat says what to do instead: install Claude Code and press **Start Billion**, or restart with `BILLION=0` to turn Billion off. Installed but not logged in, Claude Code opens on its sign-in in Billion's terminal, and the chat says so with a button that opens it; your messages reach Billion once you have signed in there.
+**An agent will not start: `"claude" is not installed, or not on the PATH Agent 007 was started with.`** The CLI the agent runs (`claude`, `codex` or `gemini`) was not found, and the message says how to install it. If it is installed, Agent 007 was started from somewhere with a shorter `PATH` than your shell (a launcher or a service manager, say); start it from a terminal where `which claude` finds it. Agent007 runs on Claude Code too, so without it the Agent007 chat says what to do instead: install Claude Code and press **Start Agent007**, or restart with `AGENT007=0` to turn Agent007 off. Installed but not logged in, Claude Code opens on its sign-in in Agent007's terminal, and the chat says so with a button that opens it; your messages reach Agent007 once you have signed in there.
 
 **Running as a service, an agent cannot find `claude`, `codex`, `gh` or `node`.** A service does not start from your shell, so it gets none of what `.zshrc` or `.bashrc` adds to `PATH` (nvm, `~/.local/bin`, Homebrew). `agent007 install` captures your login shell's `PATH` into the service when it runs, so a CLI installed or moved since, or a new nvm node, is not on it. `agent007 doctor` says so (✗ the service cannot find ...); run `agent007 install` again to capture it anew.
 
@@ -442,7 +444,7 @@ Start with `agent007 doctor` (`npx @bill10/agent-007 doctor`, or `npm start -- d
 
 **A job card says `"gh" is not installed`.** The board finds pull requests with the GitHub CLI: install it from https://cli.github.com and run `gh auth login`. Without it, jobs dispatched from then on run as [local jobs](#works-without-github-local-jobs) instead.
 
-**gh is signed in to several GitHub accounts.** Leave the active one alone: each board worker gets the account that owns its repo in `GH_TOKEN` (see [BILLION.md](docs/BILLION.md#github-accounts)), and board workers are not allowed to run `gh auth switch`.
+**gh is signed in to several GitHub accounts.** Leave the active one alone: each board worker gets the account that owns its repo in `GH_TOKEN` (see [AGENT007.md](docs/AGENT007.md#github-accounts)), and board workers are not allowed to run `gh auth switch`.
 
 **A repo's local plugin (e.g. Telegram) shows up in every board worker's worktree.** If a repo's `.claude/settings.local.json` enables a local-scope plugin, Claude Code registers it for every git worktree or subfolder a session starts in, including board workers' worktrees. Board workers themselves run with channel plugins disabled, so they don't act on it, but the registrations pile up in `~/.claude/plugins/installed_plugins.json`, and a plain `claude` started by hand in one of those worktrees will load the plugin (for Telegram: it steals the bot's updates from your real session). Fix: register such plugins outside any repo you run board cards in, or uninstall the local registration (`claude plugin uninstall <plugin> --scope local`) in the repo and in each worktree that got one.
 
@@ -463,22 +465,22 @@ server/
   command-path.js  Checks a CLI is installed before a spawn; resolves commands to spawnable files on Windows (PATHEXT)
   pty.js           PTY lifecycle (spawn, handlers, state detection; closing a session kills every process group under it, detached background jobs included)
   ws.js            WebSocket (message routing, broadcast, origin check, shared terminal sizing)
-  http.js          HTTP routes (/api/browse, /api/jobs, /api/agent-accounts, job attachment and Billion chat file downloads, /mcp, origin + auth gates)
+  http.js          HTTP routes (/api/browse, /api/jobs, /api/agent-accounts, job attachment and Agent007 chat file downloads, /mcp, origin + auth gates)
   proxy.js         What a reverse proxy sends (X-Forwarded-Proto/For, the Cloudflare Access email), for status, doctor and Settings
   agent-accounts.js  Installed agent CLIs and the accounts each is logged in with (Settings panel; read-only)
   cli-update.js    Settings' Claude Code and Codex versions against npm's latest, and Update (runs the CLI's own `update`)
-  mcp.js           The board's MCP server (post_job, list_jobs, read_job, edit_job, finish_job, list_agents, send_message, withdraw_message; Billion also gets billion_ready, add_repo, close_job, answer_permission, read_approval, notify_owner, read_agent_screen)
+  mcp.js           The board's MCP server (post_job, list_jobs, read_job, edit_job, finish_job, list_agents, send_message, withdraw_message; Agent007 also gets agent007_ready, add_repo, close_job, answer_permission, read_approval, notify_owner, read_agent_screen)
   messages.js      Agent-to-agent messages and board notices (who can reach whom, rate limit, queued until the recipient rests at its prompt)
-  billion.js       Billion's folder (git repo, templates, charter refresh) and whether it runs
+  billion.js       Agent007's folder (git repo, templates, charter refresh) and whether it runs
   account-rotation.js   Persistent account pool, cooldowns, refreshed logins and recovery
   account-migration.js  Platform credential stores, selective account writes and legacy rollback
   codex-login.js   The Codex side of rotation: capture and activate auth.json, stop Codex's background server
   claude-rotation-sessions.js  Resume exact Claude or Codex conversations after a shared login switch
   claude-processes.js  Detect Claude or Codex processes outside the app before a login switch
-  talk.js          Talk to Billion: each stretch of speech transcribed (whisper.cpp), a turn sent once (or added to), acknowledgments, the voice reply spoken (Kokoro, a piece at a time), /api/talk routes
-  tts.js           Billion's voice: Kokoro-82M in a warm child process (tts-worker.js), loaded from ~/.agent-007/models/kokoro, given back when idle, restarted after a crash
-  approvals.js     Hands a worker's permission request to Billion and waits for its answer
-  permission-hook.js  PermissionRequest hook (Claude Code and Codex) a worker on Billion's cards runs
+  talk.js          Talk to Agent007: each stretch of speech transcribed (whisper.cpp), a turn sent once (or added to), acknowledgments, the voice reply spoken (Kokoro, a piece at a time), /api/talk routes
+  tts.js           Agent007's voice: Kokoro-82M in a warm child process (tts-worker.js), loaded from ~/.agent-007/models/kokoro, given back when idle, restarted after a crash
+  approvals.js     Hands a worker's permission request to Agent007 and waits for its answer
+  permission-hook.js  PermissionRequest hook (Claude Code and Codex) a worker on Agent007's cards runs
   notice-hook.js   Notification and Stop hooks for Claude Code board workers (posts to /hook/notice)
   asks.js          A question Claude Code says an agent waits on: its notification types and when the wait ends
   agent-mcp.js     Per-session MCP config + the flags that connect Claude Code and Codex to it
@@ -499,14 +501,14 @@ public/
     terminal.js    xterm.js terminals, clipboard paste, tab management
     explorer.js    File tree, diff viewer, repo management
     jobs.js        Job board UI (columns, cards, the job form)
-    waiting.js     The Billion tab: your chat with Billion (its replies and questions, your messages, a text box, its mic, pasted/dropped files)
-    readaloud.js   Read aloud in the Billion tab (Kokoro on the server, a WAV per piece: a speaker button per message, read new messages aloud)
-    talk.js        Talk to Billion: hands-free voice turns in the Billion tab (VAD, segment upload, acknowledgments, barge-in, streamed spoken replies)
-    talk-turns.js  Talk to Billion's turn-taking: when you have finished speaking (adaptive end-of-turn pause)
+    waiting.js     The Agent007 tab: your chat with Agent007 (its replies and questions, your messages, a text box, its mic, pasted/dropped files)
+    readaloud.js   Read aloud in the Agent007 tab (Kokoro on the server, a WAV per piece: a speaker button per message, read new messages aloud)
+    talk.js        Talk to Agent007: hands-free voice turns in the Agent007 tab (VAD, segment upload, acknowledgments, barge-in, streamed spoken replies)
+    talk-turns.js  Talk to Agent007's turn-taking: when you have finished speaking (adaptive end-of-turn pause)
     ws.js          WebSocket client: reconnects in place, reloads on a server restart
     state.js       Shared client state (agents, repos, viewer identity, server platform, the panel a phone shows)
     shortcuts.js   Keyboard shortcuts
-    voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Billion tab's text box)
+    voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Agent007 tab's text box)
     auth.js        Login tokens, presence, HTML escaping
     settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)
@@ -515,7 +517,7 @@ lib/
   jobs.js          Pure job-board logic (states, prompts, dispatch selection)
   cron.js          Five-field cron parser (schedules for scheduled jobs)
 templates/
-  billion/         Billion's starting files (charter, owner rules, STATE.md, COMPANY.md)
+  agent007/        Agent007's starting files (charter, owner rules, STATE.md, COMPANY.md)
 ```
 
 ## Acknowledgements

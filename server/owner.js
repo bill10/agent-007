@@ -1,6 +1,6 @@
-// Reaching the owner when they are away from the terminal: Billion's
-// notify_owner tool (questions) and tell_owner (replies that need no answer), the "Billion" chat tab they fill in the browser (where
-// the owner answers and talks to Billion too), and a Telegram bot that carries both ways (docs/BILLION.md, "Telegram").
+// Reaching the owner when they are away from the terminal: Agent007's
+// notify_owner tool (questions) and tell_owner (replies that need no answer), the "Agent007" chat tab they fill in the browser (where
+// the owner answers and talks to Agent007 too), and a Telegram bot that carries both ways (docs/AGENT007.md, "Telegram").
 //
 // Telegram is optional: with TELEGRAM_BOT_TOKEN unset nothing here talks to
 // the network and the list still works. Plain fetch against the Bot API, no
@@ -21,6 +21,7 @@ import { roundSettings, roundState, saveRoundState, lastRound, comingRound, roun
 import { billionReplied, publishStatus, MAX_STEPS, SHORT_ID_CHARS } from './billion-status.js';
 import { ownerTurnMessage, noteTold, currentTurn, reportsTurns } from './billion-turns.js';
 import { MAX_REPLY_CHARS } from './billion-hook.js';
+import { renameChatMessages } from './rename-agent007.js';
 import { uploadName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import {
   chooseMode, voiceSetting, speechUnavailable, synthesize, whisperSetup, transcribe, MAX_NOTE_SECONDS, MAX_NOTE_BYTES,
@@ -36,11 +37,11 @@ export const OWNER_PREFIX = '[Owner via Telegram]';
 export const OWNER_VOICE_PREFIX = '[Owner via Telegram, voice]';
 export const APP_PREFIX = '[Owner via app]';
 export const APP_VOICE_PREFIX = '[Owner via app, voice]';
-// sendText's mark on the owner's own words: they reach Billion mid-introduction.
+// sendText's mark on the owner's own words: they reach Agent007 mid-introduction.
 const OWNER = { owner: true };
 export const MAX_CHOICES = 5;
 export const MAX_CHOICE_CHARS = 40;
-// No practical limit on what the owner types or pastes in the Billion tab: these
+// No practical limit on what the owner types or pastes in the Agent007 tab: these
 // are a ceiling against a runaway paste, far above anything typed. Telegram's
 // own 4096 (message) and 1024 (caption) are met by splitting (splitForTelegram).
 export const MAX_ANSWER_CHARS = 200000;
@@ -51,7 +52,7 @@ export const CHAT_CAP = 500;
 const CLOSED_KEPT = 30;   // answered and dismissed items kept; open ones always are
 
 // The chat id is TELEGRAM_CHAT_ID when set, else the chat the owner picked
-// with "Use this chat" in the Billion tab (telegram-chat.json), read on every
+// with "Use this chat" in the Agent007 tab (telegram-chat.json), read on every
 // call so picking one applies without a restart.
 export function telegramSettings(env = process.env) {
   const token = (env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -66,7 +67,7 @@ export const savedChatId = () => String(savedChat().chatId ?? '').trim();
 
 // Who spoke, in a group chat: every member counts as the owner, and this says
 // which one. '' in a private chat, so nothing changes there. It lands in
-// Billion's prompt inside "(...)", so it is one short line with no brackets.
+// Agent007's prompt inside "(...)", so it is one short line with no brackets.
 const GROUP_TYPES = ['group', 'supergroup'];
 export const MAX_NAME_CHARS = 40;
 
@@ -199,7 +200,7 @@ export async function sendVoice(text, { env = process.env, extra } = {}) {
     // Voice is for texts of 900 or fewer; any more than a caption holds follows as text.
     const [caption, ...rest] = splitForTelegram(text, TG_CAPTION_CHARS);
     form.append('caption', caption);
-    form.append('voice', new Blob([ogg], { type: 'audio/ogg' }), 'billion.ogg');
+    form.append('voice', new Blob([ogg], { type: 'audio/ogg' }), 'agent007.ogg');
     if (extra?.reply_markup && !rest.length) form.append('reply_markup', JSON.stringify(extra.reply_markup));
     const sent = await call('sendVoice', form, { env });
     if (rest.length) {
@@ -215,7 +216,7 @@ export async function sendVoice(text, { env = process.env, extra } = {}) {
 
 let voiceOffLogged = false;
 
-// A message to the owner, as voice or text by TELEGRAM_VOICE (docs/BILLION.md, "Voice").
+// A message to the owner, as voice or text by TELEGRAM_VOICE (docs/AGENT007.md, "Voice").
 export async function sendToOwner(text, { env = process.env, platform = process.platform, extra } = {}) {
   if (chooseMode(text, { env, lastMode: lastOwnerMode() }).mode === 'voice') {
     const off = speechUnavailable(env);
@@ -274,10 +275,10 @@ async function transcribeNote(note, env) {
 // telegram or terminal (resolve_question). n is the short number the owner sees (Q3). status is open, answered or dismissed. Items written
 // before v0.10 have neither n nor status: they read as open, numbered in order.
 // With rounds on (see "Rounds" below) there are two more: queued (asked by
-// Billion, not shown to the owner until a round releases it) and consolidated
+// Agent007, not shown to the owner until a round releases it) and consolidated
 // (left open when the next round came: kept as history, off the open list).
 // round: the round that released it (rounds.js ids); pos, its place there;
-// outside: asked outside a round (blocking or telegram: true); rank: Billion's
+// outside: asked outside a round (blocking or telegram: true); rank: Agent007's
 // order among its queued questions, 1 first.
 
 const waitingPath = () => join(CONFIG_DIR, 'waiting.json');
@@ -304,12 +305,12 @@ function saveWaiting(items) {
   renameSync(tmp, waitingPath());
 }
 
-// A queued question is Billion's until a round releases it: never sent to a browser.
+// A queued question is Agent007's until a round releases it: never sent to a browser.
 export const waitingPayload = () => ({ type: 'waiting-list', items: waitingItems().filter(item => item.status !== 'dismissed' && item.status !== 'queued') });
 
-// --- The Billion chat: the thread the Billion tab shows, beside waiting.json ---
+// --- The Agent007 chat: the thread the Agent007 tab shows, beside waiting.json ---
 //
-// A message: { id, at, from: 'owner' | 'billion', text, via?, name?, voice?, re?, q?, files? }.
+// A message: { id, at, from: 'owner' | 'agent007', text, via?, name?, voice?, re?, q?, files? }.
 // via is app or telegram (the owner's side); name, which group member wrote it. files: what the owner attached
 // in the tab, [{ name, size, type }] (see "The chat's attachments"). re is the question number a typed
 // answer went to. q is a notify_owner question, copied here with its state so
@@ -322,10 +323,10 @@ const chatPath = () => join(CONFIG_DIR, 'chat.json');
 
 // --- The chat's attachments ---
 //
-// Files the owner pastes, drops or picks in the Billion tab arrive inline on
+// Files the owner pastes, drops or picks in the Agent007 tab arrive inline on
 // chat-send as base64, like a card's attachments and under the same limits.
 // They live in chat-files/<message id>/<name> under the config dir, owner-only
-// on disk, and Billion reads them by the absolute paths its turn carries. The
+// on disk, and Agent007 reads them by the absolute paths its turn carries. The
 // message keeps { name, size, type } per file; its id is the folder.
 const chatFilesDir = () => resolve(CONFIG_DIR, 'chat-files');
 const insideChatFiles = (path) => resolve(path).startsWith(chatFilesDir() + sep);
@@ -384,32 +385,33 @@ export function chatFilePath(id, name) {
   return insideChatFiles(path) ? path : null;
 }
 
-// One turn: the paths go on the end, so Billion reads them with its file tools.
+// One turn: the paths go on the end, so Agent007 reads them with its file tools.
 const withFiles = (line, paths) => (paths.length ? `${line} (attached: ${paths.join(', ')})` : line);
 
 export function chatMessages() {
   try {
     const messages = JSON.parse(readFileSync(chatPath(), 'utf8'));
-    return Array.isArray(messages) ? messages : [];
+    // from: "billion" in a thread the rename's migration could not rewrite.
+    return Array.isArray(messages) ? renameChatMessages(messages) : [];
   } catch (err) {
-    // No thread yet (the first start with the Billion tab): it opens on the
+    // No thread yet (the first start with the Agent007 tab): it opens on the
     // questions already asked, so the open ones have a bubble to answer.
     if (err.code !== 'ENOENT') {
       // Kept aside, not overwritten by the next message.
       try { renameSync(chatPath(), `${chatPath()}.bad`); } catch {}
-      console.error('The Billion chat could not be read; moved it to chat.json.bad and started a new one:', err.message);
+      console.error('The Agent007 chat could not be read; moved it to chat.json.bad and started a new one:', err.message);
       return [];
     }
     return waitingItems().filter(item => item.status !== 'dismissed' && item.status !== 'queued')
-      .map(item => ({ id: `q-${item.id}`, at: item.at, from: 'billion', text: item.text, q: questionState(item) }));
+      .map(item => ({ id: `q-${item.id}`, at: item.at, from: 'agent007', text: item.text, q: questionState(item) }));
   }
 }
 
 // Owner messages a reply answers: those it names, and the voice turns those
-// continue (words the owner added after Billion had the turn: one answer
+// continue (words the owner added after Agent007 had the turn: one answer
 // answers them all).
 function answeredIds(messages) {
-  const answered = new Set(messages.filter(m => m.from === 'billion' && m.replyTo).map(m => m.replyTo));
+  const answered = new Set(messages.filter(m => m.from === 'agent007' && m.replyTo).map(m => m.replyTo));
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.continues && answered.has(m.id)) answered.add(m.continues);
@@ -428,11 +430,11 @@ function saveChat(messages) {
     writeFileSync(`${chatPath()}.tmp`, JSON.stringify(kept));
     renameSync(`${chatPath()}.tmp`, chatPath());
   } catch (err) {
-    console.error('Could not save the Billion chat:', err.message);
+    console.error('Could not save the Agent007 chat:', err.message);
   }
 }
 
-// Only messages actually delivered to Billion enter the reply queue. Questions,
+// Only messages actually delivered to Agent007 enter the reply queue. Questions,
 // round commands and worker/server notifications never consume owner replies.
 export function pendingOwnerMessages() {
   const messages = chatMessages();
@@ -441,7 +443,7 @@ export function pendingOwnerMessages() {
 }
 
 // One step of the log under a waiting message: { text, at, kind }, kind
-// 'status' (Billion's set_status) or 'tool'. The same text twice in a row is
+// 'status' (Agent007's set_status) or 'tool'. The same text twice in a row is
 // one step. Older chat.json files keep steps as bare strings.
 export function updateOwnerProgress(id, step) {
   const messages = chatMessages();
@@ -528,7 +530,7 @@ export function questionProject(project, text, repos = config.repos.map(r => bas
 
 export const QUESTION_TYPES = ['engineering', 'marketing', 'outreach', 'finance', 'product', 'admin', 'other'];
 
-// Read off the text when Billion names no type; the first rule that matches
+// Read off the text when Agent007 names no type; the first rule that matches
 // wins, so outreach (a reply to a post) beats marketing. X the platform is
 // capitalised; a lowercase x is a variable or a times sign.
 const TYPE_RULES = [
@@ -565,7 +567,7 @@ export function addWaiting(text, broadcast, now = Date.now(), { choices, recomme
     return item;
   }
   // The thread first: one not written yet starts from the list as it stands.
-  addChat({ from: 'billion', text, q: questionState(item) }, broadcast, env);
+  addChat({ from: 'agent007', text, q: questionState(item) }, broadcast, env);
   saveWaiting([...items, item]);
   broadcast?.(waitingPayload());
   return item;
@@ -587,7 +589,7 @@ export function dismissWaiting(id, broadcast) {
   return true;
 }
 
-// The line Billion reads: who answered, which question, the answer, and the
+// The line Agent007 reads: who answered, which question, the answer, and the
 // start of the question so it knows what "yes" is to.
 export function answerLine(prefix, item, answer) {
   const flat = item.text.replace(/\s+/g, ' ').trim();
@@ -605,7 +607,7 @@ let ownerChannel = null;
 export const lastOwnerChannel = () => ownerChannel;
 export function setOwnerChannel(via) { ownerChannel = via; }
 
-// An answer from the app or Telegram (via 'app' or 'telegram'): into Billion's
+// An answer from the app or Telegram (via 'app' or 'telegram'): into Agent007's
 // terminal, then the item is answered everywhere. typed: the owner wrote it
 // rather than tapped a choice, so it shows in the thread as their message too,
 // waiting for its reply like any message they type (queued, Cancel, the
@@ -627,13 +629,13 @@ export async function answerWaiting(id, answer, via, { broadcast, env = process.
   const item = waitingItems().find(i => i.id === id);
   if (!item || item.status === 'dismissed' || item.status === 'queued') return { error: 'That question is gone.' };
   if (item.status === 'answered') return { error: `Q${item.n} was answered already: ${item.answer}` };
-  if (item.status === 'consolidated') return { error: `Q${item.n} was consolidated when the next briefing came; Billion asks it again if it still needs it.` };
+  if (item.status === 'consolidated') return { error: `Q${item.n} was consolidated when the next briefing came; Agent007 asks it again if it still needs it.` };
   const billion = liveBillion();
-  if (!billion) return { error: 'Billion is not running' };
+  if (!billion) return { error: 'Agent007 is not running' };
   const messageId = randomUUID();
   const saved = files.length ? saveChatFiles(messageId, files) : { paths: [], records: [] };
   if (saved.error) return saved;
-  // Only a Billion that reports its turns answers a typed answer with that
+  // Only an Agent007 that reports its turns answers a typed answer with that
   // turn's closing text; on one that does not (a Codex too old for hooks) its
   // replies are tell_owner calls, and an answer waiting there would take the
   // reply meant for the owner's next message (billionReplied).
@@ -641,10 +643,10 @@ export async function answerWaiting(id, answer, via, { broadcast, env = process.
   const delivery = typing ? { ...OWNER, key: messageId, onDeliver: typing.now } : OWNER;
   if (!sendText(billion, withFiles(answerLine(via === 'app' ? APP_PREFIX : telegramPrefix(name), item, body), saved.paths), undefined, delivery)) {
     if (files.length) removeChatFiles(messageId);
-    return { error: 'Billion has too much waiting for it; try again in a while.' };
+    return { error: 'Agent007 has too much waiting for it; try again in a while.' };
   }
   setOwnerChannel(via);
-  // In the thread before anything is awaited: Billion may already have the
+  // In the thread before anything is awaited: Agent007 may already have the
   // line, and its turn must find this message waiting (openingMessage).
   if (typed) addChat({ id: messageId, from: 'owner', via, ...(name ? { name } : {}), text: tidyAnswer(answer), re: item.n, ...(typing ? { awaitsReply: true, ...typing.queued() } : {}), ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
   const done = await markAnswered(id, body, via, { broadcast, env, name, ...(typing ? { message: messageId } : {}) });
@@ -652,17 +654,17 @@ export async function answerWaiting(id, answer, via, { broadcast, env = process.
   return { ok: true, item: done };
 }
 
-// --- Slash commands: "/model opus" from the owner runs in Billion's CLI ---
+// --- Slash commands: "/model opus" from the owner runs in Agent007's CLI ---
 //
 // The owner's own channels only (the tab, their private Telegram chat): typed
-// bare into Billion's terminal, so whichever CLI it runs on takes it as its own
+// bare into Agent007's terminal, so whichever CLI it runs on takes it as its own
 // command. One line; "//text" sends "/text" as an ordinary message instead.
 export const slashCommand = (text) => (/^\/(?!\/)[^\s\x00-\x1f\x7f][^\x00-\x1f\x7f]*$/.test(text) ? text : null);
 export const unescapeSlash = (text) => (text.startsWith('//') ? text.slice(1) : text);
 
 const SCREEN_LINES = 12;
 
-// What Billion's terminal shows once the command settles: the CLI's last frame
+// What Agent007's terminal shows once the command settles: the CLI's last frame
 // when it paints in frames (Codex), else the last lines it printed. Lines with
 // no letter or digit (borders, an empty prompt) are dropped.
 export function screenText(session) {
@@ -672,33 +674,33 @@ export function screenText(session) {
   return lines.map(l => l.trim()).filter(l => /[\p{L}\p{N}]/u.test(l)).slice(-SCREEN_LINES).join('\n');
 }
 
-// Typed when Billion rests at its prompt, like any message, but with no
+// Typed when Agent007 rests at its prompt, like any message, but with no
 // [Owner via …] label and no reply awaited. Once it settles, the screen goes
 // into the thread (and back to Telegram when it came from there). A picker the
 // command opened (a bare /model) cannot be driven from here, so Escape closes
 // it rather than leave the next message to be typed into it. { ok } or { error }.
 export function runCommand(command, via, { broadcast, env = process.env, name = '' } = {}) {
   const billion = liveBillion();
-  if (!billion) return { error: 'Billion is not running; start it, then send again.' };
+  if (!billion) return { error: 'Agent007 is not running; start it, then send again.' };
   // The session it was typed into: an account switch may move it to a new one.
   const after = async (session) => {
     const working = detectState(session) === 'WORKING';
-    const screen = working ? 'Running in Billion\'s terminal.' : screenText(session) || '(nothing on screen)';
+    const screen = working ? 'Running in Agent007\'s terminal.' : screenText(session) || '(nothing on screen)';
     if (!working) { try { session.pty.write('\x1b'); } catch {} }
-    addChat({ from: 'billion', screen: true, text: screen }, broadcast, env);
+    addChat({ from: 'agent007', screen: true, text: screen }, broadcast, env);
     if (via === 'telegram') await sendTelegram(redact(screen, env), { env });
   };
-  if (!sendText(billion, command, undefined, { ...OWNER, after })) return { error: 'Billion has too much waiting for it; try again in a while.' };
+  if (!sendText(billion, command, undefined, { ...OWNER, after })) return { error: 'Agent007 has too much waiting for it; try again in a while.' };
   addChat({ from: 'owner', via, ...(name ? { name } : {}), text: command, command: true }, broadcast, env);
   return { ok: true };
 }
 
-// What the owner types in the Billion tab. With answers (a question's id) it
-// answers that question; otherwise it goes into Billion's terminal as a turn
-// of its own, like a Telegram message. Refused, never queued, while Billion is
+// What the owner types in the Agent007 tab. With answers (a question's id) it
+// answers that question; otherwise it goes into Agent007's terminal as a turn
+// of its own, like a Telegram message. Refused, never queued, while Agent007 is
 // not running: the browser keeps the text in the box. files: the attachments
 // as the browser sent them (planChatFiles); files alone, no text, is a message.
-// voice: a "Talk to Billion" turn (server/talk.js), always a turn of Billion's,
+// voice: a "Talk to Agent007" turn (server/talk.js), always a turn of Agent007's,
 // never a round shortcut a misheard word could trigger. utterance: its id, so
 // the same utterance sent again (a retry, a revised transcript) is the
 // message already sent, not a second one. Checked and written with no await
@@ -719,7 +721,7 @@ export async function ownerSays(text, { answers, files: list, broadcast, env = p
   if (!body && !files.length) return { error: 'The message is empty.' };
   if (answers && !voice) return answerWaiting(answers, body, 'app', { broadcast, env, typed: true, files });
   if (!voice && !files.length && slashCommand(body)) return runCommand(body, 'app', { broadcast, env });
-  // Two things the server does itself, never a turn of Billion's: start the
+  // Two things the server does itself, never a turn of Agent007's: start the
   // round now, and "1d 3d". The words still show in the thread.
   const nums = !voice && !files.length && doneNumbers(body);
   if (!voice && !files.length && (nums || START_ROUND_RE.test(body))) {
@@ -731,17 +733,17 @@ export async function ownerSays(text, { answers, files: list, broadcast, env = p
   }
   if (body.length > MAX_OWNER_CHARS) return { error: `The message is over ${MAX_OWNER_CHARS} characters; send it in parts.` };
   const billion = liveBillion();
-  if (!billion) return { error: 'Billion is not running; start it, then send again.' };
+  if (!billion) return { error: 'Agent007 is not running; start it, then send again.' };
   const id = randomUUID();
   const saved = files.length ? saveChatFiles(id, files) : { paths: [], records: [] };
   if (saved.error) return saved;
-  // A voice turn names itself, so Billion can bind its spoken reply to it (tell_owner reply_to).
+  // A voice turn names itself, so Agent007 can bind its spoken reply to it (tell_owner reply_to).
   const prefix = voice ? voicePrefix(id, earlier?.id) : APP_PREFIX;
   const said = voice ? body : unescapeSlash(body);
   const typing = typedWhen(id, broadcast);
   if (!sendText(billion, withFiles(said ? `${prefix} ${said}` : prefix, saved.paths), undefined, { ...OWNER, key: id, onDeliver: typing.now })) {
     if (files.length) removeChatFiles(id);
-    return { error: 'Billion has too much waiting for it; try again in a while.' };
+    return { error: 'Agent007 has too much waiting for it; try again in a while.' };
   }
   setOwnerChannel('app');
   addChat({ id, from: 'owner', via: 'app', text: said, awaitsReply: true, ...typing.queued(), ...(voice ? { voice: true } : {}), ...(utterance ? { utterance } : {}), ...(earlier ? { continues: earlier.id } : {}), ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
@@ -750,18 +752,18 @@ export async function ownerSays(text, { answers, files: list, broadcast, env = p
   return { ok: true, id };
 }
 
-// The message a Talk to Billion utterance became, merged into or sent as.
+// The message a Talk to Agent007 utterance became, merged into or sent as.
 export const byUtterance = (utterance) => chatMessages().find(m => m.utterance === utterance || m.utterances?.includes(utterance));
 
 // [Owner via app, voice #3f9a0c1e], or [Owner via app, voice #3f9a0c1e, adds to #77d0b1aa]
-// for words that continue a turn Billion already has.
+// for words that continue a turn Agent007 already has.
 const voicePrefix = (id, adds) => `${APP_VOICE_PREFIX.slice(0, -1)} #${id.slice(0, SHORT_ID_CHARS)}${adds ? `, adds to #${adds.slice(0, SHORT_ID_CHARS)}` : ''}]`;
 
-// The owner spoke again before Billion answered their voice turn: the new
-// words belong to that turn. While it still waits in Billion's queue they
-// are added to it in place ({ merged, id }): Billion gets one turn. Once
-// Billion has it, { id } of the turn, and ownerSays sends the words as an
-// addition that names it (Billion answers both at once, and that answer
+// The owner spoke again before Agent007 answered their voice turn: the new
+// words belong to that turn. While it still waits in Agent007's queue they
+// are added to it in place ({ merged, id }): Agent007 gets one turn. Once
+// Agent007 has it, { id } of the turn, and ownerSays sends the words as an
+// addition that names it (Agent007 answers both at once, and that answer
 // closes both). null when there is no such turn waiting.
 function continueVoiceTurn(id, words, utterance, { broadcast, env }) {
   const messages = chatMessages();
@@ -778,13 +780,13 @@ function continueVoiceTurn(id, words, utterance, { broadcast, env }) {
   return { id: m.id };
 }
 
-// --- Cancel: the owner takes back a message Billion has not been given yet ---
+// --- Cancel: the owner takes back a message Agent007 has not been given yet ---
 //
 // A message the owner sends is `queued` in the thread while it waits in
-// Billion's queue (server/messages.js) and loses the mark the moment its
+// Agent007's queue (server/messages.js) and loses the mark the moment its
 // typing starts, which is when Cancel stops being offered. sendText may type
 // it before addChat has written it, so queued() asks whether that happened.
-// deliveredAt is when Billion was given it: the step log's clock starts there.
+// deliveredAt is when Agent007 was given it: the step log's clock starts there.
 function typedWhen(id, broadcast, retyped = false) {
   let typed = null;
   return {
@@ -803,7 +805,7 @@ function typedWhen(id, broadcast, retyped = false) {
   };
 }
 
-// A new Billion session: the owner's messages chat.json still marks queued.
+// A new Agent007 session: the owner's messages chat.json still marks queued.
 // Their queue lived in memory and went with the old server or the old
 // session, so nothing would ever type them: the tab showed them queued for
 // good, and as the oldest messages waiting for a reply they took the replies
@@ -835,10 +837,10 @@ export function requeueOwnerMessages(billion, { broadcast } = {}) {
   return n;
 }
 
-// A turn of the owner's that Billion never finished: the server restarted (or
-// Billion stopped) mid-turn, and no Stop came, from the hook or its spool
-// (server/billion-turns.js). Its message was given to Billion, so the requeue
-// above passes it by, and the new Billion's start prompt is about something
+// A turn of the owner's that Agent007 never finished: the server restarted (or
+// Agent007 stopped) mid-turn, and no Stop came, from the hook or its spool
+// (server/billion-turns.js). Its message was given to Agent007, so the requeue
+// above passes it by, and the new Agent007's start prompt is about something
 // else: typed in again, as it was sent, so its reply still comes. True when
 // it went back in the queue.
 export function retypeOwnerMessage(billion, id, { broadcast } = {}) {
@@ -851,19 +853,19 @@ export function retypeOwnerMessage(billion, id, { broadcast } = {}) {
 // The tab's Cancel. Idempotent: cancelling a cancelled message is { ok }.
 // When typing has started, delivery won: { delivered: true } and the message
 // stands. A message still marked queued but in no queue was queued before a
-// restart emptied the queue; it never reached Billion, so it cancels too.
+// restart emptied the queue; it never reached Agent007, so it cancels too.
 // Persisted in chat.json, so it reads as cancelled after a reload or restart.
 export function cancelOwnerMessage(id, { broadcast } = {}) {
   const messages = chatMessages();
   const m = messages.find(x => x.id === id && x.from === 'owner');
   if (!m) return { error: 'That message is gone.' };
   if (m.cancelled) return { ok: true, message: m };
-  if (!cancelQueuedText(id) && !m.queued) return { delivered: true, error: 'Already sent to Billion.' };
+  if (!cancelQueuedText(id) && !m.queued) return { delivered: true, error: 'Already sent to Agent007.' };
   delete m.queued;
   Object.assign(m, { cancelled: true, cancelledAt: new Date().toISOString(), awaitsReply: false });
   saveChat(messages);
   broadcast?.({ type: 'chat-message', message: m });
-  // A typed answer Billion never got: its question is open again, unless
+  // A typed answer Agent007 never got: its question is open again, unless
   // something else (Undo and another answer, resolve_question) answered it since.
   // The phone's copy keeps showing it answered.
   const item = m.re && waitingItems().find(i => i.status === 'answered' && i.answerMessage === m.id);
@@ -889,8 +891,8 @@ async function markAnswered(id, answer, via, { broadcast, env, name, done: finis
   return done;
 }
 
-// resolve_question: the owner answered somewhere else (typed in Billion's
-// terminal), so Billion closes the item itself. Nothing goes back into Billion's
+// resolve_question: the owner answered somewhere else (typed in Agent007's
+// terminal), so Agent007 closes the item itself. Nothing goes back into Agent007's
 // terminal: it already has the answer. { ok, item } or { error }.
 export async function resolveQuestion({ number, id } = {}, answer, { broadcast, env = process.env } = {}) {
   const body = tidyAnswer(answer);
@@ -908,8 +910,8 @@ export async function resolveQuestion({ number, id } = {}, answer, { broadcast, 
 export const UNDO_MS = 60 * 1000;
 
 // An answer taken back: the question is open again, in every browser. From
-// Billion (reopen_question) nothing more is said anywhere: it knows. From the
-// owner's Undo (owner: true, within UNDO_MS), Billion hears that the answer it
+// Agent007 (reopen_question) nothing more is said anywhere: it knows. From the
+// owner's Undo (owner: true, within UNDO_MS), Agent007 hears that the answer it
 // was given no longer stands. Telegram is left as it is. { ok, item } or { error }.
 export async function reopenQuestion({ number, id } = {}, { broadcast, owner = false, now = Date.now() } = {}) {
   const item = waitingItems().find(i => (id ? i.id === id : i.n === number));
@@ -920,11 +922,11 @@ export async function reopenQuestion({ number, id } = {}, { broadcast, owner = f
   if (item.status === 'queued') return { error: `Q${item.n} is queued for the next briefing, not answered.` };
   if (item.status === 'consolidated') return { error: `Q${item.n} was consolidated; ask it again with notify_owner if it still matters.` };
   if (owner) {
-    if (!(now - Date.parse(item.answeredAt) <= UNDO_MS)) return { error: `Too late to undo Q${item.n}; tell Billion instead.` };
+    if (!(now - Date.parse(item.answeredAt) <= UNDO_MS)) return { error: `Too late to undo Q${item.n}; tell Agent007 instead.` };
     const billion = liveBillion();
-    if (!billion) return { error: 'Billion is not running' };
+    if (!billion) return { error: 'Agent007 is not running' };
     if (!sendText(billion, `${APP_PREFIX} Q${item.n}: undo my answer "${item.answer}"; the question is open again.`, undefined, OWNER)) {
-      return { error: 'Billion has too much waiting for it; try again in a while.' };
+      return { error: 'Agent007 has too much waiting for it; try again in a while.' };
     }
   }
   const done = updateWaiting(item.id, { status: 'open', answer: undefined, answeredAt: undefined, answeredVia: undefined, answeredBy: undefined, answerMessage: undefined });
@@ -1001,14 +1003,14 @@ export async function notifyOwner(text, { choices, recommended, urgency = 'norma
   }
   const { token, chatId } = telegramSettings(env);
   if (!token || !chatId) {
-    return { pinned: true, n: item?.n, error: `Put in the owner's Billion tab${n}, but not sent to their phone: Telegram is not configured (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID). Say it in your terminal as well.` };
+    return { pinned: true, n: item?.n, error: `Put in the owner's Agent007 tab${n}, but not sent to their phone: Telegram is not configured (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID). Say it in your terminal as well.` };
   }
   // A button per choice; callback_data is "<id>:<index>", 38 bytes of Telegram's 64.
   const keyboard = item?.choices && {
     reply_markup: { inline_keyboard: item.choices.map((c, i) => [{ text: c === item.recommended ? `${c} (recommended)` : c, callback_data: `${item.id}:${i}` }]) },
   };
   const result = await sendToOwner(item ? questionText(item) : `${urgentMark(urgency)}${body}`, { env, platform, extra: keyboard || undefined });
-  if (result.error) return { pinned: true, n: item?.n, error: `Put in the owner's Billion tab${n}, but the Telegram send failed: ${result.error}` };
+  if (result.error) return { pinned: true, n: item?.n, error: `Put in the owner's Agent007 tab${n}, but the Telegram send failed: ${result.error}` };
   // Kept so a reply to this message, or a tap on its buttons, finds the question.
   if (item && result.messageId) {
     let saved;
@@ -1020,7 +1022,7 @@ export async function notifyOwner(text, { choices, recommended, urgency = 'norma
 }
 
 // --- tell_owner: a reply or status update, no Waiting item, no badge ---
-// Always a bubble in the Billion tab; on the phone too when Telegram is set up
+// Always a bubble in the Agent007 tab; on the phone too when Telegram is set up
 // and the owner's last message did not come from the tab (none yet counts as
 // the phone, so a status update still reaches someone away from the browser).
 // { ok, telegram } (telegram: sent there too), { ok, note } when only the
@@ -1056,7 +1058,7 @@ export async function tellOwner(text, { broadcast, env = process.env, now = Date
   const bound = notice || early || background ? { id: null } : billionReplied(named);
   const replyTo = bound.id;
   const workDetails = replyTo ? pendingOwnerMessages().find(m => m.id === replyTo)?.workDetails : null;
-  const added = addChat({ from: 'billion', text: body, ...(notice ? { notice: true } : {}), ...(replyTo ? { replyTo, ...(workDetails?.length ? { workDetails } : {}) } : {}) }, broadcast, env);
+  const added = addChat({ from: 'agent007', text: body, ...(notice ? { notice: true } : {}), ...(replyTo ? { replyTo, ...(workDetails?.length ? { workDetails } : {}) } : {}) }, broadcast, env);
   if (early) noteTold(added.id);
   publishStatus(broadcast);
   const missed = background ? { note: 'Shown to the owner on its own. This turn was not started by the owner\'s message, so it answers none of their waiting messages; each gets its reply in its own turn.' }
@@ -1092,7 +1094,7 @@ export async function turnReply(text, { replyTo, told = [], broadcast, env = pro
   if (!target || target.cancelled || !pendingOwnerMessages().some(m => m.id === replyTo)) return { skipped: 'answered' };
   let body = typeof text === 'string' ? text.trim() : '';
   if (body.length > MAX_REPLY_CHARS) body = `${body.slice(0, MAX_REPLY_CHARS).trimEnd()}…`;
-  const bubbles = told.map(id => messages.find(m => m.id === id && m.from === 'billion' && !m.replyTo)).filter(Boolean);
+  const bubbles = told.map(id => messages.find(m => m.id === id && m.from === 'agent007' && !m.replyTo)).filter(Boolean);
   const bind = { replyTo, ...(target.workDetails?.length ? { workDetails: target.workDetails } : {}) };
   const same = body ? bubbles.find(m => m.text.trim() === redact(body, env)) : bubbles.at(-1);
   let reply;
@@ -1102,7 +1104,7 @@ export async function turnReply(text, { replyTo, told = [], broadcast, env = pro
     broadcast?.({ type: 'chat-message', message: same });
     reply = same;
   } else if (body) {
-    reply = addChat({ from: 'billion', text: body, turn: true, ...bind }, broadcast, env);
+    reply = addChat({ from: 'agent007', text: body, turn: true, ...bind }, broadcast, env);
   } else {
     return { missing: true };
   }
@@ -1113,18 +1115,18 @@ export async function turnReply(text, { replyTo, told = [], broadcast, env = pro
   // must not hold up the next one past the hook's 2 s.
   if (!same && token && chatId && ownerChannel !== 'app') {
     sendToOwner(reply.text, { env, platform })
-      .then(sent => { if (sent.error) console.error('Billion: the reply did not reach Telegram:', sent.error); })
-      .catch(err => console.error('Billion: the reply did not reach Telegram:', redact(err.message, env)));
+      .then(sent => { if (sent.error) console.error('Agent007: the reply did not reach Telegram:', sent.error); })
+      .catch(err => console.error('Agent007: the reply did not reach Telegram:', redact(err.message, env)));
   }
   return { id: reply.id };
 }
 
-// --- Rounds: the owner is come to twice a day (docs/BILLION.md, "Rounds") ---
+// --- Rounds: the owner is come to twice a day (docs/AGENT007.md, "Rounds") ---
 //
 // notify_owner queues; at each round time (server/rounds.js) releaseRound
 // opens the top `max` queued questions of each project, in byPriority order,
 // and consolidates whatever the previous round left open. The rest stay
-// queued for Billion to re-rank: never shown as a pile.
+// queued for Agent007 to re-rank: never shown as a pile.
 
 // A project's queued questions, first to go first.
 export function roundQueueFor(project) {
@@ -1140,7 +1142,7 @@ export function roundQueue(settings = roundSettings()) {
   return { projects, max: settings.max, open: items.filter(i => i.status === 'open').length };
 }
 
-// drop_queued: a queued question Billion no longer needs. { ok, item } or { error }.
+// drop_queued: a queued question Agent007 no longer needs. { ok, item } or { error }.
 export function dropQueued({ number, id } = {}) {
   const item = waitingItems().find(i => (id ? i.id === id : i.n === number));
   const name = id ? `question ${id}` : `Q${number}`;
@@ -1149,7 +1151,7 @@ export function dropQueued({ number, id } = {}) {
   return { ok: true, item: updateWaiting(item.id, { status: 'dismissed', dropped: true }) };
 }
 
-// A line for Billion's terminal, kept in rounds.json until Billion runs.
+// A line for Agent007's terminal, kept in rounds.json until Agent007 runs.
 function noteForBillion(line) {
   const state = roundState();
   state.note = state.note ? `${state.note}\n${line}` : line;
@@ -1200,7 +1202,7 @@ export async function releaseRound(round, { broadcast, env = process.env, settin
   ];
   shown.forEach((item, i) => Object.assign(item, { num: i + 1, numRound: round.id }));
   // The thread first, as addWaiting does: one not written yet starts from the list as it stands.
-  for (const item of released) addChat({ from: 'billion', text: item.text, q: questionState(item) }, broadcast, env);
+  for (const item of released) addChat({ from: 'agent007', text: item.text, q: questionState(item) }, broadcast, env);
   saveWaiting(items);
   for (const item of consolidated) syncQuestion(item, broadcast);
   const state = roundState();
@@ -1281,7 +1283,7 @@ export function doneNumbers(text) {
 }
 
 // "1d" or Done: the item is done and leaves the owner's list (it folds as
-// done), and Billion reads "[Owner via app] item 1 done (Q12: "…")". Every
+// done), and Agent007 reads "[Owner via app] item 1 done (Q12: "…")". Every
 // number in one line. { ok, done, missing } or { error }.
 export async function markDone(nums, via = 'app', { broadcast, env = process.env, name = '' } = {}) {
   const numRound = roundState().current?.id ?? null;
@@ -1291,21 +1293,21 @@ export async function markDone(nums, via = 'app', { broadcast, env = process.env
   const missing = found.filter(([, item]) => !item).map(([n]) => n);
   if (!done.length) return { error: `No open item ${missing.join(', ')} in this briefing.` };
   const billion = liveBillion();
-  if (!billion) return { error: 'Billion is not running' };
+  if (!billion) return { error: 'Agent007 is not running' };
   const prefix = via === 'app' ? APP_PREFIX : telegramPrefix(name);
   const context = (item) => {
     const flat = item.text.replace(/\s+/g, ' ').trim();
     return flat.length > 60 ? `${flat.slice(0, 60).trimEnd()}…` : flat;
   };
   const line = `${prefix} ${done.map(item => `item ${item.num} done (Q${item.n}: "${context(item)}")`).join('; ')}`;
-  if (!sendText(billion, line, undefined, OWNER)) return { error: 'Billion has too much waiting for it; try again in a while.' };
+  if (!sendText(billion, line, undefined, OWNER)) return { error: 'Agent007 has too much waiting for it; try again in a while.' };
   setOwnerChannel(via);
   for (const item of done) await markAnswered(item.id, 'done', via, { broadcast, env, name, done: true });
   return { ok: true, done, missing };
 }
 
 // From the server's 10 s tick: the first-start migration, a note waiting for
-// Billion, and the round that has come due. Returns releaseRound's result, or null.
+// Agent007, and the round that has come due. Returns releaseRound's result, or null.
 export async function roundTick({ broadcast, env = process.env, now = Date.now(), settings = roundSettings() } = {}) {
   if (!settings.on) return null;
   migrateToRounds({ broadcast, now, settings });
@@ -1316,7 +1318,7 @@ export async function roundTick({ broadcast, env = process.env, now = Date.now()
   return releaseRound(due, { broadcast, env, settings, now });
 }
 
-// --- Connecting a chat: "Use this chat" in the Billion tab ---
+// --- Connecting a chat: "Use this chat" in the Agent007 tab ---
 //
 // With no chat id yet, a message from any chat becomes an offer in the owner's
 // browser (ws.js sends these to the owner's pages only). Nothing is adopted
@@ -1350,7 +1352,7 @@ function offerChat(msg, broadcast, env) {
   const name = chatName(msg);
   offers.set(id, { chatId: id, name });
   // For a headless setup, where no browser shows the offer.
-  console.log(`  Telegram: a message came from ${name} (chat ${id}). If that was you, press "Use this chat" in the Billion tab, or set TELEGRAM_CHAT_ID=${id} in ~/.agent-007/.env and restart.`);
+  console.log(`  Telegram: a message came from ${name} (chat ${id}). If that was you, press "Use this chat" in the Agent007 tab, or set TELEGRAM_CHAT_ID=${id} in ~/.agent-007/.env and restart.`);
   broadcast?.(telegramPayload(env));
 }
 
@@ -1415,7 +1417,7 @@ function watchPrivacy(msg) {
   const restricted = /^\//.test(msg.text || '') || msg.reply_to_message?.from?.is_bot;
   if (!restricted) { groupPlain = true; return; }
   if (++groupRestricted === PRIVACY_HINT_AFTER) {
-    console.log('  Telegram: the group only sends the bot commands and replies so far. If members\' plain messages are not reaching Billion, turn the bot\'s privacy mode off: /setprivacy in @BotFather, Disable, then remove and re-add the bot.');
+    console.log('  Telegram: the group only sends the bot commands and replies so far. If members\' plain messages are not reaching Agent007, turn the bot\'s privacy mode off: /setprivacy in @BotFather, Disable, then remove and re-add the bot.');
   }
 }
 
@@ -1443,14 +1445,14 @@ export async function handleUpdate(update, { broadcast, env = process.env } = {}
   saveOwnerMode(note ? 'voice' : 'text');
   setOwnerChannel('telegram');
   const name = senderName(msg.chat, msg.from);
-  // A typed reply to one of Billion's questions answers that question.
+  // A typed reply to one of Agent007's questions answers that question.
   const repliedTo = typed && msg.reply_to_message?.message_id;
   const question = repliedTo && waitingItems().find(i => i.tgMessageId === repliedTo && i.status === 'open');
   if (question) {
     const result = await answerWaiting(question.id, typed, 'telegram', { broadcast, env, typed: true, name });
     if (result.error) {
       await sendTelegram(result.error, { env });
-      return result.error === 'Billion is not running' ? 'not-running' : 'full';
+      return result.error === 'Agent007 is not running' ? 'not-running' : 'full';
     }
     return 'answered';
   }
@@ -1469,7 +1471,7 @@ export async function handleUpdate(update, { broadcast, env = process.env } = {}
   }
   const billion = liveBillion();
   if (!billion) {
-    await sendTelegram('Billion is not running', { env });
+    await sendTelegram('Agent007 is not running', { env });
     return 'not-running';
   }
   const who = name ? { name } : {};
@@ -1488,7 +1490,7 @@ export async function handleUpdate(update, { broadcast, env = process.env } = {}
   const id = randomUUID();
   const typing = typedWhen(id, broadcast);
   if (!sendText(billion, line, undefined, { ...OWNER, key: id, onDeliver: typing.now })) {
-    await sendTelegram('Billion has too much waiting for it; try again in a while.', { env });
+    await sendTelegram('Agent007 has too much waiting for it; try again in a while.', { env });
     return 'full';
   }
   addChat({ id, ...said, awaitsReply: true, ...typing.queued() }, broadcast, env);
@@ -1513,7 +1515,7 @@ async function handleButton(query, { broadcast, env }) {
   }
   const result = await answerWaiting(id, choice, 'telegram', { broadcast, env, name: senderName(query.message?.chat, query.from) });
   await ack(result.error || `Sent: ${choice}`);
-  if (result.error) return result.error === 'Billion is not running' ? 'not-running' : 'full';
+  if (result.error) return result.error === 'Agent007 is not running' ? 'not-running' : 'full';
   return 'answered';
 }
 
@@ -1555,7 +1557,7 @@ const pause = (ms, signal) => new Promise(resolve => {
 export function startTelegram({ broadcast, env = process.env } = {}) {
   const { token, chatId } = telegramSettings(env);
   if (!token || stopper) return false;
-  if (!chatId) console.log('  Telegram: send any message to your bot, then press "Use this chat" in the Billion tab (the chat id is shown here too when it arrives)');
+  if (!chatId) console.log('  Telegram: send any message to your bot, then press "Use this chat" in the Agent007 tab (the chat id is shown here too when it arrives)');
   else console.log('  Telegram: on');
   if (voiceSetting(env) !== 'never' && !speechUnavailable(env)) {
     console.log(`  Telegram: speaking with Kokoro's ${defaultVoice(env)} voice at ${defaultSpeed(env)}x`);

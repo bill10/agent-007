@@ -1,4 +1,4 @@
-// Keyed list updates that keep the reader's place. The board and the Billion
+// Keyed list updates that keep the reader's place. The board and the Agent007
 // tab redraw on every broadcast and on a slow clock tick; emptying a scroller
 // and filling it again drops its scrollTop to 0 (the browser clamps it while
 // the scroller is empty), which threw the owner back to the top of To do while

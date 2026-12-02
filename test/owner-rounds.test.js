@@ -1,7 +1,7 @@
 // Rounds (server/rounds.js, server/owner.js "Rounds"): notify_owner queues per
 // project, a round releases the top two of each and consolidates what the
 // last one left open, one Telegram message per round, the first-start
-// migration, Billion's queue tools, and the Billion tab's status line
+// migration, Agent007's queue tools, and the Agent007 tab's status line
 // (server/billion-status.js). fetch is mocked: nothing here talks to Telegram.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -35,7 +35,7 @@ const sent = () => fetchMock.mock.calls.map(([url, init]) => ({ method: url.spli
 
 // Held and mid-paste, so nothing is typed (a held inbox still takes the
 // owner's words): what the server queued for it is read back with takeMessages.
-const billion = { id: 'rounds-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false, messagesHeld: true, messageTyping: true, ownerId: null, pty: { write: vi.fn() } };
+const billion = { id: 'rounds-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false, messagesHeld: true, messageTyping: true, ownerId: null, pty: { write: vi.fn() } };
 const billionHeard = () => takeMessages(billion.id).queue.map(e => e.text);
 const ask = (text, opts = {}) => notifyOwner(text, { env: {}, now: now(), ...opts });
 
@@ -77,7 +77,7 @@ describe('round settings and times', () => {
     expect(roundSettings().on).toBe(false);
   });
 
-  it('finds the next and the last round in the owner\'s zone, named for the owner and for Billion', () => {
+  it('finds the next and the last round in the owner\'s zone, named for the owner and for Agent007', () => {
     expect(nextRound(at('2026-10-01T09:00:00Z'), UTC)).toEqual({ id: '2026-10-01 15:30', at: at('2026-10-01T15:30:00Z'), label: '10/1 pm', name: 'Afternoon briefing' });
     expect(nextRound(at('2026-10-01T15:30:00Z'), UTC).id).toBe('2026-10-02 08:30');
     expect(nextRound(at('2026-12-31T20:00:00Z'), UTC)).toMatchObject({ id: '2027-01-01 08:30', label: '1/1 am', name: 'Morning briefing' });
@@ -217,7 +217,7 @@ describe('a round', () => {
 });
 
 describe('the server\'s round tick and the first start', () => {
-  it('consolidates every open question but blocking ones once, tells Billion, and shows questions at once until the first round', async () => {
+  it('consolidates every open question but blocking ones once, tells Agent007, and shows questions at once until the first round', async () => {
     freshInstall();
     writeFileSync(join(CONFIG_DIR, 'waiting.json'), JSON.stringify([
       { id: 'q1', n: 1, text: 'Old one', at: '2026-09-30T00:00:00Z', status: 'open' },
@@ -245,7 +245,7 @@ describe('the server\'s round tick and the first start', () => {
     expect((await roundTick({ now: at('2026-10-02T08:30:05Z'), env: {}, settings: UTC })).released.map(i => i.text)).toEqual(['New']);
   });
 
-  it('releases a missed round once after a long stop, and keeps a line for a Billion that is not running', async () => {
+  it('releases a missed round once after a long stop, and keeps a line for an Agent007 that is not running', async () => {
     sessions.delete(billion.id);
     await roundTick({ now: at('2026-10-01T09:00:00Z'), env: {}, settings: UTC });
     await ask('Waiting', { project: 'a' });
@@ -266,12 +266,12 @@ describe('the server\'s round tick and the first start', () => {
   });
 });
 
-describe('Billion\'s round tools over MCP', () => {
+describe('Agent007\'s round tools over MCP', () => {
   const call = (name, args, ctx) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, { session: { isBillion: true }, ...ctx });
   const text = (res) => res.result.content[0].text;
   const next = { id: '2026-10-01 15:30', label: '10/1 pm' };
 
-  it('are Billion\'s only', () => {
+  it('are Agent007\'s only', () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session }).result.tools.map(t => t.name);
     for (const name of ['list_round_queue', 'drop_queued', 'set_round_brief', 'set_status']) {
       expect(list({ isBillion: true })).toContain(name);
@@ -330,7 +330,7 @@ describe('Billion\'s round tools over MCP', () => {
 });
 
 describe('the status line', () => {
-  it('shows Billion\'s words until they are 30 minutes old, with what the server knows', () => {
+  it('shows Agent007\'s words until they are 30 minutes old, with what the server knows', () => {
     const b = { state: 'WORKING', exited: false };
     setStatusFacts(() => ({ billion: b, workers: 3, nextRoundAt: 123 }));
     expect(setBillionStatus('  reviewing   PR #120 ', 1000)).toEqual({ ok: true, cleared: false });
@@ -344,7 +344,7 @@ describe('the status line', () => {
     expect(statusPayload()).toMatchObject({ running: false, working: false, workers: 0, nextRoundAt: null });
   });
 
-  it('says Billion is on the owner\'s message from when it is sent until Billion\'s next tell_owner', async () => {
+  it('says Agent007 is on the owner\'s message from when it is sent until Agent007\'s next tell_owner', async () => {
     setStatusFacts(() => ({ billion }));
     const broadcast = vi.fn();
     expect((await ownerSays('How is the launch going?', { broadcast, env: {} })).ok).toBe(true);
@@ -357,7 +357,7 @@ describe('the status line', () => {
   it('set_status over MCP', async () => {
     const res = await handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'set_status', arguments: { text: 'reviewing PR #120' } } },
       { session: { isBillion: true }, setStatus: (t) => setBillionStatus(t) });
-    expect(res.result.content[0].text).toBe('Status shown in the owner\'s Billion tab.');
+    expect(res.result.content[0].text).toBe('Status shown in the owner\'s Agent007 tab.');
     expect(statusPayload().text).toBe('reviewing PR #120');
     const listed = handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { session: { isBillion: true } });
     const description = listed.result.tools.find(tool => tool.name === 'set_status').description;
@@ -407,7 +407,7 @@ describe('the owner starts a round early', () => {
     expect((await startRoundNow({ settings: { ...UTC, on: false } })).error).toMatch(/Briefings are off/);
   });
 
-  it('is what "start the round now" in the chat does, and it is not a turn of Billion\'s', async () => {
+  it('is what "start the round now" in the chat does, and it is not a turn of Agent007\'s', async () => {
     for (const phrase of ['Start the round now', 'start the briefing now', 'start round', 'please release the next round.', 'Begin the round now!']) expect(START_ROUND_RE.test(phrase)).toBe(true);
     for (const phrase of ['start the round after lunch', 'when does the briefing start?']) expect(START_ROUND_RE.test(phrase)).toBe(false);
     await ask('Queued one', { project: 'a' });
@@ -427,7 +427,7 @@ describe('numbered items and "1d"', () => {
     for (const text of ['1', 'd', '1d3d', 'done 1', '1day', '12 dogs']) expect(doneNumbers(text)).toBeNull();
   });
 
-  it('numbers an emergency next in the round, and marks items done: folded as done, Billion told which', async () => {
+  it('numbers an emergency next in the round, and marks items done: folded as done, Agent007 told which', async () => {
     await ask('Pick a name', { project: 'a' });
     await releaseRound({ id: 'r1', label: '10/1 am', name: 'Morning briefing', at: at('2026-10-01T08:30:00Z') }, { env: {}, settings: UTC });
     await ask('2FA code please', { urgency: 'blocking', env: {} });
@@ -449,10 +449,10 @@ describe('numbered items and "1d"', () => {
     expect(billionHeard()).toContain('[Owner via Telegram] item 1 done (Q1: "Pick a name")');
   });
 
-  it('needs Billion running, like an answer', async () => {
+  it('needs Agent007 running, like an answer', async () => {
     await ask('Pick', { urgency: 'blocking', env: {} });
     sessions.delete(billion.id);
-    expect((await markDone([1])).error).toBe('Billion is not running');
+    expect((await markDone([1])).error).toBe('Agent007 is not running');
     expect(waitingItems()[0].status).toBe('open');
   });
 });
@@ -478,7 +478,7 @@ describe('the owner\'s messages wait for replies of their own', () => {
     const first = chatMessages().at(-1).id;
     setBillionStatus('Checking first');
     const saved = chatMessages();
-    for (let i = 0; i < 499; i++) saved.push({ id: `notice-${i}`, from: 'billion', notice: true, text: 'System update' });
+    for (let i = 0; i < 499; i++) saved.push({ id: `notice-${i}`, from: 'agent007', notice: true, text: 'System update' });
     writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify(saved));
     await ownerSays('Second?', { env: {} });
     const second = chatMessages().at(-1).id;
@@ -496,7 +496,7 @@ describe('the owner\'s messages wait for replies of their own', () => {
     const secondMessage = chatMessages().find(m => m.id === second);
     expect(secondMessage.awaitsReply).toBe(false);
     writeFileSync(join(CONFIG_DIR, 'chat.json'), JSON.stringify([secondMessage]));
-    addChat({ from: 'billion', text: 'Later update', notice: true });
+    addChat({ from: 'agent007', text: 'Later update', notice: true });
     expect(pendingOwnerMessages()).toEqual([]);
   });
 

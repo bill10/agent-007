@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Stand-in `claude` for the README demo (scripts/demo/record.mjs). Started as
-// Billion (--dangerously-skip-permissions) it answers the owner's goal, posts
+// Agent007 (--dangerously-skip-permissions) it answers the owner's goal, posts
 // two cards, merges each as it reaches Review and asks one question (with
-// DEMO_SCRIPT=phone, scripts/demo/phone-call.mjs: answers a Talk to Billion
+// DEMO_SCRIPT=phone, scripts/demo/phone-call.mjs: answers a Talk to Agent007
 // call, posts one card and says its progress until it merges); started
 // as a board worker it prints a few lines of work, opens a PR with the stub gh
 // and calls finish_job. Every step goes through the board's real MCP tools.
@@ -37,9 +37,9 @@ async function step(tool, detail, result, ms = 900) {
 const banner = (who) => say(`\x1b[38;5;208m✻\x1b[39m Welcome to Claude Code ${dim(`· ${who}`)}\r\n`);
 
 if (argv.includes('--dangerously-skip-permissions')) {
-  banner('Billion');
+  banner('Agent007');
   say('Charter and memory read. The board is empty; waiting for the owner.');
-  await call('billion_ready');
+  await call('agent007_ready');
   prompt();
   const merged = [];
   const turns = [];   // the call's voice turns, by their #id

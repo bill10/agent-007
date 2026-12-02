@@ -1,4 +1,4 @@
-// Billion's mail (docs/BILLION.md, part 2): every agent can reach it, nothing
+// Agent007's mail (docs/AGENT007.md, part 2): every agent can reach it, nothing
 // is typed into it before it says it is ready, and a card it posted tells it
 // the moment it lands in Review.
 
@@ -32,8 +32,8 @@ afterEach(() => {
   for (let i = 0; i <= n; i++) dropMessages(`bm-${i}`);
 });
 
-describe('who can reach Billion', () => {
-  it('lets a worker that asks before acting message Billion, which never asks', () => {
+describe('who can reach Agent007', () => {
+  it('lets a worker that asks before acting message Agent007, which never asks', () => {
     const worker = agent('Cobra');                      // guarded
     const b = billion();
     expect(messageableAgents(worker, mapOf(worker, b)).map(s => s.name)).toEqual([BILLION_NAME]);
@@ -41,7 +41,7 @@ describe('who can reach Billion', () => {
       .toMatchObject({ delivered: true });
   });
 
-  it('lets another owner\'s agent reach it: Billion belongs to no one', () => {
+  it('lets another owner\'s agent reach it: Agent007 belongs to no one', () => {
     const worker = agent('Cobra', { ownerId: 'u_a' });
     expect(messageableAgents(worker, mapOf(worker, billion())).map(s => s.name)).toEqual([BILLION_NAME]);
   });
@@ -53,7 +53,7 @@ describe('who can reach Billion', () => {
   });
 });
 
-describe('Billion\'s inbox', () => {
+describe('Agent007\'s inbox', () => {
   it('holds everything until billion_ready, then delivers', () => {
     vi.useFakeTimers();
     const worker = agent('Cobra');
@@ -96,7 +96,7 @@ describe('Billion\'s inbox', () => {
     expect(pendingMessages(b.id)).toBe(1);
   });
 
-  it('types nothing, not even the owner\'s words, into a Billion an account switch is stopping', () => {
+  it('types nothing, not even the owner\'s words, into an Agent007 an account switch is stopping', () => {
     const b = billion({ messagesHeld: true, accountRotating: true });
     expect(sendText(b, '[Owner via Telegram] still there?', NOW, { owner: true })).toBe(true);
     expect(b.pty.write).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe('Billion\'s inbox', () => {
     expect(pendingMessages(b.id)).toBe(2);
   });
 
-  it('offers billion_ready to Billion only, and refuses it from anyone else', () => {
+  it('offers billion_ready to Agent007 only, and refuses it from anyone else', () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session })
       .result.tools.map(t => t.name);
     expect(list(billion())).toContain('billion_ready');
@@ -154,7 +154,7 @@ describe('board notices', () => {
   });
 });
 
-describe('a card Billion posted', () => {
+describe('a card Agent007 posted', () => {
   const REPO = mkdtempSync(join(tmpdir(), 'a007-billion-notice-'));
   beforeEach(() => {
     config.repos = [{ path: REPO }];
@@ -178,20 +178,20 @@ describe('a card Billion posted', () => {
     return { b, job };
   }
 
-  it('tells Billion the moment it reaches Review, with the summary', async () => {
+  it('tells Agent007 the moment it reaches Review, with the summary', async () => {
     const { b, job } = await finishedCard(BILLION_NAME);
     expect(written(b)).toContain(`[Job board] "Research pricing" (card ${job.id}, `);
     await vi.waitFor(() => expect(written(b)).toContain('> Summary: Nobody charges per seat.'));   // typed in small pastes
   });
 
-  it('tells Billion nothing about a card someone else posted', async () => {
+  it('tells Agent007 nothing about a card someone else posted', async () => {
     const { b } = await finishedCard('Cobra');
     expect(b.pty.write).not.toHaveBeenCalled();
     expect(allJobs()[0].state).toBe('review');
   });
 
-  it('tells its worker that Billion can be asked', () => {
-    expect(buildJobPrompt({ title: 't', postedByAgent: BILLION_NAME, postedByBillion: true })).toMatch(/agent-007-board send_message tool \(to: "Billion"\)/);
-    expect(buildJobPrompt({ title: 't', postedByAgent: 'Cobra' })).not.toMatch(/Billion/);
+  it('tells its worker that Agent007 can be asked', () => {
+    expect(buildJobPrompt({ title: 't', postedByAgent: BILLION_NAME, postedByBillion: true })).toMatch(/agent-007-board send_message tool \(to: "Agent007"\)/);
+    expect(buildJobPrompt({ title: 't', postedByAgent: 'Cobra' })).not.toMatch(/Agent007/);
   });
 });

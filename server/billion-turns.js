@@ -1,6 +1,6 @@
-// Billion's turns, from its CLI's own hooks, Claude Code's or Codex's
+// Agent007's turns, from its CLI's own hooks, Claude Code's or Codex's
 // (server/billion-hook.js sends each payload to POST /billion-hook): what it
-// is doing, and what it said at the end. docs/BILLION.md, "Turns from the
+// is doing, and what it said at the end. docs/AGENT007.md, "Turns from the
 // CLI's hooks", has the owner's side.
 //
 // - A turn opens on UserPromptSubmit and closes on Stop. Claude Code gives one
@@ -15,20 +15,20 @@
 //   short description (stepLine), redacted. In the owner's turn it goes into
 //   the step log under their message; in any turn it is the status line's text
 //   until the next step or set_status.
-// - On Stop of the owner's turn, last_assistant_message (the text Billion
+// - On Stop of the owner's turn, last_assistant_message (the text Agent007
 //   ended the turn with) is the reply to the message that opened it
 //   (owner.js turnReply has the one rule for a tell_owner in the same turn).
 // - A turn that opened and got no Stop (Esc, an API error, a crash) is closed
-//   once Billion's screen shows it resting at its prompt (noteIdle). Nothing is
+//   once Agent007's screen shows it resting at its prompt (noteIdle). Nothing is
 //   posted then; the message stays waiting, as it does today, marked
 //   noReply so the tab drops its placeholder reply (owner.js markNoReply)
 //   until a turn on it opens again or its Stop still comes.
 //
-// The open turn is kept in billion-turn.json in the config dir, so a Stop the
+// The open turn is kept in agent007-turn.json in the config dir, so a Stop the
 // hook spooled while the server was down still finds its turn when the server
 // takes the spool in at its next start.
 //
-// A Codex Billion too old for hooks (server/billion-codex-hooks.js) reports no
+// A Codex Agent007 too old for hooks (server/billion-codex-hooks.js) reports no
 // turns: its steps are still read off its screen and its replies are its
 // tell_owner calls (billion-status.js). A session's turnHooks
 // says which (reportsTurns).
@@ -45,7 +45,7 @@ import { BILLION_HOOK_DIR } from './agent-mcp.js';
 import { WORKING_MARK, asksOf } from './asks.js';
 import { liveBillion } from './billion.js';
 
-export const TURN_FILE = 'billion-turn.json';
+export const TURN_FILE = 'agent007-turn.json';
 const turnPath = () => join(CONFIG_DIR, TURN_FILE);
 
 // --- The step line ---
@@ -192,7 +192,7 @@ function keep() {
     writeFileSync(`${turnPath()}.tmp`, JSON.stringify(kept), { mode: 0o600 });
     renameSync(`${turnPath()}.tmp`, turnPath());
   } catch (err) {
-    console.error(`Billion: could not keep its turn: ${err.message}`);
+    console.error(`Agent007: could not keep its turn: ${err.message}`);
   }
 }
 
@@ -226,7 +226,7 @@ const VOICE_ID = /\[Owner via app, voice #([0-9a-f]{8})/;
 const words = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 // The owner's message a prompt was typed from: one that waits for a reply and
-// was given to Billion (not still queued). Its voice #id when it has one; else
+// was given to Agent007 (not still queued). Its voice #id when it has one; else
 // one whose words open the prompt after the prefix (a typed answer's words
 // after its "Q3: "); else the newest one given, within a minute of the prompt.
 // null for a prompt that is not an owner's, or that answers no waiting message
@@ -238,7 +238,7 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
   if (voice) return given.find(m => m.id.startsWith(voice))?.id ?? null;
   const said = words(prompt.replace(OWNER_PROMPT, ''));
   const byWords = [...given].reverse().find(m => {
-    // A typed answer to a question reaches Billion as "Q3: <answer> (re: …)".
+    // A typed answer to a question reaches Agent007 as "Q3: <answer> (re: …)".
     const head = words(m.re ? `Q${m.re}: ${m.text || ''}` : m.text).slice(0, 120);
     return head ? said.startsWith(head) : said === '' || said.startsWith('(attached:');
   });
@@ -254,15 +254,15 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
 const samePrompt = (t, p) => !t?.promptId || t.promptId === p.prompt_id;
 const otherTurn = (p) => !samePrompt(turn, p);
 
-// A spooled payload from before the live Billion started (a server restart
-// starts a new one) is about a Billion that is gone. One the hook spooled
+// A spooled payload from before the live Agent007 started (a server restart
+// starts a new one) is about an Agent007 that is gone. One the hook spooled
 // in a busy moment (billion-hook.js stamps spooled_at) is the live one's.
 function staleFor(billion, p, spooled) {
   if (!spooled) return false;
   return !(typeof p?.spooled_at === 'number' && billion && p.spooled_at >= (billion.createdAt || 0));
 }
 
-// A question Billion waits on (server/asks.js) is over: a turn event of its
+// A question Agent007 waits on (server/asks.js) is over: a turn event of its
 // own shows it moving again.
 function endWait(p, spooled) {
   const billion = liveBillion();
@@ -275,12 +275,12 @@ function endWait(p, spooled) {
 export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), env = process.env, spooled = false } = {}) {
   load();
   const event = p?.hook_event_name;
-  // Claude Code's word that Billion waits on a question (server/asks.js): the
-  // status line says so until the wait ends. One spooled before this Billion
+  // Claude Code's word that Agent007 waits on a question (server/asks.js): the
+  // status line says so until the wait ends. One spooled before this Agent007
   // started is stale.
   if (event === 'Notification') {
     const billion = liveBillion();
-    if (!billion || billion.exited) return { ignored: 'no Billion' };
+    if (!billion || billion.exited) return { ignored: 'no Agent007' };
     if (staleFor(billion, p, spooled)) return { ignored: 'stale notice' };
     const asks = asksOf(billion);
     const changed = asks.notify(p, now);
@@ -370,7 +370,7 @@ export function receiveHook(payload, { broadcast, spool = hookSpoolDir(), now } 
   return run;
 }
 
-// Whether a Billion session reports its turns through hooks: Claude Code
+// Whether an Agent007 session reports its turns through hooks: Claude Code
 // always, a Codex one when it was started with them (server.js turnHooks).
 export const reportsTurns = (billion) => !!billion && (billion.agent === 'claude' || !!billion.turnHooks);
 
@@ -382,10 +382,10 @@ export { WORKING_MARK };
 export const IDLE_CLOSE_MS = 8000;
 const SCREEN_LINES = 12;
 
-// Called on the step tick with the live Billion: an open turn is closed once
-// Billion has been resting at its prompt for IDLE_CLOSE_MS (no output, and the
+// Called on the step tick with the live Agent007: an open turn is closed once
+// Agent007 has been resting at its prompt for IDLE_CLOSE_MS (no output, and the
 // end of its screen without Claude Code's "esc to interrupt"). The screen is
-// read for that and nothing else. A Billion that is gone leaves the turn open
+// read for that and nothing else. An Agent007 that is gone leaves the turn open
 // for the spool (a restart). True when it closed one.
 // broadcast: the owner's message the closed turn was on is marked noReply.
 export function noteIdle(billion, now = Date.now(), { broadcast } = {}) {
@@ -420,7 +420,7 @@ function closeTurn() {
   keep();
 }
 
-// A new Billion: one without hooks (a Codex too old for them) never reports
+// A new Agent007: one without hooks (a Codex too old for them) never reports
 // turns, so an open turn left from the last one is closed. One with hooks
 // keeps it for the spool.
 export function billionStarted(agent, { hooks = agent === 'claude' } = {}) {

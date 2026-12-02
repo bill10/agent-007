@@ -192,7 +192,7 @@ export function setupPtyHandlers(session, sessionId, broadcast) {
   }, 1000);
 }
 
-// Billion, and board-dispatched Claude Code workers unless
+// Agent007, and board-dispatched Claude Code workers unless
 // TRUST_BOARD_WORKTREES=0 (server/claude-trust.js pre-seeds their trust; this
 // catches the dialog when that write lost a race). A dialog arrives in several
 // reads, and a late one can still show the old cursor, so reads are collected
@@ -239,7 +239,7 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
   const cliName = cli === 'codex' ? 'Codex' : 'Claude';
   if (cli && spawnBlocked === cli && !rotationRestart) return { error: `${cliName} accounts are switching; try again shortly.` };
   if (cli && (rotationState(undefined, cli).pending || rotationState(undefined, cli).damaged)) return { error: `Restore the interrupted ${cliName} login in Settings before starting ${cliName}.` };
-  // ownCwd: a repo-less agent that still has a folder of its own (Billion).
+  // ownCwd: a repo-less agent that still has a folder of its own (Agent007).
   const cwd = worktreePath || ownCwd || homedir();
 
   // Both of these are checked up front because Windows reports them from the
@@ -274,7 +274,7 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
   // would put a live board credential on disk for terminals that have no way to
   // use it — a plain `bash` tab does not need one.
   const mcpConfigPath = takesMcpConfig(file) ? writeMcpConfig(sessionId, agentToken) : null;
-  // Billion's folder is Agent 007's own, so Codex trusts it the way a board
+  // Agent007's folder is Agent 007's own, so Codex trusts it the way a board
   // worker's worktree is trusted.
   const codexTrust = !!(autoTrust || isBillion) && sessionAgentFromCommand(command) === 'codex';
   // Codex's startup "update available" prompt runs the install and exits,
@@ -282,10 +282,10 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
   // Settings offers the update instead (server/cli-update.js).
   const isCodex = sessionAgentFromCommand(command) === 'codex';
   const ownArgs = [...(isCodex ? CODEX_NO_UPDATE_ARGS : []), ...(codexTrust ? codexTrustArgs(cwd) : []), ...args];
-  // A Codex worker on Billion's card gets the same board tools pre-allowed.
+  // A Codex worker on Agent007's card gets the same board tools pre-allowed.
   // Inside withMcpConfig, whose server table override would otherwise replace them.
   const mcpArgs = withMcpConfig(file, approvalsToBillion ? withCodexWorkerTools(file, ownArgs, mcpConfigPath) : ownArgs, mcpConfigPath);
-  // A worker on one of Billion's cards asks Billion before it asks a person
+  // A worker on one of Agent007's cards asks Agent007 before it asks a person
   // (server/approvals.js) — where the CLI can be hooked: Claude Code, and Codex
   // once its hook's hash was found at start. Recorded as whether the hook
   // actually went in.
@@ -321,8 +321,8 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
     removeMcpConfig(sessionId);   // nothing will ever read it now
     return { error: `Failed to start "${command}". Is the command installed?` };
   }
-  // Skills the scan for this spawn found in no family, told to Billion once
-  // (Billion's own spawn is told from server.js, once it is on the board).
+  // Skills the scan for this spawn found in no family, told to Agent007 once
+  // (Agent007's own spawn is told from server.js, once it is on the board).
   if (isClaude && !isBillion) reportUngrouped(liveBillion(), sendNotice);
   if (isClaude && !isBillion) reportDuplicates(liveBillion(), sendNotice);
   if (!isBillion) reportStoreConflicts(liveBillion(), sendNotice);
@@ -393,7 +393,7 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
     isBillion: !!isBillion,     // the one agent you talk to (server/billion.js)
     skills,                    // skill families it was started with; an account-rotation restart keeps them
     answersTrust: !!(isBillion || (autoTrust && !codexTrust)),   // see answerTrustDialog; Codex's flag leaves nothing to answer
-    approvalsToBillion: hooked, // its permission dialogs go to Billion first
+    approvalsToBillion: hooked, // its permission dialogs go to Agent007 first
     ghEnv,                      // its repo's GitHub account (server/jobs.js ghEnvForRepo), kept for a rotation restart; never sent or saved
     exited: false,
     stateCheckInterval: null,
@@ -477,7 +477,7 @@ export function killSessionProcesses(session, { graceMs = 3000 } = {}) {
   }, graceMs).unref();
 }
 
-// User accounts are read live, so they can appear while Billion runs. It
+// User accounts are read live, so they can appear while Agent007 runs. It
 // belongs to no one, so every signed-in user could then drive an agent that
 // never asks before acting: it stops, and Start stays refused (billionRuns).
 // On the one-second tick, not on every chunk of output: it stats a file.
@@ -491,14 +491,14 @@ export function stopBillionUnderAccounts(session) {
 // screen shows it working again. Read on the one-second tick, not on every
 // chunk of output: it renders the end of the ring buffer. Then the card is
 // sent again whenever the question it shows changed: this ended, a notice
-// came, or Billion let go of the same permission ask (cardAsk).
+// came, or Agent007 let go of the same permission ask (cardAsk).
 const WAIT_SCREEN_LINES = 12;
 export function lookForWaitEnd(session, broadcast, now = Date.now()) {
   let ended = false;
   if (waitingOn(session)) {
     const tail = screenTail(session.ringBuffer?.getAll?.().join('') || '', WAIT_SCREEN_LINES);
     ended = session.asks.look(tail, now, session.lastOutputAt || 0);
-    // Billion's status line says it is stuck: told when that ends.
+    // Agent007's status line says it is stuck: told when that ends.
     if (ended && session.isBillion && broadcast) publishStatus(broadcast);
   }
   noteCardAsk(session, broadcast);

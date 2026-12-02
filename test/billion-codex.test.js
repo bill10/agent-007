@@ -1,4 +1,4 @@
-// Billion on either CLI (server/billion.js): the command for each, Codex's
+// Agent007 on either CLI (server/billion.js): the command for each, Codex's
 // AGENTS.md, which CLI wins, and the order a switch goes in.
 import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'fs';
@@ -38,12 +38,12 @@ describe('billionCommand on Codex', () => {
     const starts = [{ created: true }, { created: false, codexSessionId: ID, hasConversation: true }, { created: false, handover: true }];
     for (const agent of ['claude', 'codex']) {
       for (const start of starts) {
-        const prompt = promptOf(billionCommand({ agent, dir, ...start, models, toolsFile: '/cfg/billion-tools.json' }));
+        const prompt = promptOf(billionCommand({ agent, dir, ...start, models, toolsFile: '/cfg/agent007-tools.json' }));
         expect(prompt).toContain(`You run on ${agent === 'codex' ? 'Codex' : 'Claude Code'}; a card you post without \`agent\` goes to the same CLI.`);
         expect(prompt).toContain('Models available now: claude: fable, opus; codex: gpt-5.5, gpt-5.5-mini.');
         expect(prompt).toMatch(/Name both `agent` and `model` on every card/);
-        const late = promptOf(billionCommand({ agent, dir, ...start, models: null, toolsFile: '/cfg/billion-tools.json' }));
-        expect(late).toContain('The model list is not ready yet; read it in /cfg/billion-tools.json');
+        const late = promptOf(billionCommand({ agent, dir, ...start, models: null, toolsFile: '/cfg/agent007-tools.json' }));
+        expect(late).toContain('The model list is not ready yet; read it in /cfg/agent007-tools.json');
         expect(late).not.toContain('Models available now');
       }
     }
@@ -55,9 +55,9 @@ describe('billionCommand on Codex', () => {
 });
 
 describe('AGENTS.md', () => {
-  const charter = "# Billion's charter\n\nThe rules.\n";
+  const charter = "# Agent007's charter\n\nThe rules.\n";
   it('is CLAUDE.md with the charter in place of its import, so the owner\'s rules come after it', () => {
-    const text = agentsMdText(charter, "# Billion\n\n@CHARTER.md\n\n## Owner's rules\n\n- Repos in ~/P\n");
+    const text = agentsMdText(charter, "# Agent007\n\n@CHARTER.md\n\n## Owner's rules\n\n- Repos in ~/P\n");
     expect(text).toMatch(/^<!-- Written by Agent 007/);
     expect(text).not.toMatch(/^@CHARTER\.md/m);
     expect(text.indexOf('The rules.')).toBeLessThan(text.indexOf('- Repos in ~/P'));
@@ -74,25 +74,25 @@ describe('AGENTS.md', () => {
   });
 });
 
-describe('which CLI Billion runs on', () => {
-  const file = () => join(mkdtempSync(join(tmpdir(), 'a007-bagent-')), 'billion-agent.json');
-  it('is BILLION_AGENT, claude by default and for anything else', () => {
+describe('which CLI Agent007 runs on', () => {
+  const file = () => join(mkdtempSync(join(tmpdir(), 'a007-bagent-')), 'agent007-agent.json');
+  it('is AGENT007_AGENT, claude by default and for anything else', () => {
     expect(billionAgent({}, file())).toBe('claude');
-    expect(billionAgent({ BILLION_AGENT: ' Codex ' }, file())).toBe('codex');
-    expect(billionAgent({ BILLION_AGENT: 'gemini' }, file())).toBe('claude');
-    expect(billionAgentWarning({ BILLION_AGENT: 'gemini' })).toMatch(/not claude or codex/);
-    expect(billionAgentWarning({ BILLION_AGENT: 'codex' })).toBeNull();
+    expect(billionAgent({ AGENT007_AGENT: ' Codex ' }, file())).toBe('codex');
+    expect(billionAgent({ AGENT007_AGENT: 'gemini' }, file())).toBe('claude');
+    expect(billionAgentWarning({ AGENT007_AGENT: 'gemini' })).toMatch(/not claude or codex/);
+    expect(billionAgentWarning({ AGENT007_AGENT: 'codex' })).toBeNull();
   });
 
-  it('a saved switch wins until BILLION_AGENT changes', () => {
+  it('a saved switch wins until AGENT007_AGENT changes', () => {
     const f = file();
     saveBillionAgent('codex', {}, f);
     expect(billionAgent({}, f)).toBe('codex');
-    expect(billionAgent({ BILLION_AGENT: 'claude' }, f)).toBe('claude');
-    saveBillionAgent('claude', { BILLION_AGENT: 'codex' }, f);
-    expect(billionAgent({ BILLION_AGENT: 'codex' }, f)).toBe('claude');
+    expect(billionAgent({ AGENT007_AGENT: 'claude' }, f)).toBe('claude');
+    saveBillionAgent('claude', { AGENT007_AGENT: 'codex' }, f);
+    expect(billionAgent({ AGENT007_AGENT: 'codex' }, f)).toBe('claude');
     writeFileSync(f, 'not json');
-    expect(billionAgent({ BILLION_AGENT: 'codex' }, f)).toBe('codex');
+    expect(billionAgent({ AGENT007_AGENT: 'codex' }, f)).toBe('codex');
   });
 });
 
@@ -118,7 +118,7 @@ describe('switchBillion', () => {
     ]);
   });
 
-  it('starts a stopped Billion on the new CLI without stopping anything', async () => {
+  it('starts a stopped Agent007 on the new CLI without stopping anything', async () => {
     const s = steps();
     await switchBillion({ to: 'claude', current: null, currentAgent: 'codex', dir, ...s });
     expect(s.stop).not.toHaveBeenCalled();

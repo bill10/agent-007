@@ -29,24 +29,24 @@ count. Reviews happen outside GitHub:
 - the worker runs [gstack](https://github.com/garrytan/gstack)'s `/ship` before
   opening the PR, which runs the tests and a pre-landing review of the diff in
   the worker's own session;
-- on cards Billion posted, Billion reads the diff, waits for CI and merges or
+- on cards Agent007 posted, Agent007 reads the diff, waits for CI and merges or
   sends the card back.
 
-Neither leaves a GitHub review, and both Billion and the owner merge under the
+Neither leaves a GitHub review, and both Agent007 and the owner merge under the
 owner's account (`bill10`, or `theslungai` on a second machine), so GitHub
-cannot tell you how many merges Billion did and how many the owner did. We
+cannot tell you how many merges Agent007 did and how many the owner did. We
 don't have that number.
 
 ## What the owner did, and what the agents did
 
 The owner (one person) set the goals, wrote or approved the cards, answered
-Billion's questions, tried the features on a laptop and a phone, reported
+Agent007's questions, tried the features on a laptop and a phone, reported
 what was wrong (several branches are named after those reports, such as
-`billion-tab-fixes-from-the-owner-10-1`), and made the calls Billion is told to
+`billion-tab-fixes-from-the-owner-10-1`), and made the calls Agent007 is told to
 leave to a person: money, access, deploys, anything irreversible.
 
 Board workers (Claude Code and Codex) wrote the code, the tests, the docs, the
-PR descriptions and the release notes, and opened the PRs. Billion turned goals
+PR descriptions and the release notes, and opened the PRs. Agent007 turned goals
 into cards, reviewed and merged.
 
 The "any other way" PRs are ones not started from the board: agents the owner

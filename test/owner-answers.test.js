@@ -1,4 +1,4 @@
-// Answering Billion's questions (server/owner.js): choices, the Q numbers,
+// Answering Agent007's questions (server/owner.js): choices, the Q numbers,
 // open → answered / dismissed, answers from the app and from Telegram (buttons
 // and replies), and waiting.json written before any of that. fetch is mocked:
 // nothing here talks to Telegram.
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   rmSync(join(CONFIG_DIR, 'waiting.json'), { force: true });
   b = {
-    id: 'answers-billion', name: 'Billion', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
+    id: 'answers-billion', name: 'Agent007', isBillion: true, command: 'claude', state: 'WAITING', exited: false,
     ownerId: null, stateChangedAt: Date.now() - 5000, recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
   };
   sessions.set(b.id, b);
@@ -119,11 +119,11 @@ describe('answering in the app', () => {
     expect(calls().at(-1)).toEqual({ method: 'editMessageText', body: { chat_id: '42', message_id: 901, text: 'Q1: Ship it?\n\nAnswered in app: yes' } });
   });
 
-  it('keeps the card open when Billion is not running, and refuses a second answer', async () => {
+  it('keeps the card open when Agent007 is not running, and refuses a second answer', async () => {
     await ask('Which name?', { env: {} });
     const [item] = waitingItems();
     sessions.delete(b.id);
-    expect(await answerWaiting(item.id, 'Raven', 'app')).toEqual({ error: 'Billion is not running' });
+    expect(await answerWaiting(item.id, 'Raven', 'app')).toEqual({ error: 'Agent007 is not running' });
     expect(waitingItems()[0].status).toBe('open');
     sessions.set(b.id, b);
     expect(await answerWaiting(item.id, '  ', 'app')).toEqual({ error: 'The answer is empty.' });
@@ -256,7 +256,7 @@ describe('resolve_question', () => {
     expect(waitingItems().map(i => [i.status, i.answer])).toEqual([['answered', 'yes'], ['dismissed', undefined]]);
   });
 
-  it('is Billion\'s tool only, over MCP', async () => {
+  it('is Agent007\'s tool only, over MCP', async () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session }).result.tools.map(t => t.name);
     expect(list({ isBillion: true })).toContain('resolve_question');
     expect(list({})).not.toContain('resolve_question');
@@ -301,7 +301,7 @@ describe('reopen_question and Undo', () => {
     expect((await reopenQuestion({ number: 2 })).error).toMatch(/Q2 was dismissed/);
   });
 
-  it('from the owner: only within the minute, and Billion hears the answer is withdrawn', async () => {
+  it('from the owner: only within the minute, and Agent007 hears the answer is withdrawn', async () => {
     await ask('Ship it?');
     const { id } = waitingItems()[0];
     await answerWaiting(id, 'yes', 'app', { env: ENV });
@@ -314,7 +314,7 @@ describe('reopen_question and Undo', () => {
     expect(waitingItems()[0].status).toBe('open');
   });
 
-  it('is Billion\'s tool only, over MCP', async () => {
+  it('is Agent007\'s tool only, over MCP', async () => {
     const list = (session) => handleMcpMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { session }).result.tools.map(t => t.name);
     expect(list({ isBillion: true })).toContain('reopen_question');
     expect(list({})).not.toContain('reopen_question');

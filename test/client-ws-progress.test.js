@@ -53,7 +53,7 @@ it('keeps a pending owner message and its placeholder reply through a short drop
   sockets[0].onclose({ code: 1006 });
   expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'billion-status', disconnected: true, working: false }));
   // The message and its placeholder stay, with the progress last heard;
-  // nothing is shown as active while what Billion is doing is unknown.
+  // nothing is shown as active while what Agent007 is doing is unknown.
   const row = document.querySelector('.chat-msg.mine.pending');
   expect(row?.dataset.id).toBe('m1');
   const placeholder = document.querySelector('.chat-msg.placeholder');

@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-// Talk to Billion, the page (public/modules/talk.js, talk-turns.js): each
+// Talk to Agent007, the page (public/modules/talk.js, talk-turns.js): each
 // stretch of speech transcribed as WAV, the turn sent once after a real pause
 // (two stretches with a short pause between are one turn), an acknowledgment
 // the moment it ends, only the reply bound to it spoken (piece by piece from
 // the server), words added before the reply continuing the turn, speaking
-// over Billion cutting it off and dropping what was not played, mute and End
+// over Agent007 cutting it off and dropping what was not played, mute and End
 // stopping the mic, one line with the setup command (and no conversation)
 // when the server has no whisper.cpp or no Kokoro, and a clear refusal where
 // the browser cannot do it. The voice detector, fetch and the
@@ -99,7 +99,7 @@ function mountComposer() {
 
 const bar = () => document.getElementById('talk-bar');
 const stateWord = () => bar().dataset.state;
-const reply = (id, replyTo, text = 'It went fine.') => ({ id, from: 'billion', replyTo, text, at: new Date().toISOString() });
+const reply = (id, replyTo, text = 'It went fine.') => ({ id, from: 'agent007', replyTo, text, at: new Date().toISOString() });
 
 async function talking() {
   await startTalk();
@@ -133,7 +133,7 @@ describe('pure pieces', () => {
     expect(v.getInt16(48, true)).toBe(-0x8000);
   });
 
-  it('shouldSpeak: only Billion\'s reply to a message of this conversation, once', () => {
+  it('shouldSpeak: only Agent007\'s reply to a message of this conversation, once', () => {
     const awaiting = new Set(['m1']);
     expect(shouldSpeak(reply('r1', 'm1'), awaiting, new Set())).toBe(true);
     expect(shouldSpeak(reply('r1', 'm1'), awaiting, new Set(['r1']))).toBe(false);
@@ -186,7 +186,7 @@ describe('a turn', () => {
     expect(played).toHaveLength(2);
   });
 
-  it('a reply made from Billion\'s closing text (the Stop hook) is spoken, and so is an earlier bubble that becomes the reply', async () => {
+  it('a reply made from Agent007\'s closing text (the Stop hook) is spoken, and so is an earlier bubble that becomes the reply', async () => {
     await talking();
     await utterance();
     // A hook-made reply: the turn's closing text, bound to the voice turn.
@@ -200,7 +200,7 @@ describe('a turn', () => {
     // A tell_owner bubble without reply_to is not spoken; once the turn ends
     // and the hook binds it as the reply, the same message comes again with
     // replyTo, and that is spoken.
-    const bubble = { id: 'b2', from: 'billion', text: 'Merged.', at: new Date().toISOString() };
+    const bubble = { id: 'b2', from: 'agent007', text: 'Merged.', at: new Date().toISOString() };
     talkHeard(bubble);
     await flush();
     expect(played).toEqual(['r1#0', 'r1#1']);
@@ -209,7 +209,7 @@ describe('a turn', () => {
     expect(played.at(-1)).toBe('b2#0');
   });
 
-  it('speaking over Billion stops it, drops the rest, and marks the next utterance as maybe-echo', async () => {
+  it('speaking over Agent007 stops it, drops the rest, and marks the next utterance as maybe-echo', async () => {
     await talking();
     await utterance();
     talkHeard(reply('r1', 'm1'));
@@ -323,17 +323,17 @@ describe('races', () => {
     expect(made[0].destroy).toHaveBeenCalled();
   });
 
-  it('an utterance dropped as Billion\'s own voice says so', async () => {
+  it('an utterance dropped as Agent007\'s own voice says so', async () => {
     await talking();
     routes['/api/talk/segment'] = () => response({ text: '', echo: true });
     await utterance();
-    expect(bar().querySelector('.talk-detail').textContent).toMatch(/Billion's own voice/);
+    expect(bar().querySelector('.talk-detail').textContent).toMatch(/Agent007's own voice/);
     expect(turnsSent()).toEqual([]);
     expect(_talkInternals().awaiting).toEqual([]);
   });
 });
 
-describe('progress updates while Billion works', () => {
+describe('progress updates while Agent007 works', () => {
   const status = (text) => {
     const s = { type: 'billion-status', text, working: true, currentRequest: 'm1', progress: { m1: [] } };
     setBillionStatus(s);
@@ -716,7 +716,7 @@ describe('a turn, an acknowledgment, and more words', () => {
     expect(stateWord()).toBe('listening');
   });
 
-  it('words merged into a turn Billion has not had yet stay that one turn', async () => {
+  it('words merged into a turn Agent007 has not had yet stay that one turn', async () => {
     await talking();
     await utterance();
     theAudio.end();
@@ -762,7 +762,7 @@ describe('a turn, an acknowledgment, and more words', () => {
     expect(turnsSent()[1].continues).toBeUndefined();
   });
 
-  it('a noise while Billion speaks only ducks it for a moment', async () => {
+  it('a noise while Agent007 speaks only ducks it for a moment', async () => {
     await talking();
     await utterance();
     vadOpts.onSpeechStart();

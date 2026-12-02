@@ -1,9 +1,9 @@
-// Billion's turns from Claude Code's hooks (server/billion-hook.js and
+// Agent007's turns from Claude Code's hooks (server/billion-hook.js and
 // server/billion-turns.js): the hook script stays silent and exits 0 even with
 // the server down, spooling the payload; the route takes only the hooks' own
 // token; a turn opens on UserPromptSubmit, gets a step per tool call and
 // closes on Stop with its closing text as the reply; the spool is taken in on
-// the next start; a turn with no Stop closes once Billion rests at its prompt.
+// the next start; a turn with no Stop closes once Agent007 rests at its prompt.
 // All names and messages here are made up.
 
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
@@ -37,7 +37,7 @@ const ups = (p, id = 'p1') => ({ hook_event_name: 'UserPromptSubmit', prompt_id:
 const pre = (tool, input, id = 'p1', use = 'tu1') => ({ hook_event_name: 'PreToolUse', prompt_id: id, tool_name: tool, tool_input: input, tool_use_id: use });
 const post = (tool, id = 'p1', use = 'tu1') => ({ hook_event_name: 'PostToolUse', prompt_id: id, tool_name: tool, tool_use_id: use });
 const stop = (text, id = 'p1') => ({ hook_event_name: 'Stop', prompt_id: id, session_id: 's1', last_assistant_message: text });
-const replies = () => chatMessages().filter(m => m.from === 'billion');
+const replies = () => chatMessages().filter(m => m.from === 'agent007');
 const pendingIds = () => statusPayload(T0).pending;
 // tell_owner's rate limit is per minute: each call here gets its own minute.
 let clock = Date.now();
@@ -61,7 +61,7 @@ describe('the step line', () => {
   it("is Bash's own description, else the first input key the tool has", () => {
     expect(stepLine('Bash', { description: 'Run the tests', command: 'npm test' })).toBe('Run the tests');
     expect(stepLine('Bash', { command: 'npm test' })).toBe('Running npm test');
-    expect(stepLine('Bash', { command: 'cd /home/sam/.agent-007/billion && git log' }, '/home/sam')).toBe('Running cd ~/.agent-007/billion && git log');
+    expect(stepLine('Bash', { command: 'cd /home/sam/.agent-007/agent007 && git log' }, '/home/sam')).toBe('Running cd ~/.agent-007/agent007 && git log');
     expect(stepLine('mcp__agent-007-board__billion_ready', {})).toBe('Opening its inbox');
     expect(stepLine('Read', { file_path: '/home/sam/notes/plan.md' }, '/home/sam')).toBe('Reading ~/notes/plan.md');
     expect(stepLine('Grep', { pattern: 'TODO' })).toBe('Searching for TODO');
@@ -82,7 +82,7 @@ describe('the step line', () => {
     const dir = `/private/tmp/${'x'.repeat(70)}/data/billion`;
     expect(shortPath(`${dir}/STATE.md`, '/home/sam')).toBe('…/data/billion/STATE.md');
     expect(stepLine('Read', { file_path: `${dir}/CHARTER.md` }, '/home/sam')).toBe('Reading …/data/billion/CHARTER.md');
-    expect(shortPath('/home/sam/.agent-007/billion/STATE.md', '/home/sam')).toBe('~/.agent-007/billion/STATE.md');
+    expect(shortPath('/home/sam/.agent-007/agent007/STATE.md', '/home/sam')).toBe('~/.agent-007/agent007/STATE.md');
     expect(shortPath('/home/samuel/a.md', '/home/sam')).toBe('/home/samuel/a.md');
   });
 
@@ -194,7 +194,7 @@ describe('a turn', () => {
     expect(replies().map(m => [m.text, m.replyTo])).toEqual([['Tests pass, merging.', id]]);
   });
 
-  it('shows no step on the status line once Billion has exited or started again', async () => {
+  it('shows no step on the status line once Agent007 has exited or started again', async () => {
     await billionHookEvent(ups('Run one operating cycle.'), { now: T0 });
     await billionHookEvent(pre('Bash', { description: 'Run the tests' }), { now: Date.now() });
     expect(statusPayload().text).toBe('Run the tests');
@@ -299,7 +299,7 @@ describe('a tell_owner in the owner\'s turn (one rule: the closing text is the a
 describe('the turn with no Stop', () => {
   const screenWith = (text, state = 'IDLE', agent = 'claude') => ({ state, exited: false, agent, ringBuffer: { getAll: () => [text] } });
 
-  it('closes once Billion has rested at its prompt for a while, posting nothing', async () => {
+  it('closes once Agent007 has rested at its prompt for a while, posting nothing', async () => {
     const id = ownerMessage();
     await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
     expect(noteIdle(screenWith('✻ Thinking… (esc to interrupt)', 'WORKING'), T0 + 1000)).toBe(false);
@@ -429,22 +429,22 @@ describe('the turn with no Stop', () => {
     expect(chatMessages().find(m => m.id === id).noReply).toBeUndefined();
   });
 
-  it('leaves the turn open while Billion is gone (a restart: the spool may hold its Stop)', async () => {
+  it('leaves the turn open while Agent007 is gone (a restart: the spool may hold its Stop)', async () => {
     await billionHookEvent(ups(prompt('x')), { now: T0 });
     expect(noteIdle(null, T0 + 60_000)).toBe(false);
     expect(noteIdle({ exited: true }, T0 + 60_000)).toBe(false);
     expect(currentTurn()).not.toBeNull();
   });
 
-  it('a Codex Billion closes a turn left from Claude Code: Codex reports none', async () => {
+  it('a Codex Agent007 closes a turn left from Claude Code: Codex reports none', async () => {
     await billionHookEvent(ups(prompt('x')), { now: T0 });
     billionStarted('codex');
     expect(currentTurn()).toBeNull();
   });
 });
 
-describe('Codex as Billion keeps reading its screen', () => {
-  it('a Claude Code Billion adds no screen steps; a Codex one still does', () => {
+describe('Codex as Agent007 keeps reading its screen', () => {
+  it('a Claude Code Agent007 adds no screen steps; a Codex one still does', () => {
     const id = ownerMessage('Status?', { deliveredAt: undefined });
     const screen = '[Owner via app] Status?\n• Ran npm test\n';
     setStatusFacts(() => ({ billion: { state: 'WORKING', exited: false, agent: 'claude', ringBuffer: { getAll: () => [screen] } } }));
@@ -455,7 +455,7 @@ describe('Codex as Billion keeps reading its screen', () => {
     expect(statusPayload().progress[id].map(s => s.text)).toEqual(['Running a command']);
   });
 
-  it('only a Claude Code Billion gets the hooks on its command line', () => {
+  it('only a Claude Code Agent007 gets the hooks on its command line', () => {
     const settings = billionHookSettings({ config: '/c/hook.json', spool: '/c/spool', node: '/bin/node', script: '/s/hook.js' });
     const base = { created: false, hasConversation: true, dir: '/b', projectsHint: null, hookSettings: settings };
     expect(billionCommand({ ...base, agent: 'claude' })).toContain('--settings');
@@ -486,8 +486,8 @@ describe('billionHookSettings', () => {
 
 describe('workers cannot reach the hooks\' folder', () => {
   it('denies Read, Edit and Write under it in every board worker\'s settings', () => {
-    const deny = hookDirDeny('/home/sam/.agent-007/billion-hook/7007');
-    expect(deny).toEqual(['Read', 'Edit', 'Write'].map(t => `${t}(//home/sam/.agent-007/billion-hook/7007/**)`));
+    const deny = hookDirDeny('/home/sam/.agent-007/agent007-hook/7007');
+    expect(deny).toEqual(['Read', 'Edit', 'Write'].map(t => `${t}(//home/sam/.agent-007/agent007-hook/7007/**)`));
     const plain = JSON.parse(withBoardWorkerSettings('claude', [])[1]);
     const hooked = JSON.parse(withApprovalHook('claude', [], '/tmp/x.json')[1]);
     for (const s of [plain, hooked]) {
@@ -568,7 +568,7 @@ describe('the spool', () => {
     expect(readdirSync(spool)).toEqual([]);
   });
 
-  it('a reply spooled while the server was down reaches the Billion tab when it is taken in', async () => {
+  it('a reply spooled while the server was down reaches the Agent007 tab when it is taken in', async () => {
     const id = ownerMessage();
     await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
     _resetTurns();   // the server restarts

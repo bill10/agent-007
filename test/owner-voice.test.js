@@ -1,4 +1,4 @@
-// Telegram voice both ways (server/voice.js, server/owner.js): when Billion
+// Telegram voice both ways (server/voice.js, server/owner.js): when Agent007
 // speaks, the sendVoice upload, falling back to text, and the owner's voice
 // notes transcribed by whisper.cpp. fetch, spawn and the PATH lookup are all
 // mocked, and Kokoro is a stand-in: nothing here talks to Telegram or runs
@@ -56,7 +56,7 @@ const now = () => (clock += 10 * NOTIFY_WINDOW_MS);
 const setMode = (mode) => writeFileSync(join(CONFIG_DIR, 'telegram-voice.json'), JSON.stringify({ lastMode: mode }));
 
 const billion = () => ({
-  id: 'voice-billion', name: 'Billion', isBillion: true, command: 'claude',
+  id: 'voice-billion', name: 'Agent007', isBillion: true, command: 'claude',
   state: 'WAITING', exited: false, ownerId: null, stateChangedAt: Date.now() - 5000,
   recentStrippedLines: [], isTUI: true, lastOutputAt: 0, pty: { write: vi.fn() },
 });
@@ -82,7 +82,7 @@ afterEach(() => {
   dropMessages('voice-billion');
 });
 
-describe('when Billion speaks', () => {
+describe('when Agent007 speaks', () => {
   it('TELEGRAM_VOICE: never is text, always is voice, mirror follows the owner\'s last message', () => {
     const say = 'Spend twenty dollars on the domain? I recommend yes.';
     expect(chooseMode(say, { env: { TELEGRAM_VOICE: 'never' }, lastMode: 'voice' }).mode).toBe('text');
@@ -116,7 +116,7 @@ describe('when Billion speaks', () => {
     expect(init.body.get('caption')).toMatch(/^Q\d+: Buy the domain\? See https:\/\/x\.co\/d for the price, I recommend yes\.$/);
     const voice = init.body.get('voice');
     expect(voice.type).toBe('audio/ogg');
-    expect(voice.name).toBe('billion.ogg');
+    expect(voice.name).toBe('agent007.ogg');
     expect(Buffer.from(await voice.arrayBuffer()).toString()).toBe('OGGDATA');
     // Kokoro says it (no `say` anywhere), ffmpeg makes the OGG/Opus.
     expect(tools.calls.map(c => c[0])).toEqual(['ffmpeg']);
@@ -128,8 +128,8 @@ describe('when Billion speaks', () => {
 
   it('speaks in KOKORO_VOICE at KOKORO_SPEED; an unknown voice is the default', async () => {
     setMode('voice');
-    await sendToOwner('Billion: merged.', { env: { ...ENV, KOKORO_VOICE: 'bm_george', KOKORO_SPEED: '1.2' } });
-    await sendToOwner('Billion: merged again.', { env: { ...ENV, KOKORO_VOICE: 'nobody', KOKORO_SPEED: 'fast' } });
+    await sendToOwner('Agent007: merged.', { env: { ...ENV, KOKORO_VOICE: 'bm_george', KOKORO_SPEED: '1.2' } });
+    await sendToOwner('Agent007: merged again.', { env: { ...ENV, KOKORO_VOICE: 'nobody', KOKORO_SPEED: 'fast' } });
     expect(tools.voiceOpts).toEqual([{ voice: 'bm_george', speed: 1.2 }, { voice: 'af_heart', speed: 1 }]);
   });
 
@@ -137,11 +137,11 @@ describe('when Billion speaks', () => {
     setMode('voice');
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     tools.available.delete('ffmpeg');
-    expect(await sendToOwner('Billion: hello there', { env: ENV })).toEqual({ ok: true });
+    expect(await sendToOwner('Agent007: hello there', { env: ENV })).toEqual({ ok: true });
     tools.available.add('ffmpeg');
-    expect(await sendToOwner('Billion: hello again', { env: { ...ENV, AGENT007_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'a007-nokokoro-')) } })).toEqual({ ok: true });
+    expect(await sendToOwner('Agent007: hello again', { env: { ...ENV, AGENT007_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'a007-nokokoro-')) } })).toEqual({ ok: true });
     expect(methods()).toEqual(['sendMessage', 'sendMessage']);
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ chat_id: '42', text: 'Billion: hello there' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ chat_id: '42', text: 'Agent007: hello there' });
     expect(tools.calls).toEqual([]);
     expect(tools.said).toEqual([]);
     expect(log.mock.calls.filter(c => /not voice/.test(c[0]))).toEqual([[expect.stringMatching(/ffmpeg is not installed/)]]);
@@ -151,18 +151,18 @@ describe('when Billion speaks', () => {
     setMode('voice');
     vi.spyOn(console, 'log').mockImplementation(() => {});
     fetchMock.mockRejectedValueOnce(new Error(`connect failed for https://api.telegram.org/bot${TOKEN}/sendVoice`));
-    expect(await sendToOwner('Billion: hi', { env: ENV, platform: 'darwin' })).toEqual({ ok: true });
+    expect(await sendToOwner('Agent007: hi', { env: ENV, platform: 'darwin' })).toEqual({ ok: true });
     expect(methods()).toEqual(['sendVoice', 'sendMessage']);
   });
 });
 
 describe('when the owner speaks', () => {
-  it('transcribes the owner\'s voice note locally and types it into Billion, marked as voice', async () => {
+  it('transcribes the owner\'s voice note locally and types it into Agent007, marked as voice', async () => {
     const b = billion();
     sessions.set(b.id, b);
     expect(await handleUpdate(voiceUpdate(42), { env: ENV })).toBe('delivered');
     expect(typedInto(b)).toContain(`${OWNER_VOICE_PREFIX} Yes, buy the domain.`);
-    // The Billion tab shows the transcript, marked as voice.
+    // The Agent007 tab shows the transcript, marked as voice.
     expect(chatMessages().at(-1)).toMatchObject({ from: 'owner', via: 'telegram', voice: true, text: 'Yes, buy the domain.' });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       `https://api.telegram.org/bot${TOKEN}/getFile`,
@@ -171,7 +171,7 @@ describe('when the owner speaks', () => {
     const [ffmpeg, whisper] = tools.calls;
     expect(ffmpeg[1]).toEqual(expect.arrayContaining(['-ar', '16000', '-ac', '1']));
     expect(whisper).toEqual(['whisper-cli', ['-m', model, '-f', expect.stringMatching(/note\.wav$/), '-nt', '-np']]);
-    // Mirror remembers it, on disk, so Billion's next message is spoken.
+    // Mirror remembers it, on disk, so Agent007's next message is spoken.
     expect(lastOwnerMode()).toBe('voice');
     expect(JSON.parse(readFileSync(join(CONFIG_DIR, 'telegram-voice.json'), 'utf8'))).toEqual({ lastMode: 'voice' });
     await handleUpdate({ update_id: 2, message: { chat: { id: 42 }, text: 'and one more thing' } }, { env: ENV });
@@ -214,7 +214,7 @@ describe('when the owner speaks', () => {
     expect(b.pty.write).not.toHaveBeenCalled();
   });
 
-  it('says Billion is not running without transcribing', async () => {
+  it('says Agent007 is not running without transcribing', async () => {
     expect(await handleUpdate(voiceUpdate(42), { env: ENV })).toBe('not-running');
     expect(methods()).toEqual(['sendMessage']);
     expect(tools.calls).toEqual([]);

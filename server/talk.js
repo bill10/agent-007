@@ -1,7 +1,7 @@
-// "Talk to Billion": the Billion tab's hands-free voice conversation
-// (docs/BILLION.md, "Talk to Billion"; the page is public/modules/talk.js).
-// Voice only turns audio into an owner message and Billion's tell_owner reply
-// into audio; Billion stays the only brain. The owner's audio stays on this
+// "Talk to Agent007": the Agent007 tab's hands-free voice conversation
+// (docs/AGENT007.md, "Talk to Agent007"; the page is public/modules/talk.js).
+// Voice only turns audio into an owner message and Agent007's tell_owner reply
+// into audio; Agent007 stays the only brain. The owner's audio stays on this
 // machine: each stretch of speech is transcribed by whisper.cpp, the same
 // tool and limits as Telegram voice (server/voice.js). Replies are spoken
 // here too, by Kokoro (server/tts.js), a piece at a time: the page plays one
@@ -42,7 +42,7 @@ function allow(kind, limit, now = Date.now()) {
   return true;
 }
 
-// What the page says the moment a turn ends, while Billion works on the
+// What the page says the moment a turn ends, while Agent007 works on the
 // reply: short, varied (the page never picks the same one twice in a row),
 // and made once per voice and speed. The page gets their
 // words from talkSetup, their audio as reply id `ack-<n>`.
@@ -81,10 +81,10 @@ export function talkSetup(env = process.env, speaker = tts()) {
 const words = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
 export const ECHO_RUN_WORDS = 6;
 
-// Billion's own reply picked up by the mic: what was heard holds a run of at
+// Agent007's own reply picked up by the mic: what was heard holds a run of at
 // least six of the reply's words in its order. Shorter echoes ("merge PR 196
 // now" said back to confirm) count as the owner: losing a real turn is worse
-// than Billion answering a stray fragment of itself.
+// than Agent007 answering a stray fragment of itself.
 export function looksLikeEcho(heard, spoken) {
   const said = words(spoken), got = words(heard);
   let best = 0;
@@ -99,11 +99,11 @@ export function looksLikeEcho(heard, spoken) {
   return best >= ECHO_RUN_WORDS;
 }
 
-// The reply a voice turn may hear: Billion's tell_owner answer bound to an
+// The reply a voice turn may hear: Agent007's tell_owner answer bound to an
 // app voice message. The message, or null.
 function voiceReply(id) {
   const messages = chatMessages();
-  const reply = messages.find(m => m.id === id && m.from === 'billion' && m.replyTo && !m.notice && !m.q);
+  const reply = messages.find(m => m.id === id && m.from === 'agent007' && m.replyTo && !m.notice && !m.q);
   if (!reply) return null;
   return messages.some(m => m.id === reply.replyTo && m.from === 'owner' && m.via === 'app' && m.voice) ? reply : null;
 }
@@ -136,7 +136,7 @@ function ownVoice(text, echoOf, now) {
 }
 
 // One whole turn in: { ok, id, duplicate?, merged? }, { ok, echo } when it
-// was Billion's own voice (nothing sent), or { error }. echoOf: what was
+// was Agent007's own voice (nothing sent), or { error }. echoOf: what was
 // playing when the owner started speaking. continues: the turn of this
 // conversation still waiting for its reply, which these words add to.
 export async function voiceSays(transcript, { utterance, echoOf, continues, broadcast, env = process.env, now = Date.now() } = {}) {
@@ -171,7 +171,7 @@ const inflight = new Map();
 
 // One stretch of the owner's speech (WAV bytes) → { text, transcribeMs },
 // { text: '', echo: true } when it was what was playing as it began, or { error }.
-// Nothing reaches Billion: the page sends the whole turn (voiceSays) once the
+// Nothing reaches Agent007: the page sends the whole turn (voiceSays) once the
 // owner has finished. A retry while it is transcribed waits for that one.
 export function voiceSegment(audio, { segment, echoOf, env = process.env, now = Date.now() } = {}) {
   if (!validUtterance(segment)) return Promise.resolve({ error: 'Bad segment id.' });
@@ -224,7 +224,7 @@ export function voiceUtterance(audio, { utterance, echoOf, broadcast, env = proc
       return { ...await voiceSays(transcript, { utterance, echoOf, broadcast, env, now }), transcript, transcribeMs };
     } catch (err) {
       console.error('Talk: could not send an utterance:', err.message);
-      return { error: 'Could not send that to Billion; say it again.' };
+      return { error: 'Could not send that to Agent007; say it again.' };
     }
   })().finally(() => inflight.delete(utterance));
   inflight.set(utterance, job);
@@ -249,7 +249,7 @@ function cached(key, make, ack) {
 
 // Piece `index` of a voice reply, spoken: { type, count, audio } (a WAV), or
 // { status, error, noTts? }. Reply id 'status' is a short progress update made
-// from Billion's status line now; 'ack-<n>' is acknowledgment n. voice and
+// from Agent007's status line now; 'ack-<n>' is acknowledgment n. voice and
 // speed: the page's Settings choice (Kokoro's defaults when unset). The piece
 // after this one starts being made at once, while the page plays this one.
 export async function voiceAudio(id, index, { voice, speed, env = process.env, speaker = tts(), now = Date.now() } = {}) {

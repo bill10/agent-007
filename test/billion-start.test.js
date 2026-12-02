@@ -47,7 +47,7 @@ vi.mock('../server/models.js', async (importOriginal) => ({
   availableModels: vi.fn(() => ({ claude: ['opus', 'haiku'], codex: ['gpt-x'] })),
   startModelRefresh: vi.fn(),
 }));
-// Whether Codex takes Billion's hooks, decided here: never a real `codex app-server`.
+// Whether Codex takes Agent007's hooks, decided here: never a real `codex app-server`.
 let codexHooks = { why: 'not under test' };
 vi.mock('../server/billion-codex-hooks.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -80,12 +80,12 @@ beforeEach(() => {
   transcript = { agent: null };
   codexHooks = { why: 'not under test' };
   config.repos = [];
-  process.env.BILLION_DIR = freshDir();
-  delete process.env.BILLION;
-  delete process.env.BILLION_AGENT;
+  process.env.AGENT007_DIR = freshDir();
+  delete process.env.AGENT007;
+  delete process.env.AGENT007_AGENT;
   rmSync(billionAgentFile(), { force: true });
 });
-afterAll(() => { delete process.env.BILLION_DIR; delete process.env.BILLION; delete process.env.BILLION_AGENT; });
+afterAll(() => { delete process.env.AGENT007_DIR; delete process.env.AGENT007; delete process.env.AGENT007_AGENT; });
 
 describe('startBillion', () => {
   it('first run: makes its folder, introduces itself, and holds its mail', async () => {
@@ -93,8 +93,8 @@ describe('startBillion', () => {
     const { session, error } = (await startBillion());
     expect(error).toBeUndefined();
     expect(session.isBillion).toBe(true);
-    expect(session.name).toBe('Billion');
-    expect(session.cwd).toBe(process.env.BILLION_DIR);
+    expect(session.name).toBe('Agent007');
+    expect(session.cwd).toBe(process.env.AGENT007_DIR);
     expect(session.repoPath).toBeNull();
     expect(session.messagesHeld).toBe(true);
     expect(session.command).toMatch(/first run/);
@@ -114,7 +114,7 @@ describe('startBillion', () => {
   it('replaces a stopped one, continuing its conversation and refreshing an old charter', async () => {
     const old = (await startBillion()).session;
     old.exited = true;
-    const dir = process.env.BILLION_DIR;
+    const dir = process.env.AGENT007_DIR;
     writeFileSync(join(dir, 'CHARTER.md'), 'an older charter');
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'old'], { cwd: dir });
     transcript = { agent: 'claude' };
@@ -134,9 +134,9 @@ describe('startBillion', () => {
     (await startBillion()).session.exited = true;
     modelsIn = false;
     const late = parseCommand((await startBillion()).session.command).args.at(-1);
-    expect(late).toMatch(/model list is not ready yet; read it in .*billion-tools\.json/);
-    // The file it points to carries the lists, and says which CLI Billion is.
-    const saved = JSON.parse(readFileSync(late.match(/read it in (\S+billion-tools\.json)/)[1], 'utf8'));
+    expect(late).toMatch(/model list is not ready yet; read it in .*agent007-tools\.json/);
+    // The file it points to carries the lists, and says which CLI Agent007 is.
+    const saved = JSON.parse(readFileSync(late.match(/read it in (\S+agent007-tools\.json)/)[1], 'utf8'));
     const post = saved.find(t => t.name === 'post_job').inputSchema.properties;
     expect(post.model.description).toContain('codex: gpt-x');
     expect(post.agent.description).toContain('You are running as claude.');
@@ -151,14 +151,14 @@ describe('startBillion', () => {
   it('reports a folder it cannot make, and starts nothing', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'a007-bstart-file-')), 'plain');
     writeFileSync(file, 'not a folder');
-    process.env.BILLION_DIR = join(file, 'billion');
+    process.env.AGENT007_DIR = join(file, 'billion');
     const { error } = (await startBillion());
-    expect(error).toMatch(/Could not set up Billion's folder/);
+    expect(error).toMatch(/Could not set up Agent007's folder/);
     expect(spawned).toHaveLength(0);
     expect(sessions.size).toBe(0);
   });
 
-  it('without claude, its tab says how to install it or turn Billion off', async () => {
+  it('without claude, its tab says how to install it or turn Agent007 off', async () => {
     hasClaude = false;
     const { session, notice } = (await startBillion());
     expect(notice).toMatch(/not installed/);
@@ -167,10 +167,10 @@ describe('startBillion', () => {
     expect(file).toBe(process.execPath);
     const out = execFileSync(file, args, { encoding: 'utf8' });
     expect(out).toMatch(/Install it from https:\/\/docs\.anthropic\.com/);
-    expect(out).toMatch(/BILLION=0/);
+    expect(out).toMatch(/AGENT007=0/);
     // Its chat tab says so too: the terminal is gone a second later.
-    expect(session.notice).toMatch(/Billion runs on Claude Code, which is not installed/);
-    // Start checks again: once claude is there, the real Billion starts.
+    expect(session.notice).toMatch(/Agent007 runs on Claude Code, which is not installed/);
+    // Start checks again: once claude is there, the real Agent007 starts.
     session.exited = true;
     hasClaude = true;
     expect((await startBillion()).session.command).toMatch(/^claude /);
@@ -183,29 +183,29 @@ describe('startBillion', () => {
   });
 });
 
-describe('Billion on Codex', () => {
+describe('Agent007 on Codex', () => {
   it('starts codex with its instructions in AGENTS.md, which git ignores', async () => {
-    process.env.BILLION_AGENT = 'codex';
+    process.env.AGENT007_AGENT = 'codex';
     const { session } = (await startBillion());
     expect(session.command).toMatch(/^codex --dangerously-bypass-approvals-and-sandbox /);
     expect(session.command).toMatch(/first run/);
-    const dir = process.env.BILLION_DIR;
+    const dir = process.env.AGENT007_DIR;
     const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
-    expect(agents).toContain("# Billion's charter");
+    expect(agents).toContain("# Agent007's charter");
     expect(agents).toContain("## Owner's rules");
     expect(agents).not.toMatch(/^@CHARTER\.md/m);
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' })).toBe('');
   });
 
   it('resumes its own Codex session in the folder by id after a restart', async () => {
-    process.env.BILLION_AGENT = 'codex';
+    process.env.AGENT007_AGENT = 'codex';
     (await startBillion()).session.exited = true;
     transcript = { agent: 'codex', id: '019a0000-0000-7000-8000-000000000001' };
     expect((await startBillion()).session.command).toMatch(/^codex resume 019a0000-0000-7000-8000-000000000001 --dangerously-bypass-approvals-and-sandbox "You were restarted/);
   });
 
   it('passes Codex its hooks with their trust when this Codex takes them, and says the closing text is the reply', async () => {
-    process.env.BILLION_AGENT = 'codex';
+    process.env.AGENT007_AGENT = 'codex';
     const { hookConfigPath } = await import('../server/billion-turns.js');
     const { CODEX_HOOKS_ON, CODEX_HOOKS_OFF } = await import('../server/billion.js');
     codexHooks = { args: ['-c', 'hooks.Stop=[{hooks=[{type="command",command="x",timeout=5}]}]', '-c', 'hooks.state={"k"={trusted_hash="sha256:00"}}'] };
@@ -229,21 +229,21 @@ describe('Billion on Codex', () => {
   });
 
   it('without codex, its tab says how to install it', async () => {
-    process.env.BILLION_AGENT = 'codex';
+    process.env.AGENT007_AGENT = 'codex';
     hasClaude = false;
     const { session, notice } = (await startBillion());
     expect(notice).toMatch(/Codex \(codex\) is not installed/);
     const { file, args } = parseCommand(session.command);
-    expect(execFileSync(file, args, { encoding: 'utf8' })).toMatch(/Billion runs on Codex/);
+    expect(execFileSync(file, args, { encoding: 'utf8' })).toMatch(/Agent007 runs on Codex/);
   });
 });
 
 describe('a logged-out CLI', () => {
-  it('puts a notice on Billion saying to sign in in its terminal; clearing it tells the browsers once', async () => {
+  it('puts a notice on Agent007 saying to sign in in its terminal; clearing it tells the browsers once', async () => {
     loggedIn = false;
     const { session, notice } = (await startBillion());
     expect(notice).toBeUndefined();
-    await vi.waitFor(() => expect(session.notice).toMatch(/Claude Code says it is not logged in.*Open Billion's terminal/));
+    await vi.waitFor(() => expect(session.notice).toMatch(/Claude Code says it is not logged in.*Open Agent007's terminal/));
     const { setBillionNotice } = await import('../server/billion.js');
     const sent = [];
     setBillionNotice(session, null, (m) => sent.push(m));
@@ -264,7 +264,7 @@ describe('a logged-out CLI', () => {
     }
   });
 
-  it('says nothing when the answer comes after Billion is ready or gone', async () => {
+  it('says nothing when the answer comes after Agent007 is ready or gone', async () => {
     loggedIn = false;
     const ready = (await startBillion()).session;
     ready.messagesHeld = false;
@@ -276,7 +276,7 @@ describe('a logged-out CLI', () => {
     expect(gone.notice).toBeUndefined();
   });
 
-  it('drops the sign-in notice when that Billion exits', async () => {
+  it('drops the sign-in notice when that Agent007 exits', async () => {
     loggedIn = false;
     const { session } = (await startBillion());
     await vi.waitFor(() => expect(session.notice).toMatch(/not logged in/));
@@ -298,7 +298,7 @@ describe('switchBillion', () => {
     expect(session.command).toMatch(/^codex --dangerously-bypass-approvals-and-sandbox /);
     expect(session.command).toMatch(/HANDOVER\.md/);
     expect(session.command).not.toMatch(/ resume /);
-    expect(existsSync(join(process.env.BILLION_DIR, 'HANDOVER.md'))).toBe(true);
+    expect(existsSync(join(process.env.AGENT007_DIR, 'HANDOVER.md'))).toBe(true);
     expect(JSON.parse(readFileSync(billionAgentFile(), 'utf8')).agent).toBe('codex');
     expect([...sessions.values()].filter(s => s.isBillion && !s.exited)).toEqual([session]);
     expect(pendingMessages(session.id)).toBe(1);
@@ -349,20 +349,20 @@ describe('the Start button (billion-start)', () => {
   });
   const settle = () => new Promise(r => setTimeout(r, 200));
 
-  it('starts Billion and focuses it in the window that asked', async () => {
+  it('starts Agent007 and focuses it in the window that asked', async () => {
     const { ws, next } = await open();
     ws.send(JSON.stringify({ type: 'billion-start' }));
-    expect(await next('session-created')).toMatchObject({ isBillion: true, focus: true, name: 'Billion' });
+    expect(await next('session-created')).toMatchObject({ isBillion: true, focus: true, name: 'Agent007' });
   });
 
-  it('shows the error when Billion cannot start', async () => {
+  it('shows the error when Agent007 cannot start', async () => {
     spawnError = 'claude: command not found';
     const { ws, next } = await open();
     ws.send(JSON.stringify({ type: 'billion-start' }));
     expect((await next('spawn-error')).error).toBe('claude: command not found');
   });
 
-  it('announces Billion once, however often Start is pressed', async () => {
+  it('announces Agent007 once, however often Start is pressed', async () => {
     const { ws, seen, next } = await open();
     ws.send(JSON.stringify({ type: 'billion-start' }));
     await next('session-created');
@@ -371,12 +371,12 @@ describe('the Start button (billion-start)', () => {
     expect(seen.filter(m => m.type === 'session-created' && m.isBillion)).toHaveLength(1);
   });
 
-  it('says why when Billion is turned off, and starts nothing', async () => {
-    process.env.BILLION = '0';
+  it('says why when Agent007 is turned off, and starts nothing', async () => {
+    process.env.AGENT007 = '0';
     const { ws, seen, next } = await open();
     expect((await next('welcome')).billionEnabled).toBe(false);
     ws.send(JSON.stringify({ type: 'billion-start' }));
-    expect((await next('spawn-error')).error).toMatch(/Billion is off/);
+    expect((await next('spawn-error')).error).toMatch(/Agent007 is off/);
     expect(spawned).toHaveLength(0);
     expect(seen.some(m => m.type === 'session-created')).toBe(false);
   });

@@ -1,7 +1,7 @@
 // The step log under the owner's waiting message (server/billion-status.js):
-// each set_status appends a timestamped step, and the tools Billion uses,
+// each set_status appends a timestamped step, and the tools Agent007 uses,
 // read off its screen, appear as fixed phrases only: never a command, its
-// arguments or output, a file's path or contents, a secret or Billion's prose.
+// arguments or output, a file's path or contents, a secret or Agent007's prose.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rmSync, readFileSync, writeFileSync } from 'fs';
@@ -72,7 +72,7 @@ describe('the step log', () => {
     expect(texts(id).at(-1)).toBe(`Step ${MAX_STEPS + 4}`);
   });
 
-  it('adds the tools Billion uses after the owner message, as phrases, with no secret, argument or prose', () => {
+  it('adds the tools Agent007 uses after the owner message, as phrases, with no secret, argument or prose', () => {
     screen = `⏺ Bash(old turn)\n> [Owner via app] How is the release going?\n⏺ I'll look at STATE.md and the board.\n`
       + `⏺ Read(/home/me/.agent-007/billion/STATE.md)\n  ⎿  Read 80 lines\n⏺ Bash(gh run view 12 --log | grep ${TOKEN})\n  ⎿  SECRET_COMMAND_OUTPUT\n`;
     const id = owner();
@@ -87,7 +87,7 @@ describe('the step log', () => {
     expect(all).not.toMatch(/SECRET|gh run|grep|\/home\/me|look at|old turn|review"|title/);
   });
 
-  it('interleaves Billion\'s own words with the tool steps, in order', () => {
+  it('interleaves Agent007\'s own words with the tool steps, in order', () => {
     const id = owner();
     screen = '> [Owner via app] How is the release going?\n';
     setBillionStatus('Looking at the release');
@@ -99,7 +99,7 @@ describe('the step log', () => {
     ]);
   });
 
-  it('reads nothing for a message still queued, or while Billion is at its prompt', () => {
+  it('reads nothing for a message still queued, or while Agent007 is at its prompt', () => {
     screen = '> [Owner via app] earlier\n⏺ Bash(x)\n';
     const id = owner({ queued: true });
     expect(noteScreenSteps()).toEqual([]);
@@ -130,7 +130,7 @@ describe('the step log', () => {
     noteScreenSteps();
     await tellOwner('Two cards in Review.', { env: {} });
     const reply = chatMessages().at(-1);
-    expect(reply).toMatchObject({ replyTo: id, from: 'billion' });
+    expect(reply).toMatchObject({ replyTo: id, from: 'agent007' });
     expect(reply.workDetails.map(s => s.text)).toEqual(['Checking the board', 'Checking the job board']);
     expect(statusPayload().pending).toEqual([]);
     // Answered: later screen lines go to no message.

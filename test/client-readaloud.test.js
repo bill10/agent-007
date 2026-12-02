@@ -64,10 +64,10 @@ describe('progressPhrase', () => {
 });
 
 describe('speakableText', () => {
-  const q = (extra = {}) => ({ id: 'm1', from: 'billion', text: 'Ship **PR 3**?', q: { id: 'w1', n: 51, status: 'open', choices: ['Not yet', 'Done'], recommended: 'Done', ...extra } });
+  const q = (extra = {}) => ({ id: 'm1', from: 'agent007', text: 'Ship **PR 3**?', q: { id: 'w1', n: 51, status: 'open', choices: ['Not yet', 'Done'], recommended: 'Done', ...extra } });
 
   it('reads a plain message as its text', () => {
-    expect(speakableText({ from: 'billion', text: 'All green. See https://x.y' })).toBe('All green. See link.');
+    expect(speakableText({ from: 'agent007', text: 'All green. See https://x.y' })).toBe('All green. See link.');
   });
 
   it('reads an open question with its number and its choices last', () => {
@@ -307,11 +307,11 @@ describe('the speaker', () => {
 describe('progressSpeech', () => {
   it('says the status line, else the box heading of the current request, else nothing', () => {
     expect(progressSpeech({ text: 'Drafting the reply', working: true, currentRequest: 'a' })).toBe('Drafting the reply');
-    expect(progressSpeech({ text: '', working: true, currentRequest: 'a' })).toBe('Billion is working on this');
-    expect(progressSpeech({ text: '', working: false, currentRequest: 'a' })).toBe('Billion is working on this');
+    expect(progressSpeech({ text: '', working: true, currentRequest: 'a' })).toBe('Agent007 is working on this');
+    expect(progressSpeech({ text: '', working: false, currentRequest: 'a' })).toBe('Agent007 is working on this');
     expect(progressSpeech({ text: '', working: true, currentRequest: null })).toBe('');
     expect(progressSpeech({ text: '', currentRequest: 'm1', progress: { m1: [{ text: 'Checking the job board', at: 'x', kind: 'tool' }] } })).toBe('Checking the job board');
-    expect(progressHeading({ working: true }, false)).toBe('Billion has this, and is answering your earlier message first');
-    expect(progressHeading({ working: true }, true, true)).toBe('Waiting for Billion to finish its current step');
+    expect(progressHeading({ working: true }, false)).toBe('Agent007 has this, and is answering your earlier message first');
+    expect(progressHeading({ working: true }, true, true)).toBe('Waiting for Agent007 to finish its current step');
   });
 });

@@ -57,7 +57,7 @@ function resetBoard(repos = []) {
   orphans.clear();
 }
 
-// A local card in Review on that worktree, posted by Billion.
+// A local card in Review on that worktree, posted by Agent007.
 function reviewCard(r, over = {}) {
   resetBoard([r.repo]);
   const { job } = addJob({ title: 'Add the feature', repoPath: r.repo, postedByBillion: true }, noop);
@@ -67,7 +67,7 @@ function reviewCard(r, over = {}) {
   });
   return job;
 }
-const BILLION = { id: 'billion', isBillion: true, name: 'Billion' };
+const BILLION = { id: 'billion', isBillion: true, name: 'Agent007' };
 
 describe('telling a local repo', () => {
   it('a repo with no remote is local', async () => {
@@ -406,7 +406,7 @@ describe('merge_job', () => {
     expect(job.state).toBe('done');
   });
 
-  it('reaches Billion as the merge_job MCP tool', async () => {
+  it('reaches Agent007 as the merge_job MCP tool', async () => {
     const r = localRepo();
     const job = reviewCard(r);
     const reply = await handleMcpMessage(
@@ -452,7 +452,7 @@ describe('reviewing a local job', () => {
     const result = await closeJobForAgent({ session: BILLION, id: job.id, accept: false, note: 'Add a test.' }, noop);
     expect(result.error).toBeUndefined();
     expect(job.state).toBe('todo');
-    expect(job.detail).toMatch(/Sent back by Billion: Add a test\. \(its branch demo\/feature has the last worker's commits\)/);
+    expect(job.detail).toMatch(/Sent back by Agent007: Add a test\. \(its branch demo\/feature has the last worker's commits\)/);
     expect(job.localDiff).toBeNull();
     expect(tip(r.repo, r.branch)).toBeTruthy();   // the branch is still there
   });

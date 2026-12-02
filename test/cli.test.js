@@ -117,12 +117,12 @@ describe('settings', () => {
     expect(readFileSync(file, 'utf8')).toBe(template);
     expect(template.split(/\r?\n/).filter(l => l.trim() && !l.startsWith('#'))).toEqual([]);
 
-    writeFileSync(file, 'BILLION=0\n');
+    writeFileSync(file, 'AGENT007=0\n');
     const second = cli(['init']);
     expect(second.code).toBe(0);
     expect(second.out).toMatch(/already exists/);
     expect(second.out).toContain(file);
-    expect(readFileSync(file, 'utf8')).toBe('BILLION=0\n');
+    expect(readFileSync(file, 'utf8')).toBe('AGENT007=0\n');
   });
 
   it('environment > ./.env > config-dir .env', () => {
@@ -148,7 +148,7 @@ describe('settings', () => {
     const port = await new Promise((res) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
     writeFileSync(join(cwd, '.env'), 'PORT=1\n');
     writeFileSync(join(cfg, '.env'), 'PORT=2\n');
-    const child = spawn('node', [join(ROOT, 'bin/agent-007.js'), '--port', String(port)], { cwd, env: env({ PORT: '3', BILLION: '0' }) });
+    const child = spawn('node', [join(ROOT, 'bin/agent-007.js'), '--port', String(port)], { cwd, env: env({ PORT: '3', AGENT007: '0' }) });
     let out = '';
     try {
       await new Promise((res, rej) => {
@@ -169,7 +169,7 @@ describe('settings', () => {
     const held = createServer();
     const port = await new Promise((res) => held.listen(0, '127.0.0.1', () => res(held.address().port)));
     const bin = mkdtempSync(join(tmpdir(), 'a007-bin-'));
-    const child = spawn(process.execPath, [join(ROOT, 'bin/agent-007.js'), '--port', String(port)], { cwd, env: env({ PATH: bin, BILLION: '0' }) });
+    const child = spawn(process.execPath, [join(ROOT, 'bin/agent-007.js'), '--port', String(port)], { cwd, env: env({ PATH: bin, AGENT007: '0' }) });
     let out = '';
     try {
       await new Promise((res, rej) => {
@@ -204,8 +204,8 @@ describe('settings', () => {
     };
     const broken = doctor({});
     expect(broken.code).toBe(1);
-    expect(broken.out).toMatch(/✗ claude is not installed; Billion runs on it\n {4}fix: /);
-    const fine = doctor({ BILLION: '0' });
+    expect(broken.out).toMatch(/✗ claude is not installed; Agent007 runs on it\n {4}fix: /);
+    const fine = doctor({ AGENT007: '0' });
     expect(fine.out).not.toContain('✗');
     expect(fine.out).toContain('– claude not installed (nothing uses it)');
     expect(fine.code).toBe(0);
@@ -214,7 +214,7 @@ describe('settings', () => {
     expect(fine.out).toMatch(/\n\nAll good, \d+ notes?\n$/);
     expect(fine.out).not.toContain('\x1b[');
     expect(broken.out).toMatch(/\n\d+ problems?, \d+ notes?\n$/);
-    expect(doctor({ BILLION: '0', FORCE_COLOR: '1' }).out).toContain('\x1b[1mSystem\x1b[0m');
-    expect(doctor({ BILLION: '0', FORCE_COLOR: '1', NO_COLOR: '1' }).out).toContain('\x1b[');
+    expect(doctor({ AGENT007: '0', FORCE_COLOR: '1' }).out).toContain('\x1b[1mSystem\x1b[0m');
+    expect(doctor({ AGENT007: '0', FORCE_COLOR: '1', NO_COLOR: '1' }).out).toContain('\x1b[');
   }, 30000);
 });

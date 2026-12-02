@@ -91,7 +91,7 @@ describe('duplicate skills', () => {
     expect(find()).toEqual([]);
   });
 
-  it('tells Billion once per finding, and never deletes', () => {
+  it('tells Agent007 once per finding, and never deletes', () => {
     skill(join(claudeDir, 'skills', 'pdf'), 'pdf');
     skill(join(repo, '.claude', 'skills', 'pdf'), 'pdf');
     const sent = [];

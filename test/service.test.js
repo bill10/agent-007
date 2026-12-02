@@ -445,7 +445,7 @@ describe('restart in a terminal', () => {
   it('status sees it; restart brings it back on a new pid; status and a name of agent007 say so', async () => {
     const home = tmp('a007-restart-home-');
     const cfg = join(home, '.agent-007');
-    const env = { ...process.env, HOME: home, USERPROFILE: home, AGENT007_CONFIG_DIR: cfg, BILLION: '0' };
+    const env = { ...process.env, HOME: home, USERPROFILE: home, AGENT007_CONFIG_DIR: cfg, AGENT007: '0' };
     delete env.npm_command; delete env.npm_lifecycle_event;
     const port = await new Promise((res) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
     // Not execFileSync: the server's output has to keep arriving meanwhile.

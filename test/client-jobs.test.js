@@ -443,7 +443,7 @@ describe('the board-wide worker limit and memory gate', () => {
     expect(todoNote()).toBeNull();
   });
 
-  it('lists To do in dispatch order: urgent Billion cards and schedule runs first', () => {
+  it('lists To do in dispatch order: urgent Agent007 cards and schedule runs first', () => {
     const at = (m) => new Date(Date.UTC(2026, 9, 28, 8, m)).toISOString();
     handleJobsList({ jobs: [
       JOB({ id: 'old', title: 'old', postedAt: at(0) }),
@@ -913,10 +913,10 @@ describe('archiving a To do card', () => {
   });
 
   it('shows an archived schedule in Finished with its note and no Pause or Archive', () => {
-    handleJobsList({ jobs: [JOB({ type: 'scheduled', schedule: '0 10 24 9 *', once: true, state: 'done', archivedAt: new Date().toISOString(), archivedBy: 'Billion', archivedReason: 'Ran once' })], settings: {} });
+    handleJobsList({ jobs: [JOB({ type: 'scheduled', schedule: '0 10 24 9 *', once: true, state: 'done', archivedAt: new Date().toISOString(), archivedBy: 'Agent007', archivedReason: 'Ran once' })], settings: {} });
     document.getElementById('btn-finished-jobs').click();
     const card = document.querySelector('#job-finished-cards .job-card');
-    expect(card.querySelector('.job-card-finished').textContent).toMatch(/archived .* by Billion: Ran once/);
+    expect(card.querySelector('.job-card-finished').textContent).toMatch(/archived .* by Agent007: Ran once/);
     expect(card.querySelector('.job-card-type').textContent).toBe('scheduled');
     expect(button('Pause')).toBeUndefined();
     expect(button('Archive')).toBeUndefined();

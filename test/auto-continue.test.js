@@ -75,7 +75,7 @@ describe('autoContinueTick', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('leaves Billion, busy, limited and logged-out workers alone', () => {
+  it('leaves Agent007, busy, limited and logged-out workers alone', () => {
     const send = vi.fn(() => true), now = T0 + BACKOFF_MS;
     expect(autoContinueTick({}, worker(OVERLOADED, { isBillion: true }), { now, send })).toBe(null);
     expect(autoContinueTick({}, worker(OVERLOADED, { state: 'WORKING' }), { now, send })).toBe(null);

@@ -87,10 +87,10 @@ describe('doctor checks', () => {
     expect(lines.every(l => l.fix)).toBe(true);
   });
 
-  it('a missing CLI is ✗ only when Billion or a card uses it', async () => {
+  it('a missing CLI is ✗ only when Agent007 or a card uses it', async () => {
     const none = async () => [];
     const lines = await checkClis(probes({ scanAgents: none }), board());
-    expect(lines[0]).toMatchObject({ status: 'fail', text: expect.stringContaining('Billion runs on it') });
+    expect(lines[0]).toMatchObject({ status: 'fail', text: expect.stringContaining('Agent007 runs on it') });
     expect(lines[1]).toMatchObject({ status: 'fail', text: expect.stringContaining('a board card uses it') });
     const unused = await checkClis(probes({ scanAgents: none, billionRuns: () => false }), board({ jobs: [] }));
     expect(statuses(unused)).toEqual(['na', 'na']);
@@ -242,7 +242,7 @@ describe('doctor checks', () => {
     expect(notSet.text).toContain(line);
     const full = checkWhisper(probes({ env: {} }), { whisperSetupFn: () => ({ bin: 'whisper-cli', model: '/path/to/model.bin' }) })[0];
     expect(full.status).toBe('ok');
-    expect(full.text).toMatch(/the mic, Talk to Billion and Telegram voice notes are transcribed here/);
+    expect(full.text).toMatch(/the mic, Talk to Agent007 and Telegram voice notes are transcribed here/);
   });
 
   it('kokoro: – with the one line on how when not set up; ✓ naming the model when it is', () => {
@@ -511,7 +511,7 @@ describe('doctor skills', () => {
     expect(lines[0].text).toMatch(/^gstack for claude: ship skill at .*ship$/);
   });
 
-  // Value: protects=a missing ship skill never fails doctor, since workers use gh; fails_when=it is ✗ again, even with Billion and a PR card on that CLI; why_new=#280 made the skill optional; seam=none
+  // Value: protects=a missing ship skill never fails doctor, since workers use gh; fails_when=it is ✗ again, even with Agent007 and a PR card on that CLI; why_new=#280 made the skill optional; seam=none
   it('no ship skill is a note, not a failure, even for a CLI that is in use', async () => {
     const p = probes({ ...skillHome({ claude: false, codex: false }) });
     expect(checkSkills(p).slice(0, 2)).toEqual([

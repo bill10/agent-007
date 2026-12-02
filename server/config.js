@@ -29,9 +29,9 @@ export function loadConfig() {
     //  - No branch: nothing was ever started, so send it back to To do and let
     //    the dispatcher pick it up.
     //  - Has a branch: the agent may already have pushed and opened the PR. It
-    //    STAYS in-progress for its agent to be brought back (Billion's cards are
+    //    STAYS in-progress for its agent to be brought back (Agent007's cards are
     //    re-spawned; others are re-adopted from the orphans list) and call
-    //    finish_job; checkPullRequests tells Billion about one with an open PR
+    //    finish_job; checkPullRequests tells Agent007 about one with an open PR
     //    and no agent. Sending it back to To do would dispatch a second agent
     //    onto a `-2` branch to redo work that is already up for review, and open
     //    a duplicate PR. It does not block the queue: the cap ignores jobs whose

@@ -81,8 +81,8 @@ describe('What’s new', () => {
 
   // Value: protects=bold or code that wraps onto an item's next line still renders; fails_when=inline runs line by line again; why_new=the table above has one-line items only; seam=none
   it('formats bold and code that wrap onto the next line', () => {
-    const d = text(renderNotes('- **Billion hears when CI\n  finishes.** Runs `npm\n  test`.\n\nA **para\nwraps**.'));
-    expect(d.querySelector('li strong').textContent).toBe('Billion hears when CI finishes.');
+    const d = text(renderNotes('- **Agent007 hears when CI\n  finishes.** Runs `npm\n  test`.\n\nA **para\nwraps**.'));
+    expect(d.querySelector('li strong').textContent).toBe('Agent007 hears when CI finishes.');
     expect(d.querySelector('li code').textContent).toBe('npm test');
     expect(d.querySelector('p strong').textContent).toBe('para wraps');
     expect(d.textContent).not.toContain('**');

@@ -263,7 +263,7 @@ describe('Codex sessions across a switch', () => {
     expect(cmd).not.toContain('Ship card 9');
     // Every spelling lib/jobs.js accepts as a Codex permission flag survives.
     expect(parseCommand(resumeCodexCommand('codex --yolo -sread-only -a=never "task"', id)).args.slice(2, 5)).toEqual(['--yolo', '-sread-only', '-a=never']);
-    // Billion's own form, already resuming another id.
+    // Agent007's own form, already resuming another id.
     const billion = resumeCodexCommand(`codex resume 019a0000-0000-7000-8000-000000000001 --dangerously-bypass-approvals-and-sandbox 'You were restarted.'`, id);
     expect(parseCommand(billion).args.slice(0, 3)).toEqual(['resume', id, '--dangerously-bypass-approvals-and-sandbox']);
   });

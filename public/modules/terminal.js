@@ -147,7 +147,7 @@ export async function handleSessionCreated(msg) {
     return true;
   });
 
-  // A restarted Billion replaces the stopped one's tab: the server has already
+  // A restarted Agent007 replaces the stopped one's tab: the server has already
   // dropped that session.
   let replacesActive = false;
   if (isBillion) {
@@ -162,7 +162,7 @@ export async function handleSessionCreated(msg) {
   agents.set(sessionId, {
     name, color, command, fitAddon,
     isBillion: !!isBillion,
-    agent: agent || null,   // 'claude', 'codex' or null: Billion's row shows it
+    agent: agent || null,   // 'claude', 'codex' or null: Agent007's row shows it
     state: state || 'WORKING',
     term, termEl,
     ownerId: ownerId || null,
@@ -208,9 +208,9 @@ export async function handleSessionCreated(msg) {
   // spawns open quietly — the tab's character and the job card
   // still announce them, and clicking any of them jumps here. A window showing
   // nothing takes it, unless that nothing is the job board being worked on.
-  // A started, restarted or switched Billion never covers the chat or the
+  // A started, restarted or switched Agent007 never covers the chat or the
   // board, even in the window that asked for it (the server marks that one
-  // `focus`): the owner talks to Billion in the chat.
+  // `focus`): the owner talks to Agent007 in the chat.
   const covered = boardActive || waitingActive;
   const stealFocus = (focus && !(isBillion && covered)) || replacesActive || (!activeSessionId && !covered);
   if (stealFocus) switchToSession(sessionId);
@@ -302,7 +302,7 @@ function syncRestartBar(sessionId) {
     agent.termEl.appendChild(bar);
   }
   const kind = agent.agent || /(?:^|[\\/])(codex|claude)(?:\s|$)/.exec(agent.command || '')?.[1];
-  const cli = agent.isBillion ? 'Billion' : kind === 'codex' ? 'Codex' : kind === 'claude' ? 'Claude Code' : agent.name;
+  const cli = agent.isBillion ? 'Agent007' : kind === 'codex' ? 'Codex' : kind === 'claude' ? 'Claude Code' : agent.name;
   const resumes = agent.isBillion || cli !== agent.name;
   bar.querySelector('.terminal-restart-text').textContent = `${cli} stopped.${resumes ? ' Restart picks the conversation up where it left off.' : ''}`;
   const btn = bar.querySelector('button');
@@ -363,7 +363,7 @@ export function handleSessionRemoved(msg) {
 
 // Tear down a session's terminal locally. Unlike removeSession() this sends no
 // 'kill' — the process is already gone; this only reclaims the client's UI.
-// A replaced one (a restarted Billion) lands nowhere: its successor takes its place.
+// A replaced one (a restarted Agent007) lands nowhere: its successor takes its place.
 function disposeAgent(sessionId, { replaced = false } = {}) {
   const agent = agents.get(sessionId);
   if (!agent) return;
@@ -380,7 +380,7 @@ function disposeAgent(sessionId, { replaced = false } = {}) {
 // Bumped by every switch and by an inline rename, so a terminal focus queued
 // by an earlier switch never lands after something else took focus.
 let focusToken = 0;
-// Told whenever the open view changes (an agent, Billion or Jobs): app.js
+// Told whenever the open view changes (an agent, Agent007 or Jobs): app.js
 // closes an open diff with it.
 let onViewSwitch = null;
 export function setOnViewSwitch(fn) { onViewSwitch = fn; }
@@ -419,7 +419,7 @@ export function switchToSession(sessionId, { focus = true } = {}) {
   if (onSessionChanged) onSessionChanged();
 }
 
-// The sessions with a tab showing, in strip order: all but a hidden Billion.
+// The sessions with a tab showing, in strip order: all but a hidden Agent007.
 const shownTabs = () => billionFirst(agents).filter(([, a]) => !a.isBillion || billionTabOpen).map(([id]) => id);
 
 // Where closing this session's tab leaves the owner, worked out before it goes.
@@ -437,7 +437,7 @@ function land(sessionId, landing) {
   else if (landing.to === 'chat') showWaiting();
 }
 
-// Closing Billion's tab only hides it: Billion is never killed from here.
+// Closing Agent007's tab only hides it: Agent007 is never killed from here.
 function closeBillionTab() {
   setBillionTabOpen(false);
   const billion = agents.get(activeSessionId);
@@ -479,14 +479,14 @@ export function removeSession(sessionId) {
 
 // --- The tab row: stations over the night skyline ---
 // Each tab shows its agent at its desk (stations.js), the name under it. The
-// main agent (Billion's chat) comes first, Jobs second, then the agent tabs.
+// main agent (Agent007's chat) comes first, Jobs second, then the agent tabs.
 // Rename and close live in a right-click menu (long-press on touch, Shift+F10
 // or the menu key from the keyboard); the open agent tab also has a small x.
 
 const STATE_LABEL = { WORKING: 'Working', MESSAGE: 'Needs you', WAITING: 'Ready for you', IDLE: 'Idle', DISCONNECTED: 'Ended' };
 export const stateLabel = (state) => STATE_LABEL[state] || 'Idle';
 
-// Billion's chat tab draws Billion at its desk: asking the owner while it has
+// Agent007's chat tab draws Agent007 at its desk: asking the owner while it has
 // open questions, otherwise its session's own state; not running, the empty chair.
 export function mainStationState(billion, open) {
   if (open > 0) return 'MESSAGE';
@@ -567,8 +567,8 @@ export function updateTabs() {
       const state = mainStationState(billion?.[1], open);
       const status = open > 0 ? `${open} open question${open === 1 ? '' : 's'}` : billion ? stateLabel(state) : 'Not running';
       const tab = stationEl({
-        kind: 'main', name: 'Billion', active: waitingActive,
-        title: `Billion · ${status}`, label: `Billion, ${status}`,
+        kind: 'main', name: 'Agent007', active: waitingActive,
+        title: `Agent007 · ${status}`, label: `Agent007, ${status}`,
         badge: open, badgeTitle: 'Open questions',
         model: { id: billion?.[0] || 'billion', state, conflicts: null },
       });
@@ -610,7 +610,7 @@ export function updateTabs() {
   if (active && key !== lastActiveKey) active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   lastActiveKey = key;
   updateTopbarAgent();
-  // Whether Billion is running shows in the text box.
+  // Whether Agent007 is running shows in the text box.
   renderComposer();
 }
 
@@ -646,7 +646,7 @@ function agentStation(sessionId, agent, active, container) {
     close.onclick = (e) => { e.stopPropagation(); closeTab(sessionId); };
     tab.appendChild(close);
   }
-  // Billion's terminal stays first; the rest drag into any order.
+  // Agent007's terminal stays first; the rest drag into any order.
   tab.draggable = !agent.isBillion;
   tab.ondragstart = (e) => {
     e.dataTransfer.setData('text/plain', sessionId);
@@ -713,7 +713,7 @@ export function openTabMenu(sessionId, x, y) {
   if (readOnly && !agent.isBillion) return false;
   menuFor = sessionId;
   menu.querySelector('.tab-menu-title').textContent = agent.isBillion ? `${agent.name} terminal` : agent.name;
-  // Billion's terminal only hides; Billion itself is never closed from here.
+  // Agent007's terminal only hides; Agent007 itself is never closed from here.
   menu.querySelector('[data-act="rename"]').hidden = !!agent.isBillion;
   menu.querySelector('[data-act="close"] span').textContent = agent.isBillion ? 'Close tab' : 'Close agent';
   menu.hidden = false;
@@ -887,7 +887,7 @@ export function updateTopbarAgent() {
   if (panel) panel.classList.toggle('readonly', !!agent && !canControlAgent(agent));
   if (!agent || boardActive || waitingActive) {
     el.innerHTML = boardActive ? '<strong class="topbar-name">Jobs</strong>'
-      : waitingActive ? '<strong class="topbar-name">Billion</strong>' : '';
+      : waitingActive ? '<strong class="topbar-name">Agent007</strong>' : '';
     return;
   }
   const parts = [];
@@ -1022,7 +1022,7 @@ function setupClipboardPaste() {
     // A screenshot pasted into the job form is a card attachment, not an
     // upload to whichever agent happens to be selected.
     if (e.target.closest?.('#job-form')) return;
-    // Nor one pasted in the Billion tab: that attaches to the chat (waiting.js).
+    // Nor one pasted in the Agent007 tab: that attaches to the chat (waiting.js).
     if (waitingActive) return;
     const items = e.clipboardData?.items;
     if (!items) return;

@@ -183,13 +183,13 @@ describe('reading the machine (server/memory.js), with mocked probes', () => {
 describe('queue order', () => {
   const card = (id, postedAt, extra = {}) => ({ id, postedAt, state: 'todo', repoPath: '/r', ...extra });
 
-  it("Billion's urgent cards and schedule runs first, then oldest first", () => {
+  it("Agent007's urgent cards and schedule runs first, then oldest first", () => {
     const jobs = [
       card('old', '2026-10-28T08:00:00Z'),
       card('newer', '2026-10-28T09:00:00Z'),
       card('run', '2026-10-28T10:00:00Z', { scheduleId: 'sched' }),
       card('urgent', '2026-10-28T11:00:00Z', { urgent: true, postedByBillion: true }),
-      // Only Billion's cards may jump the queue.
+      // Only Agent007's cards may jump the queue.
       card('loud', '2026-10-28T07:00:00Z', { urgent: true, postedByBillion: false }),
     ];
     expect([...jobs].sort(compareDispatchOrder).map(j => j.id)).toEqual(['run', 'urgent', 'loud', 'old', 'newer']);
@@ -209,7 +209,7 @@ describe('queue order', () => {
     expect(selectDispatchableJobs(running, { maxPerRepo: 2, maxWorkers: 2, liveSessionIds: new Set(['live']) }).map(j => j.id)).toEqual(['run']);
   });
 
-  it('urgent is stored only on a card Billion posts', () => {
+  it('urgent is stored only on a card Agent007 posts', () => {
     expect(createJob({ title: 't', repoPath: '/r', urgent: true, postedByBillion: true }).job.urgent).toBe(true);
     expect(createJob({ title: 't', repoPath: '/r', urgent: true }).job.urgent).toBe(false);
   });
@@ -237,8 +237,8 @@ describe('dispatch with the board-wide limit and memory back-pressure', () => {
     expect(inProgress()).toHaveLength(3);
   });
 
-  it("does not count Billion's own session", async () => {
-    sessions.set('billion', { id: 'billion', name: 'Billion', isBillion: true, exited: false, state: 'WORKING' });
+  it("does not count Agent007's own session", async () => {
+    sessions.set('billion', { id: 'billion', name: 'Agent007', isBillion: true, exited: false, state: 'WORKING' });
     updateSettings({ maxWorkers: 2 }, noop);
     post('one'); post('two'); post('three');
     await dispatchOnce(fakeCreateSession(), noop, { memory: reading(OK) });
@@ -294,10 +294,10 @@ describe('dispatch with the board-wide limit and memory back-pressure', () => {
     }
   });
 
-  it("puts Billion's urgent card ahead of older ones when the board is nearly full", async () => {
+  it("puts Agent007's urgent card ahead of older ones when the board is nearly full", async () => {
     updateSettings({ maxWorkers: 1 }, noop);
     post('older');
-    const urgent = postJobForAgent({ title: 'urgent', repo: REPOS[1], urgent: true, session: { name: 'Billion', isBillion: true, command: 'claude' } }, noop).job;
+    const urgent = postJobForAgent({ title: 'urgent', repo: REPOS[1], urgent: true, session: { name: 'Agent007', isBillion: true, command: 'claude' } }, noop).job;
     await dispatchOnce(fakeCreateSession(), noop, { memory: reading(OK) });
     expect(inProgress().map(j => j.id)).toEqual([urgent.id]);
     expect(postJobForAgent({ title: 'x', repo: REPOS[0], urgent: 'yes' }, noop).error).toMatch(/urgent must be true or false/);

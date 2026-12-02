@@ -1,16 +1,16 @@
-// The "Billion" tab: the owner's chat with Billion, the web twin of the
-// Telegram channel. One thread of the owner's messages, Billion's tell_owner
+// The "Agent007" tab: the owner's chat with Agent007, the web twin of the
+// Telegram channel. One thread of the owner's messages, Agent007's tell_owner
 // replies and its notify_owner questions (answered with a tap, or a typed line
 // once the owner picks the question with Reply),
 // a strip pinning the open questions that opens them as a panel grouped by
 // project or by type, and a text box that is typed into
-// Billion's terminal as [Owner via app] (server/owner.js ownerSays). Shares the
+// Agent007's terminal as [Owner via app] (server/owner.js ownerSays). Shares the
 // terminal viewport with the terminals and the job board, like Jobs does.
-// Billion's messages can be read aloud (readaloud.js: a speaker button on
+// Agent007's messages can be read aloud (readaloud.js: a speaker button on
 // each, and the bar's speaker turns on reading new messages aloud; the voice
 // is picked in Settings), and the box has its own
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
-// "Talk to Billion" (talk.js) is a hands-free voice conversation over the same thread.
+// "Talk to Agent007" (talk.js) is a hands-free voice conversation over the same thread.
 import { agents, activeSessionId, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus } from './state.js';
 import { switchToSession, viewSwitched } from './terminal.js';
 import { send, connected } from './ws.js';
@@ -112,12 +112,12 @@ export function hideWaiting() {
   setView(document.body.dataset.view);
 }
 
-// Leaving the Billion view (another tab, or the phone's other panels): the
+// Leaving the Agent007 view (another tab, or the phone's other panels): the
 // box's mic and any reading stop, since their buttons are out of sight.
 export function leftChat() {
-  stopVoice({ only: 'chat', notice: 'Voice input stopped — left the Billion tab' });
+  stopVoice({ only: 'chat', notice: 'Voice input stopped — left the Agent007 tab' });
   if (speakingMessage() !== null || queuedCount()) stopReading();
-  if (talkOn()) endTalk({ notice: 'Talk ended — you left the Billion tab.' });
+  if (talkOn()) endTalk({ notice: 'Talk ended — you left the Agent007 tab.' });
 }
 
 const el = (tag, className, text) => {
@@ -134,7 +134,7 @@ const byAge = (a, b) => String(a.at).localeCompare(String(b.at));
 const byUrgency = (a, b) => (RANK[a.urgency] ?? 1) - (RANK[b.urgency] ?? 1) || byAge(a, b);
 
 // What the text box answers: only the question the owner picked with Reply,
-// while it is open. Otherwise the box is a plain message to Billion.
+// while it is open. Otherwise the box is a plain message to Agent007.
 export function answerTarget() {
   return waitingItems.find(item => item.id === replyTo && item.status === 'open') || null;
 }
@@ -147,10 +147,10 @@ export function replyToQuestion(id) {
 }
 
 const billionEntry = () => [...agents.entries()].find(([, a]) => a.isBillion) || [];
-// A stopped Billion keeps its row (and its entry here) so it can be started.
+// A stopped Agent007 keeps its row (and its entry here) so it can be started.
 const billionRunning = () => { const [, a] = billionEntry(); return !!a && a.state !== 'DISCONNECTED'; };
 
-// Why Billion cannot talk yet, by session (server/billion.js setBillionNotice):
+// Why Agent007 cannot talk yet, by session (server/billion.js setBillionNotice):
 // its CLI is missing, or logged out and waiting at its sign-in.
 const notices = new Map();
 export function setBillionNotice(sessionId, notice) {
@@ -161,11 +161,11 @@ export function setBillionNotice(sessionId, notice) {
 
 function noticeText() {
   const [id] = billionEntry();
-  return (id && notices.get(id)) || (!billionRunning() && billionEnabled ? 'Billion is not running.' : '');
+  return (id && notices.get(id)) || (!billionRunning() && billionEnabled ? 'Agent007 is not running.' : '');
 }
 
-// The bar above the text box: what stands between the owner and Billion, and
-// the button that gets past it. The explorer, with Billion's own Start, starts
+// The bar above the text box: what stands between the owner and Agent007, and
+// the button that gets past it. The explorer, with Agent007's own Start, starts
 // out collapsed on a first run, so this is the one a new owner sees.
 function renderNotice() {
   const bar = document.getElementById('chat-notice');
@@ -174,12 +174,12 @@ function renderNotice() {
   const running = billionRunning();
   const text = noticeText();
   bar.hidden = !text;
-  // "Say something to Billion" contradicts a notice saying it can't hear.
+  // "Say something to Agent007" contradicts a notice saying it can't hear.
   const empty = document.querySelector('#waiting-list .waiting-empty');
   if (empty) empty.hidden = !!text;
   bar.innerHTML = '';
   if (!text) return;
-  const btn = el('button', 'chat-notice-btn', running ? "Open Billion's terminal" : 'Start Billion');
+  const btn = el('button', 'chat-notice-btn', running ? "Open Agent007's terminal" : 'Start Agent007');
   btn.type = 'button';
   btn.onclick = running ? () => { switchToSession(id); setView('terminal'); } : () => send({ type: 'billion-start' });
   bar.append(el('span', 'chat-notice-text', text), btn);
@@ -210,7 +210,7 @@ function renderTelegram() {
     no.type = 'button';
     no.setAttribute('aria-label', `Dismiss the Telegram chat ${offer.name}`);
     no.onclick = () => send({ type: 'telegram-dismiss', chatId: offer.chatId });
-    row.append(el('span', 'chat-notice-text', `Telegram: a message from ${offer.name} (chat ${offer.chatId}). Use it for Billion?`), use, no);
+    row.append(el('span', 'chat-notice-text', `Telegram: a message from ${offer.name} (chat ${offer.chatId}). Use it for Agent007?`), use, no);
     bar.appendChild(row);
   }
   if (telegram.connected && telegram.connectedTo) bar.appendChild(el('div', 'chat-notice', `Telegram connected: ${telegram.connectedTo}`));
@@ -389,7 +389,7 @@ function renderAttached() {
   }
 }
 
-// The step log under a pending owner message: each step Billion's status
+// The step log under a pending owner message: each step Agent007's status
 // (kind 'status') or a tool it used (kind 'tool', a fixed phrase the server
 // picked), with its time. The server sends only those summaries; textContent
 // (el) keeps them inert. Older chat.json steps are bare strings.
@@ -448,15 +448,15 @@ function stepItem(step, current, timer = true) {
   return li;
 }
 
-// The placeholder reply: while Billion works on the owner's message, a bubble
-// on Billion's side of the thread says what it is doing now, quietly (its
+// The placeholder reply: while Agent007 works on the owner's message, a bubble
+// on Agent007's side of the thread says what it is doing now, quietly (its
 // newest step, a running timer, the steps so far folded as Work details).
 // When the reply comes, that same bubble becomes it: both are keyed
 // turn:<the owner's message id>, so the thread swaps one for the other where
 // it stands. One placeholder, for the message being answered; a queued or
 // later message waits in its own bubble's meta line. None for a message
 // whose turn ended with no reply (noReply, server/billion-turns.js) or while
-// Billion is stopped (it is then not in billionStatus.pending).
+// Agent007 is stopped (it is then not in billionStatus.pending).
 export function placeholderTarget(pendingIds, currentRequest) {
   const m = chatMessages.find(x => x.id === currentRequest && x.from === 'owner');
   if (!m || !pendingIds.has(m.id) || m.queued || m.cancelled || m.noReply) return null;
@@ -523,7 +523,7 @@ function placeholderShell(m, detailsOpen) {
   const dots = el('span', 'chat-dots');
   dots.setAttribute('aria-hidden', 'true');
   dots.append(el('span'), el('span'), el('span'));
-  line.append(dots, el('span', 'sr-only', 'Billion: '), el('span', 'chat-typing-text'));
+  line.append(dots, el('span', 'sr-only', 'Agent007: '), el('span', 'chat-typing-text'));
   // How long the whole turn has taken, outside the live region.
   const meta = el('span', 'chat-typing-meta');
   meta.setAttribute('aria-hidden', 'true');
@@ -542,7 +542,7 @@ function placeholderShell(m, detailsOpen) {
 }
 
 // What the placeholder says: reconnecting, else the newest step, else that
-// Billion has it. Changed in place only when it changed.
+// Agent007 has it. Changed in place only when it changed.
 function paintPlaceholder(row, m) {
   const s = billionStatus;
   const steps = stepList(s?.progress?.[m.id] || m.workDetails);
@@ -557,7 +557,7 @@ function paintPlaceholder(row, m) {
     text.dataset.words = words;
     text.replaceChildren(...stepText(words).childNodes);
   }
-  // The timer runs from when Billion was given the message: the whole turn,
+  // The timer runs from when Agent007 was given the message: the whole turn,
   // so a long one looks long (each step's own time is in Work details).
   const since = away ? '' : m.deliveredAt || m.at || '';
   const meta = row.querySelector('.chat-typing-meta');
@@ -702,7 +702,7 @@ function replyButton(q, onclick) {
 
 // The owner's messages still waiting for a reply of their own (server/billion-status.js).
 const waitingOnBillion = () => {
-  const answered = new Set(chatMessages.filter(m => m.from === 'billion' && m.replyTo).map(m => m.replyTo));
+  const answered = new Set(chatMessages.filter(m => m.from === 'agent007' && m.replyTo).map(m => m.replyTo));
   return (Array.isArray(billionStatus?.pending) ? billionStatus.pending : []).filter(id => !answered.has(id));
 };
 
@@ -712,10 +712,10 @@ const waitingOnBillion = () => {
 function waitingWords(m, answering) {
   if (answering) return '';
   if (m.noReply) return 'no reply';
-  return 'waiting for Billion…';
+  return 'waiting for Agent007…';
 }
 
-// Cancel on the owner's message still waiting to be typed into Billion's
+// Cancel on the owner's message still waiting to be typed into Agent007's
 // terminal (server/owner.js cancelOwnerMessage): tap, then tap again within
 // ARM_MS, so a stray tap on a phone takes nothing back.
 function cancelButton(m) {
@@ -723,7 +723,7 @@ function cancelButton(m) {
   const btn = el('button', 'chat-link chat-cancel', sure ? 'Tap again to cancel' : '× Cancel');
   btn.type = 'button';
   btn.disabled = cancelling.has(m.id);
-  btn.setAttribute('aria-label', sure ? 'Confirm: cancel this message so Billion never gets it' : 'Cancel this message before Billion gets it');
+  btn.setAttribute('aria-label', sure ? 'Confirm: cancel this message so Agent007 never gets it' : 'Cancel this message before Agent007 gets it');
   btn.onclick = () => {
     clearTimeout(armTimer);
     if (!sure) {
@@ -742,7 +742,7 @@ function cancelButton(m) {
 // started: the message stands, and its bubble has already lost the button.
 export function handleChatCancelled(msg) {
   cancelling.delete(msg.id);
-  if (msg.delivered) toast('Already sent to Billion');
+  if (msg.delivered) toast('Already sent to Agent007');
   else if (msg.error) toast(msg.error);
   renderWaiting();
 }
@@ -771,7 +771,7 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
   if (re) box.appendChild(re);
   if (m.text || !m.files?.length) box.appendChild(chatText(m));
   if (m.files?.length) box.appendChild(sentFiles(m));
-  const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Billion\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Billion never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
+  const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Agent007\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Agent007 never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
   const metaLine = el('span', 'chat-meta', meta.join(' · '));
   if (mine) {
     box.appendChild(metaLine);
@@ -788,9 +788,9 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
   return row;
 }
 
-// The words of a message: Billion's as markdown (markdown.js escapes every
+// The words of a message: Agent007's as markdown (markdown.js escapes every
 // character first, so no HTML in them ever runs), the owner's and a copy of
-// Billion's terminal as typed.
+// Agent007's terminal as typed.
 function chatText(m) {
   if (m.from === 'owner' || m.screen) return el('p', 'chat-text', m.text);
   const box = el('div', 'chat-text md');
@@ -798,7 +798,7 @@ function chatText(m) {
   return box;
 }
 
-// Under Billion's message, one row: Work details on the left; the time and
+// Under Agent007's message, one row: Work details on the left; the time and
 // the Read aloud speaker on the right. Opened, the steps drop below the row.
 function replyFoot(m, metaLine, detailsOpen) {
   const foot = el('div', 'chat-foot');
@@ -818,7 +818,7 @@ const STOP_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="t
 const MIC_SVG = '<svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" aria-hidden="true"><rect x="5" y="1.5" width="4" height="6.5" rx="2"/><path d="M2.8 6.5a4.2 4.2 0 0 0 8.4 0"/><line x1="7" y1="10.7" x2="7" y2="12.5"/></svg>';
 const CLIP_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 7.5l-5.6 5.6a3.2 3.2 0 0 1-4.5-4.5l6-6a2.1 2.1 0 0 1 3 3l-6 6a1 1 0 0 1-1.5-1.5l5.5-5.5"/></svg>';
 
-// A Billion message's speaker: reads it aloud, and while it does, stops it.
+// An Agent007 message's speaker: reads it aloud, and while it does, stops it.
 function speakButton(m) {
   const btn = el('button', 'chat-speak');
   btn.type = 'button';
@@ -876,7 +876,7 @@ function paintReadAloud() {
 }
 onReadAloudChange(paintReadAloud);
 
-// A message arrived over the socket. A new one from Billion is read aloud
+// A message arrived over the socket. A new one from Agent007 is read aloud
 // when "Read new messages aloud" is on and the tab is showing.
 export function handleChatMessage(message) {
   const isNew = !chatMessages.some(m => m.id === message.id);
@@ -895,8 +895,8 @@ export const CHAT_VOICE = {
   name: 'chat',
   button: () => document.getElementById('chat-mic'),
   indicator: () => document.getElementById('chat-voice'),
-  unavailable: () => (talkOn() ? 'You are talking to Billion — End it to dictate'
-    : waitingActive && document.getElementById('chat-input') ? null : 'Open the Billion tab to dictate'),
+  unavailable: () => (talkOn() ? 'You are talking to Agent007 — End it to dictate'
+    : waitingActive && document.getElementById('chat-input') ? null : 'Open the Agent007 tab to dictate'),
   deliver(text) {
     const input = document.getElementById('chat-input');
     if (!input || !waitingActive) return false;
@@ -1014,7 +1014,7 @@ function shell() {
     const input = el('textarea', 'chat-control');
     input.id = 'chat-input';
     input.rows = 1;
-    input.setAttribute('aria-label', 'Message Billion');
+    input.setAttribute('aria-label', 'Message Agent007');
     noAutofill(input);
     if (restored?.text) input.value = restored.text;
     input.oninput = () => { fitInput(input); renderSlashHint(); };
@@ -1070,7 +1070,7 @@ function shell() {
     error.hidden = true;
     form.onsubmit = (e) => { e.preventDefault(); submit(); };
     row.append(input, clip, pick, mic, talkButton(), btn);
-    const slash = el('p', 'chat-slash-hint', 'Runs in Billion\'s terminal. A picker can\'t open here: give the argument, e.g. /model opus. Start with // to send it as a message.');
+    const slash = el('p', 'chat-slash-hint', 'Runs in Agent007\'s terminal. A picker can\'t open here: give the argument, e.g. /model opus. Start with // to send it as a message.');
     slash.id = 'chat-slash-hint';
     slash.hidden = true;
     form.append(tg, notice, target, chips, voice, talkBar(), row, slash, error);
@@ -1143,10 +1143,10 @@ export function renderComposer() {
     chip.appendChild(x);
   }
   const running = billionRunning();
-  input.placeholder = !running ? 'Start Billion to send'
+  input.placeholder = !running ? 'Start Agent007 to send'
     : target ? `Answer Q${target.n}`
     // A phone's box is too narrow for the hint; typing / still shows how.
-    : window.matchMedia?.(PHONE).matches ? 'Message Billion' : 'Message Billion, or /command to run one';
+    : window.matchMedia?.(PHONE).matches ? 'Message Agent007' : 'Message Agent007, or /command to run one';
   document.getElementById('chat-send').disabled = !!sending;
   document.getElementById('chat-send').textContent = sending ? 'Sending' : 'Send';
   renderAttached();
@@ -1381,7 +1381,7 @@ export function renderWaiting({ toBottom = false } = {}) {
     nodes.push(placeholder);
   }
   if (!chatMessages.length) {
-    const empty = el('p', 'waiting-empty', 'Nothing here yet. Say something to Billion.');
+    const empty = el('p', 'waiting-empty', 'Nothing here yet. Say something to Agent007.');
     empty.dataset.key = 'empty';
     empty.hidden = !!noticeText();
     nodes.push(empty);

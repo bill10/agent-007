@@ -1,4 +1,4 @@
-// What the pre-landing review of Billion fixed: the trust watcher only just
+// What the pre-landing review of Agent007 fixed: the trust watcher only just
 // after spawn, approvals that cannot outlive their chance of an answer, and
 // close_job telling the next worker why, before anyone can pick the card up.
 
@@ -34,7 +34,7 @@ const request = { tool_name: 'Write', tool_input: { file_path: '/x' } };
 let billion, worker;
 beforeEach(() => {
   sessions.clear();
-  billion = fake('Billion', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
+  billion = fake('Agent007', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
   worker = fake('Falcon', { approvalsToBillion: true });
   sessions.set(billion.id, billion);
   sessions.set(worker.id, worker);
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('the trust watcher', () => {
-  it('stands down once Billion is past its start-up, dialog or no dialog', () => {
+  it('stands down once Agent007 is past its start-up, dialog or no dialog', () => {
     vi.useFakeTimers();
     let onData;
     const session = {
@@ -57,7 +57,7 @@ describe('the trust watcher', () => {
     };
     setupPtyHandlers(session, 'rf-t', () => {});
     clearInterval(session.stateCheckInterval);
-    // Billion's own output that happens to look like the dialog.
+    // Agent007's own output that happens to look like the dialog.
     onData('Do you trust this folder?\r\n❯ No, exit\r\n  Yes, I trust this folder\r\n');
     vi.advanceTimersByTime(1000);
     expect(session.pty.write).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe('the trust watcher', () => {
 });
 
 describe('approvals', () => {
-  it('takes an expired request back out of Billion\'s queue', async () => {
+  it('takes an expired request back out of Agent007\'s queue', async () => {
     vi.useFakeTimers();
     billion.state = 'WORKING';                     // busy: the request queues
     const answer = requestApproval(worker, request);
@@ -76,7 +76,7 @@ describe('approvals', () => {
     expect(pendingMessages(billion.id)).toBe(0);
   });
 
-  it('hands every waiting request to the owner at once when Billion\'s process exits', async () => {
+  it('hands every waiting request to the owner at once when Agent007\'s process exits', async () => {
     vi.useFakeTimers();
     billion.state = 'WORKING';
     let onExit;
@@ -93,7 +93,7 @@ describe('approvals', () => {
     onExit({ exitCode: 0 });
     await Promise.resolve();
     expect(settled).toEqual([]);
-    // Billion's own exit hands it on, long before the wait is up.
+    // Agent007's own exit hands it on, long before the wait is up.
     const b = exiting({ isBillion: true });
     setupPtyHandlers(b, 'rf-x', () => {});
     clearInterval(b.stateCheckInterval);
@@ -113,9 +113,9 @@ describe('approvals', () => {
     expect(billion.pty.write.mock.calls[0][0]).toContain('[Approval ');
   });
 
-  it('delivers "Billion" to the real one, not a session that happens to share the name', () => {
+  it('delivers "Agent007" to the real one, not a session that happens to share the name', () => {
     // Ahead of the real one in the map, so a lookup by name would find it first.
-    const impostor = fake('Billion', { id: 'rf-imp' });
+    const impostor = fake('Agent007', { id: 'rf-imp' });
     sessions.clear();
     for (const s of [impostor, billion, worker]) sessions.set(s.id, s);
     expect(sendMessage({ from: worker, to: BILLION_NAME, text: 'question', sessions }).to).toBe(billion);
@@ -157,7 +157,7 @@ describe('close_job sending a card back', () => {
     Object.assign(job, { state: 'review', agentSessionId: worker.id, branchName: 'big' });
     await closeJobForAgent({ session: billion, id: job.id, accept: false, note: 'Split it up.' }, () => {}, { killSession: async () => {} });
     expect(job.detail.length).toBeLessThanOrEqual(20000);
-    expect(job.detail.endsWith('Sent back by Billion: Split it up.')).toBe(true);
+    expect(job.detail.endsWith('Sent back by Agent007: Split it up.')).toBe(true);
   });
 
   it('writes the reason on the card before it is back in To do, and names the PR to close', async () => {
@@ -167,7 +167,7 @@ describe('close_job sending a card back', () => {
     const result = await closeJobForAgent({ session: billion, id: job.id, accept: false, note: 'Cover the error path.' }, () => {}, {
       killSession: async () => { detailWhenMoved = job.detail; },
     });
-    expect(detailWhenMoved).toMatch(/Sent back by Billion: Cover the error path\.$/);
+    expect(detailWhenMoved).toMatch(/Sent back by Agent007: Cover the error path\.$/);
     expect(job.state).toBe('todo');
     expect(result.oldPrUrl).toBe('https://github.com/o/r/pull/7');
     const reply = handleMcpMessage(
@@ -183,6 +183,6 @@ describe('close_job sending a card back', () => {
       { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_jobs', arguments: {} } },
       { session: billion, listJobs: () => ({ jobs: [{ ...job, repo: 'r' }], archived: 0 }) },
     );
-    expect(reply.result.content[0].text).toMatch(/posted by Billion/);
+    expect(reply.result.content[0].text).toMatch(/posted by Agent007/);
   });
 });

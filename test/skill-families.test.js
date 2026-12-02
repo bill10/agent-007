@@ -237,10 +237,10 @@ describe('defaults', () => {
     expect(jobSkillFamilies({ skills: ['engineering'] }, true)).toEqual(['engineering']);
   });
 
-  it('gives Billion marketing and the review skills unless the map says otherwise', () => {
-    expect(readMap(mapFile).billion).toEqual(['marketing', 'review', 'code-review', 'security-review', 'cso']);
+  it('gives Agent007 marketing and the review skills unless the map says otherwise', () => {
+    expect(readMap(mapFile).agent007).toEqual(['marketing', 'review', 'code-review', 'security-review', 'cso']);
     writeFileSync(mapFile, JSON.stringify({ billion: ['marketing'] }));
-    expect(readMap(mapFile).billion).toEqual(['marketing']);
+    expect(readMap(mapFile).agent007).toEqual(['marketing']);
   });
 
   it('checks a card\'s skills field', () => {

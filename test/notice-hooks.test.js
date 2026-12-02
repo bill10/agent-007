@@ -1,5 +1,5 @@
-// Claude Code's Notification hook (server/asks.js, docs/BILLION.md "Questions
-// from Claude Code's Notification hook"): a worker's card and Billion's status
+// Claude Code's Notification hook (server/asks.js, docs/AGENT007.md "Questions
+// from Claude Code's Notification hook"): a worker's card and Agent007's status
 // line say it waits on a question even when the screen patterns miss it, and
 // stop saying so once the wait is over.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
@@ -85,7 +85,7 @@ describe('the notification types', () => {
     const l = log();
     const logged = new Set();
     const a = createWaiting({ who: 'Falcon', log: l, logged });
-    const b = createWaiting({ who: 'Billion', log: l, logged });
+    const b = createWaiting({ who: 'Agent007', log: l, logged });
     expect(a.notify({ notification_type: 'brand_new_prompt', message: 'x' })).toBe(false);
     a.notify({ notification_type: 'brand_new_prompt' });
     b.notify({ notification_type: 'brand_new_prompt' });
@@ -201,7 +201,7 @@ describe('workers\' hooks', () => {
     expect(settings.permissions.deny.length).toBeGreaterThan(0);
   });
 
-  it('puts them beside the PermissionRequest hook on Billion\'s cards', () => {
+  it('puts them beside the PermissionRequest hook on Agent007\'s cards', () => {
     const settings = JSON.parse(withApprovalHook('claude', [], '/cfg/session-2.json')[1]);
     expect(Object.keys(settings.hooks)).toEqual(['PermissionRequest', 'Notification', 'Stop']);
     expect(settings.hooks.Stop[0].hooks[0].command).toContain('"/cfg/session-2.json"');
@@ -287,7 +287,7 @@ describe('POST /hook/notice', () => {
     broadcasts.length = 0;
     a = fake('Falcon', { agentToken: A_TOKEN, jobId: 'job-a' });
     b = fake('Raven', { agentToken: B_TOKEN, jobId: 'job-b' });
-    billion = fake('Billion', { agentToken: BILLION_TOKEN, isBillion: true });
+    billion = fake('Agent007', { agentToken: BILLION_TOKEN, isBillion: true });
     for (const s of [a, b, billion]) sessions.set(s.id, s);
   });
   const post = (token, body) => fetch(`${base}/hook/notice`, {
@@ -309,7 +309,7 @@ describe('POST /hook/notice', () => {
     expect(a.asks.current).toBeNull();
   });
 
-  it('refuses a request with no token, and takes nothing from Billion\'s agent token', async () => {
+  it('refuses a request with no token, and takes nothing from Agent007\'s agent token', async () => {
     expect((await post(null, ask)).ok).toBe(false);
     expect(await (await post(BILLION_TOKEN, ask)).json()).toEqual({ ok: false });
     expect(billion.asks).toBeUndefined();
@@ -331,11 +331,11 @@ describe('POST /hook/notice', () => {
   });
 });
 
-describe('a permission ask Billion holds shows once', () => {
+describe('a permission ask Agent007 holds shows once', () => {
   let billion, worker;
   beforeEach(() => {
     sessions.clear();
-    billion = fake('Billion', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
+    billion = fake('Agent007', { isBillion: true, command: 'claude --dangerously-skip-permissions' });
     worker = fake('Falcon', { approvalsToBillion: true, jobId: 'job-f' });
     sessions.set(billion.id, billion);
     sessions.set(worker.id, worker);
@@ -347,7 +347,7 @@ describe('a permission ask Billion holds shows once', () => {
   const notice = { hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Write' };
   const idOf = () => typed(billion).match(/\[Approval ([0-9a-f]+)\]/)[1];
 
-  it('as Billion\'s while it decides, and on the card once it hands the ask to the owner', async () => {
+  it('as Agent007\'s while it decides, and on the card once it hands the ask to the owner', async () => {
     const answer = requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
     noteNotice(worker, notice);
     expect(cardAsk(worker)).toBeNull();
@@ -360,7 +360,7 @@ describe('a permission ask Billion holds shows once', () => {
     expect(sent.map(m => m.type)).toEqual(['jobs-list']);
   });
 
-  it('stays while Billion still holds another of the worker\'s requests', async () => {
+  it('stays while Agent007 still holds another of the worker\'s requests', async () => {
     const first = requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
     const firstId = idOf();
     requestApproval(worker, { tool_name: 'Edit', tool_input: { file_path: '/y' } });
@@ -370,7 +370,7 @@ describe('a permission ask Billion holds shows once', () => {
     expect(worker.asks.current).not.toBeNull();
   });
 
-  it('is redacted on the card, as on Billion\'s status line', () => {
+  it('is redacted on the card, as on Agent007\'s status line', () => {
     const token = '123456789:AAHfakefakefakefakefakefakefakefake';
     process.env.TELEGRAM_BOT_TOKEN = token;
     try {
@@ -381,7 +381,7 @@ describe('a permission ask Billion holds shows once', () => {
     }
   });
 
-  it('and gone once Billion answers it', async () => {
+  it('and gone once Agent007 answers it', async () => {
     const answer = requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
     noteNotice(worker, notice);
     answerApproval(idOf(), 'allow');
@@ -389,21 +389,21 @@ describe('a permission ask Billion holds shows once', () => {
     expect(worker.asks.current).toBeNull();
   });
 
-  it('a question that is not a permission ask shows while Billion holds one', () => {
+  it('a question that is not a permission ask shows while Agent007 holds one', () => {
     requestApproval(worker, { tool_name: 'Write', tool_input: { file_path: '/x' } });
     noteNotice(worker, { hook_event_name: 'Notification', notification_type: 'elicitation_dialog', message: 'Pick a branch' });
     expect(cardAsk(worker)).toMatchObject({ type: 'elicitation_dialog' });
   });
 });
 
-describe('Billion\'s Notification hook', () => {
+describe('Agent007\'s Notification hook', () => {
   let billion;
   beforeEach(() => {
     _resetTurns();
     _resetStatus();
     _resetLogged();
     sessions.clear();
-    billion = fake('Billion', { isBillion: true, state: 'WORKING' });
+    billion = fake('Agent007', { isBillion: true, state: 'WORKING' });
     sessions.set(billion.id, billion);
     setStatusFacts(() => ({ billion, workers: 0, nextRoundAt: null }));
   });
@@ -416,7 +416,7 @@ describe('Billion\'s Notification hook', () => {
     expect(trimPayload({ ...ask, session_id: 's', transcript_path: '/t' })).toEqual({ ...ask, session_id: 's' });
   });
 
-  it('says on the status line that Billion is stuck on a question, until its next turn event', async () => {
+  it('says on the status line that Agent007 is stuck on a question, until its next turn event', async () => {
     expect(await billionHookEvent(ask)).toMatchObject({ waiting: true, changed: true });
     const s = statusPayload();
     expect(s.text).toBe(`${STUCK_PREFIX}: Claude needs your permission to use Bash`);
@@ -444,7 +444,7 @@ describe('Billion\'s Notification hook', () => {
     expect(statusPayload().question).toBeNull();
   });
 
-  it('takes a notice and its end the hook spooled in a busy moment, from this Billion', async () => {
+  it('takes a notice and its end the hook spooled in a busy moment, from this Agent007', async () => {
     billion.createdAt = 1000;
     const spool = mkdtempSync(join(tmpdir(), 'a007-nt-busy-'));
     writeFileSync(join(spool, '000000000000001-1-aa.json'), JSON.stringify({ ...ask, spooled_at: 2000 }));
@@ -455,7 +455,7 @@ describe('Billion\'s Notification hook', () => {
     expect(billion.asks.current).toBeNull();
     writeFileSync(join(spool, '000000000000003-1-cc.json'), JSON.stringify({ ...ask, spooled_at: 500 }));
     await receiveHook(null, { spool });
-    expect(billion.asks.current).toBeNull();   // from the Billion before this one
+    expect(billion.asks.current).toBeNull();   // from the Agent007 before this one
   });
 
   it('a subagent\'s tool finishing leaves the main agent\'s question up', async () => {
@@ -465,7 +465,7 @@ describe('Billion\'s Notification hook', () => {
     expect(statusPayload().question).not.toBeNull();
   });
 
-  it('takes no notice from the spool: it is from a Billion that is gone', async () => {
+  it('takes no notice from the spool: it is from an Agent007 that is gone', async () => {
     const spool = mkdtempSync(join(tmpdir(), 'a007-nt-spool-'));
     writeFileSync(join(spool, '000000000000001-1-aa.json'), JSON.stringify(ask));
     await receiveHook(null, { spool });
@@ -476,7 +476,7 @@ describe('Billion\'s Notification hook', () => {
     expect(billion.asks.current).not.toBeNull();
   });
 
-  it('tells the tab when the screen ends Billion\'s wait', () => {
+  it('tells the tab when the screen ends Agent007\'s wait', () => {
     noteNotice(billion, ask, 0);
     billion.ringBuffer.push(dialog);
     lookForWaitEnd(billion, () => {}, 1000);
@@ -487,7 +487,7 @@ describe('Billion\'s Notification hook', () => {
     expect(sent.find(m => m.type === 'billion-status')?.question).toBeNull();
   });
 
-  it('reads as MESSAGE while Billion waits, so nothing is typed into it', () => {
+  it('reads as MESSAGE while Agent007 waits, so nothing is typed into it', () => {
     noteNotice(billion, ask);
     expect(sessionState(billion)).toBe('MESSAGE');
   });

@@ -55,7 +55,7 @@ describe.skipIf(process.platform === 'win32')('the probe', () => {
 });
 
 describe('the version-keyed cache', () => {
-  it('probes once per version, retries a failure only on a new version, and tells Billion once why', async () => {
+  it('probes once per version, retries a failure only on a new version, and tells Agent007 once why', async () => {
     let version = '1.0.0 (Claude Code)';
     let probes = 0;
     let fail = false;

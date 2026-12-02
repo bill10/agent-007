@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A step's line in the Billion tab's step log (public/modules/waiting.js,
+// A step's line in the Agent007 tab's step log (public/modules/waiting.js,
 // stepText): the hooks' step lines can name a path, so a line break is allowed
 // after each slash, and the text stays text (never HTML).
 import { describe, it, expect, vi } from 'vitest';
