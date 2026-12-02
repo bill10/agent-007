@@ -67,25 +67,22 @@ export function setBillionStatus(status) {
 export let waitingActive = false;
 export function setWaitingActive(on) { waitingActive = !!on; }
 
-// Agent007's terminal tab is hidden until the owner opens it (switching to
-// Agent007: its explorer row). Closing it hides it again;
-// the session keeps running.
-export let billionTabOpen = false;
-export function setBillionTabOpen(on) { billionTabOpen = !!on; }
+// Agent007's own terminal lives in the Agent007 tab, under its Terminal pill
+// (public/modules/round.js, waiting.js), never as a tab of its own. True while
+// that pill is the one on screen: the terminal there takes the keyboard, the
+// mic and pasted files, as any terminal does.
+export let billionTermOn = false;
+export function setBillionTermOn(on) { billionTermOn = !!on; }
 
-// Agent007's tab first, then the rest in their own order.
-export function billionFirst(entries) {
-  return [...entries].sort(([, a], [, b]) => Number(!!b.isBillion) - Number(!!a.isBillion));
-}
-
-// The tab row, left to right: the main agent (Agent007's chat), the Jobs
-// board, then the agent tabs (Agent007's own terminal first while it is open,
-// then the rest in their own order). Without Agent007 there is no main tab.
-export function stationOrder(entries, { billionOff: off = false, billionTabOpen: open = false } = {}) {
+// The tab row, left to right: the main agent (the Agent007 tab: its chat,
+// briefing and terminal), the Jobs board, then the other agents' terminal
+// tabs in their own order. Agent007's session never has a tab of its own.
+// Without Agent007 there is no main tab.
+export function stationOrder(entries, { billionOff: off = false } = {}) {
   const order = off ? [] : [{ kind: 'main' }];
   order.push({ kind: 'jobs' });
-  for (const [id, a] of billionFirst(entries)) {
-    if (a.isBillion && (!open || off)) continue;
+  for (const [id, a] of entries) {
+    if (a.isBillion) continue;
     order.push({ kind: 'agent', id });
   }
   return order;

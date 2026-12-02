@@ -10,7 +10,7 @@ vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 const { send } = await import('../public/modules/ws.js');
 const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, drawJobsStation, boardPostPlan, BOARD_TITLE, ART_W, ART_H, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES } =
   await import('../public/modules/stations.js');
-const { agents, jobs, stationOrder, setActiveSession, setBoardActive, setWaitingActive, setBillionTabOpen, setWaitingItems, setSelf } = await import('../public/modules/state.js');
+const { agents, jobs, stationOrder, setActiveSession, setBoardActive, setWaitingActive, setWaitingItems, setSelf } = await import('../public/modules/state.js');
 const { updateTabs, setupTabRow, mainStationState, stateLabel } = await import('../public/modules/terminal.js');
 const { COLUMNS } = await import('../public/modules/jobs.js');
 
@@ -194,10 +194,12 @@ describe('tab order', () => {
     expect(stationOrder(entries(['w1'], ['w2']))).toEqual([{ kind: 'main' }, { kind: 'jobs' }, { kind: 'agent', id: 'w1' }, { kind: 'agent', id: 'w2' }]);
   });
 
-  it("leaves Agent007's own terminal out until it is opened, then puts it first among the agents", () => {
-    const list = entries(['w1'], ['b1', { isBillion: true }]);
-    expect(stationOrder(list).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1']);
-    expect(stationOrder(list, { billionTabOpen: true }).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'b1', 'w1']);
+  it("never gives Agent007's own session a tab: its terminal is the Agent007 tab's Terminal pill", () => {
+    const list = entries(['w1'], ['b1', { isBillion: true }], ['w2']);
+    expect(stationOrder(list).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1', 'w2']);
+    // An option the old hidden tab took changes nothing.
+    expect(stationOrder(list, { billionTabOpen: true }).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1', 'w2']);
+    expect(stationOrder(list, { billionOff: true }).map(e => e.id || e.kind)).toEqual(['jobs', 'w1', 'w2']);
   });
 
   it('starts with Jobs when Agent007 is off', () => {
@@ -226,7 +228,6 @@ describe('the station row', () => {
     setActiveSession(null);
     setBoardActive(false);
     setWaitingActive(false);
-    setBillionTabOpen(false);
     setWaitingItems([]);
     setSelf(null, false);
     vi.clearAllMocks();

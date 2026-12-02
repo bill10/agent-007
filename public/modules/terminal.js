@@ -1,11 +1,11 @@
 // Terminal (xterm.js) lifecycle, tabs, session switching, file upload
-import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionFirst, billionTabOpen, setBillionTabOpen, billionOff, closeLanding, stationOrder } from './state.js';
+import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionTermOn, billionOff, closeLanding, stationOrder } from './state.js';
 import { send } from './ws.js';
 import { escapeHtml, safeColor } from './auth.js';
 import { isGlobalShortcut } from './shortcuts.js';
 import { stopVoice } from './voice.js';
 import { showJobBoard, hideJobBoard } from './jobs.js';
-import { showWaiting, hideWaiting, openCount, setQuestionsOpen, renderComposer, setBillionNotice } from './waiting.js';
+import { showWaiting, hideWaiting, openCount, setQuestionsOpen, renderComposer, setBillionNotice, openBillionTerminal, paintBillionTerm } from './waiting.js';
 import { mountStation } from './stations.js';
 
 function waitForXterm() {
@@ -80,6 +80,7 @@ export function updateTerminalThemes() {
 // Callbacks set by app.js for cross-module coordination
 let onSessionChanged = null;
 export function setOnSessionChanged(fn) { onSessionChanged = fn; }
+export function sessionChanged() { if (onSessionChanged) onSessionChanged(); }
 
 export async function handleSessionCreated(msg) {
   // Before the wait, so a billion-notice sent after this message is not
@@ -127,7 +128,8 @@ export async function handleSessionCreated(msg) {
   const termEl = document.createElement('div');
   termEl.className = 'terminal-container';
   termEl.style.display = 'none';
-  document.getElementById('terminal-viewport').appendChild(termEl);
+  // Agent007's terminal lives under the Agent007 tab's Terminal pill.
+  (isBillion && document.getElementById('billion-term') || document.getElementById('terminal-viewport')).appendChild(termEl);
   term.open(termEl);
 
   let fitAddon = null;
@@ -147,16 +149,10 @@ export async function handleSessionCreated(msg) {
     return true;
   });
 
-  // A restarted Agent007 replaces the stopped one's tab: the server has already
-  // dropped that session.
-  let replacesActive = false;
+  // A restarted Agent007 replaces the stopped one under the Terminal pill: the
+  // server has already dropped that session.
   if (isBillion) {
-    for (const [id, a] of [...agents]) {
-      if (!a.isBillion) continue;
-      // Only when its terminal was on screen: never over the chat or the board.
-      if (id === activeSessionId && !boardActive && !waitingActive) replacesActive = true;
-      disposeAgent(id, { replaced: true });
-    }
+    for (const [id, a] of [...agents]) if (a.isBillion) disposeAgent(id, { replaced: true });
   }
 
   agents.set(sessionId, {
@@ -209,13 +205,12 @@ export async function handleSessionCreated(msg) {
   // spawns open quietly — the tab's character and the job card
   // still announce them, and clicking any of them jumps here. A window showing
   // nothing takes it, unless that nothing is the job board being worked on.
-  // A started, restarted or switched Agent007 never covers the chat or the
-  // board, even in the window that asked for it (the server marks that one
-  // `focus`): the owner talks to Agent007 in the chat.
+  // A started, restarted or switched Agent007 never moves the owner: it shows
+  // under the Agent007 tab's Terminal pill when that is what is on screen.
   const covered = boardActive || waitingActive;
-  const stealFocus = (focus && !(isBillion && covered)) || replacesActive || (!activeSessionId && !covered);
-  if (stealFocus) switchToSession(sessionId);
+  if (!isBillion && (focus || (!activeSessionId && !covered))) switchToSession(sessionId);
   updateTabs();
+  if (isBillion) paintBillionTerm();
   updateStatusBar();
   if (onSessionChanged) onSessionChanged();
 }
@@ -390,6 +385,8 @@ export function viewSwitched() { if (onViewSwitch) onViewSwitch(); }
 // focus false: the switch came from the tab row's arrow keys, which keep
 // focus on the tabs.
 export function switchToSession(sessionId, { focus = true } = {}) {
+  // Agent007's terminal has one home: the Agent007 tab's Terminal pill.
+  if (agents.get(sessionId)?.isBillion) return openBillionTerminal({ focus });
   // Dictation targets the active session — don't let speech begun for one
   // agent land in another's shell after a tab switch (or auto-switch on kill).
   if (sessionId !== activeSessionId) stopVoice({ only: 'terminal', notice: 'Voice input stopped — switched agents' });
@@ -402,7 +399,6 @@ export function switchToSession(sessionId, { focus = true } = {}) {
   setActiveSession(sessionId);
   const agent = agents.get(sessionId);
   if (!agent) return;
-  if (agent.isBillion) setBillionTabOpen(true);
   agent.termEl.style.display = 'block';
   localStorage.setItem('agent007-active-tab', sessionId);
   document.getElementById('terminal-empty').style.display = 'none';
@@ -420,8 +416,8 @@ export function switchToSession(sessionId, { focus = true } = {}) {
   if (onSessionChanged) onSessionChanged();
 }
 
-// The sessions with a tab showing, in strip order: all but a hidden Agent007.
-const shownTabs = () => billionFirst(agents).filter(([, a]) => !a.isBillion || billionTabOpen).map(([id]) => id);
+// The sessions with a tab, in strip order: all but Agent007's.
+const shownTabs = () => [...agents].filter(([, a]) => !a.isBillion).map(([id]) => id);
 
 // Where closing this session's tab leaves the owner, worked out before it goes.
 const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: sessionId, active: activeSessionId, boardActive, chatActive: waitingActive });
@@ -436,23 +432,6 @@ function land(sessionId, landing) {
   if (localStorage.getItem('agent007-active-tab') === sessionId) localStorage.removeItem('agent007-active-tab');
   if (landing.to === 'tab') switchToSession(landing.id);
   else if (landing.to === 'chat') showWaiting();
-}
-
-// Closing Agent007's tab only hides it: Agent007 is never killed from here.
-function closeBillionTab() {
-  setBillionTabOpen(false);
-  const billion = agents.get(activeSessionId);
-  if (billion?.isBillion) {
-    billion.termEl.style.display = 'none';
-    setActiveSession(null);
-    localStorage.removeItem('agent007-active-tab');
-    // The board keeps activeSessionId while it shows; leave the owner there.
-    if (!boardActive) showWaiting();
-    fitActiveTerminal();
-  }
-  updateTabs();
-  updateTopbarAgent();
-  if (onSessionChanged) onSessionChanged();
 }
 
 export function removeSession(sessionId) {
@@ -562,7 +541,7 @@ export function updateTabs() {
   const onAgent = !boardActive && !waitingActive;
   const tabs = [];
 
-  for (const entry of stationOrder(agents, { billionOff: billionOff(), billionTabOpen })) {
+  for (const entry of stationOrder(agents, { billionOff: billionOff() })) {
     if (entry.kind === 'main') {
       const billion = [...agents.entries()].find(([, a]) => a.isBillion);
       const state = mainStationState(billion?.[1], open);
@@ -576,7 +555,7 @@ export function updateTabs() {
       tab.classList.add('board-tab', 'waiting-tab');
       tab.classList.toggle('empty', open === 0);
       tab.onclick = (e) => {
-        showWaiting();
+        showWaiting({ focus: !keyboardSwitch });
         // The badge goes straight to the Open questions panel.
         if (e.target.closest('.station-badge')) setQuestionsOpen(true);
         updateTabs();
@@ -611,18 +590,19 @@ export function updateTabs() {
   if (active && key !== lastActiveKey) active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   lastActiveKey = key;
   updateTopbarAgent();
-  // Whether Agent007 is running shows in the text box.
+  // Whether Agent007 is running shows in the text box, and under the Terminal pill.
   renderComposer();
+  paintBillionTerm();
 }
 
 function agentStation(sessionId, agent, active, container) {
   const status = stateLabel(agent.state);
-  const name = agent.isBillion ? `${agent.name} terminal` : agent.name;
+  const name = agent.name;
   const where = [agent.repoSlug, agent.folder ? 'plain folder, no git' : agent.branchName].filter(Boolean).join(' · ');
   const readOnly = !canControlAgent(agent);
   const owner = readOnly && agent.ownerName ? `\n${agent.ownerName}'s agent · view only` : '';
   const tab = stationEl({
-    kind: 'agent', id: sessionId, name, active, menu: !readOnly || agent.isBillion,
+    kind: 'agent', id: sessionId, name, active, menu: !readOnly,
     title: `${name} · ${status}${where ? `\n${where}` : ''}${owner}`,
     label: `${name}, ${status}`,
     model: { id: sessionId, state: agent.state, additions: agent.additions, removals: agent.removals, conflicts: agent.conflicts },
@@ -636,19 +616,18 @@ function agentStation(sessionId, agent, active, container) {
     switchToSession(sessionId, { focus: !keyboardSwitch && e.detail < 2 });
   };
   // The open tab's small x: the quick way to close what is on screen.
-  if (active && (!readOnly || agent.isBillion)) {
+  if (active && !readOnly) {
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'close-btn';
     close.tabIndex = -1;
-    close.title = agent.isBillion ? 'Close tab' : 'Close agent';
+    close.title = 'Close agent';
     close.setAttribute('aria-label', `${close.title} ${name}`);
     close.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
     close.onclick = (e) => { e.stopPropagation(); closeTab(sessionId); };
     tab.appendChild(close);
   }
-  // Agent007's terminal stays first; the rest drag into any order.
-  tab.draggable = !agent.isBillion;
+  tab.draggable = true;
   tab.ondragstart = (e) => {
     e.dataTransfer.setData('text/plain', sessionId);
     tab.classList.add('dragging');
@@ -657,7 +636,7 @@ function agentStation(sessionId, agent, active, container) {
   tab.ondragover = (e) => {
     e.preventDefault();
     const dragging = container.querySelector('.dragging');
-    if (dragging && dragging !== tab && !agent.isBillion) {
+    if (dragging && dragging !== tab) {
       const rect = tab.getBoundingClientRect();
       container.insertBefore(dragging, e.clientX < rect.left + rect.width / 2 ? tab : tab.nextSibling);
     }
@@ -680,10 +659,7 @@ function agentStation(sessionId, agent, active, container) {
 }
 
 function closeTab(sessionId) {
-  const agent = agents.get(sessionId);
-  if (!agent) return;
-  if (agent.isBillion) closeBillionTab();
-  else removeSession(sessionId);
+  if (agents.has(sessionId)) removeSession(sessionId);
 }
 
 // Narrow tabs once the row overflows: the art never shrinks, so an agent tab
@@ -711,12 +687,10 @@ export function openTabMenu(sessionId, x, y) {
   const menu = menuEl();
   if (!agent || !menu) return false;
   const readOnly = !canControlAgent(agent);
-  if (readOnly && !agent.isBillion) return false;
+  // Agent007's session has no tab, so no menu: it is never closed from here.
+  if (readOnly || agent.isBillion) return false;
   menuFor = sessionId;
-  menu.querySelector('.tab-menu-title').textContent = agent.isBillion ? `${agent.name} terminal` : agent.name;
-  // Agent007's terminal only hides; Agent007 itself is never closed from here.
-  menu.querySelector('[data-act="rename"]').hidden = !!agent.isBillion;
-  menu.querySelector('[data-act="close"] span').textContent = agent.isBillion ? 'Close tab' : 'Close agent';
+  menu.querySelector('.tab-menu-title').textContent = agent.name;
   menu.hidden = false;
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - r.width - 8))}px`;
@@ -1026,8 +1000,9 @@ function setupClipboardPaste() {
     // A screenshot pasted into the job form is a card attachment, not an
     // upload to whichever agent happens to be selected.
     if (e.target.closest?.('#job-form')) return;
-    // Nor one pasted in the Agent007 tab: that attaches to the chat (waiting.js).
-    if (waitingActive) return;
+    // Nor one pasted in the Agent007 tab's chat: that attaches to the box
+    // (waiting.js). Under its Terminal pill it goes to Agent007's terminal.
+    if (waitingActive && !billionTermOn) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {

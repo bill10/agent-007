@@ -7,11 +7,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 import { send } from '../public/modules/ws.js';
-import { agents, setActiveSession, setBoardActive, setWaitingItems, setWaitingActive, setChatMessages, upsertChatMessage, setBillionTabOpen, activeSessionId, waitingActive, setBillionEnabled, setView } from '../public/modules/state.js';
+import { agents, setActiveSession, setBoardActive, setWaitingItems, setWaitingActive, setChatMessages, upsertChatMessage, activeSessionId, waitingActive, billionTermOn, setBillionEnabled, setView } from '../public/modules/state.js';
 import { updateTabs, switchToSession, removeSession, setupUpload, setupTabRow } from '../public/modules/terminal.js';
 import { readFileSync } from 'node:fs';
 import { showWaiting, renderWaiting, handleWaitingError, handleChatSent, handleChatMessage, hideWaiting, answerTarget, replyToQuestion, setBillionNotice, _resetComposer, questionGroups, setQuestionsOpen, setTelegramState, setGroupBy, _reloadQuestionPrefs } from '../public/modules/waiting.js';
 import { voiceTarget, stopVoice, setupVoice } from '../public/modules/voice.js';
+import { setSubTab, subTab } from '../public/modules/round.js';
 import { _resetReadAloud, speakingMessage, stopReading, autoReadOn } from '../public/modules/readaloud.js';
 
 const open = (n, extra = {}) => ({ id: `w${n}`, n, text: `Question ${n}?`, at: new Date().toISOString(), status: 'open', ...extra });
@@ -32,14 +33,15 @@ const hideWaitingState = () => document.body.classList.remove('billion-chat');
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="terminal-tabs"></div><div id="terminal-empty"></div><div id="job-board"></div>'
-    + '<div id="waiting-board" style="display:none"><div id="waiting-list"></div></div>'
+    + '<div id="waiting-board" style="display:none"><div id="billion-subtabs"><button data-sub="chat"></button><button data-sub="round"></button><button data-sub="terminal"></button></div>'
+    + '<div id="round-view"></div><div id="billion-term"></div><div id="waiting-list"></div></div>'
     + '<nav class="mobile-nav"><button data-view="files"></button><button data-view="terminal"></button></nav>'
     + '<div id="tab-menu" hidden><div class="tab-menu-title"></div><button role="menuitem" data-act="rename"><span>Rename</span></button><button role="menuitem" data-act="close"><span>Close agent</span></button></div>';
   agents.clear();
   setActiveSession(null);
   setBoardActive(false);
   setWaitingActive(false);
-  setBillionTabOpen(false);
+  setSubTab('chat');
   setWaitingItems([]);
   setChatMessages([]);
   hideWaitingState();
@@ -126,7 +128,7 @@ describe("the chat tab and Agent007's terminal tab", () => {
     expect(app).toContain("if (!repoInput.value.trim() && repos.size === 1) repoInput.value = [...repos.keys()][0];");
   });
 
-  it('has no close control, and orders Agent007 chat, Jobs, then agents with Agent007 first when open', () => {
+  it("has no close control, and orders Agent007, Jobs, then agents: Agent007's session has no tab of its own", () => {
     agents.set('w1', fakeAgent('viper'));
     agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     showWaiting();
@@ -135,38 +137,89 @@ describe("the chat tab and Agent007's terminal tab", () => {
     expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
 
-    // What Agent007's explorer row calls.
+    // What Agent007's explorer row calls: the Agent007 tab on its Terminal pill.
+    switchToSession('w1');
     switchToSession('b1');
-    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'Agent007 terminal', 'viper']);
-    const billionTab = document.querySelector('.terminal-tab[data-session-id="b1"]');
-    expect(billionTab.classList.contains('active')).toBe(true);
-    expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
-    // Back on the chat, only the chat tab is lit.
-    showWaiting();
-    updateTabs();
-    expect(document.querySelectorAll('.terminal-tab.active').length).toBe(1);
-    switchToSession('b1');
-
-    // Its close hides the tab and goes back to the chat; the session stays.
-    billionTab.querySelector('.close-btn').click();
-    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'kill' }));
-    expect(agents.has('b1')).toBe(true);
     expect(tabNames()).toEqual(['Agent007', 'Jobs', 'viper']);
-    expect([activeSessionId, waitingActive]).toEqual([null, true]);
-    expect(agents.get('b1').termEl.style.display).toBe('none');
+    expect([activeSessionId, waitingActive, billionTermOn, subTab()]).toEqual(['b1', true, true, 'terminal']);
+    expect(document.querySelectorAll('.station.active').length).toBe(1);
+    expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
+    // The same session's terminal, moved under the pill bar and shown there.
+    const { termEl } = agents.get('b1');
+    expect(termEl.parentNode.id).toBe('billion-term');
+    expect(termEl.style.display).toBe('block');
+    expect(agents.get('w1').termEl.style.display).toBe('none');
+    expect(document.getElementById('waiting-board').dataset.sub).toBe('terminal');
+    // The terminal's own mic shows there; the chat's is for the chat.
+    expect(document.body.classList.contains('billion-chat')).toBe(false);
+
+    // Chat again: the terminal hides, the session stays.
+    setSubTab('chat');
+    expect([termEl.style.display, billionTermOn, agents.has('b1')]).toEqual(['none', false, true]);
+    expect(document.body.classList.contains('billion-chat')).toBe(true);
+    // Another tab: the Agent007 tab and its terminal are out of sight.
+    setSubTab('terminal');
+    switchToSession('w1');
+    expect([activeSessionId, waitingActive, billionTermOn, termEl.style.display]).toEqual(['w1', false, false, 'none']);
   });
 
-  it("closing Agent007's tab under the job board leaves the board up", () => {
+  it('a stopped Agent007 shows Start under the Terminal pill, not a dead terminal', () => {
+    setBillionEnabled(true);
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true, state: 'DISCONNECTED' }));
+    showWaiting();
+    setSubTab('terminal');
+    const off = () => document.getElementById('billion-term-off');
+    expect(off().hidden).toBe(false);
+    expect(off().textContent).toBe('Agent007 is not running.Start Agent007');
+    expect(agents.get('b1').termEl.style.display).toBe('none');
+    off().querySelector('button').click();
+    expect(send).toHaveBeenLastCalledWith({ type: 'billion-start' });
+    // Starting… until its terminal arrives: a second tap sends nothing more.
+    expect([off().querySelector('button').disabled, off().querySelector('button').textContent]).toEqual([true, 'Starting…']);
+    // Its CLI missing: the reason, and still Start.
+    setBillionNotice('b1', 'Agent007 runs on Claude Code, which is not installed.');
+    expect(off().textContent).toBe('Agent007 runs on Claude Code, which is not installed.Start Agent007');
+    setBillionNotice('b1', null);
+    // Running again: the terminal, and Start goes.
+    agents.get('b1').state = 'IDLE';
+    updateTabs();
+    expect([off().hidden, agents.get('b1').termEl.style.display, activeSessionId]).toEqual([true, 'block', 'b1']);
+    expect(off().querySelector('button').textContent).toBe('Start Agent007');
+    setBillionEnabled(undefined);
+  });
+
+  it("with Agent007 stopped, the Terminal pill leaves no hidden terminal behind it for the mic or a paste", () => {
+    setBillionEnabled(true);
+    agents.set('w1', fakeAgent('viper'));
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true, state: 'DISCONNECTED' }));
+    switchToSession('w1');
+    setSubTab('terminal');
+    showWaiting();
+    // Start shows; the agent behind it is not a target any more.
+    expect(document.getElementById('billion-term-off').hidden).toBe(false);
+    expect(activeSessionId).toBeNull();
+    setBillionEnabled(undefined);
+  });
+
+  it('leaving the Terminal pill for the chat lets go of Agent007 as the active terminal', () => {
     agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     switchToSession('b1');
-    setBoardActive(true);
-    updateTabs();
-    setupTabRow();
-    const tab = document.querySelector('.terminal-tab[data-session-id="b1"]');
-    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
-    document.querySelector('#tab-menu [data-act="close"]').click();
-    expect([activeSessionId, waitingActive, agents.has('b1')]).toEqual([null, false, true]);
-    expect(tabNames()).toEqual(['Agent007', 'Jobs']);
+    expect(activeSessionId).toBe('b1');
+    setSubTab('chat');
+    expect(activeSessionId).toBeNull();
+  });
+
+  it('a restarted Agent007 comes back under the Terminal pill, in place of the stopped one', async () => {
+    agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
+    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div>');
+    switchToSession('b1');
+    const { handleSessionCreated } = await import('../public/modules/terminal.js');
+    globalThis.Terminal = class { open(el) { this.el = el; } loadAddon() {} attachCustomKeyEventHandler() {} onData() {} focus() {} scrollToBottom() {} dispose() {} };
+    await handleSessionCreated({ sessionId: 'b2', name: 'Agent007', isBillion: true, state: 'WORKING', focus: true });
+    expect(agents.has('b1')).toBe(false);
+    expect(agents.get('b2').termEl.parentNode.id).toBe('billion-term');
+    expect([activeSessionId, waitingActive, agents.get('b2').termEl.style.display]).toEqual(['b2', true, 'block']);
+    delete globalThis.Terminal;
   });
 
   it("lands on the chat, not a hidden Agent007, when the last shown terminal closes", () => {
@@ -391,8 +444,10 @@ describe('the text box', () => {
     setBillionNotice('b', 'Claude Code says it is not logged in.');
     expect(bar().querySelector('button').textContent).toBe("Open Agent007's terminal");
     bar().querySelector('button').click();
-    expect(activeSessionId).toBe('b');
+    // The Agent007 tab's Terminal pill, its one home.
+    expect([activeSessionId, subTab(), billionTermOn]).toEqual(['b', 'terminal', true]);
     expect(document.body.dataset.view).toBe('terminal');
+    setSubTab('chat');
     // Ready: gone.
     showWaiting();
     setBillionNotice('b', null);
@@ -880,6 +935,15 @@ describe('read aloud and dictation in the tab', () => {
     hideWaiting();
     expect(voiceTarget()).toBeNull();
   });
+
+  it('switching to the Terminal pill stops the box\'s mic, the box being out of sight', async () => {
+    document.getElementById('chat-mic').click();
+    await flush();
+    expect(voiceTarget()).toBe('chat');
+    setSubTab('terminal');
+    expect(voiceTarget()).toBeNull();
+    setSubTab('chat');
+  });
 });
 
 // Pasted, dropped or picked files: chips above the box, sent with the message.
@@ -905,6 +969,16 @@ describe('attachments', () => {
     target.dispatchEvent(e);
     return e;
   };
+
+  it("under the Terminal pill a pasted or dropped file is the terminal's, not the box's", () => {
+    setSubTab('terminal');
+    const e = fire(document.getElementById('waiting-board'), 'paste', { clipboardData: { files: [png()], items: [] } });
+    expect(e.defaultPrevented).toBe(false);
+    const drop = fire(document.getElementById('waiting-board'), 'drop', { dataTransfer: dataTransfer([pdf()]) });
+    expect(drop.defaultPrevented).toBe(false);
+    setSubTab('chat');
+    expect(chips()).toHaveLength(0);
+  });
 
   it('a pasted screenshot becomes a thumbnail chip, named so a second one does not replace it', async () => {
     // The terminal's paste handler (an upload to the selected agent) stays out of it.

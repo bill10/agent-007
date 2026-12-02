@@ -92,8 +92,9 @@ Decided:
    so no other agent may take it. No cocktail codename.
 7. **Placement:** top of the left panel (above the repo groups, not under
    "(no repo)"), first in the tab row at its own desk, and its terminal
-   running from the start, its tab in the right panel hidden until the owner
-   clicks Agent007 (closing it hides it again).
+   running from the start. Its terminal has no tab of its own: it is the
+   Agent007 tab's **Terminal** view, where clicking Agent007's row (or the
+   chat notice's *Open Agent007's terminal*) lands.
 8. **One Agent007 per server.** Messages only flow between agents with the same
    owner; per-user Agent007s wait until someone runs multi-user.
 
@@ -878,10 +879,14 @@ is *Open questions*, not *Needs you now*. The first briefing consolidates the
 ones still open (blocking ones excepted), as any briefing does the last one's,
 and Agent007 re-queues what still matters.
 
-**The tab.** The Agent007 tab opens on **Chat**, the first of its two views
+**The tab.** The Agent007 tab opens on **Chat**, the first of its three views
 (where a new install sees the introduction, and why a missing or logged-out
-CLI keeps Agent007 from starting); once the owner picks **Briefing**, that pick
-is remembered. The Briefing view shows a status line, the
+CLI keeps Agent007 from starting); once the owner picks **Briefing** or
+**Terminal**, that pick is remembered (arrow keys, Home and End move along the
+pills). **Terminal** is Agent007's own live terminal under the pill bar, the
+same session with its scrollback, taking the keyboard, the mic (Cmd+D) and
+pasted files as any terminal does; while Agent007 is stopped it shows why and
+a Start button instead. The Briefing view shows a status line, the
 briefing's name and a counter ("3 of 7 done"), the brief, then one section per
 project with at most two cards. Each card is the question, its tap choices
 (recommended first), a reply box with Send, and *Skip* (dismiss). An answered
@@ -1640,8 +1645,8 @@ agent007 install --all     # both, no questions (--yes accepts the default model
    folder via `AGENT007_DIR`, first-run repo from `templates/agent007/`,
    command with first-run or resume prompt, projects-folder suggestion),
    started from `server.js` `startup()`; name reserved; rename refused;
-   pinned row with a Start button when stopped; own desk top center; tab
-   first, hidden until the owner clicks Agent007. The charter template is `charter.md` in this
+   pinned row with a Start button when stopped; own desk top center; its
+   terminal under the Agent007 tab's Terminal pill. The charter template is `charter.md` in this
    repo (copied in as `CHARTER.md`, with `owner.md` → `CLAUDE.md`) so agents
    working on Agent 007 don't load it. Verified live in an isolated server: repo created and committed,
    introduction as designed.
