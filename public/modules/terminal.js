@@ -1,14 +1,12 @@
 // Terminal (xterm.js) lifecycle, tabs, session switching, file upload
-import { agents, activeSessionId, setActiveSession, stateColor, canControlAgent, boardActive, waitingActive, jobs, billionFirst, billionTabOpen, setBillionTabOpen, billionOff, closeLanding } from './state.js';
+import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionFirst, billionTabOpen, setBillionTabOpen, billionOff, closeLanding, stationOrder } from './state.js';
 import { send } from './ws.js';
 import { escapeHtml, safeColor } from './auth.js';
 import { isGlobalShortcut } from './shortcuts.js';
 import { stopVoice } from './voice.js';
 import { showJobBoard, hideJobBoard } from './jobs.js';
 import { showWaiting, hideWaiting, openCount, setQuestionsOpen, renderComposer, setBillionNotice } from './waiting.js';
-// Circular with office.js (it imports switchToSession), which is fine: both
-// sides only call the other's functions at event time, never during load.
-import { noteAgentDeparture } from './office.js';
+import { mountStation } from './stations.js';
 
 function waitForXterm() {
   return new Promise((resolve) => {
@@ -207,7 +205,7 @@ export async function handleSessionCreated(msg) {
 
   // Only the window that spawned or adopted this agent switches to it (the
   // server marks that copy `focus`). Board dispatches and other people's
-  // spawns open quietly — the tab dot, the office character and the job card
+  // spawns open quietly — the tab's character and the job card
   // still announce them, and clicking any of them jumps here. A window showing
   // nothing takes it, unless that nothing is the job board being worked on.
   // A started, restarted or switched Billion never covers the chat or the
@@ -218,7 +216,6 @@ export async function handleSessionCreated(msg) {
   if (stealFocus) switchToSession(sessionId);
   updateTabs();
   updateStatusBar();
-  document.getElementById('office-empty').style.display = 'none';
   if (onSessionChanged) onSessionChanged();
 }
 
@@ -419,7 +416,6 @@ const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: ses
 // terminal behind it is forgotten); a closed terminal on screen gives way to
 // its neighbour, else the chat.
 function land(sessionId, landing) {
-  if (!agents.size) document.getElementById('office-empty').style.display = 'flex';
   if (activeSessionId !== sessionId) return;
   setActiveSession(null);
   // A reload must not look for the closed one (switchToSession and showWaiting set their own).
@@ -455,7 +451,6 @@ export function removeSession(sessionId) {
   // Closing the last session never reaches switchToSession, so its stopVoice
   // guard would be bypassed and the mic would stay hot over the empty state.
   if (sessionId === activeSessionId) stopVoice({ only: 'terminal', notice: 'Voice input stopped — agent closed' });
-  if (agent.state !== 'DISCONNECTED') noteAgentDeparture(sessionId); // walk out before the tile disappears
   // An exited one too, or the server keeps it and it comes back on a reload.
   // Its work is kept as an orphan, with Restart, unless there is none.
   send({ type: 'kill', sessionId });
@@ -469,186 +464,412 @@ export function removeSession(sessionId) {
   if (onSessionChanged) onSessionChanged();
 }
 
-export const CHAT_ICON = '<svg class="board-tab-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M2 2h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5.5L3 11V9H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/></svg>';
+// --- The tab row: stations over the night skyline ---
+// Each tab shows its agent at its desk (stations.js), the name under it. The
+// main agent (Billion's chat) comes first, Jobs second, then the agent tabs.
+// Rename and close live in a right-click menu (long-press on touch, Shift+F10
+// or the menu key from the keyboard); the open agent tab also has a small x.
 
-// The chat bubble's badge: the open question count, "9+" above 9, none at zero.
-function chatBadge(badge, open) {
-  badge.textContent = open > 9 ? '9+' : open > 0 ? String(open) : '';
-  badge.hidden = open === 0;
+const STATE_LABEL = { WORKING: 'Working', MESSAGE: 'Needs you', WAITING: 'Ready for you', IDLE: 'Idle', DISCONNECTED: 'Ended' };
+export const stateLabel = (state) => STATE_LABEL[state] || 'Idle';
+
+// Billion's chat tab draws Billion at its desk: asking the owner while it has
+// open questions, otherwise its session's own state; not running, the empty chair.
+export function mainStationState(billion, open) {
+  if (open > 0) return 'MESSAGE';
+  return billion ? billion.state : 'DISCONNECTED';
 }
 
-const waitingLabel = (open) => open > 0 ? `Talk to Billion, ${open} open question${open === 1 ? '' : 's'}` : 'Talk to Billion';
+// In-progress jobs pin a post each on the Jobs board; the badge counts the
+// ones that need the owner (their agent asks, ended or is gone).
+function jobCounts() {
+  let running = 0, attention = 0;
+  for (const j of jobs.values()) {
+    if (j.state !== 'in-progress') continue;
+    running++;
+    if (!j.agentSessionId) continue;
+    const a = agents.get(j.agentSessionId);
+    if (!a || a.state === 'MESSAGE' || a.state === 'DISCONNECTED') attention++;
+  }
+  return { running, attention };
+}
 
-// The phone's bottom bar carries the same bubble and badge.
-function updateNavBadge(open) {
-  const badge = document.getElementById('mobile-nav-waiting-count');
-  if (!badge) return;
-  chatBadge(badge, open);
-  const btn = badge.closest('button');
-  btn.classList.toggle('empty', open === 0);
-  btn.setAttribute('aria-label', waitingLabel(open));
-  btn.title = 'Talk to Billion';
+let lastActiveKey = null;
+let renaming = null;      // the name element being edited inline; the row holds still meanwhile
+
+function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, model, menu }) {
+  const tab = document.createElement('div');
+  tab.className = `terminal-tab station station-${kind}${active ? ' active' : ''}`;
+  tab.setAttribute('role', 'tab');
+  tab.setAttribute('aria-selected', String(!!active));
+  tab.tabIndex = active ? 0 : -1;
+  tab.title = title;
+  tab.setAttribute('aria-label', label);
+  if (menu) tab.setAttribute('aria-haspopup', 'menu');
+  if (id) tab.dataset.sessionId = id;
+  const art = document.createElement('span');
+  art.className = 'station-art';
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  art.appendChild(canvas);
+  if (badge) {
+    const b = document.createElement('span');
+    b.className = 'station-badge';
+    b.textContent = badge > 9 ? '9+' : String(badge);
+    if (badgeTitle) b.title = badgeTitle;
+    art.appendChild(b);
+  }
+  const nameEl = document.createElement('span');
+  nameEl.className = 'station-name';
+  nameEl.textContent = name;
+  tab.append(art, nameEl);
+  mountStation(canvas, model);
+  return tab;
 }
 
 export function updateTabs() {
   const container = document.getElementById('terminal-tabs');
-  container.innerHTML = '';
-
-  // Pinned board tab: always first, never draggable, never closable. It has no
-  // data-session-id, so the drag-reorder handler below skips it automatically.
-  const boardTab = document.createElement('div');
-  boardTab.className = `terminal-tab board-tab${boardActive ? ' active' : ''}`;
-  boardTab.title = 'Job board';
-  const attention = [...jobs.values()].filter((j) => {
-    if (j.state !== 'in-progress' || !j.agentSessionId) return false;
-    const a = agents.get(j.agentSessionId);
-    return !a || a.state === 'MESSAGE' || a.state === 'DISCONNECTED';
-  }).length;
-  boardTab.innerHTML = '<svg class="board-tab-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1" y="1.5" width="2.6" height="9"/><rect x="4.7" y="1.5" width="2.6" height="6"/><rect x="8.4" y="1.5" width="2.6" height="7.5"/></svg>';
-  boardTab.appendChild(document.createTextNode('Jobs'));
-  if (attention > 0) {
-    const badge = document.createElement('span');
-    badge.className = 'board-tab-badge';
-    badge.textContent = String(attention);
-    badge.title = `${attention} job${attention === 1 ? '' : 's'} need attention`;
-    boardTab.appendChild(badge);
-  }
-  boardTab.onclick = () => { showJobBoard(); updateTabs(); };
-  container.appendChild(boardTab);
-
-  // Pinned next to it, and what a page opens on: the chat with Billion, its
-  // bubble counting open questions. Like Jobs, it never closes.
-  const waitingTab = document.createElement('div');
-  waitingTab.className = `terminal-tab board-tab waiting-tab${waitingActive ? ' active' : ''}`;
+  if (!container) return;
+  // Re-rendering mid-rename would throw the half-typed name away.
+  if (renaming?.isConnected) return;
+  renaming = null;
+  closeTabMenu({ refocus: false });
+  const scroll = container.scrollLeft;
   const open = openCount();
-  waitingTab.classList.toggle('empty', open === 0);
-  waitingTab.setAttribute('role', 'button');
-  waitingTab.tabIndex = 0;
-  waitingTab.setAttribute('aria-label', waitingLabel(open));
-  waitingTab.title = 'Talk to Billion';
-  const icon = document.createElement('span');
-  icon.className = 'chat-icon';
-  icon.innerHTML = CHAT_ICON;
-  const badge = document.createElement('span');
-  badge.className = 'board-tab-badge chat-badge';
-  chatBadge(badge, open);
-  // The badge goes straight to the Open questions panel.
-  badge.onclick = (e) => { e.stopPropagation(); showWaiting(); setQuestionsOpen(true); updateTabs(); };
-  icon.appendChild(badge);
-  waitingTab.append(icon, document.createTextNode('Billion'));
-  waitingTab.onclick = () => { showWaiting(); updateTabs(); };
-  waitingTab.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); waitingTab.onclick(); } };
-  if (!billionOff()) container.appendChild(waitingTab);
-  updateNavBadge(open);
+  const onAgent = !boardActive && !waitingActive;
+  const tabs = [];
+
+  for (const entry of stationOrder(agents, { billionOff: billionOff(), billionTabOpen })) {
+    if (entry.kind === 'main') {
+      const billion = [...agents.entries()].find(([, a]) => a.isBillion);
+      const state = mainStationState(billion?.[1], open);
+      const status = open > 0 ? `${open} open question${open === 1 ? '' : 's'}` : billion ? stateLabel(state) : 'Not running';
+      const tab = stationEl({
+        kind: 'main', name: 'Billion', active: waitingActive,
+        title: `Billion · ${status}`, label: `Billion, ${status}`,
+        badge: open, badgeTitle: 'Open questions',
+        model: { id: billion?.[0] || 'billion', state, conflicts: null },
+      });
+      tab.classList.add('board-tab', 'waiting-tab');
+      tab.classList.toggle('empty', open === 0);
+      tab.onclick = (e) => {
+        showWaiting();
+        // The badge goes straight to the Open questions panel.
+        if (e.target.closest('.station-badge')) setQuestionsOpen(true);
+        updateTabs();
+      };
+      tabs.push(tab);
+    } else if (entry.kind === 'jobs') {
+      const { running, attention } = jobCounts();
+      const status = attention ? `${attention} need${attention === 1 ? 's' : ''} you` : `${running} in progress`;
+      const tab = stationEl({
+        kind: 'jobs', name: 'Jobs', active: boardActive,
+        title: `Jobs · ${status}`, label: `Jobs, ${status}`,
+        badge: attention, badgeTitle: `${attention} job${attention === 1 ? '' : 's'} need attention`,
+        model: { kind: 'jobs', jobs: running },
+      });
+      tab.classList.add('board-tab');
+      tab.onclick = () => { showJobBoard(); updateTabs(); };
+      tabs.push(tab);
+    } else {
+      tabs.push(agentStation(entry.id, agents.get(entry.id), onAgent && entry.id === activeSessionId, container));
+    }
+  }
+  container.replaceChildren(...tabs);
+  // The open tab is the one Tab lands on; with none open (an empty row), the first.
+  if (!container.querySelector('.station[tabindex="0"]') && tabs[0]) tabs[0].tabIndex = 0;
+  container.scrollLeft = scroll;
+  fitTabRow();
+  // A newly opened tab scrolls into view (a pick in the Projects panel, a spawn).
+  const active = container.querySelector('.station.active');
+  const key = active ? active.dataset.sessionId || active.className : null;
+  if (active && key !== lastActiveKey) active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  lastActiveKey = key;
+  updateTopbarAgent();
   // Whether Billion is running shows in the text box.
   renderComposer();
-
-  for (const [sessionId, agent] of billionFirst(agents)) {
-    if (agent.isBillion && !billionTabOpen) continue;
-    const tab = document.createElement('div');
-    tab.className = `terminal-tab${sessionId === activeSessionId && !boardActive && !waitingActive ? ' active' : ''}`;
-    // Billion's tab stays first, and its name is fixed.
-    tab.draggable = !agent.isBillion;
-    tab.dataset.sessionId = sessionId;
-    tab.onclick = (e) => {
-      if (!e.target.classList.contains('close-btn') && !e.target.classList.contains('upload-btn')) switchToSession(sessionId);
-    };
-    if (canControlAgent(agent) && !agent.isBillion) {
-      tab.title = 'Double-click to rename';
-      tab.ondblclick = () => promptRename(sessionId);
-    }
-    tab.ondragstart = (e) => {
-      e.dataTransfer.setData('text/plain', sessionId);
-      tab.classList.add('dragging');
-    };
-    tab.ondragend = () => { tab.classList.remove('dragging'); };
-    tab.ondragover = (e) => {
-      e.preventDefault();
-      const dragging = container.querySelector('.dragging');
-      if (dragging && dragging !== tab) {
-        const rect = tab.getBoundingClientRect();
-        const mid = rect.left + rect.width / 2;
-        if (e.clientX < mid) {
-          container.insertBefore(dragging, tab);
-        } else {
-          container.insertBefore(dragging, tab.nextSibling);
-        }
-      }
-    };
-    tab.ondrop = (e) => {
-      e.preventDefault();
-      // Rebuild agents Map in new tab order
-      const tabs = [...container.querySelectorAll('.terminal-tab[data-session-id]')];
-      const newOrder = new Map();
-      for (const t of tabs) {
-        const id = t.dataset.sessionId;
-        if (agents.has(id)) newOrder.set(id, agents.get(id));
-      }
-      // Add any agents not in tabs (shouldn't happen but be safe)
-      for (const [id, agent] of agents) {
-        if (!newOrder.has(id)) newOrder.set(id, agent);
-      }
-      agents.clear();
-      for (const [id, agent] of newOrder) agents.set(id, agent);
-      localStorage.setItem('agent007-tab-order', JSON.stringify([...agents.keys()]));
-      if (onSessionChanged) onSessionChanged();
-    };
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.style.background = stateColor(agent.state);
-    tab.appendChild(dot);
-    if (agent.spawnedBy === 'board') tab.classList.add('board-spawned');
-    tab.appendChild(document.createTextNode(agent.name));
-    const close = document.createElement('span');
-    close.className = 'close-btn';
-    close.title = 'Close';
-    close.textContent = '\u00d7';
-    close.onclick = (e) => { e.stopPropagation(); if (agent.isBillion) closeBillionTab(); else removeSession(sessionId); };
-    tab.appendChild(close);
-    container.appendChild(tab);
-  }
 }
 
-// Shared by the tab double-click and the topbar button (the keyboard path).
-export function promptRename(sessionId) {
+function agentStation(sessionId, agent, active, container) {
+  const status = stateLabel(agent.state);
+  const name = agent.isBillion ? `${agent.name} terminal` : agent.name;
+  const where = [agent.repoSlug, agent.branchName].filter(Boolean).join(' · ');
+  const readOnly = !canControlAgent(agent);
+  const owner = readOnly && agent.ownerName ? `\n${agent.ownerName}'s agent · view only` : '';
+  const tab = stationEl({
+    kind: 'agent', id: sessionId, name, active, menu: !readOnly || agent.isBillion,
+    title: `${name} · ${status}${where ? `\n${where}` : ''}${owner}`,
+    label: `${name}, ${status}`,
+    model: { id: sessionId, state: agent.state, additions: agent.additions, removals: agent.removals, conflicts: agent.conflicts },
+  });
+  if (readOnly) tab.classList.add('readonly');
+  if (agent.spawnedBy === 'board') tab.classList.add('board-spawned');
+  tab.onclick = (e) => {
+    if (tab.classList.contains('renaming') || e.target.closest('.close-btn')) return;
+    switchToSession(sessionId);
+  };
+  // The open tab's small x: the quick way to close what is on screen.
+  if (active && (!readOnly || agent.isBillion)) {
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'close-btn';
+    close.tabIndex = -1;
+    close.title = agent.isBillion ? 'Close tab' : 'Close agent';
+    close.setAttribute('aria-label', `${close.title} ${name}`);
+    close.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+    close.onclick = (e) => { e.stopPropagation(); closeTab(sessionId); };
+    tab.appendChild(close);
+  }
+  // Billion's terminal stays first; the rest drag into any order.
+  tab.draggable = !agent.isBillion;
+  tab.ondragstart = (e) => {
+    e.dataTransfer.setData('text/plain', sessionId);
+    tab.classList.add('dragging');
+  };
+  tab.ondragend = () => { tab.classList.remove('dragging'); };
+  tab.ondragover = (e) => {
+    e.preventDefault();
+    const dragging = container.querySelector('.dragging');
+    if (dragging && dragging !== tab && !agent.isBillion) {
+      const rect = tab.getBoundingClientRect();
+      container.insertBefore(dragging, e.clientX < rect.left + rect.width / 2 ? tab : tab.nextSibling);
+    }
+  };
+  tab.ondrop = (e) => {
+    e.preventDefault();
+    // Rebuild the agents Map in the new tab order
+    const newOrder = new Map();
+    for (const t of container.querySelectorAll('.terminal-tab[data-session-id]')) {
+      const id = t.dataset.sessionId;
+      if (agents.has(id)) newOrder.set(id, agents.get(id));
+    }
+    for (const [id, a] of agents) if (!newOrder.has(id)) newOrder.set(id, a);
+    agents.clear();
+    for (const [id, a] of newOrder) agents.set(id, a);
+    localStorage.setItem('agent007-tab-order', JSON.stringify([...agents.keys()]));
+    if (onSessionChanged) onSessionChanged();
+  };
+  return tab;
+}
+
+function closeTab(sessionId) {
   const agent = agents.get(sessionId);
   if (!agent) return;
-  const name = prompt('Rename agent', agent.name);
-  if (name && name.trim() && name.trim() !== agent.name) send({ type: 'rename-session', sessionId, name: name.trim() });
+  if (agent.isBillion) closeBillionTab();
+  else removeSession(sessionId);
 }
 
+// Narrow tabs once the row overflows: the art never shrinks, so an agent tab
+// gets no wider than its desk and a long name is cut (whole in the tooltip).
+export function fitTabRow() {
+  const row = document.getElementById('terminal-tabs');
+  if (!row) return;
+  row.classList.remove('compact');
+  if (row.scrollWidth > row.clientWidth + 1) row.classList.add('compact');
+  updateTabFade();
+}
+function updateTabFade() {
+  const row = document.getElementById('terminal-tabs');
+  const more = row && row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+  row?.parentElement?.classList.toggle('has-more', !!more);
+}
+
+// --- The tab menu: Rename and Close for an agent tab ---
+let menuFor = null;
+function menuEl() { return document.getElementById('tab-menu'); }
+
+export function openTabMenu(sessionId, x, y) {
+  const agent = agents.get(sessionId);
+  const menu = menuEl();
+  if (!agent || !menu) return false;
+  const readOnly = !canControlAgent(agent);
+  if (readOnly && !agent.isBillion) return false;
+  menuFor = sessionId;
+  menu.querySelector('.tab-menu-title').textContent = agent.isBillion ? `${agent.name} terminal` : agent.name;
+  // Billion's terminal only hides; Billion itself is never closed from here.
+  menu.querySelector('[data-act="rename"]').hidden = !!agent.isBillion;
+  menu.querySelector('[data-act="close"] span').textContent = agent.isBillion ? 'Close tab' : 'Close agent';
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - r.height - 8))}px`;
+  document.querySelector(`.station[data-session-id="${CSS.escape(sessionId)}"]`)?.classList.add('menu-open');
+  [...menu.querySelectorAll('[role="menuitem"]')].find(b => !b.hidden)?.focus({ preventScroll: true });
+  return true;
+}
+
+export function closeTabMenu({ refocus = true } = {}) {
+  const menu = menuEl();
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  const tab = menuFor && document.querySelector(`.station[data-session-id="${CSS.escape(menuFor)}"]`);
+  if (tab) { tab.classList.remove('menu-open'); if (refocus) tab.focus({ preventScroll: true }); }
+  menuFor = null;
+}
+
+// Inline rename on the tab's own name: Enter keeps it, Escape or an empty
+// name puts the old one back.
+export function startRename(sessionId) {
+  const agent = agents.get(sessionId);
+  if (!agent || agent.isBillion || !canControlAgent(agent)) return;
+  const tab = document.querySelector(`.station[data-session-id="${CSS.escape(sessionId)}"]`);
+  const nameEl = tab?.querySelector('.station-name');
+  if (!nameEl) return;
+  tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  renaming = nameEl;
+  tab.classList.add('renaming');
+  tab.draggable = false;
+  nameEl.contentEditable = 'true';
+  nameEl.spellcheck = false;
+  nameEl.setAttribute('role', 'textbox');
+  nameEl.setAttribute('aria-label', `Rename ${agent.name}`);
+  nameEl.focus();
+  const sel = window.getSelection?.();
+  if (sel) { sel.removeAllRanges(); const range = document.createRange(); range.selectNodeContents(nameEl); sel.addRange(range); }
+  let cancelled = false;
+  const finish = () => {
+    nameEl.removeEventListener('keydown', onKey);
+    const value = nameEl.textContent.trim().replace(/\s+/g, ' ').slice(0, 60);
+    renaming = null;
+    if (!cancelled && value && value !== agent.name) send({ type: 'rename-session', sessionId, name: value });
+    updateTabs();
+    document.querySelector(`.station[data-session-id="${CSS.escape(sessionId)}"]`)?.focus({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancelled = true; nameEl.blur(); }
+  };
+  nameEl.addEventListener('keydown', onKey);
+  nameEl.addEventListener('blur', finish, { once: true });
+}
+
+// Kept for the header's rename button: renames inline on the tab.
+export function promptRename(sessionId) { startRename(sessionId); }
+
+// Row-level wiring, once: the menu, long-press, keyboard, wheel and resize.
+export function setupTabRow() {
+  const row = document.getElementById('terminal-tabs');
+  const menu = menuEl();
+  if (!row || row._wired) return;
+  row._wired = true;
+  const agentTab = (el) => el?.closest?.('.station-agent[aria-haspopup="menu"]');
+
+  row.addEventListener('contextmenu', (e) => {
+    const tab = agentTab(e.target);
+    if (!tab || tab.classList.contains('renaming')) return;
+    e.preventDefault();
+    if (menuFor === tab.dataset.sessionId && !menu.hidden) return;
+    if (e.clientX || e.clientY) openTabMenu(tab.dataset.sessionId, e.clientX, e.clientY);
+    else { const r = tab.getBoundingClientRect(); openTabMenu(tab.dataset.sessionId, r.left + 8, r.bottom - 8); }
+  });
+
+  // Long-press on touch (iOS never fires contextmenu for it).
+  let press = null, swallowClick = false;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const tab = agentTab(e.target);
+    if (!tab) return;
+    const { clientX: x, clientY: y } = e;
+    clearTimeout(press?.timer);
+    press = { x, y, timer: setTimeout(() => { if (openTabMenu(tab.dataset.sessionId, x, y + 12)) swallowClick = true; press = null; }, 500) };
+  });
+  const cancelPress = (e) => {
+    if (!press) return;
+    if (e.type === 'pointermove' && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) return;
+    clearTimeout(press.timer);
+    press = null;
+  };
+  for (const t of ['pointermove', 'pointerup', 'pointercancel']) row.addEventListener(t, cancelPress, { passive: true });
+  row.addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // Double-click renames too, as the old tabs did.
+  row.addEventListener('dblclick', (e) => {
+    const tab = e.target.closest?.('.station-agent');
+    if (tab && !tab.classList.contains('renaming')) startRename(tab.dataset.sessionId);
+  });
+
+  row.addEventListener('keydown', (e) => {
+    if (e.target.isContentEditable) return;
+    const tab = e.target.closest?.('.station');
+    if (!tab) return;
+    if (e.key === 'F2' && tab.dataset.sessionId) { e.preventDefault(); startRename(tab.dataset.sessionId); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tab.click(); return; }
+    const all = [...row.querySelectorAll('.station')];
+    const i = all.indexOf(tab);
+    let n = -1;
+    if (e.key === 'ArrowRight') n = Math.min(i + 1, all.length - 1);
+    else if (e.key === 'ArrowLeft') n = Math.max(i - 1, 0);
+    else if (e.key === 'Home') n = 0;
+    else if (e.key === 'End') n = all.length - 1;
+    if (n < 0) return;
+    e.preventDefault();
+    all[n].click();
+    const id = all[n].dataset.sessionId;
+    const sel = id ? `.station[data-session-id="${CSS.escape(id)}"]` : `.station-${all[n].classList.contains('station-main') ? 'main' : 'jobs'}`;
+    row.querySelector(sel)?.focus({ preventScroll: false });
+  });
+
+  // A vertical wheel scrolls the row sideways.
+  row.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
+  row.addEventListener('scroll', () => { closeTabMenu({ refocus: false }); updateTabFade(); }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(() => fitTabRow()).observe(row);
+
+  if (!menu) return;
+  menu.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-act]');
+    if (!item) return;
+    const id = menuFor;
+    closeTabMenu({ refocus: item.dataset.act !== 'rename' });
+    if (item.dataset.act === 'rename') startRename(id);
+    else if (item.dataset.act === 'close') closeTab(id);
+  });
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('[role="menuitem"]')].filter(b => !b.hidden);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeTabMenu(); }
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target)) closeTabMenu({ refocus: false }); });
+  window.addEventListener('blur', () => closeTabMenu({ refocus: false }));
+}
+
+// The header names what the open tab shows: the agent, its project and its
+// branch (the project and branch whole in the tooltip).
 export function updateTopbarAgent() {
   const el = document.getElementById('topbar-agent-info');
   if (!el) return;
-  if (!activeSessionId) {
-    el.innerHTML = '';
-    return;
-  }
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   // Read-only visual treatment, recomputed here so it stays fresh even if identity
   // (welcome) or ownership arrives after the tab was switched.
   const panel = document.getElementById('terminal-panel');
   if (panel) panel.classList.toggle('readonly', !!agent && !canControlAgent(agent));
-  if (!agent) { el.innerHTML = ''; return; }
+  if (!agent || boardActive || waitingActive) {
+    el.innerHTML = boardActive ? '<strong class="topbar-name">Jobs</strong>'
+      : waitingActive ? '<strong class="topbar-name">Billion</strong>' : '';
+    return;
+  }
   const parts = [];
-  // Read-only badge when viewing an agent you don't own (phase 3).
+  if (canControlAgent(agent) && !agent.isBillion) {
+    parts.push('<button class="icon-btn topbar-rename" title="Rename (F2)" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg></button>');
+  }
+  parts.push(`<strong class="topbar-name">${escapeHtml(agent.isBillion ? `${agent.name} terminal` : agent.name)}</strong>`);
+  if (agent.repoSlug) parts.push(`<span class="topbar-sep" aria-hidden="true">/</span><span class="topbar-repo-name" title="Project">${escapeHtml(agent.repoSlug)}</span>`);
+  if (agent.branchName) {
+    parts.push(`<span class="topbar-branch" title="${escapeHtml(agent.branchName)}"><svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="topbar-branch-name">${escapeHtml(agent.branchName)}</span></span>`);
+  }
+  // Read-only badge when viewing an agent you don't own.
   if (!canControlAgent(agent)) {
     const c = safeColor(agent.ownerColor);
     const who = agent.ownerName ? ` · ${escapeHtml(agent.ownerName)}` : '';
-    parts.push(`<span class="topbar-readonly" style="color:${c};border-color:${c}">\u{1F441} view-only${who}</span>`);
+    parts.push(`<span class="topbar-readonly" style="color:${c};border-color:${c}">view only${who}</span>`);
   }
-  if (canControlAgent(agent)) {
-    parts.push(`<button class="icon-btn topbar-rename" title="Rename agent" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg></button>`);
-  }
-  if (agent.repoSlug) {
-    parts.push(`<span class="topbar-repo-label">Repo:</span> <span class="topbar-repo-name">${escapeHtml(agent.repoSlug)}</span>`);
-  }
-  if (agent.branchName) {
-    parts.push(`<svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="topbar-branch-name">${escapeHtml(agent.branchName)}</span>`);
-  }
-  el.innerHTML = parts.join(' ');
+  el.innerHTML = parts.join('');
   const rename = el.querySelector('.topbar-rename');
-  if (rename) rename.onclick = () => promptRename(activeSessionId);
+  if (rename) rename.onclick = () => startRename(activeSessionId);
 }
 
 export function updateStatusBar() {

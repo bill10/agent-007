@@ -188,14 +188,14 @@ describe('explorer repo section collapse/expand', () => {
   it('"No repo" section collapses and re-expands', () => {
     agents.set('s1', AGENT(null, { name: 'Loner' }));
     renderExplorer();
-    expect(section('No repo').querySelectorAll('.explorer-branch')).toHaveLength(1);
+    expect(section('No project').querySelectorAll('.explorer-branch')).toHaveLength(1);
 
-    headerOf('No repo').click();
-    expect(section('No repo').querySelectorAll('.explorer-branch')).toHaveLength(0);
-    expect(headerOf('No repo').textContent).toContain('▸');
+    headerOf('No project').click();
+    expect(section('No project').querySelectorAll('.explorer-branch')).toHaveLength(0);
+    expect(headerOf('No project').textContent).toContain('▸');
 
-    headerOf('No repo').click();
-    expect(section('No repo').querySelectorAll('.explorer-branch')).toHaveLength(1);
+    headerOf('No project').click();
+    expect(section('No project').querySelectorAll('.explorer-branch')).toHaveLength(1);
   });
 });
 
@@ -235,7 +235,7 @@ describe('remove-repo dialog', () => {
     const text = dialog().textContent;
     expect(text).toContain('Remove eta from Agent 007?');
     expect(text).toContain('closes its 2 agents (Cipher, Raven)');
-    expect(text).toContain('The repo folder itself is not touched.');
+    expect(text).toContain('The project folder itself is not touched.');
     expect(text).toContain('Raven has 3 unpushed commits; they will be lost.');
     expect(text).toContain('Ghost has uncommitted changes; they will be lost.');
     expect(text).not.toContain('Cipher has');
@@ -249,7 +249,7 @@ describe('remove-repo dialog', () => {
     expect(send).not.toHaveBeenCalled();
 
     handleRepoRemovalPreview(PREVIEW([]));
-    [...dialog().querySelectorAll('button')].find(b => b.textContent === 'Remove repo').click();
+    [...dialog().querySelectorAll('button')].find(b => b.textContent === 'Remove project').click();
     expect(send).toHaveBeenCalledWith({ type: 'remove-repo', path: '/repos/eta' });
   });
 

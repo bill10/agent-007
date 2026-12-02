@@ -51,7 +51,7 @@ Decided:
 6. **Fixed name "Billion"**, reserved. `send_message` addresses agents by name,
    so no other agent may take it. No cocktail codename.
 7. **Placement:** top of the left panel (above the repo groups, not under
-   "(no repo)"), top center of the office on its own desk, and its terminal
+   "(no repo)"), first in the tab row at its own desk, and its terminal
    running from the start, its tab in the right panel hidden until the owner
    clicks Billion (closing it hides it again).
 8. **One Billion per server.** Messages only flow between agents with the same
@@ -59,8 +59,7 @@ Decided:
 
 Existing code to lean on: repo-less agents already run (`server/pty.js`
 `createSessionFromConfig`, cwd falls back to home), are listed under "(no repo)"
-(`public/modules/explorer.js`, the "(no repo)" section), and sit in a final pod
-(`public/modules/office.js:156`). Billion is a repo-less agent whose cwd is its
+(`public/modules/explorer.js`, the "(no repo)" section). Billion is a repo-less agent whose cwd is its
 own folder.
 
 ## Step 2 — Billion approves workers' permission prompts
@@ -1020,7 +1019,7 @@ Claude Code board worker get it (`server/asks.js`):
   show: `auth_success`, `agent_completed` and the other desktop notices. An
   unknown type is logged once for the server's life and ignored.
 - **What shows.** While a worker waits, its tab reads `MESSAGE` whatever
-  the screen says (the orange dot, the office bubble, the card's "needs
+  the screen says (the orange dot, the tab's "…" bubble, the card's "needs
   you"), messages are held back, and its card shows Claude Code's message
   with "Answer it in its terminal". A `permission_prompt` while Billion
   holds the same worker's permission request (*Step 2*) shows once, as

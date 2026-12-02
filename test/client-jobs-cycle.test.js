@@ -29,7 +29,7 @@ describe('the Jobs tab attention badge', () => {
     jobs.set(job.id, job);
     if (agent) agents.set(job.agentSessionId, agent);
     updateTabs();
-    const badge = document.querySelector('.board-tab-badge');
+    const badge = document.querySelector('.station-jobs .station-badge');
     return badge ? badge.textContent : null;
   }
 

@@ -7,12 +7,9 @@ import {
   handleSpawnError, handleSessionEnded, handleSessionRemoved, switchToSession,
   removeSession, updateTabs, updateStatusBar, fitActiveTerminal,
   setOnSessionChanged, handleUploadComplete, setupUpload,
-  updateTerminalThemes, updateTopbarAgent,
+  updateTerminalThemes, updateTopbarAgent, setupTabRow, fitTabRow,
 } from './modules/terminal.js';
-import {
-  renderOffice, setupOfficeClick, startAnimationLoop,
-  noteAgentArrival, noteAgentDeparture, noteJobsUpdate,
-} from './modules/office.js';
+import { applySkyline } from './modules/skyline.js';
 import {
   setupExplorer, handleReposList, handleFileTree, handleFullTree,
   handleConflictsUpdate, handleFileDiff, handleOrphansList,
@@ -26,17 +23,17 @@ import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
 import { talkHeardAll, talkStatus } from './modules/talk.js';
-import { renderWaiting, handleWaitingError, handleChatSent, handleChatCancelled, handleChatMessage, settleFromThread, showWaiting, leaveWaiting, leftChat, setBillionNotice, setQuestionsOpen, setTelegramState } from './modules/waiting.js';
+import { renderWaiting, handleWaitingError, handleChatSent, handleChatCancelled, handleChatMessage, settleFromThread, showWaiting, leftChat, setBillionNotice, setTelegramState } from './modules/waiting.js';
 import { handleAccountState, handleAccountError, renderAccount } from './modules/account.js';
 import { captureTokenFromUrl, authHeaders, showLogin, renderPresence, escapeHtml } from './modules/auth.js';
 
-// Cross-module coordination: when sessions change, re-render office + explorer
+// Cross-module coordination: when sessions change, re-render the explorer
+// (the tab row re-renders itself). An open diff stays put: it covers the
+// viewport until closed or until a tab is picked (setupTabRow below).
 setOnSessionChanged(() => {
-  closeDiffViewer();
-  renderOffice();
   renderExplorer();
   // Agent state drives the board's "needs you" badges, so they refresh on the
-  // same signal as the office and explorer.
+  // same signal as the tabs and explorer.
   renderBoard();
 });
 
@@ -295,7 +292,10 @@ function renderDirList(data) {
 
     const icon = document.createElement('span');
     icon.className = 'dir-browser-entry-icon';
-    icon.textContent = entry.isGitRepo ? '\uD83D\uDCC2' : '\uD83D\uDCC1';
+    // A git repo's folder is drawn filled in the accent; a plain folder outlined.
+    icon.innerHTML = entry.isGitRepo
+      ? '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>'
+      : '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>';
     el.appendChild(icon);
 
     const name = document.createElement('span');
@@ -387,13 +387,12 @@ function updateRepoDropdown() {
 // --- Dividers (N-panel layout) ---
 function setupDividers() {
   restorePanelWidths();
-  setupDivider('divider-explorer', 'explorer-panel', 'office-panel', 180, 160);
-  setupDivider('divider', 'office-panel', 'terminal-panel', 160, 300);
+  setupDivider('divider-explorer', 'explorer-panel', 'terminal-panel', 180, 300);
 }
 
 function savePanelWidths() {
   const widths = {};
-  for (const id of ['explorer-panel', 'office-panel']) {
+  for (const id of ['explorer-panel']) {
     const el = document.getElementById(id);
     if (el && el.style.width) widths[id] = el.style.width;
   }
@@ -433,10 +432,7 @@ function setupDivider(dividerId, leftId, rightId, leftMin, rightMin) {
     let newWidth = startWidth + e.clientX - startX;
     newWidth = Math.max(leftMin, Math.min(totalAvail - rightMin, newWidth));
     left.style.width = `${newWidth}px`;
-    if (leftId === 'office-panel' || rightId === 'terminal-panel') {
-      renderOffice();
-      fitActiveTerminal();
-    }
+    if (rightId === 'terminal-panel') fitActiveTerminal();
   }
 
   function onDragEnd() {
@@ -450,10 +446,7 @@ function setupDivider(dividerId, leftId, rightId, leftMin, rightMin) {
 // --- Resize ---
 function setupResize() {
   document.addEventListener('visibilitychange', fitActiveTerminal);
-  window.addEventListener('resize', () => {
-    renderOffice();
-    fitActiveTerminal();
-  });
+  window.addEventListener('resize', fitActiveTerminal);
   // iOS never shrinks the layout viewport for the software keyboard (Android
   // does, via interactive-widget in the viewport meta), so no resize event
   // fires and the prompt line sits under the keyboard. Follow the visual
@@ -465,26 +458,21 @@ function setupResize() {
     const vv = window.visualViewport;
     const phone = window.matchMedia('(max-width: 700px)').matches && vv.scale === 1;
     document.body.style.height = phone ? `${vv.height}px` : '';
-    renderOffice();
     fitActiveTerminal();
   });
-  // Phone bottom nav. The shown panel changes size from 0, so refit after reflow.
+  // Phone bottom nav: Projects or Agents (the tab row and what it shows).
+  // The shown panel changes size from 0, so refit after reflow.
   document.getElementById('mobile-nav').onclick = (e) => {
     const view = e.target.closest('button')?.dataset.view;
     if (!view) return;
-    // The mic's only "recording" cue lives in the terminal panel.
-    if (view !== 'terminal') stopVoice({ only: 'terminal', notice: 'Voice input stopped — left the terminal' });
-    // The Billion tab's mic and reading: their buttons are in its view.
-    if (view !== 'waiting') leftChat();
-    // Waiting is the terminal panel showing the Waiting tab.
-    if (view === 'waiting') {
-      showWaiting();
-      if (e.target.closest('#mobile-nav-waiting-count')) setQuestionsOpen(true, { focus: false });
-      updateTabs();
+    // The mic's "recording" cue and the Billion tab's mic and reading live in
+    // the Agents panel.
+    if (view !== 'terminal') {
+      stopVoice({ only: 'terminal', notice: 'Voice input stopped — left the terminal' });
+      leftChat();
     }
-    else if (view === 'terminal' && waitingActive) { leaveWaiting(); updateTabs(); }
-    setView(view === 'waiting' ? 'terminal' : view);
-    requestAnimationFrame(() => { renderOffice(); fitActiveTerminal(); });
+    setView(view);
+    requestAnimationFrame(() => { fitTabRow(); fitActiveTerminal(); });
   };
 }
 
@@ -498,7 +486,7 @@ function onMessage(msg) {
         // its scrollback, which a new socket only gets once it says so.
         const live = new Set(msg.sessionIds || []);
         for (const id of [...agents.keys()]) {
-          if (!live.has(id)) { noteAgentDeparture(id); handleSessionRemoved({ sessionId: id }); }
+          if (!live.has(id)) handleSessionRemoved({ sessionId: id });
         }
         fitActiveTerminal();
       }
@@ -512,8 +500,6 @@ function onMessage(msg) {
       break;
     case 'presence': renderPresence(msg.users, selfUserId); break;
     case 'session-created':
-      // A genuinely new session walks in; re-emits and the connect replay don't
-      if (!agents.has(msg.sessionId)) noteAgentArrival(msg.sessionId);
       handleSessionCreated(msg);
       // Only this window's own spawn closes its form; someone else's must not
       // hide a half-filled form or re-arm a Start still waiting on its reply.
@@ -524,23 +510,9 @@ function onMessage(msg) {
     case 'pty-activity': handlePtyActivity(msg); break;
     case 'billion-notice': setBillionNotice(msg.sessionId, msg.notice); break;
     case 'pty-size': handlePtySize(msg); break;
-    case 'state-change':
-      // A process exit broadcasts DISCONNECTED here BEFORE session-ended, so
-      // this alive->dead transition is where the walk-out must be captured —
-      // by session-ended the DISCONNECTED guard would swallow it.
-      if (msg.state === 'DISCONNECTED') noteAgentDeparture(msg.sessionId);
-      handleStateChange(msg);
-      break;
-    case 'session-ended':
-      // Before the handler: the walk-out needs the desk position while the
-      // agent is still in the map.
-      noteAgentDeparture(msg.sessionId);
-      handleSessionEnded(msg);
-      break;
-    case 'session-removed':
-      noteAgentDeparture(msg.sessionId);
-      handleSessionRemoved(msg);
-      break;
+    case 'state-change': handleStateChange(msg); break;
+    case 'session-ended': handleSessionEnded(msg); break;
+    case 'session-removed': handleSessionRemoved(msg); break;
     case 'spawn-error':
       handleSpawnError(msg);
       if (window._onSpawnErrorInForm) window._onSpawnErrorInForm(msg.error);
@@ -564,7 +536,6 @@ function onMessage(msg) {
         updateTabs();
         updateTopbarAgent();
         renderExplorer();
-        renderOffice();
       }
       break;
     }
@@ -583,9 +554,8 @@ function onMessage(msg) {
     case 'telegram-state': handleTelegramState(msg); break;
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
-    // The office canvas pins one paper per job, so a jobs-list broadcast has
-    // to repaint it too — the animation loop skips frames with no live agent.
-    case 'jobs-list': handleJobsList(msg); noteJobsUpdate(); renderOffice(); break;
+    // The Jobs tab pins one post per job in progress.
+    case 'jobs-list': handleJobsList(msg); updateTabs(); break;
     case 'upload-complete': handleUploadComplete(msg); break;
     case 'notification': handleNotification(msg); break;
     case 'repo-error':
@@ -650,9 +620,6 @@ function applyTheme(theme) {
   document.getElementById('theme-icon-moon').style.display = theme === 'light' ? '' : 'none';
   localStorage.setItem('agent007-theme', theme);
   updateTerminalThemes();
-  // The animation loop skips frames with no living agents, so repaint the
-  // office once or it keeps the previous theme's colors until an agent moves.
-  renderOffice();
 }
 
 // --- Active Tab Restore ---
@@ -698,21 +665,22 @@ async function init() {
   setupDirBrowser();
   setupAddRepoButton();
   setupDividers();
-  setupOfficeClick();
+  applySkyline();
+  setupTabRow();
+  document.getElementById('terminal-tabs').addEventListener('click', () => closeDiffViewer({ back: false }), true);
   setupExplorer();
   setupShortcuts();
   setupResize();
   setupUpload();
   setupVoice();
   setupJobBoard();
-  startAnimationLoop();
   // The page opens on the chat with Billion, unless a remembered tab is
   // restored once the replay lands (scheduleTabRestore). A phone too: its
   // panel is the terminal one, lit as Billion.
   showWaiting();
   setView('terminal');
   connect(onMessage);
-  renderOffice();
+  updateTabs();
 }
 
 init();

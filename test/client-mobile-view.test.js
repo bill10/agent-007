@@ -12,15 +12,12 @@ import { switchToSession } from '../public/modules/terminal.js';
 // the state transitions behind it. The nav itself is plain markup + CSS.
 const NAV_HTML = `
   <nav class="mobile-nav" id="mobile-nav">
-    <button data-view="files">Files</button>
-    <button data-view="office" aria-current="true">Office</button>
-    <button data-view="terminal">Terminal</button>
+    <button data-view="files">Projects</button>
+    <button data-view="terminal" aria-current="true">Agents</button>
   </nav>`;
 const PANELS_HTML = `
   <div id="explorer-content"></div>
   <div class="spawn-form" id="spawn-form" style="display:none"></div>
-  <canvas id="office-canvas"></canvas>
-  <div id="office-empty"></div>
   <div id="diff-viewer" style="display:none">
     <span id="diff-viewer-path"></span><button id="diff-viewer-close"></button>
     <pre id="diff-viewer-content"></pre>
@@ -34,7 +31,7 @@ const current = () => [...document.querySelectorAll('.mobile-nav button')]
 
 beforeEach(() => {
   document.body.innerHTML = NAV_HTML + PANELS_HTML;
-  document.body.dataset.view = 'office';
+  document.body.dataset.view = 'terminal';
   agents.clear();
   repos.clear();
   orphans.clear();
@@ -67,22 +64,30 @@ describe('setView', () => {
 });
 
 describe('panel changes pick the phone view', () => {
-  it('opening a file diff lands on the office panel, closing it returns to files', () => {
+  it('opening a file diff lands on the Agents panel, closing it returns to Projects', () => {
     setView('files');
     handleFileDiff({ sessionId: 's1', filePath: 'src/a.js', diff: '@@ -1 +1 @@\n-a\n+b' });
-    expect(document.body.dataset.view).toBe('office');
-    expect(current()).toEqual(['office']);
+    expect(document.body.dataset.view).toBe('terminal');
+    expect(current()).toEqual(['terminal']);
     expect(document.getElementById('diff-viewer').style.display).toBe('flex');
     closeDiffViewer();
     expect(document.body.dataset.view).toBe('files');
-    closeDiffViewer(); // already closed: a state-change repaint must not move the view
-    setView('office');
+    closeDiffViewer(); // already closed: a later call must not move the view
+    setView('terminal');
     closeDiffViewer();
-    expect(document.body.dataset.view).toBe('office');
+    expect(document.body.dataset.view).toBe('terminal');
+  });
+
+  it('picking a tab closes an open diff and stays on Agents', () => {
+    setView('files');
+    handleFileDiff({ sessionId: 's1', filePath: 'src/a.js', diff: '+b' });
+    closeDiffViewer({ back: false });
+    expect(document.getElementById('diff-viewer').style.display).toBe('none');
+    expect(document.body.dataset.view).toBe('terminal');
   });
 
   // Spawns, exits and the reconnect replay all switch sessions or open the
-  // board; only a tap on the office canvas moves a phone to the terminal.
+  // board; none of them should move a phone off the panel it is on.
   it('switching sessions or opening the board in the background leaves the view alone', () => {
     const termEl = document.createElement('div');
     document.body.appendChild(termEl);

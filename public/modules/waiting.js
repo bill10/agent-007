@@ -102,20 +102,6 @@ export function showWaiting() {
   if (window._onBoardVisibilityChanged) window._onBoardVisibilityChanged();
 }
 
-// The phone's Terminal button, pressed while this tab is showing: back to
-// the terminal that was open, else the first agent in the strip (never
-// Billion's hidden tab), or the empty state when there is none.
-export function leaveWaiting() {
-  hideWaiting();
-  if (activeSessionId && agents.has(activeSessionId)) {
-    agents.get(activeSessionId).termEl.style.display = 'block';
-    return;
-  }
-  const first = [...agents].find(([, a]) => !a.isBillion);
-  if (first) switchToSession(first[0]);
-  else document.getElementById('terminal-empty').style.display = 'flex';
-}
-
 export function hideWaiting() {
   leftChat();
   const board = document.getElementById('waiting-board');

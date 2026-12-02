@@ -1,0 +1,267 @@
+// @vitest-environment happy-dom
+// The tab row as stations (public/modules/stations.js + terminal.js
+// updateTabs): each agent at its desk in the office's own art, Billion first,
+// Jobs second, then the agents; close and rename in a right-click menu.
+import { existsSync } from 'node:fs';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
+
+const { send } = await import('../public/modules/ws.js');
+const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, drawJobsStation, boardPostPlan, BOARD_TITLE, ART_W, ART_H, SPRITE_PATHS } =
+  await import('../public/modules/stations.js');
+const { agents, jobs, stationOrder, setActiveSession, setBoardActive, setWaitingActive, setBillionTabOpen, setWaitingItems, setSelf } = await import('../public/modules/state.js');
+const { updateTabs, setupTabRow, mainStationState, stateLabel } = await import('../public/modules/terminal.js');
+const { COLUMNS } = await import('../public/modules/jobs.js');
+
+// A 2D context that records what was drawn, enough for drawStation.
+function recorder() {
+  const calls = [];
+  const ctx = new Proxy({ calls }, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === 'measureText') return () => ({ width: 30 });
+      return (...args) => calls.push([k, ...args]);
+    },
+    set(t, k, v) { calls.push(['set', k, v]); return true; },
+  });
+  return ctx;
+}
+describe('character and desk per agent', () => {
+  it('is deterministic and stays within the six sheets and two desks', () => {
+    for (const id of ['sess-a', 'sess-b', '', 'a-very-long-session-id-0123456789', '日本語']) {
+      const v = charVariant(id);
+      expect(v).toBe(charVariant(id));
+      expect(Number.isInteger(v) && v >= 0 && v < CHAR_VARIANTS).toBe(true);
+      expect([0, 1]).toContain(deskVariant(id));
+    }
+  });
+
+  it('has every sprite it draws on disk', () => {
+    for (const path of Object.values(SPRITE_PATHS)) expect(existsSync(`public/${path}`), path).toBe(true);
+    expect(CHAR_VARIANTS).toBe(6);
+  });
+
+  it('spreads different ids across sheets', () => {
+    const seen = new Set();
+    for (let i = 0; i < 50; i++) seen.add(charVariant(`session-${i}`));
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('never shrinks the art: the desk at 3x, 96px wide', () => {
+    expect([ART_W, ART_H]).toEqual([96, 98]);
+  });
+});
+
+describe('status to pose', () => {
+  it('maps each state as the office drew it', () => {
+    expect(stationPose('WORKING')).toMatchObject({ row: 1, col: CHAR_COL_SIT, typing: true, bubble: false, ended: false });
+    expect(stationPose('MESSAGE')).toMatchObject({ row: 0, col: CHAR_COL_SIT, typing: false, bubble: true });
+    expect(stationPose('WAITING')).toMatchObject({ row: 0, col: CHAR_COL_SIT, typing: false, bubble: false });
+    expect(stationPose('IDLE')).toMatchObject({ row: 0, col: CHAR_COL_STAND, typing: false, bubble: false });
+    expect(stationPose('DISCONNECTED')).toMatchObject({ ended: true, bubble: false });
+    expect(stationPose('SOMETHING-NEW')).toEqual(stationPose('IDLE'));
+  });
+
+  it('draws the frames the pose names, typing on a 300ms beat', () => {
+    expect(stationFrame('WORKING', 0, false)).toEqual({ col: 3, row: 1 });
+    expect(stationFrame('WORKING', 300, false)).toEqual({ col: 4, row: 1 });
+    expect(stationFrame('WORKING', 600, false)).toEqual({ col: 3, row: 1 });
+    // Reduced motion: seated at the keys, holding still.
+    expect(stationFrame('WORKING', 300, true)).toEqual({ col: 3, row: 1 });
+    expect(stationFrame('MESSAGE', 300, false)).toEqual({ col: 3, row: 0 });
+    expect(stationFrame('WAITING', 300, false)).toEqual({ col: 3, row: 0 });
+    expect(stationFrame('IDLE', 300, false)).toEqual({ col: 1, row: 0 });
+    expect(stationFrame('DISCONNECTED', 300, false)).toBeNull();
+  });
+
+  it('puts the red X and the dark overlay on an ended desk, and the bubble on one that needs you', () => {
+    const ended = recorder();
+    drawStation(ended, { id: 'a1', state: 'DISCONNECTED' });
+    expect(ended.calls.some(([k, p, v]) => k === 'set' && p === 'fillStyle' && v === '#ff4444')).toBe(true);
+    const asks = recorder();
+    drawStation(asks, { id: 'a1', state: 'MESSAGE' });
+    expect(asks.calls.some(([k, p, v]) => k === 'set' && p === 'fillStyle' && v === 'rgba(255, 255, 255, 0.85)')).toBe(true);
+    const idle = recorder();
+    drawStation(idle, { id: 'a1', state: 'IDLE' });
+    expect(idle.calls.some(([k, p, v]) => k === 'set' && v === '#ff4444')).toBe(false);
+    expect(idle.calls.some(([k, p, v]) => k === 'set' && v === 'rgba(255, 255, 255, 0.85)')).toBe(false);
+  });
+
+  it('shows line counts on a ready screen, and the prompt when there are none', () => {
+    const counted = recorder();
+    drawStation(counted, { id: 'a1', state: 'WAITING', additions: 42, removals: 7 });
+    const texts = counted.calls.filter(([k]) => k === 'fillText').map(([, t]) => t);
+    expect(texts).toEqual(['+42', '-7']);
+    const plain = recorder();
+    drawStation(plain, { id: 'a1', state: 'WAITING' });
+    expect(plain.calls.filter(([k]) => k === 'fillText')).toEqual([]);
+  });
+
+  it('labels each state in words for the tooltip and screen readers', () => {
+    expect(['WORKING', 'MESSAGE', 'WAITING', 'IDLE', 'DISCONNECTED'].map(stateLabel))
+      .toEqual(['Working', 'Needs you', 'Ready for you', 'Idle', 'Ended']);
+  });
+
+  it("draws Billion asking while it has open questions, else its session's state", () => {
+    expect(mainStationState({ state: 'WORKING' }, 2)).toBe('MESSAGE');
+    expect(mainStationState({ state: 'WORKING' }, 0)).toBe('WORKING');
+    expect(mainStationState(undefined, 0)).toBe('DISCONNECTED');
+  });
+});
+
+describe('the Jobs station', () => {
+  it("is the board's In progress column", () => {
+    expect(BOARD_TITLE).toBe(COLUMNS.find(c => c.state === 'in-progress').label.toUpperCase());
+  });
+
+  it('pins one post per job, capped, with the rest as a +N note', () => {
+    const cap = boardPostPlan(100).shown;
+    expect(cap).toBeGreaterThan(0);
+    expect(boardPostPlan(0)).toEqual({ shown: 0, overflow: 0 });
+    expect(boardPostPlan(3)).toEqual({ shown: 3, overflow: 0 });
+    expect(boardPostPlan(cap + 2)).toEqual({ shown: cap, overflow: 2 });
+    const ctx = recorder();
+    drawJobsStation(ctx, cap + 2);
+    expect(ctx.calls.filter(([k]) => k === 'fillText').map(([, t]) => t)).toEqual([BOARD_TITLE, '+2']);
+  });
+});
+
+describe('tab order', () => {
+  const entries = (...list) => list.map(([id, extra]) => [id, { name: id, ...extra }]);
+
+  it('puts the main agent first, Jobs second, then the agents in their own order', () => {
+    expect(stationOrder(entries(['w1'], ['w2']))).toEqual([{ kind: 'main' }, { kind: 'jobs' }, { kind: 'agent', id: 'w1' }, { kind: 'agent', id: 'w2' }]);
+  });
+
+  it("leaves Billion's own terminal out until it is opened, then puts it first among the agents", () => {
+    const list = entries(['w1'], ['b1', { isBillion: true }]);
+    expect(stationOrder(list).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1']);
+    expect(stationOrder(list, { billionTabOpen: true }).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'b1', 'w1']);
+  });
+
+  it('starts with Jobs when Billion is off', () => {
+    expect(stationOrder(entries(['w1']), { billionOff: true }).map(e => e.id || e.kind)).toEqual(['jobs', 'w1']);
+  });
+});
+
+describe('the station row', () => {
+  const MENU = '<div id="tab-menu" hidden><div class="tab-menu-title"></div>'
+    + '<button role="menuitem" data-act="rename"><span>Rename</span></button>'
+    + '<button role="menuitem" data-act="close"><span>Close agent</span></button></div>';
+  const fakeAgent = (name, extra = {}) => {
+    const termEl = document.createElement('div');
+    return { name, state: 'IDLE', termEl, term: { dispose: vi.fn(), focus() {}, scrollToBottom() {} }, ...extra };
+  };
+  const names = () => [...document.querySelectorAll('.station .station-name')].map(n => n.textContent);
+  const tab = (id) => document.querySelector(`.station[data-session-id="${id}"]`);
+  const rightClick = (el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 40 }));
+  const menu = () => document.getElementById('tab-menu');
+
+  beforeEach(() => {
+    document.body.innerHTML = '<div><div id="terminal-tabs"></div></div><div id="terminal-empty"></div><div id="job-board"></div>'
+      + '<div id="waiting-board"></div><div id="status-bar"></div>' + MENU;
+    agents.clear();
+    jobs.clear();
+    setActiveSession(null);
+    setBoardActive(false);
+    setWaitingActive(false);
+    setBillionTabOpen(false);
+    setWaitingItems([]);
+    setSelf(null, false);
+    vi.clearAllMocks();
+    agents.set('w1', fakeAgent('Viper', { state: 'WORKING', repoSlug: 'shop', branchName: 'agent/cart' }));
+    agents.set('w2', fakeAgent('Raven', { state: 'MESSAGE', repoPath: '/x' }));
+    updateTabs();
+    setupTabRow();
+  });
+
+  it('draws every tab as a station with its name under the art', () => {
+    expect(names()).toEqual(['Billion', 'Jobs', 'Viper', 'Raven']);
+    for (const s of document.querySelectorAll('.station')) {
+      expect(s.querySelector('.station-art canvas')).not.toBeNull();
+      expect(s.getAttribute('role')).toBe('tab');
+    }
+    expect(tab('w1').title).toBe('Viper · Working\nshop · agent/cart');
+    expect(tab('w1').getAttribute('aria-label')).toBe('Viper, Working');
+    expect(tab('w2').getAttribute('aria-label')).toBe('Raven, Needs you');
+  });
+
+  it("badges Jobs with the jobs that need the owner and pins a post per job in progress", () => {
+    jobs.set('j1', { id: 'j1', state: 'in-progress', agentSessionId: 'w2' });
+    jobs.set('j2', { id: 'j2', state: 'in-progress', agentSessionId: 'w1' });
+    jobs.set('j3', { id: 'j3', state: 'todo' });
+    updateTabs();
+    const jobsTab = document.querySelector('.station-jobs');
+    expect(jobsTab.querySelector('.station-badge').textContent).toBe('1');
+    expect(jobsTab.title).toBe('Jobs · 1 needs you');
+    jobs.delete('j1');
+    updateTabs();
+    expect(document.querySelector('.station-jobs .station-badge')).toBeNull();
+    expect(document.querySelector('.station-jobs').title).toBe('Jobs · 1 in progress');
+  });
+
+  it('opens a menu with Rename and Close on an agent tab, and none on Billion or Jobs', () => {
+    rightClick(document.querySelector('.station-main'));
+    rightClick(document.querySelector('.station-jobs'));
+    expect(menu().hidden).toBe(true);
+    rightClick(tab('w1'));
+    expect(menu().hidden).toBe(false);
+    expect(menu().querySelector('.tab-menu-title').textContent).toBe('Viper');
+    expect([...menu().querySelectorAll('[role="menuitem"]')].filter(b => !b.hidden).map(b => b.textContent)).toEqual(['Rename', 'Close agent']);
+    expect(tab('w1').classList.contains('menu-open')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu().hidden).toBe(true);
+  });
+
+  it('opens the menu from the keyboard (Shift+F10 or the menu key) at the tab', () => {
+    tab('w1').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(menu().hidden).toBe(false);
+  });
+
+  it('closes the agent from the menu', () => {
+    rightClick(tab('w1'));
+    menu().querySelector('[data-act="close"]').click();
+    expect(send).toHaveBeenCalledWith({ type: 'kill', sessionId: 'w1' });
+    expect(names()).toEqual(['Billion', 'Jobs', 'Raven']);
+  });
+
+  it('opens the menu on a long press with a finger', () => {
+    vi.useFakeTimers();
+    try {
+      const t = tab('w2');
+      t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 50, clientY: 50 }));
+      vi.advanceTimersByTime(300);
+      expect(menu().hidden).toBe(true);
+      vi.advanceTimersByTime(300);
+      expect(menu().hidden).toBe(false);
+      expect(menu().querySelector('.tab-menu-title').textContent).toBe('Raven');
+      // A finger that moves is a scroll, not a press.
+      menu().hidden = true;
+      t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 50, clientY: 50 }));
+      t.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', clientX: 90, clientY: 50 }));
+      vi.advanceTimersByTime(800);
+      expect(menu().hidden).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('gives only the open agent tab its small x', () => {
+    expect(document.querySelectorAll('.station .close-btn').length).toBe(0);
+    setActiveSession('w1');
+    updateTabs();
+    expect([...document.querySelectorAll('.station .close-btn')].map(b => b.closest('.station').dataset.sessionId)).toEqual(['w1']);
+    // Billion and Jobs never close.
+    setBoardActive(true);
+    updateTabs();
+    expect(document.querySelectorAll('.station .close-btn').length).toBe(0);
+  });
+
+  it('keeps the active tab focusable and moves with the arrow keys', () => {
+    setActiveSession('w1');
+    updateTabs();
+    expect([...document.querySelectorAll('.station')].filter(s => s.tabIndex === 0).map(s => s.dataset.sessionId)).toEqual(['w1']);
+    tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(document.querySelector('.station.active').dataset.sessionId).toBe('w2');
+  });
+});

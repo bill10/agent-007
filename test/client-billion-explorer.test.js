@@ -70,10 +70,10 @@ describe('Billion in the explorer', () => {
     expect(row().querySelector('.explorer-billion-start')).not.toBeNull();
   });
 
-  it('still says "No repos yet" when Billion is the only agent', () => {
+  it('still says "No projects yet" when Billion is the only agent', () => {
     agents.set('b', { name: 'Billion', isBillion: true, state: 'WAITING' });
     renderExplorer();
-    expect(document.querySelector('.explorer-empty').textContent).toBe('No repos yet. Add one with + above.');
+    expect(document.querySelector('.explorer-empty').textContent).toBe('No projects yet. Add one with + above.');
   });
 
   it('has no row on a server without Billion', () => {
