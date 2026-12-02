@@ -23,6 +23,7 @@ import {
   autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange, readAloudProblem,
 } from './readaloud.js';
 import { talkBar, talkButton, talkHeard, talkOn, endTalk, voiceNote } from './talk.js';
+import { renderMarkdown } from './markdown.js';
 
 const errors = new Map();   // question id -> { error, status }: why the last tap did not go through
 const pending = new Map();  // question id -> its status when tapped, waiting for the server to move it on
@@ -781,27 +782,46 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
   if (m.re) box.appendChild(el('span', 'chat-re', `re Q${m.re}`));
   const re = reLine(reWords);
   if (re) box.appendChild(re);
-  if (m.text || !m.files?.length) box.appendChild(el('p', 'chat-text', m.text));
+  if (m.text || !m.files?.length) box.appendChild(chatText(m));
   if (m.files?.length) box.appendChild(sentFiles(m));
   const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Billion\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Billion never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
   const metaLine = el('span', 'chat-meta', meta.join(' · '));
-  if (!mine && !m.screen && readAloudSupported()) {
-    const foot = el('div', 'chat-meta-row');
-    foot.append(speakButton(m), metaLine);
-    box.appendChild(foot);
-  } else box.appendChild(metaLine);
-  if (m.q) box.appendChild(questionFoot(m.q));
-  if (queued) {
-    const foot = el('div', 'chat-q-foot chat-cancel-foot');
-    foot.appendChild(cancelButton(m));
-    box.appendChild(foot);
-  }
-  if (!mine && m.replyTo) {
-    const details = workDetails(m.workDetails);
-    if (details) { details.open = detailsOpen; box.append(details); }
+  if (mine) {
+    box.appendChild(metaLine);
+    if (queued) {
+      const foot = el('div', 'chat-q-foot chat-cancel-foot');
+      foot.appendChild(cancelButton(m));
+      box.appendChild(foot);
+    }
+  } else {
+    if (m.q) box.appendChild(questionFoot(m.q));
+    box.appendChild(replyFoot(m, metaLine, detailsOpen));
   }
   row.appendChild(box);
   return row;
+}
+
+// The words of a message: Billion's as markdown (markdown.js escapes every
+// character first, so no HTML in them ever runs), the owner's and a copy of
+// Billion's terminal as typed.
+function chatText(m) {
+  if (m.from === 'owner' || m.screen) return el('p', 'chat-text', m.text);
+  const box = el('div', 'chat-text md');
+  box.innerHTML = renderMarkdown(m.text);
+  return box;
+}
+
+// Under Billion's message, one row: Work details on the left; the time and
+// the Read aloud speaker on the right. Opened, the steps drop below the row.
+function replyFoot(m, metaLine, detailsOpen) {
+  const foot = el('div', 'chat-foot');
+  const details = m.replyTo ? workDetails(m.workDetails) : null;
+  if (details) { details.open = detailsOpen; foot.append(details); }
+  const end = el('div', 'chat-foot-end');
+  end.append(metaLine);
+  if (!m.screen && readAloudSupported()) end.append(speakButton(m));
+  foot.append(end);
+  return foot;
 }
 
 const SPEAKER_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/><path d="M12.8 3.5a6 6 0 0 1 0 9"/></svg>';

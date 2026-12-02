@@ -193,6 +193,85 @@ describe("the chat tab and Billion's terminal tab", () => {
   });
 });
 
+describe('closing an agent keeps the tab in view', () => {
+  const fakeAgent = (name, extra = {}) => {
+    const termEl = document.createElement('div');
+    termEl.style.display = 'none';
+    return { name, state: 'DISCONNECTED', termEl, term: { dispose: vi.fn(), focus() {}, scrollToBottom() {} }, ...extra };
+  };
+  const close = (id) => document.querySelector(`.terminal-tab[data-session-id="${id}"] .close-btn`).click();
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="status-bar"></div><div id="office-empty"></div>');
+    for (const [id, name] of [['w1', 'viper'], ['w2', 'cobra'], ['w3', 'mamba']]) agents.set(id, fakeAgent(name));
+  });
+
+  it('closing the terminal last viewed, from the chat, leaves the chat up', () => {
+    switchToSession('w2');
+    showWaiting();
+    updateTabs();
+    close('w2');
+    expect([activeSessionId, waitingActive]).toEqual([null, true]);
+    expect(agents.get('w1').termEl.style.display).toBe('none');
+    expect(agents.get('w3').termEl.style.display).toBe('none');
+    expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
+  });
+
+  it('closing another terminal, from the chat, leaves the chat up', () => {
+    switchToSession('w1');
+    showWaiting();
+    updateTabs();
+    close('w3');
+    expect([activeSessionId, waitingActive]).toEqual(['w1', true]);
+    expect(agents.get('w1').termEl.style.display).toBe('none');
+  });
+
+  it('closing a terminal not in view leaves the one in view', () => {
+    switchToSession('w1');
+    close('w3');
+    expect([activeSessionId, waitingActive]).toEqual(['w1', false]);
+  });
+
+  it('closing the one in view moves to its right-hand neighbour, else its left, else the chat', () => {
+    switchToSession('w2');
+    close('w2');
+    expect([activeSessionId, waitingActive]).toEqual(['w3', false]);
+    close('w3');
+    expect([activeSessionId, waitingActive]).toEqual(['w1', false]);
+    close('w1');
+    expect([activeSessionId, waitingActive]).toEqual([null, true]);
+  });
+
+  it('closing the terminal behind the job board leaves the board up', () => {
+    switchToSession('w2');
+    setBoardActive(true);
+    updateTabs();
+    close('w2');
+    expect([activeSessionId, waitingActive]).toEqual([null, false]);
+    expect(agents.get('w3').termEl.style.display).toBe('none');
+  });
+
+  it('a session the server closes behind the chat does not take it over', async () => {
+    const { handleSessionRemoved } = await import('../public/modules/terminal.js');
+    switchToSession('w2');
+    showWaiting();
+    handleSessionRemoved({ type: 'session-removed', sessionId: 'w2' });
+    expect([activeSessionId, waitingActive]).toEqual([null, true]);
+  });
+});
+
+describe('closeLanding', () => {
+  it('stays unless the closing tab is in view; then right, left, or the chat', async () => {
+    const { closeLanding } = await import('../public/modules/state.js');
+    const tabs = ['a', 'b', 'c'];
+    expect(closeLanding({ tabs, closing: 'b', active: 'b', chatActive: true })).toEqual({ to: 'stay' });
+    expect(closeLanding({ tabs, closing: 'b', active: 'b', boardActive: true })).toEqual({ to: 'stay' });
+    expect(closeLanding({ tabs, closing: 'c', active: 'a' })).toEqual({ to: 'stay' });
+    expect(closeLanding({ tabs, closing: 'b', active: 'b' })).toEqual({ to: 'tab', id: 'c' });
+    expect(closeLanding({ tabs, closing: 'c', active: 'c' })).toEqual({ to: 'tab', id: 'b' });
+    expect(closeLanding({ tabs: ['a'], closing: 'a', active: 'a' })).toEqual({ to: 'chat' });
+  });
+});
+
 describe('the thread', () => {
   beforeEach(() => showWaiting());
 
@@ -509,6 +588,39 @@ describe('read aloud and dictation in the tab', () => {
   }
 
   const billion = (id, text) => ({ id, at: new Date().toISOString(), from: 'billion', text });
+
+  it('lays a reply\'s footer out in one row: Work details left, then the time and the speaker', () => {
+    setChatMessages([
+      { id: 'o1', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'go' },
+      { id: 'r1', at: new Date().toISOString(), from: 'billion', replyTo: 'o1', text: 'Done.', workDetails: [{ text: 'Reading', at: new Date().toISOString(), kind: 'status' }] },
+      billion('r2', 'No details here.'),
+    ]);
+    renderWaiting();
+    const foot = document.querySelector('.chat-msg[data-id="r1"] .chat-foot');
+    expect(foot.parentElement.lastElementChild).toBe(foot);
+    expect([...foot.children].map(c => c.className)).toEqual(['chat-work-details', 'chat-foot-end']);
+    expect([...foot.querySelector('.chat-foot-end').children].map(c => c.className)).toEqual(['chat-meta', 'chat-speak']);
+    expect(foot.querySelector('summary').textContent).toBe('Work details (1 step)');
+    // Without steps, only the time and the speaker, still on the right.
+    const bare = document.querySelector('.chat-msg[data-id="r2"] .chat-foot');
+    expect([...bare.children].map(c => c.className)).toEqual(['chat-foot-end']);
+    // The owner's bubble keeps its plain time line.
+    expect(document.querySelector('.chat-msg[data-id="o1"] .chat-foot')).toBeNull();
+  });
+
+  it('renders Billion\'s words as markdown, safely, and the owner\'s as typed', () => {
+    setChatMessages([
+      { id: 'o1', at: new Date().toISOString(), from: 'owner', via: 'app', text: '**mine** <i>x</i>' },
+      billion('b1', '**Merged** [PR](https://e.com/3) <img src=x onerror=alert(1)>'),
+    ]);
+    renderWaiting();
+    const theirs = document.querySelector('.chat-msg[data-id="b1"] .chat-text');
+    expect(theirs.querySelector('strong').textContent).toBe('Merged');
+    expect([theirs.querySelector('a').target, theirs.querySelector('a').rel]).toEqual(['_blank', 'noopener noreferrer']);
+    expect(theirs.querySelector('img')).toBeNull();
+    const mine = document.querySelector('.chat-msg[data-id="o1"] .chat-text');
+    expect([mine.textContent, mine.querySelector('strong, i')]).toEqual(['**mine** <i>x</i>', null]);
+  });
 
   it('puts a speaker on Billion\'s messages only, which reads it (Kokoro, on the server) and turns into Stop', async () => {
     setChatMessages([billion('m1', 'Merged **PR 3**: https://x.y/3'), { id: 'm2', at: new Date().toISOString(), from: 'owner', via: 'app', text: 'ok' }]);

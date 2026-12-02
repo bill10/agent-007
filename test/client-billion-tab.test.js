@@ -59,6 +59,16 @@ describe('Billion\'s tab', () => {
     setWaitingActive(false);
   });
 
+  it('a restart does not take over the chat, even with Billion\'s terminal behind it', async () => {
+    await created('b1', { isBillion: true });
+    expect(activeSessionId).toBe('b1');
+    setWaitingActive(true);   // the chat is up, Billion's terminal remembered behind it
+    await created('b2', { isBillion: true });
+    expect(activeSessionId).toBe(null);
+    expect(agents.get('b2').termEl.style.display).not.toBe('block');
+    setWaitingActive(false);
+  });
+
   it('a restart does not steal focus from another tab', async () => {
     await created('b1', { isBillion: true });
     await created('w1', { focus: true });

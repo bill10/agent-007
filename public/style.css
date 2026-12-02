@@ -1687,6 +1687,30 @@ body {
 @media (prefers-reduced-motion: reduce) { .chat-msg.flash .chat-bubble { animation: none; outline: 2px solid var(--accent); } }
 .chat-text { margin: 0; color: var(--text); font-size: 12px; line-height: 1.5; white-space: pre-wrap; max-height: 60vh; overflow-y: auto; }
 .chat-meta { color: var(--text-dim); font-size: 10px; align-self: flex-end; }
+/* Billion's words as markdown (public/modules/markdown.js), sized for a
+   bubble: headings a bold line, code on a quiet panel, tables scrolling
+   sideways in place rather than widening the thread. */
+.chat-text.md { white-space: normal; }
+.chat-text.md > :first-child { margin-top: 0; }
+.chat-text.md > :last-child { margin-bottom: 0; }
+.chat-text.md p { margin: 0 0 6px; }
+.chat-text.md .md-h { margin: 10px 0 4px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.chat-text.md h3.md-h { font-size: 13px; }
+.chat-text.md ul, .chat-text.md ol { margin: 0 0 6px; padding-left: 18px; }
+.chat-text.md li > ul, .chat-text.md li > ol { margin: 2px 0 0; }
+.chat-text.md li + li { margin-top: 2px; }
+.chat-text.md li::marker { color: var(--text-dim); }
+.chat-text.md a { color: var(--accent); text-underline-offset: 2px; }
+.chat-text.md a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.chat-text.md code { padding: 0 3px; border-radius: 3px; background: var(--hover); font-size: 11px; }
+.chat-text.md .md-pre { margin: 0 0 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-terminal); overflow-x: auto; white-space: pre; font-size: 11px; line-height: 1.45; overflow-wrap: normal; }
+.chat-text.md .md-pre code { padding: 0; background: none; }
+.chat-text.md blockquote { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--text-muted); }
+.chat-text.md hr { margin: 8px 0; border: none; border-top: 1px solid var(--border); }
+.chat-text.md .md-table { margin: 0 0 6px; overflow-x: auto; }
+.chat-text.md table { border-collapse: collapse; font-size: 11px; overflow-wrap: normal; }
+.chat-text.md th, .chat-text.md td { padding: 3px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.chat-text.md th { color: var(--text-muted); font-weight: 600; background: var(--hover); }
 .chat-slash-hint { margin: 0; color: var(--text-dim); font-size: 10px; }
 .chat-slash-hint[hidden] { display: none; }
 .chat-re { color: var(--text-dim); font-size: 10px; }
@@ -2172,14 +2196,56 @@ a.chat-file-chip:hover { border-color: var(--accent); }
 .chat-toast[hidden] { display: none; }
 @keyframes chat-toast-in { from { opacity: 0; transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .chat-toast { animation: none; } }
-.chat-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Under Billion's message, one row: Work details left, time and speaker
+   right. Opened, the steps take the full width below the row (:has), the
+   time and speaker staying on the summary's line. */
+.chat-foot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  column-gap: 12px;
+  margin-top: 2px;
+  --foot-h: 24px;
+}
+.chat-foot > .chat-work-details { grid-column: 1; grid-row: 1; min-width: 0; margin: 0; }
+.chat-foot:has(> .chat-work-details[open]) > .chat-work-details { grid-column: 1 / -1; }
+.chat-foot-end { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 2px; min-height: var(--foot-h); }
+.chat-foot-end .chat-meta { align-self: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chat-foot .chat-work-details summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--foot-h);
+  padding: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  list-style: none;
+}
+.chat-foot .chat-work-details summary::-webkit-details-marker { display: none; }
+.chat-foot .chat-work-details summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 0.12s ease-out;
+}
+.chat-foot .chat-work-details[open] summary::before { transform: rotate(90deg); }
+.chat-foot .chat-work-details summary:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .chat-foot .chat-work-details summary::before { transition: none; } }
+/* On a phone the row is 44px to tap, its summary and speaker filling it. */
+@media (max-width: 700px) {
+  .chat-foot { --foot-h: 44px; margin-bottom: -8px; }
+  .chat-foot .chat-speak { width: 44px; height: 44px; margin: 0 -10px 0 0; }
+}
 .chat-speak {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
-  margin: -10px 0 -10px -10px;
+  margin: -8px -12px -8px 0;
   padding: 0;
   color: var(--text-dim);
   background: none;

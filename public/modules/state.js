@@ -78,6 +78,20 @@ export function billionFirst(entries) {
   return [...entries].sort(([, a], [, b]) => Number(!!b.isBillion) - Number(!!a.isBillion));
 }
 
+// Where closing a terminal tab leaves the owner. `tabs` are the shown tabs in
+// strip order before the close; the closing one is in view only when it is
+// the active session and neither the board nor the chat covers it. Closing
+// one out of view changes nothing on screen ('stay'). Closing the one in view
+// moves to its right-hand neighbour, else its left, else the chat ('chat').
+export function closeLanding({ tabs, closing, active, boardActive: board = false, chatActive = false }) {
+  if (closing !== active || board || chatActive) return { to: 'stay' };
+  const at = tabs.indexOf(closing);
+  const rest = tabs.filter(id => id !== closing);
+  if (!rest.length) return { to: 'chat' };
+  const next = at === -1 ? rest[rest.length - 1] : rest[Math.min(at, rest.length - 1)];
+  return { to: 'tab', id: next };
+}
+
 export function setSelf(userId, enabled, platform) {
   selfUserId = userId;
   authEnabled = !!enabled;
