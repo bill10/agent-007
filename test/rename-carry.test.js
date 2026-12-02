@@ -21,7 +21,12 @@ const mangle = (p) => p.replace(/[^A-Za-z0-9]/g, '-');
 
 let home;
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'a007-carry-home-')));
+  // The native realpath, as the code and Claude Code itself resolve a folder:
+  // on Windows the temp dir is an 8.3 short name (C:\Users\RUNNER~1\...),
+  // which only the native call expands to the long name (runneradmin) that
+  // Claude Code files the project under. The JS realpathSync keeps RUNNER~1,
+  // so the test looked for the copy in a project dir nothing writes.
+  home = realpathSync.native(mkdtempSync(join(tmpdir(), 'a007-carry-home-')));
   vi.stubEnv('HOME', home);
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude'));
   vi.stubEnv('CODEX_HOME', join(home, '.codex'));

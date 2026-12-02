@@ -201,6 +201,10 @@ const codexHome = () => process.env.CODEX_HOME || join(homedir(), '.codex');
 // A folder as the CLIs record it (getcwd, symlinks resolved: /tmp is
 // /private/tmp on macOS), from its parent, so it works for a folder that has
 // moved away or not arrived yet. Both forms when they differ.
+// The native realpath, because that is what Claude Code uses: it files a
+// project under realpathSync(process.cwd()), and under Bun that call resolves
+// through the OS (GetFinalPathNameByHandle on Windows), so an 8.3 short name
+// such as C:\Users\RUNNER~1 comes out long. Node's JS realpathSync keeps it short.
 function physical(path) {
   try { return join(realpathSync.native(dirname(path)), basename(path)); } catch { return path; }
 }
