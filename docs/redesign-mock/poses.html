@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tab status close-ups</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { overflow: auto; background: #0a0d17; color: var(--sky-ink); }
+    .sheet { max-width: 1120px; margin: 0 auto; padding: 36px 24px 56px; }
+    h1 { font-size: 16px; color: #d4a847; margin: 0 0 6px; }
+    .spec { color: var(--sky-ink-dim); margin: 0 0 28px; font-size: 12px; max-width: 760px; }
+    .poses { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+    figure { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; padding: 16px; background: #0e1220; border: 1px solid #1a2033; border-radius: 10px; }
+    figure .tabs { background-image: var(--skyline); background-size: 640px 132px; height: var(--tab-h); padding: 0 6px; border-radius: 6px; overflow: hidden; }
+    figcaption strong { display: block; font-size: 13px; margin-bottom: 4px; }
+    figcaption span { display: block; font-size: 12px; color: var(--sky-ink-dim); line-height: 1.55; }
+    .big { margin-top: 36px; }
+    .big h2, .in-row h2 { font-size: 11px; font-weight: 400; letter-spacing: 2px; text-transform: uppercase; color: var(--sky-ink-dim); margin: 0 0 12px; }
+    .big-row { display: flex; flex-wrap: wrap; gap: 20px; }
+    .big-row figure { grid-template-columns: 1fr; justify-items: center; padding: 18px; }
+    .big-row canvas { image-rendering: pixelated; display: block; }
+    .big-row figcaption { text-align: center; font-size: 12px; color: var(--sky-ink-dim); }
+    .in-row { margin-top: 36px; }
+    .in-row .tabs { border-radius: 6px; }
+    .back { display: inline-block; margin-top: 28px; color: #d4a847; }
+    @media (max-width: 700px) { .app { height: auto; } figure { grid-template-columns: 1fr; justify-items: start; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>One tab in each status</h1>
+    <p class="spec">The office's own art, at the office's own size: desk sprite at 3× (96 px wide), character sheet frame 16×32 at 2× (32×64 CSS px). Frames, screens, glow and bubble are the office's, per agent state. Tab: 108 × 132 px (art 96 × 98 + name).</p>
+    <div class="poses" id="poses"></div>
+
+    <div class="big">
+      <h2>Close-up, 3×</h2>
+      <div class="big-row" id="big"></div>
+    </div>
+
+    <div class="in-row">
+      <h2>Side by side at tab size</h2>
+      <nav class="tabs" id="row"></nav>
+    </div>
+    <a class="back" href="index.html">Back to the mock</a>
+  </div>
+  <script src="skyline.js"></script>
+  <script src="office-art.js"></script>
+  <script>
+    document.documentElement.style.setProperty('--skyline', Sky.skyline());
+    document.documentElement.style.setProperty('--moon', Sky.moon());
+    const P = [
+      { state: 'WORKING', title: 'Working', what: 'Back to you, typing: sheet frames 3 and 4 swap every 300 ms. Code scrolls on the screen and the desk glows.', name: 'Viper', char: 1, desk: 1 },
+      { state: 'MESSAGE', title: 'Needs you', what: 'Chair turned to face you (frame 3), white “…” bubble by the head, dim lines on the screen. This is the office’s waiting-for-the-owner look.', name: 'Raven', char: 2, desk: 0 },
+      { state: 'WAITING', title: 'Ready for you', what: 'Turn finished: facing you (frame 3), a prompt with a blinking cursor on the screen, or the +/− line counts when it changed files.', name: 'Echo', char: 5, desk: 1, additions: 42, removals: 7 },
+      { state: 'IDLE', title: 'Idle', what: 'Standing at the desk (frame 1), screen dark with one slow drifting dot. (In the office an idle agent also wanders to the sofas; a tab keeps it at its desk.)', name: 'Onyx', char: 3, desk: 1 },
+      { state: 'DISCONNECTED', title: 'Ended', what: 'Session gone: empty chair, dark screen, the office’s red X over the desk.', name: 'Falcon', char: 1, desk: 0 },
+      { board: true, title: 'Jobs tab', what: 'The office’s “In progress” job board on its stand, one pinned post per running job; orange count = jobs that need you.', name: 'Jobs', jobs: 4, badge: 2 },
+    ];
+    const tab = (p, active) => `<div class="tab ${p.board ? 'tab-jobs' : 'tab-agent'}${active ? ' active' : ''}"><span class="art"><canvas></canvas>${p.badge ? `<span class="badge">${p.badge}</span>` : ''}</span><span class="name">${p.name}</span></div>`;
+    const model = p => p.board ? { kind: 'board', jobs: p.jobs } : p;
+    const poses = document.getElementById('poses');
+    poses.innerHTML = P.map((p, i) => `<figure data-state="${p.state || 'JOBS'}"><nav class="tabs">${tab(p, false)}</nav><figcaption><strong>${p.title}</strong><span>${p.what}</span></figcaption></figure>`).join('');
+    poses.querySelectorAll('canvas').forEach((c, i) => OfficeArt.mount(c, model(P[i])));
+    const big = document.getElementById('big');
+    big.innerHTML = P.slice(0, 5).map(p => `<figure><canvas></canvas><figcaption>${p.title}</figcaption></figure>`).join('');
+    big.querySelectorAll('canvas').forEach((c, i) => OfficeArt.mount(c, model(P[i]), 3));
+    const row = document.getElementById('row');
+    row.innerHTML = P.map((p, i) => tab(p, i === 0)).join('');
+    row.querySelectorAll('canvas').forEach((c, i) => OfficeArt.mount(c, model(P[i])));
+  </script>
+</body>
+</html>
