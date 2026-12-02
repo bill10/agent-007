@@ -5,6 +5,18 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.85.1.0] - 2026-12-02
+
+### Changed
+
+- **Each agent tab has its mat back.** The old office's gold rug sits under the desk and character (Agent007's too; the Jobs board has none).
+- **The tab row is 20px taller (152px)**, so the whole monitor, desk, character and mat show with the name under them. The art is the same size as before.
+- **The monitor's frame and stand are a lighter slate**, so the whole monitor reads against the night sky.
+
+### Fixed
+
+- **The moon no longer sits on a tab on a phone.**
+
 ## [0.85.0.0] - 2026-12-02
 
 ### Added
