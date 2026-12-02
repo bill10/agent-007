@@ -1255,6 +1255,19 @@ typing, tap *Reply* under it (or on its row in the Open questions panel): the bo
 "Answers Q3" (× goes back to a plain message). If Agent007 is not running the
 message is refused and stays in the box.
 
+To say which message you mean, tap *Quote* beside any bubble's time (on a
+desktop it shows on hover or keyboard focus; on a phone it is always there):
+the box says `re: “<the message's start>…”`, × drops it, and quoting another
+message, or tapping *Reply* on a question, replaces it (one at a time). The
+message goes to Agent007 with the quoted words, cut to 200 characters, on a
+first line of their own: `[Owner via app] (re: "<quoted>")`, then your words,
+line breaks kept. chat.json keeps `quotes` (the quoted message's id) and
+`quoted` (those words) on your message, and its bubble shows the same quiet
+`re: “…”` line Agent007's replies use; tap it to jump to the quoted message
+while it is still in the thread. With a quote, a `/command` or a round
+shortcut is sent as a message about the quote, never run: drop the quote to
+run it.
+
 A message that starts with `/` is a slash command for Agent007's CLI: `/model
 opus` is typed bare into its terminal, as if you typed it there, so it reaches
 whichever CLI Agent007 runs on (Claude Code's models, or Codex's). Like any

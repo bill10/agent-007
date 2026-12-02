@@ -742,7 +742,8 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
             // The page's nonce is the message's idempotency key, as a voice
             // turn's utterance id is: one sent again after a dropped
             // connection is the message already in the thread, not a second.
-            : await ownerSays(msg.text, { answers: typeof msg.answers === 'string' ? msg.answers : undefined, files: msg.files, broadcast,
+            : await ownerSays(msg.text, { answers: typeof msg.answers === 'string' ? msg.answers : undefined,
+              quotes: typeof msg.quotes === 'string' ? msg.quotes : undefined, files: msg.files, broadcast,
               utterance: typeof msg.nonce === 'string' && msg.nonce.length <= 64 ? `chat-${msg.nonce}` : undefined });
           ws.send(JSON.stringify({ type: 'chat-sent', nonce: msg.nonce, ...(result.error ? { error: result.error } : {}) }));
           break;

@@ -2040,6 +2040,9 @@ body {
 .chat-typing-meta .chat-step-timer { margin: 0; color: inherit; font-weight: 400; font-size: inherit; }
 .chat-msg.placeholder .chat-work-details[hidden] { display: none; }
 .chat-msg .chat-re-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-re-jump { display: block; max-width: 100%; padding: 0; font: inherit; font-size: 10px; text-align: left; background: none; border: none; cursor: pointer; }
+.chat-re-jump:hover { color: var(--text-muted); text-decoration: underline; }
+.chat-re-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .chat-progress-steps { margin: 0; padding-left: 16px; color: var(--text-muted); }
 .chat-progress-steps li { overflow-wrap: anywhere; white-space: normal; }
 /* Scrolls on its own once long, so the thread stays put; follows the newest. */
@@ -2305,6 +2308,33 @@ a.chat-file-chip:hover { border-color: var(--accent); }
 .chat-foot:has(> .chat-work-details[open]) > .chat-work-details { grid-column: 1 / -1; }
 .chat-foot-end { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 2px; min-height: var(--foot-h); }
 .chat-foot-end .chat-meta { align-self: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The owner's bubble: Quote, then the time, on one row at the bottom right. */
+.chat-own-foot { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: var(--foot-h, 16px); }
+.chat-own-foot .chat-meta { align-self: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Quote: as quiet as the time beside it. With a pointer that hovers it shows
+   on the bubble's hover or focus (still in the tab order, so the keyboard
+   finds it); without one (a phone) it is always there. */
+.chat-quote {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  margin-right: 6px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 10px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.chat-quote:hover { color: var(--text); }
+.chat-quote:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .chat-quote { opacity: 0; transition: opacity 0.12s ease-out; }
+  .chat-msg:hover .chat-quote, .chat-msg:focus-within .chat-quote { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-quote { transition: none; } }
 .chat-foot .chat-work-details summary {
   display: flex;
   align-items: center;
@@ -2332,6 +2362,9 @@ a.chat-file-chip:hover { border-color: var(--accent); }
 @media (max-width: 700px) {
   .chat-foot { --foot-h: 44px; margin-bottom: -8px; }
   .chat-foot .chat-speak { width: 44px; height: 44px; margin: 0 -10px 0 0; }
+  /* 44px to tap, eating into the bubble's padding rather than adding to it. */
+  .chat-quote { min-height: 44px; margin-block: -12px; padding: 0 10px; font-size: 11px; }
+  .chat-own-foot { margin-top: 4px; }
 }
 .chat-speak {
   display: inline-flex;

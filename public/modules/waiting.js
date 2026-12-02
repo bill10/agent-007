@@ -34,6 +34,7 @@ const ARM_MS = 4000;
 let sending = null;         // the nonce of the text box's message on its way
 let sendError = '';
 let replyTo = null;         // the question the owner picked to answer with the box
+let quoting = null;         // the message the owner picked to quote: { id, text }; one or the other, never both
 let undoTimer = null;
 let undoSoonest = Infinity;   // ms until the first Undo link on screen goes
 const SEND_TIMEOUT_MS = 20 * 1000;
@@ -58,6 +59,7 @@ const restored = (() => {
 })();
 if (restored) {
   unsettled = restored.unsettled || null;
+  if (typeof restored.quote?.id === 'string' && typeof restored.quote.text === 'string') quoting = { id: restored.quote.id, text: restored.quote.text };
   for (const f of Array.isArray(restored.files) ? restored.files : []) {
     if (typeof f?.name !== 'string' || typeof f.data !== 'string') continue;
     const entry = { name: f.name, size: Number(f.size) || 0, type: String(f.type || ''), data: f.data };
@@ -73,7 +75,8 @@ function saveDraft() {
   const text = input ? input.value : (restored?.text || '');
   const files = attached.filter(a => a.data).map(({ name, size, type, data }) => ({ name, size, type, data }));
   // Files can pass the storage quota; then the text goes alone.
-  for (const draft of text || files.length || unsettled ? [{ text, files, unsettled }, { text, unsettled }] : []) {
+  const quote = quoting || undefined;
+  for (const draft of text || files.length || unsettled || quote ? [{ text, files, unsettled, quote }, { text, unsettled, quote }] : []) {
     try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); return; } catch {}
   }
   try { sessionStorage.removeItem(DRAFT_KEY); } catch {}
@@ -145,8 +148,60 @@ export function answerTarget() {
 // Reply on a question, in the thread or the Open questions panel: the box answers it.
 export function replyToQuestion(id) {
   replyTo = id;
+  quoting = null;
   renderComposer();
   document.getElementById('chat-input')?.focus();
+}
+
+// --- Quote: any bubble's words over the box, "re: “…”", sent with the message ---
+//
+// The server records the quoted message's id and words (server/owner.js
+// "Quotes") and gives Agent007 the words on a line of their own. Quoting and
+// answering a question are one at a time: picking either drops the other.
+const QUOTE_CHIP_CHARS = 120;
+// Under the box while it holds a slash command; with a quote it is a message.
+const SLASH_HINT = 'Runs in Agent007\'s terminal. A picker can\'t open here: give the argument, e.g. /model opus. Start with // to send it as a message.';
+const QUOTED_SLASH_HINT = 'Sent to Agent007 as a message with the quote, not run as a command. Drop the quote (×) to run it.';
+// One line of plain words: Agent007's markdown marks (bold, code, headings,
+// quotes) dropped, as server/owner.js plainWords does.
+const flatWords = (m) => String(m?.text || m?.files?.map(f => f.name).join(', ') || '')
+  .replace(/^[ \t]*(?:#{1,6}|>+)[ \t]+/gm, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+const clip = (words, n) => (words.length > n ? `${words.slice(0, n).trimEnd()}…` : words);
+
+export function quoteMessage(id) {
+  const m = chatMessages.find(x => x.id === id);
+  const words = flatWords(m);
+  if (!words) return;
+  quoting = { id, text: clip(words, QUOTE_CHIP_CHARS) };
+  replyTo = null;
+  renderComposer();
+  document.getElementById('chat-input')?.focus();
+}
+
+// The bubble's quiet Quote, beside its time. Shown on hover or focus where
+// there is a pointer that hovers; always on a phone.
+function quoteButton(m) {
+  const btn = el('button', 'chat-quote', 'Quote');
+  btn.type = 'button';
+  btn.title = 'Quote this message in your reply';
+  btn.setAttribute('aria-label', `Quote ${m.from === 'owner' ? 'your message' : 'Agent007\'s message'}: ${clip(flatWords(m), 60)}`);
+  btn.onclick = () => quoteMessage(m.id);
+  return btn;
+}
+
+// The owner's message that quotes another: the words on top, a link to the
+// quoted bubble (scrolled to and flashed) while it is still in the thread.
+function quotedLine(m) {
+  const words = String(m.quoted || '').trim();
+  if (!words) return null;
+  const there = chatMessages.some(x => x.id === m.quotes);
+  if (!there) return reLine(words);
+  const line = el('button', 'chat-re chat-re-line chat-re-jump', `re: “${words}”`);
+  line.type = 'button';
+  line.title = 'Show the quoted message';
+  line.setAttribute('aria-label', `Show the quoted message: ${words}`);
+  line.onclick = () => flashRow(document.querySelector(`.chat-msg[data-id="${CSS.escape(m.quotes)}"]`));
+  return line;
 }
 
 const billionEntry = () => [...agents.entries()].find(([, a]) => a.isBillion) || [];
@@ -381,7 +436,8 @@ function submit() {
   const key = draftKey(text);
   const nonce = unsettled?.key === key ? unsettled.nonce : newNonce();
   const files = attached.length ? { files: attached.map(a => ({ name: a.name, type: a.type, data: a.data })) } : {};
-  if (!send({ type: 'chat-send', nonce, text, ...(target ? { answers: target.id } : {}), ...files })) {
+  const about = target ? { answers: target.id } : quoting ? { quotes: quoting.id } : {};
+  if (!send({ type: 'chat-send', nonce, text, ...about, ...files })) {
     sendError = 'Not connected to the server; try again in a moment.';
   } else {
     sending = nonce;
@@ -424,6 +480,7 @@ function settle(error) {
     }
     for (const a of attached) if (a.url) URL.revokeObjectURL(a.url);
     attached = [];
+    quoting = null;
   }
   renderComposer();
 }
@@ -474,6 +531,8 @@ export function _resetComposer() {
   sending = null;
   unsettled = null;
   sendError = '';
+  quoting = null;
+  replyTo = null;
   for (const a of attached) if (a.url) URL.revokeObjectURL(a.url);
   attached = [];
 }
@@ -875,8 +934,9 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
   // Keyed, so a redraw keeps an unchanged bubble (and its own scroll) as it is.
   // A reply takes the key of its placeholder, so it replaces it in place.
   row.dataset.key = !mine && m.replyTo ? turnKey(m.replyTo) : m.id;
+  const quotable = !m.cancelled && !!flatWords(m);
   row.dataset.rev = rev([m, pending.get(m.q?.id), errors.get(m.q?.id), unanswered, answering, reWords,
-    queued && [armed === m.id, cancelling.has(m.id)]]);
+    queued && [armed === m.id, cancelling.has(m.id)], m.quotes && chatMessages.some(x => x.id === m.quotes), quotable]);
   const box = el('div', 'chat-bubble');
   if (m.q) {
     row.dataset.q = m.q.id;
@@ -884,14 +944,18 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
     box.appendChild(qLabel(m.q));
   }
   if (m.re) box.appendChild(el('span', 'chat-re', `re Q${m.re}`));
-  const re = reLine(reWords);
+  const re = mine ? quotedLine(m) : reLine(reWords);
   if (re) box.appendChild(re);
   if (m.text || !m.files?.length) box.appendChild(chatText(m));
   if (m.files?.length) box.appendChild(sentFiles(m));
   const meta = [m.notice && 'System update', m.command && 'Command', m.screen && 'Agent007\'s terminal', m.voice && '(voice)', mine && m.via === 'telegram' && (m.name ? `${m.name} on Telegram` : 'Telegram'), time(m.at), m.cancelled ? 'Cancelled — Agent007 never got it' : queued ? 'queued' : unanswered && waitingWords(m, answering)].filter(Boolean);
   const metaLine = el('span', 'chat-meta', meta.join(' · '));
   if (mine) {
-    box.appendChild(metaLine);
+    // One row: Quote, then the time on the right.
+    const foot = el('div', 'chat-own-foot');
+    if (quotable) foot.append(quoteButton(m));
+    foot.append(metaLine);
+    box.appendChild(foot);
     if (queued) {
       const foot = el('div', 'chat-q-foot chat-cancel-foot');
       foot.appendChild(cancelButton(m));
@@ -899,7 +963,7 @@ function bubble(m, detailsOpen, pendingIds, target, index) {
     }
   } else {
     if (m.q) box.appendChild(questionFoot(m.q));
-    box.appendChild(replyFoot(m, metaLine, detailsOpen));
+    box.appendChild(replyFoot(m, metaLine, detailsOpen, quotable));
   }
   row.appendChild(box);
   return row;
@@ -917,11 +981,12 @@ function chatText(m) {
 
 // Under Agent007's message, one row: Work details on the left; the time and
 // the Read aloud speaker on the right. Opened, the steps drop below the row.
-function replyFoot(m, metaLine, detailsOpen) {
+function replyFoot(m, metaLine, detailsOpen, quotable) {
   const foot = el('div', 'chat-foot');
   const details = m.replyTo ? workDetails(m.workDetails) : null;
   if (details) { details.open = detailsOpen; foot.append(details); }
   const end = el('div', 'chat-foot-end');
+  if (quotable) end.append(quoteButton(m));
   end.append(metaLine);
   if (!m.screen && readAloudSupported()) end.append(speakButton(m));
   foot.append(end);
@@ -1187,7 +1252,7 @@ function shell() {
     error.hidden = true;
     form.onsubmit = (e) => { e.preventDefault(); submit(); };
     row.append(input, clip, pick, mic, talkButton(), btn);
-    const slash = el('p', 'chat-slash-hint', 'Runs in Agent007\'s terminal. A picker can\'t open here: give the argument, e.g. /model opus. Start with // to send it as a message.');
+    const slash = el('p', 'chat-slash-hint', SLASH_HINT);
     slash.id = 'chat-slash-hint';
     slash.hidden = true;
     form.append(tg, notice, target, chips, voice, talkBar(), row, slash, error);
@@ -1245,7 +1310,10 @@ function dropTarget(board) {
 function renderSlashHint() {
   const hint = document.getElementById('chat-slash-hint');
   const text = document.getElementById('chat-input')?.value.trim() || '';
-  if (hint) hint.hidden = answerTarget() || !/^\/(?!\/)[^\s\x00-\x1f\x7f][^\x00-\x1f\x7f]*$/.test(text);
+  if (!hint) return;
+  hint.hidden = answerTarget() || !/^\/(?!\/)[^\s\x00-\x1f\x7f][^\x00-\x1f\x7f]*$/.test(text);
+  // With a quote it is a message about the quote, never a command (server/owner.js ownerSays).
+  hint.textContent = quoting ? QUOTED_SLASH_HINT : SLASH_HINT;
 }
 
 export function renderComposer() {
@@ -1262,6 +1330,15 @@ export function renderComposer() {
     x.title = 'Send as a message instead';
     x.setAttribute('aria-label', `Don't answer Q${target.n}; send as a message`);
     x.onclick = () => { replyTo = null; renderComposer(); };
+    chip.appendChild(x);
+  } else if (quoting) {
+    chip.hidden = false;
+    chip.append(el('span', null, 're: '), el('span', 'chat-target-text', `“${quoting.text}”`));
+    const x = el('button', 'chat-target-x', '×');
+    x.type = 'button';
+    x.title = 'Drop the quote';
+    x.setAttribute('aria-label', 'Drop the quote');
+    x.onclick = () => { quoting = null; renderComposer(); document.getElementById('chat-input')?.focus(); };
     chip.appendChild(x);
   }
   const running = billionRunning();
@@ -1350,7 +1427,10 @@ export function setQuestionsOpen(open, { focus = true } = {}) {
 
 // The thread's bubble for a question: scrolled to and flashed.
 function jumpTo(id) {
-  const row = document.querySelector(`.chat-msg[data-q="${CSS.escape(id)}"]`);
+  flashRow(document.querySelector(`.chat-msg[data-q="${CSS.escape(id)}"]`));
+}
+
+function flashRow(row) {
   if (!row) return;
   row.scrollIntoView({ block: 'center', behavior: 'smooth' });
   row.classList.remove('flash');
@@ -1474,6 +1554,8 @@ export function renderWaiting({ toBottom = false } = {}) {
     if (waitingItems.find(item => item.id === id)?.status !== status) errors.delete(id);
   }
   if (replyTo && !answerTarget()) replyTo = null;
+  // The quoted message left the thread (the cap): the server could not quote it.
+  if (quoting && chatMessages.length && !chatMessages.some(m => m.id === quoting.id)) quoting = null;
   if (!waitingActive) return;
   const list = shell();
   if (!list) return;

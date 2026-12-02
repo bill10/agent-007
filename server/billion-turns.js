@@ -37,7 +37,7 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { timingSafeEqual } from 'crypto';
 import { CONFIG_DIR } from './state.js';
-import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply } from './owner.js';
+import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply, withQuote } from './owner.js';
 import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
 import { screenTail } from './messages.js';
 import { stepInput, readSpool } from './billion-hook.js';
@@ -238,8 +238,9 @@ export function openingMessage(prompt, now = Date.now(), pending = pendingOwnerM
   if (voice) return given.find(m => m.id.startsWith(voice))?.id ?? null;
   const said = words(prompt.replace(OWNER_PROMPT, ''));
   const byWords = [...given].reverse().find(m => {
-    // A typed answer to a question reaches Agent007 as "Q3: <answer> (re: …)".
-    const head = words(m.re ? `Q${m.re}: ${m.text || ''}` : m.text).slice(0, 120);
+    // A typed answer to a question reaches Agent007 as "Q3: <answer> (re: …)",
+    // a message quoting another as "(re: "<quoted>")" then its words.
+    const head = words(m.re ? `Q${m.re}: ${m.text || ''}` : withQuote(m.quoted, m.text)).slice(0, 120);
     return head ? said.startsWith(head) : said === '' || said.startsWith('(attached:');
   });
   if (byWords) return byWords.id;

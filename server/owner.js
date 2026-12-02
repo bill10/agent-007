@@ -310,7 +310,8 @@ export const waitingPayload = () => ({ type: 'waiting-list', items: waitingItems
 
 // --- The Agent007 chat: the thread the Agent007 tab shows, beside waiting.json ---
 //
-// A message: { id, at, from: 'owner' | 'agent007', text, via?, name?, voice?, re?, q?, files? }.
+// A message: { id, at, from: 'owner' | 'agent007', text, via?, name?, voice?, re?, q?, files?, quotes?, quoted? }.
+// quotes/quoted: the message the owner's quotes, by id, and its words (see "Quotes").
 // via is app or telegram (the owner's side); name, which group member wrote it. files: what the owner attached
 // in the tab, [{ name, size, type }] (see "The chat's attachments"). re is the question number a typed
 // answer went to. q is a notify_owner question, copied here with its state so
@@ -387,6 +388,33 @@ export function chatFilePath(id, name) {
 
 // One turn: the paths go on the end, so Agent007 reads them with its file tools.
 const withFiles = (line, paths) => (paths.length ? `${line} (attached: ${paths.join(', ')})` : line);
+
+// --- Quotes: the owner's message about another one in the thread ---
+//
+// Quote on any bubble in the tab puts "re: “…”" over the box; the message sent
+// keeps `quotes` (the quoted message's id) and `quoted` (its words, flattened
+// and cut to QUOTE_CHARS, as Agent007 was given them), so the line can be
+// typed in again and its bubble still shows them once the quoted message has
+// left the thread. Agent007 reads them on a first line of their own:
+// [Owner via app] (re: "<quoted>") then the owner's words, line breaks kept.
+export const QUOTE_CHARS = 200;
+// One line of plain words: Agent007's markdown marks (bold, code, headings,
+// quotes) dropped, so the quote reads as words in the bubble and in the line.
+const plainWords = (text) => String(text)
+  .replace(/^[ \t]*(?:#{1,6}|>+)[ \t]+/gm, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+export function quoteSnippet(m) {
+  const flat = plainWords(m?.text || m?.files?.map(f => f.name).join(', ') || '');
+  return flat.length > QUOTE_CHARS ? `${flat.slice(0, QUOTE_CHARS).trimEnd()}…` : flat;
+}
+// The quoted message, from the thread as the server keeps it (never the
+// browser's copy of its words): { quotes, quoted } for the new message, or null.
+function quoteOf(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const quoted = quoteSnippet(chatMessages().find(m => m.id === id));
+  return quoted ? { quotes: id, quoted } : null;
+}
+// The words after the [Owner via …] prefix: the quote's line, then theirs.
+export const withQuote = (quoted, said) => (quoted ? `(re: "${quoted}")${said ? `\n${said}` : ''}` : said);
 
 export function chatMessages() {
   try {
@@ -708,7 +736,7 @@ export function runCommand(command, via, { broadcast, env = process.env, name = 
 // still waiting for its reply that these words add to (continueVoiceTurn).
 // { ok, id } (duplicate: the utterance was in already; merged: added to
 // the turn continued) or { error }.
-export async function ownerSays(text, { answers, files: list, broadcast, env = process.env, voice = false, utterance, continues } = {}) {
+export async function ownerSays(text, { answers, quotes, files: list, broadcast, env = process.env, voice = false, utterance, continues } = {}) {
   const body = typeof text === 'string' ? text.trim() : '';
   const { files, error } = planChatFiles(list);
   if (error) return { error };
@@ -720,11 +748,15 @@ export async function ownerSays(text, { answers, files: list, broadcast, env = p
   if (earlier?.merged) return { ok: true, id: earlier.id, merged: true };
   if (!body && !files.length) return { error: 'The message is empty.' };
   if (answers && !voice) return answerWaiting(answers, body, 'app', { broadcast, env, typed: true, files });
-  if (!voice && !files.length && slashCommand(body)) return runCommand(body, 'app', { broadcast, env });
+  // A quoted message is always a message, as a typed answer is: "/compact"
+  // with a quote reaches Agent007 as words about the quote, never as a
+  // command or a round shortcut (the tab says so under the box).
+  const quote = voice ? null : quoteOf(quotes);
+  if (!voice && !quote && !files.length && slashCommand(body)) return runCommand(body, 'app', { broadcast, env });
   // Two things the server does itself, never a turn of Agent007's: start the
   // round now, and "1d 3d". The words still show in the thread.
-  const nums = !voice && !files.length && doneNumbers(body);
-  if (!voice && !files.length && (nums || START_ROUND_RE.test(body))) {
+  const nums = !voice && !quote && !files.length && doneNumbers(body);
+  if (!voice && !quote && !files.length && (nums || START_ROUND_RE.test(body))) {
     const result = nums ? await markDone(nums, 'app', { broadcast, env }) : await startRoundNow({ broadcast, env });
     if (result.error) return result;
     setOwnerChannel('app');
@@ -740,13 +772,14 @@ export async function ownerSays(text, { answers, files: list, broadcast, env = p
   // A voice turn names itself, so Agent007 can bind its spoken reply to it (tell_owner reply_to).
   const prefix = voice ? voicePrefix(id, earlier?.id) : APP_PREFIX;
   const said = voice ? body : unescapeSlash(body);
+  const words = withQuote(quote?.quoted, said);
   const typing = typedWhen(id, broadcast);
-  if (!sendText(billion, withFiles(said ? `${prefix} ${said}` : prefix, saved.paths), undefined, { ...OWNER, key: id, onDeliver: typing.now })) {
+  if (!sendText(billion, withFiles(words ? `${prefix} ${words}` : prefix, saved.paths), undefined, { ...OWNER, key: id, onDeliver: typing.now })) {
     if (files.length) removeChatFiles(id);
     return { error: 'Agent007 has too much waiting for it; try again in a while.' };
   }
   setOwnerChannel('app');
-  addChat({ id, from: 'owner', via: 'app', text: said, awaitsReply: true, ...typing.queued(), ...(voice ? { voice: true } : {}), ...(utterance ? { utterance } : {}), ...(earlier ? { continues: earlier.id } : {}), ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
+  addChat({ id, from: 'owner', via: 'app', text: said, ...quote, awaitsReply: true, ...typing.queued(), ...(voice ? { voice: true } : {}), ...(utterance ? { utterance } : {}), ...(earlier ? { continues: earlier.id } : {}), ...(files.length ? { files: saved.records } : {}) }, broadcast, env);
   // Pending, with the progress box under it, until a tell_owner answers it.
   publishStatus(broadcast);
   return { ok: true, id };
@@ -823,7 +856,8 @@ function ownerLine(m) {
   if (item) return withFiles(answerLine(prefix, item, said), paths);
   // Its question is gone from waiting.json: still an answer, without the context.
   if (m.re) return withFiles(`${prefix} Q${m.re}: ${said}`, paths);
-  return withFiles(m.text ? `${prefix} ${m.text}` : prefix, paths);
+  const words = withQuote(m.quoted, m.text);
+  return withFiles(words ? `${prefix} ${words}` : prefix, paths);
 }
 
 export function requeueOwnerMessages(billion, { broadcast } = {}) {
