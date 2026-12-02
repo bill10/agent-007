@@ -284,11 +284,15 @@ describe('a tell_owner in the owner\'s turn (one rule: the closing text is the a
     expect(pendingIds()).toEqual([id]);
   });
 
-  it('outside an owner turn tell_owner binds as before', async () => {
+  it('in a turn the owner did not start tell_owner answers nothing; with no turn open it binds as before', async () => {
     const id = ownerMessage();
     await billionHookEvent(ups('Run one operating cycle.'), { now: T0 });
+    expect((await tell('Cycle: all quiet.')).note).toMatch(/not started by the owner/);
+    expect(replies()[0].replyTo).toBeUndefined();
+    expect(pendingIds()).toEqual([id]);
+    await billionHookEvent(stop('Cycle done.'));
     await tell('Answering your earlier message: yes.');
-    expect(replies()[0].replyTo).toBe(id);
+    expect(replies()[1].replyTo).toBe(id);
   });
 });
 
