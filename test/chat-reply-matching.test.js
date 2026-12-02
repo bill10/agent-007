@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { rmSync } from 'fs';
 import { join } from 'path';
-import { ownerSays, chatMessages, notifyOwner, tellOwner, waitingItems, cancelOwnerMessage, APP_PREFIX } from '../server/owner.js';
+import { ownerSays, chatMessages, notifyOwner, tellOwner, waitingItems, cancelOwnerMessage, reopenQuestion, answerWaiting, markNoReply, APP_PREFIX } from '../server/owner.js';
 import { statusPayload, setStatusFacts, setBillionStatus, _resetStatus } from '../server/billion-status.js';
 import { billionHookEvent, _resetTurns, TURN_FILE } from '../server/billion-turns.js';
 import { dropMessages } from '../server/messages.js';
@@ -95,6 +95,51 @@ describe('a typed answer to a question ("Q3: …")', () => {
   });
 });
 
+describe('a typed answer, the edges', () => {
+  it('is in the thread, waiting, before a slow phone edit is done, so a turn opened meanwhile is the owner\'s', async () => {
+    const env = { TELEGRAM_BOT_TOKEN: '1:x', TELEGRAM_CHAT_ID: '42' };
+    await notifyOwner('Pause the nightly job?', { env, now: tick(), queue: false, urgency: 'blocking' });
+    const [q] = waitingItems();
+    expect(q.tgMessageId).toBeTruthy();
+    let release;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(r => { release = () => r({ ok: true, json: async () => ({ ok: true, result: {} }) }); })));
+    const answering = answerWaiting(q.id, 'yes, for a week', 'app', { env, typed: true });
+    await vi.waitFor(() => expect(typed()).toContain('Q1: yes, for a week'));
+    expect(await billionHookEvent(ups(lastLine(), 'p1'))).toEqual({ turn: 'owner' });
+    release();
+    await answering;
+  });
+
+  it('on a Billion that reports no turns, waits for no reply, as before', async () => {
+    b.agent = 'codex';
+    await notifyOwner('Archive the old repo?', { env: {}, now: tick(), queue: false });
+    await ownerSays('no', { answers: waitingItems()[0].id });
+    const answer = chatMessages().find(m => m.from === 'owner');
+    expect(answer.awaitsReply).toBeUndefined();
+    expect(statusPayload().pending).toEqual([]);
+  });
+
+  it('Cancel does not reopen a question something else answered since', async () => {
+    b.state = 'WORKING';
+    await notifyOwner('Rename the repo?', { env: {}, now: tick(), queue: false, choices: ['yes', 'no'] });
+    const [q] = waitingItems();
+    await ownerSays('maybe later', { answers: q.id });
+    const answer = chatMessages().find(m => m.from === 'owner');
+    expect((await reopenQuestion({ number: 1 })).ok).toBe(true);
+    await answerWaiting(q.id, 'no', 'app');
+    cancelOwnerMessage(answer.id);
+    expect(waitingItems()[0]).toMatchObject({ status: 'answered', answer: 'no' });
+  });
+
+  it('an Undo within the minute opens no turn on the answer', async () => {
+    await notifyOwner('Ship it?', { env: {}, now: tick(), queue: false });
+    const [q] = waitingItems();
+    await ownerSays('yes', { answers: q.id });
+    await vi.waitFor(() => expect(typed()).toContain('Q1: yes'));
+    expect(await billionHookEvent(ups(`${APP_PREFIX} Q1: undo my answer "yes"; the question is open again.`, 'p1'))).toEqual({ turn: 'background' });
+  });
+});
+
 describe('a note from a turn the owner did not start', () => {
   it('does not answer the waiting message; the steps stay until the real reply, which shows under it', async () => {
     // The owner's message is queued while Billion works on a board notice.
@@ -141,5 +186,17 @@ describe('a note from a turn the owner did not start', () => {
     expect(note.note).toMatch(/not started by the owner/);
     expect(replies()[0].replyTo).toBeUndefined();
     expect(statusPayload().pending).toEqual([mine.id]);
+  });
+
+  it('may still answer, by reply_to, a message whose own turn ended with no reply', async () => {
+    await ownerSays('Is the backup done?');
+    const mine = chatMessages().find(m => m.from === 'owner');
+    markNoReply(mine.id, true);
+    expect(await billionHookEvent(ups('Scheduled: run one operating cycle.', 'bg1'))).toEqual({ turn: 'background' });
+    await tellOwner('Yes, the backup finished at 02:10.', { now: tick() });
+    expect(replies()[0].replyTo).toBeUndefined();
+    await tellOwner('Yes, the backup finished at 02:10.', { now: tick(), replyTo: mine.id.slice(0, 8) });
+    expect(replies()[1].replyTo).toBe(mine.id);
+    expect(statusPayload().pending).toEqual([]);
   });
 });

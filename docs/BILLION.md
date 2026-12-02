@@ -1092,7 +1092,8 @@ makes turns of them:
 - **A background turn answers no one.** A `tell_owner` or `set_status` from
   a turn the owner did not start (a board notice, a scheduled cycle) shows on
   its own and never answers or adds a step to a waiting message, even one it
-  names with `reply_to` (its result tells Billion so). The waiting message
+  names with `reply_to` (its result tells Billion so), unless that message's
+  own turn ended with no reply (`noReply`). The waiting message
   keeps its placeholder and steps until its own turn's closing text arrives
   and shows under it.
 - **A turn with no Stop** (Esc, an API error, a crash) is closed once
@@ -1293,8 +1294,10 @@ first), or tap *Reply* and type in the box. The answer is typed into Billion's t
 buttons collapse to "you answered: <answer>". A typed answer (here or a
 Telegram reply to the question) waits for its reply like any message you
 type: queued with *Cancel* while Billion is busy (cancelling it opens the
-question again), then the placeholder and its steps, then the text Billion
-ends that turn with as its reply. If Billion is not running the
+question again in the tab, unless something else answered it meanwhile),
+then the placeholder and its steps, then the text Billion ends that turn
+with as its reply. On a Codex too old for hooks, which reports no turns, a
+typed answer waits for no reply, as before. If Billion is not running the
 question says so and stays open. Answered questions stay in the thread as
 history; *Dismiss* closes one unanswered. With user accounts on (`users.json`) Billion does not run, and
 nobody answers or dismisses for the owner. The list lives in
