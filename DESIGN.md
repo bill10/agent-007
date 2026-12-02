@@ -274,7 +274,7 @@ starts at Jobs.
 
 ### Skyline
 - 320x76 art px at 2x (640x152), tiled sideways and scrolling with the tabs;
-  a crescent moon stays put at the top right. Seeded, so the same city every
+  a crescent moon stays put at the top right (not on a phone, where it would sit on a tab). Seeded, so the same city every
   load. Flat sky bands, a far and a near layer of buildings, a few lit
   windows in the brand gold, the odd antenna light
 - Night in both themes: the row is a scene, not chrome, so its colours are

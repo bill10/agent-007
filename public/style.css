@@ -155,8 +155,6 @@ body {
   .topbar-sep, .topbar-repo-name { display: none; }
   .topbar-branch { margin-left: 0; }
   .topbar-agent-info .topbar-rename { margin-left: 0; }
-  /* The moon would sit on a tab; the city alone on a phone. */
-  .terminal-tabs { background-image: var(--skyline); background-repeat: repeat-x; background-position: left bottom; background-size: 640px var(--tab-h); background-attachment: local; }
   #btn-new-agent, #btn-new-job-shortcut { padding: 0 8px; }
   #btn-new-job-shortcut { margin-right: 0; }
 }
@@ -1232,6 +1230,10 @@ body {
   background-attachment: scroll, local;   /* the city scrolls with the tabs; the moon stays */
 }
 .terminal-tabs::-webkit-scrollbar { display: none; }
+/* The moon would sit on a tab; the city alone on a phone. */
+@media (max-width: 700px) {
+  .terminal-tabs { background-image: var(--skyline); background-repeat: repeat-x; background-position: left bottom; background-size: 640px var(--tab-h); background-attachment: local; }
+}
 .tabs-fade {
   position: absolute; top: 0; right: 0; bottom: 0; width: 48px;
   background: linear-gradient(to right, transparent, var(--sky) 85%);
