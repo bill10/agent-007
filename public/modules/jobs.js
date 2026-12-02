@@ -17,7 +17,7 @@ import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardAct
 import { hideWaiting } from './waiting.js';
 import { send } from './ws.js';
 import { escapeHtml, getToken } from './auth.js';
-import { switchToSession, viewSwitched } from './terminal.js';
+import { switchToSession, viewSwitched, updateTopbarAgent } from './terminal.js';
 import { patchChildren, rev } from './dom-patch.js';
 import { renderScheduleStatus } from './schedule-status.js';
 
@@ -1300,6 +1300,7 @@ export function showJobBoard() {
   document.getElementById('terminal-empty').style.display = 'none';
   document.getElementById('job-board').style.display = 'flex';
   setBoardActive(true);
+  updateTopbarAgent();
   renderToolbar();
   renderBoard();
   if (window._onBoardVisibilityChanged) window._onBoardVisibilityChanged();

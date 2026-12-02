@@ -12,7 +12,7 @@ const MENU = '<div id="tab-menu" hidden><div class="tab-menu-title"></div>'
   + '<button role="menuitem" data-act="close"><span>Close agent</span></button></div>';
 
 // Renaming happens on the tab's own name, inline: from the tab's menu, F2,
-// a double-click or the header's pencil, and only for tabs the viewer owns.
+// a double-click or the agent bar's pencil, and only for tabs the viewer owns.
 describe('rename an agent from its tab', () => {
   const tabFor = (agent) => {
     document.body.innerHTML = '<div id="terminal-tabs"></div>' + MENU;
@@ -71,14 +71,14 @@ describe('rename an agent from its tab', () => {
     expect(send).toHaveBeenCalledWith({ type: 'rename-session', sessionId: 's1', name: 'half-typed' });
   });
 
-  it('offers a header button as another path, for the owner only', () => {
-    document.body.innerHTML = '<div id="terminal-tabs"></div><span id="topbar-agent-info"></span><div id="terminal-panel"></div>' + MENU;
+  it('offers a button in the agent bar as another path, for the owner only', () => {
+    document.body.innerHTML = '<div id="terminal-tabs"></div><span id="topbar-agent-info"></span><div id="agent-bar" hidden></div><div id="terminal-panel"></div>' + MENU;
     agents.clear();
     agents.set('s1', { name: 'viper', state: 'IDLE', ownerId: 'u1' });
     setActiveSession('s1');
     updateTabs();
     updateTopbarAgent();
-    const btn = document.querySelector('#topbar-agent-info .topbar-rename');
+    const btn = document.querySelector('#agent-bar .agent-bar-rename');
     expect(btn.getAttribute('aria-label')).toBe('Rename agent');
     btn.click();
     typeName('cobra');
@@ -86,7 +86,7 @@ describe('rename an agent from its tab', () => {
 
     agents.get('s1').ownerId = 'u2';
     updateTopbarAgent();
-    expect(document.querySelector('#topbar-agent-info .topbar-rename')).toBeNull();
+    expect(document.querySelector('#agent-bar .agent-bar-rename')).toBeNull();
   });
 
   it("gives another user's tab no menu and no rename", () => {

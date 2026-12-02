@@ -398,7 +398,9 @@ export function switchToSession(sessionId, { focus = true } = {}) {
   }
   setActiveSession(sessionId);
   const agent = agents.get(sessionId);
-  if (!agent) return;
+  // Gone already (a stale link, a race with its exit): the row and the
+  // header still drop the board they were showing.
+  if (!agent) { updateTabs(); return; }
   agent.termEl.style.display = 'block';
   localStorage.setItem('agent007-active-tab', sessionId);
   document.getElementById('terminal-empty').style.display = 'none';
@@ -850,42 +852,60 @@ export function setupTabRow() {
   window.addEventListener('blur', () => closeTabMenu({ refocus: false }));
 }
 
-// The header names what the open tab shows: the agent, its project and its
-// branch (the project and branch whole in the tooltip).
+// The header names what the open tab shows: Jobs, Agent007 or the agent.
+// An agent tab's project, branch, rename and view-only badge sit in the bar
+// under the tab row (#agent-bar), where the Agent007 tab has its pill bar.
+// What each bar was last filled with, so a rebuilt bar is filled again.
+const barHtml = new WeakMap();
 export function updateTopbarAgent() {
   const el = document.getElementById('topbar-agent-info');
-  if (!el) return;
+  const bar = document.getElementById('agent-bar');
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   // Read-only visual treatment, recomputed here so it stays fresh even if identity
   // (welcome) or ownership arrives after the tab was switched.
   const panel = document.getElementById('terminal-panel');
   if (panel) panel.classList.toggle('readonly', !!agent && !canControlAgent(agent));
-  if (!agent || boardActive || waitingActive) {
-    el.innerHTML = boardActive ? '<strong class="topbar-name">Jobs</strong>'
-      : waitingActive ? '<strong class="topbar-name">Agent007</strong>' : '';
+  const onAgent = !!agent && !agent.isBillion && !boardActive && !waitingActive;
+  const title = boardActive ? 'Jobs' : waitingActive ? 'Agent007' : onAgent ? agent.name : '';
+  if (el) el.innerHTML = title ? `<strong class="topbar-name">${escapeHtml(title)}</strong>` : '';
+  if (!bar) return;
+  if (!onAgent) {
+    // Rename had the keyboard: it goes to the open tab, not the page's top.
+    const hadFocus = bar.contains(document.activeElement);
+    bar.hidden = true;
+    bar.replaceChildren();
+    barHtml.delete(bar);
+    if (hadFocus) document.querySelector('#terminal-tabs .station.active, #terminal-tabs .station[tabindex="0"]')?.focus({ preventScroll: true });
     return;
   }
   const parts = [];
-  if (canControlAgent(agent) && !agent.isBillion) {
-    parts.push('<button class="icon-btn topbar-rename" title="Rename (F2)" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg></button>');
-  }
-  parts.push(`<strong class="topbar-name">${escapeHtml(agent.isBillion ? `${agent.name} terminal` : agent.name)}</strong>`);
-  if (agent.repoSlug) parts.push(`<span class="topbar-sep" aria-hidden="true">/</span><span class="topbar-repo-name" title="Project">${escapeHtml(agent.repoSlug)}</span>`);
+  if (agent.repoSlug) parts.push(`<span class="agent-bar-repo" title="Project: ${escapeHtml(agent.repoSlug)}">${escapeHtml(agent.repoSlug)}</span>`);
   if (agent.folder) {
     // No branch to name: the agent works in the folder itself.
-    parts.push(`<span class="topbar-branch topbar-folder" title="Plain folder, no git: this agent works in the folder itself, the only one there while it runs. Branches, diffs and pull requests need git."><svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z"/></svg><span class="topbar-branch-name">no git</span></span>`);
+    parts.push(`<span class="agent-bar-branch agent-bar-folder" title="Plain folder, no git: this agent works in the folder itself, the only one there while it runs. Branches, diffs and pull requests need git."><svg class="agent-bar-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h4l1-1h5v8H1z"/></svg><span class="agent-bar-branch-name">no git</span></span>`);
   } else if (agent.branchName) {
-    parts.push(`<span class="topbar-branch" title="${escapeHtml(agent.branchName)}"><svg class="topbar-branch-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="topbar-branch-name">${escapeHtml(agent.branchName)}</span></span>`);
+    parts.push(`<span class="agent-bar-branch" title="Branch: ${escapeHtml(agent.branchName)}"><svg class="agent-bar-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="agent-bar-branch-name">${escapeHtml(agent.branchName)}</span></span>`);
   }
   // Read-only badge when viewing an agent you don't own.
   if (!canControlAgent(agent)) {
     const c = safeColor(agent.ownerColor);
     const who = agent.ownerName ? ` · ${escapeHtml(agent.ownerName)}` : '';
-    parts.push(`<span class="topbar-readonly" style="color:${c};border-color:${c}">view only${who}</span>`);
+    parts.push(`<span class="agent-bar-readonly" style="color:${c};border-color:${c}">view only${who}</span>`);
   }
-  el.innerHTML = parts.join('');
-  const rename = el.querySelector('.topbar-rename');
-  if (rename) rename.onclick = () => startRename(activeSessionId);
+  // Rename at the far end, as the Agent007 bar ends in its own controls.
+  if (canControlAgent(agent)) {
+    parts.push('<button class="agent-bar-rename billion-bar-control" title="Rename (F2)" aria-label="Rename agent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M8.5 1.5l2 2L4 10H2V8z"/></svg><span class="agent-bar-rename-label">Rename</span></button>');
+  }
+  const html = parts.join('');
+  // Rewritten only on a change: a state update must not flash the bar or
+  // knock focus off the pencil.
+  if (html !== barHtml.get(bar)) {
+    barHtml.set(bar, html);
+    bar.innerHTML = html;
+    const rename = bar.querySelector('.agent-bar-rename');
+    if (rename) rename.onclick = () => startRename(activeSessionId);
+  }
+  bar.hidden = false;
 }
 
 export function updateStatusBar() {

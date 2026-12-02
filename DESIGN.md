@@ -18,7 +18,7 @@ mission control dashboard — calm, information-dense, utility-first.
 
 Random assignment, recycled on agent death. User can override with custom name
 at spawn, or rename a running agent later (inline on its tab, from the tab's
-right-click menu, F2, a double-click or the pencil in the header; owner only, max 40 characters, must be unique
+right-click menu, F2, a double-click or Rename in the agent bar; owner only, max 40 characters, must be unique
 among live agents and orphans). A rename changes only the label: the worktree
 directory and branch keep the original codename, since moving the directory
 under a live PTY would strand the agent's cwd. The new name reaches every
@@ -124,8 +124,8 @@ because the stock brights wash out on the cream ground.
     section; 10px stays on the branch names and diff/loading text above, and
     on job card metadata, chips and actions (11px on a phone); 9px on some
     badges and form hints
-  - 12px — terminal tabs, form inputs, repo/branch in terminal header
-  - 13px — terminal header agent info
+  - 12px — terminal tabs, form inputs, project/branch in the agent bar
+  - 13px — terminal header title
   - 14px — app title (bold, letter-spacing: 1px)
 - **Uppercase** goes on a label's own words, never on a container: the job
   form's labels wrap their word in `.job-form-label` so the select, input or
@@ -164,11 +164,17 @@ Two panels with per-panel headers:
   Projects, the code still says repo), collapsible via Cmd+E. Collapse and
   divider drags change its width instantly: a width transition made the panel
   trail the cursor while dragging and re-laid-out the terminal on every frame
-- **Agents header:** the open tab's name in bold, then `/` and its project in
-  `--text-muted`, then the branch icon and branch in `--text-dim` (cut with an
-  ellipsis, whole in the tooltip); a pencil before the name when the viewer
-  owns the agent. "+ Agent" and "+ Job" sit at the right, before Settings and
+- **Agents header:** only the open view's title in bold: the agent's name,
+  Jobs or Agent007. "+ Agent" and "+ Job" sit at the right, before Settings and
   the theme toggle. The voice-input mic floats at the viewport's bottom-right
+- **Agent bar** (`.agent-bar`, an agent tab only): under the tab row and
+  over the terminal, where the Agent007 tab has its pill bar, and built like
+  it (`--bg-dark`, hairline bottom border, 6px 12px, `--bar-control-h`
+  tall). The project in `--text` 600, then the branch icon and branch in
+  `--text-muted` (cut with an ellipsis, whole in the tooltip) or the "no git"
+  folder chip; at the end *Rename* (pencil and label, the pencil alone under
+  520px) for the owner, or the "view only · owner" badge. One row at every
+  width
 - **A file's diff** (from the Projects panel) covers the Agents viewport until
   closed (×, Esc) or until a tab is picked
 - Panel widths persisted to localStorage
@@ -971,7 +977,7 @@ like every other tab.
 ### Icon buttons
 - Shared `.icon-btn` primitive (formerly `.theme-toggle`): Settings gear (Lucide
   "settings" cog, 24-box at 14px, stroke 2 ≈ 1.2px), theme
-  toggle and the rename pencil in the terminal header; the voice mic reuses it with the
+  toggle in the terminal header; the voice mic reuses it with the
   `.voice-fab` overlay class
 
 ### Voice input
@@ -1033,5 +1039,5 @@ like every other tab.
 - Empty repos get automatic initial commit
 
 ### Branch sync
-- Branch name updates in real time in explorer and terminal header
+- Branch name updates in real time in explorer and the agent bar
 - Server polls branch on every file tree scan cycle
