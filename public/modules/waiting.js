@@ -12,7 +12,7 @@
 // mic (voice.js with the CHAT_VOICE target), all in the browser and free.
 // "Talk to Agent007" (talk.js) is a hands-free voice conversation over the same thread.
 import { agents, activeSessionId, setActiveSession, waitingItems, chatMessages, waitingActive, setWaitingActive, setView, upsertChatMessage, billionEnabled, billionOff, billionStatus, billionTermOn, setBillionTermOn } from './state.js';
-import { viewSwitched, updateTabs, fitActiveTerminal, sessionChanged } from './terminal.js';
+import { viewSwitched, updateTabs, fitActiveTerminal, sessionChanged, updateTopbarAgent } from './terminal.js';
 import { send, connected } from './ws.js';
 import { hideJobBoard, showJobBoard, attachmentName, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES } from './jobs.js';
 import { stopVoice, toggleVoice, appendTranscript } from './voice.js';
@@ -98,6 +98,7 @@ export function showWaiting({ focus = false } = {}) {
   // Terminal pill keeps it (paintBillionTerm stops one meant for another).
   if (subTab() !== 'terminal') stopVoice({ only: 'terminal' });
   setWaitingActive(true);
+  updateTopbarAgent();
   paintBillionTerm({ focus });
   // A reload comes back here, not to the terminal that was open before.
   localStorage.removeItem('agent007-active-tab');
