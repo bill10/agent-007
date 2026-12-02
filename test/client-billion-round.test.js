@@ -163,6 +163,14 @@ describe('the switch between Chat and This round', () => {
     expect(view()).toBe('round');
   });
 
+  it('still switches where the browser refuses to save the pick', () => {
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    initSubTabs(vi.fn());
+    tab('round').click();
+    expect([view(), subTab()]).toEqual(['round', 'round']);
+    full.mockRestore();
+  });
+
   it('moves between the two with the arrow keys, focus following', () => {
     initSubTabs(vi.fn());
     key('ArrowRight');

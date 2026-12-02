@@ -25,12 +25,15 @@ const el = (tag, className, text) => {
 
 // --- The two views: Chat and This round ---
 
-// The owner's saved pick, else Chat.
-export const subTab = () => (store.get(SUB_KEY) === 'round' ? 'round' : 'chat');
+// The owner's pick, else Chat. This page's own pick is kept here too, so the
+// switch still works where the browser refuses to save it.
+let picked = null;
+export const subTab = () => ((picked ?? store.get(SUB_KEY)) === 'round' ? 'round' : 'chat');
 let onChat = () => {};
 
 export function setSubTab(which) {
-  store.set(SUB_KEY, which === 'chat' ? 'chat' : 'round');
+  picked = which === 'chat' ? 'chat' : 'round';
+  store.set(SUB_KEY, picked);
   paintSubTabs();
   if (which === 'chat') onChat();
   else renderRound();
@@ -358,7 +361,6 @@ export function renderRound() {
   for (const [id, { status }] of errors) if (waitingItems.find(i => i.id === id)?.status !== status) errors.delete(id);
   const view = document.getElementById('round-view');
   if (!view) return;
-  paintSubTabs();   // the default view changes with the first round
   const model = roundModel();
   const info = roundInfo;
   if (starting !== null && starting !== (info?.current?.id ?? '')) starting = null;
@@ -426,6 +428,7 @@ export function renderRound() {
 
 // Tests only: a fresh page.
 export function _resetRound() {
+  picked = null;
   pending.clear();
   errors.clear();
   drafts.clear();
