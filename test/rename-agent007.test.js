@@ -2,7 +2,7 @@
 // the one-time migration of an older install's config dir (fresh install, old
 // install, already migrated), and the old names still read for one release.
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync } from 'fs';
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, chmodSync } from 'fs';
 import { execFileSync } from 'child_process';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -56,7 +56,7 @@ describe('migrateRename', () => {
     expect(readdirSync(dir)).toEqual([]);
     expect(log).not.toHaveBeenCalled();
     expect(writeHandover).not.toHaveBeenCalled();
-    expect(takeRenameHandover(dir)).toBe(false);
+    expect(takeRenameHandover(dir)).toBe(null);
   });
 
   it('moves an old install to the new names, keeping the chat, settings and the agent\'s folder', () => {
@@ -108,9 +108,9 @@ describe('migrateRename', () => {
     expect(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).repos).toEqual([{ path: '/tmp/made-up-repo' }]);
 
     // The next start owes the handover once.
-    expect(JSON.parse(readFileSync(join(dir, RENAME_STATE_FILE), 'utf8'))).toMatchObject({ at: '2026-12-01T10:00:00.000Z', handoverPending: true });
-    expect(takeRenameHandover(dir)).toBe(true);
-    expect(takeRenameHandover(dir)).toBe(false);
+    expect(JSON.parse(readFileSync(join(dir, RENAME_STATE_FILE), 'utf8'))).toMatchObject({ at: '2026-12-01T10:00:00.000Z', renamePending: true, handover: true });
+    expect(takeRenameHandover(dir)).toEqual({ handover: true });
+    expect(takeRenameHandover(dir)).toBe(null);
   });
 
   it('does nothing on a second start (already migrated)', () => {
@@ -128,7 +128,7 @@ describe('migrateRename', () => {
     expect(writeHandover).not.toHaveBeenCalled();
     expect(snapshot()).toEqual(before);
     expect(git(join(dir, 'agent007'), 'rev-parse', 'HEAD')).toBe(head);
-    expect(takeRenameHandover(dir)).toBe(false);
+    expect(takeRenameHandover(dir)).toBe(null);
   });
 
   it('leaves the old name alone where the new one already exists', () => {
@@ -164,7 +164,59 @@ describe('migrateRename', () => {
     expect(result.moved).toContain('billion/ -> agent007/');
     expect(result.handover).toBe(false);
     expect(log.mock.calls.map(c => c[0]).join('\n')).toMatch(/could not write HANDOVER\.md.*no transcript/);
-    expect(takeRenameHandover(dir)).toBe(false);
+    // Still a new conversation told its new name, just without the handover.
+    expect(takeRenameHandover(dir)).toEqual({ handover: false });
+    expect(takeRenameHandover(dir)).toBe(null);
+  });
+
+  // chmod makes no folder read-only on Windows.
+  it.skipIf(process.platform === 'win32')('puts the previous HANDOVER.md back when the folder cannot move', () => {
+    const { dir, folder } = oldInstall();
+    writeFileSync(join(folder, 'HANDOVER.md'), '# From the last CLI switch\n');
+    // The handover is written, then the move fails (as EBUSY would on Windows):
+    // a config dir made read-only refuses the rename.
+    const log = vi.fn();
+    const result = migrateRename({ dir, env: {}, log, writeHandover: (f) => {
+      writeFileSync(join(f, 'HANDOVER.md'), '# Rename\n');
+      chmodSync(dir, 0o500);
+    } });
+    chmodSync(dir, 0o700);
+    expect(result.moved).not.toContain('billion/ -> agent007/');
+    expect(readFileSync(join(folder, 'HANDOVER.md'), 'utf8')).toBe('# From the last CLI switch\n');
+    expect(takeRenameHandover(dir)).toBe(null);
+  });
+
+  it('commits the marker in a folder without CLAUDE.md, and puts the files back when the commit fails', () => {
+    const { dir, folder } = oldInstall();
+    git(folder, 'rm', '-q', 'CLAUDE.md');
+    git(folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'drop rules');
+    const failing = vi.fn((cwd, args) => { if (args.includes('commit')) throw new Error('commit refused'); execFileSync('git', args, { cwd, stdio: 'ignore' }); });
+    const log = vi.fn();
+    migrateRename({ dir, env: {}, log, git: failing });
+    const moved = join(dir, 'agent007');
+    expect(log.mock.calls.map(c => c[0]).join('\n')).toMatch(/commit refused/);
+    expect(readFileSync(join(moved, '.billion'), 'utf8')).toBe(OLD_MARKER_TEXT);
+    expect(existsSync(join(moved, '.agent007'))).toBe(false);
+    expect(git(moved, 'status', '--porcelain')).toBe('');
+    // Next start, with git working: done, and committed.
+    expect(migrateRename({ dir, env: {}, log: () => {} }).notes).toContain('its marker .billion is now .agent007');
+    expect(git(moved, 'log', '-1', '--format=%s')).toBe('Agent 007: rename Billion to Agent007');
+    expect(git(moved, 'status', '--porcelain')).toBe('');
+  });
+
+  it('leaves a CLAUDE.md with uncommitted edits alone, and renames a heading with no newline after it', () => {
+    const { dir, folder } = oldInstall();
+    writeFileSync(join(folder, 'CLAUDE.md'), '# Billion\n\n- A rule the owner has not committed yet\n');
+    migrateRename({ dir, env: {}, log: () => {} });
+    const moved = join(dir, 'agent007');
+    expect(readFileSync(join(moved, 'CLAUDE.md'), 'utf8')).toMatch(/^# Billion\n/);
+    expect(git(moved, 'show', 'HEAD:CLAUDE.md')).toMatch(/^# Billion\n/);
+
+    const second = oldInstall();
+    writeFileSync(join(second.folder, 'CLAUDE.md'), '# Billion');
+    git(second.folder, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'short');
+    migrateRename({ dir: second.dir, env: {}, log: () => {} });
+    expect(readFileSync(join(second.dir, 'agent007', 'CLAUDE.md'), 'utf8')).toBe('# Agent007');
   });
 
   it('logs a chat.json it cannot read and leaves it for the fallback', () => {
@@ -237,6 +289,10 @@ describe('the old names, read for one release', () => {
     expect(cmd).not.toMatch(/--continue/);
     expect(cmd).toMatch(/You are now called Agent007 \(you were Billion\)/);
     expect(cmd).toMatch(/HANDOVER\.md/);
+    const without = billionCommand({ agent: 'claude', created: false, handover: false, renamed: true, hasConversation: false, dir: '/made/up/agent007' });
+    expect(without).toMatch(/You are now called Agent007/);
+    expect(without).toMatch(/could not be handed over/);
+    expect(without).not.toMatch(/HANDOVER\.md/);
     const codex = billionCommand({ agent: 'codex', created: false, handover: true, renamed: true, codexSessionId: '019a0000-0000-7000-8000-000000000000', dir: '/made/up/agent007' });
     expect(codex).not.toMatch(/ resume /);
     expect(codex).toMatch(/You are now called Agent007/);

@@ -25,11 +25,14 @@ moves what an older install saved under that name, once, and logs it
   `skill-families.json`'s `"billion"` key becomes `"agent007"`.
 
 Nothing is deleted, a step that fails is tried again at the next start, and a
-second start does nothing. For one release the old names still work: each file
-and folder above is read under its old name while only that exists, the
+second start does nothing. For one release the old names still work: the
+folder and `billion-agent.json` are read under their old names while only those
+exist, the agent's messages from `"billion"` and the `"billion"` key are read
+as the new ones, the
 settings `BILLION`, `BILLION_DIR`, `BILLION_AGENT` and `BILLION_AUTO_SWITCH`
 are read as `AGENT007`, `AGENT007_DIR`, `AGENT007_AGENT` and
-`AGENT007_AUTO_SWITCH` (with a line at start asking you to rename them), the
+`AGENT007_AUTO_SWITCH` (with a line at start asking you to rename them; the new
+name wins where both are set), the
 board tool `billion_ready` answers as `agent007_ready`, and a worker's
 `send_message` to `"Billion"` reaches Agent007.
 

@@ -39,7 +39,7 @@ import { sweepMcpConfigs, startCodexHookLookup, boardBaseUrl } from './server/ag
 import { withDefaultPermission, envPermissionMode, PERMISSION_MODES, ENV_PERMISSION_MODE, sessionAgentFromCommand, deriveJobStatus, isCodexSessionId } from './lib/jobs.js';
 import { BILLION_NAME, billionEnabled, billionRuns, billionDir, ensureBillionRepo, refreshCharter, suggestProjectsDir, billionCommand, noAgentCommand, changedBoardTools, saveBoardTools, charterChanges, writeAgentsMd, billionAgent, saveBillionAgent, billionAgentWarning, noAgentNotice, notLoggedInNotice, setBillionNotice, switchBillion as switchBillionSteps, liveBillion, withBillionStopped } from './server/billion.js';
 import { writeHandover } from './server/billion-handover.js';
-import { migrateRename, takeRenameHandover, deprecatedEnvNotices, readablePath, OLD_NAME } from './server/rename-agent007.js';
+import { migrateRename, takeRenameHandover, deprecatedEnvNotices, OLD_NAME } from './server/rename-agent007.js';
 import { wakeTick, billionBusy, WAKE_TICK_MS } from './server/billion-wake.js';
 import { limitTick, cliReady, matchLimit, SETTLE_MS } from './server/billion-limit.js';
 import { migrate as migrateAccount, rollback as rollbackAccount, retire as retireAccount, setup as setupAccount, setArmed as armAccount, isArmed as accountArmed, publicState as accountState, canMigrate, checkSwitch, recheck as recheckAccount, BUSY_ERROR } from './server/account-migration.js';
@@ -288,9 +288,11 @@ async function startBillion({ handover = false, carried = null } = {}) {
   const agent = billionAgent();
   const hasCli = commandExists(agent, process.env, process.platform, dir);
   // The first start after the rename moved its folder: a new conversation,
-  // which reads the HANDOVER.md written before the move. Taken only when the
-  // CLI starts, so a start without it does not use it up.
-  const renamed = !handover && hasCli && takeRenameHandover();
+  // told its new name, which reads the HANDOVER.md written before the move.
+  // Taken by any start that launches the CLI, so a switch uses it up too (its
+  // own handover is the newer one); a start without the CLI leaves it.
+  const owed = hasCli ? takeRenameHandover() : null;
+  const renamed = !handover && !!owed;
   // Agent007 reports its turns through its CLI's hooks (server/billion-turns.js):
   // Claude Code's, or Codex's on a Codex new enough for them
   // (server/billion-codex-hooks.js), with a token of their own, new for each
@@ -339,14 +341,14 @@ async function startBillion({ handover = false, carried = null } = {}) {
   // use up the notice. Best effort: an Agent007 without it still starts.
   let charterNotice = '';
   if (hasCli) {
-    try { charterNotice = charterChanges(readablePath(CONFIG_DIR, 'agent007-charter.md'), readFileSync(join(dir, 'CHARTER.md'), 'utf8')); } catch (err) {
+    try { charterNotice = charterChanges(join(CONFIG_DIR, 'agent007-charter.md'), readFileSync(join(dir, 'CHARTER.md'), 'utf8')); } catch (err) {
       console.error('Agent007: could not compare the charter with the last one:', err.message);
     }
   }
   const command = hasCli ? billionCommand({
     agent,
     created,
-    handover: handover || renamed,
+    handover: handover || (renamed && owed.handover),
     renamed,
     hasConversation: !created && agent === 'claude' && hasClaudeTranscript(dir),
     codexSessionId: !created && agent === 'codex' ? codexSessionIdFor(dir) : null,

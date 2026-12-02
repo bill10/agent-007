@@ -127,7 +127,8 @@ Set them in the environment, in ~/.agent-007/.env (\`agent007 init\` writes it,
 every setting explained and commented out), or in a .env in the current
 directory. Highest first: flags, environment, ./.env, ~/.agent-007/.env.
 The older names BILLION, BILLION_DIR, BILLION_AGENT and BILLION_AUTO_SWITCH
-still work for now, with a notice at start; rename them.
+still work for now, with a notice at start (the new name wins where both are
+set); rename them.
 
 State lives in ~/.agent-007 (AGENT007_CONFIG_DIR to move it).
 See https://github.com/bill10/agent-007#settings

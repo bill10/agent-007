@@ -37,7 +37,6 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { timingSafeEqual } from 'crypto';
 import { CONFIG_DIR } from './state.js';
-import { readablePath } from './rename-agent007.js';
 import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply } from './owner.js';
 import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
 import { screenTail } from './messages.js';
@@ -178,7 +177,7 @@ function load() {
   if (loaded) return;
   loaded = true;
   try {
-    const t = JSON.parse(readFileSync(readablePath(CONFIG_DIR, TURN_FILE), 'utf8'));
+    const t = JSON.parse(readFileSync(turnPath(), 'utf8'));
     if (!t || typeof t !== 'object' || typeof t.at !== 'number') return;
     const { closedIdle: idle, ...rest } = t;
     const read = { told: [], replyTo: null, promptId: null, ...rest };

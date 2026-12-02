@@ -307,7 +307,7 @@ export function billionCommand({ agent = 'claude', created, renamed = false, has
   const prompt = (created
     ? `This is your first run. Introduce yourself as described in CHARTER.md under "First run". ${where} ${hint}`
     : renamed
-      ? `You are now called Agent007 (you were Billion), and your folder moved, so this is a new conversation. Introduce yourself as Agent007 from now on. Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
+      ? `You are now called Agent007 (you were Billion), and your folder moved, so this is a new conversation. Introduce yourself as Agent007 from now on. ${handover ? `Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first.` : 'Read STATE.md first: the end of your last conversation could not be handed over.'} If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
       : handover
       ? `You now run on ${CLI_NAMES[agent]}, moved over from your previous CLI, and this is a new conversation. Read STATE.md and then ${HANDOVER_FILE} (the end of your last conversation) first. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`
       : `You were restarted. If STATE.md still says "Status: not started", do or finish your introduction (CHARTER.md, "First run"). ${hint} ${cycle} ${where}`) + ` ${cli} ${list}`;
