@@ -44,11 +44,21 @@ const DESK_CHAR_X = 5;   // character x on desk.png (centred on the keyboard)
 const DESK2_CHAR_X = 15; // on desk2.png
 const DESK_CHAR_Y = 13;  // character y below the workstation top (both desks)
 
-// What a tab shows: the workstation from 6px below its top (nothing is drawn
-// higher than the monitor at 3Z) down to the character's feet.
+// The Jobs tab's canvas, and the width of a workstation.
 export const ART_W = WS_W * Z;   // 96
 export const ART_H = 98;
-const TOP = -6;
+
+// An agent tab's canvas: the workstation on its own mat, 2Z wider than the
+// desk each side, from 4Z above the monitor to below the character's feet, 1px
+// in from the canvas edge so the border draws whole.
+export const MAT = { x: 1, y: 1, w: (WS_W + 4) * Z, h: 38 * Z };
+export const STATION_W = MAT.w + 2;   // 110
+export const STATION_H = MAT.h + 2;   // 116
+const SX = MAT.x + 2 * Z, SY = 4;     // the workstation's top left on that canvas
+
+// The office's monitor and stand were near-black against a lit floor; over
+// the night sky that vanishes and the monitor reads as cut off, so slate.
+const BEZEL = '#454a57', STAND = '#3a3e49';
 
 const ACCENT = '#d4a847', AR = 212, AG = 168, AB = 71;
 
@@ -154,7 +164,7 @@ function drawWorkstation(ctx, sx, sy, state, variant, agent, now) {
   const mw = 14, mh = 9;  // monitor outer size in Z units
   const mx = sx + (variant === 0 ? DESK_MON_X : DESK2_MON_X) * z;
   const my = sy + 3 * z;
-  ctx.fillStyle = '#1a1a1a';
+  ctx.fillStyle = BEZEL;
   ctx.fillRect(mx, my, mw * z, mh * z);
   const scrX = mx + z, scrY = my + z;
   const scrW = (mw - 2) * z, scrH = (mh - 2) * z;
@@ -211,9 +221,8 @@ function drawWorkstation(ctx, sx, sy, state, variant, agent, now) {
 
   // Monitor stand: thin neck and slim base
   const standX = mx + Math.floor(mw / 2) * z - z;
-  ctx.fillStyle = '#2a2a2a';
+  ctx.fillStyle = STAND;
   ctx.fillRect(standX, my + mh * z, 2 * z, z);
-  ctx.fillStyle = '#222';
   ctx.fillRect(standX - z, my + mh * z + z, 4 * z, z);
 }
 
@@ -242,6 +251,23 @@ function drawMonitorGlow(ctx, sx, sy, state, now) {
   ctx.beginPath();
   ctx.ellipse(sx + 16 * z, floorY + 3 * z, glowW / 2.2, 4 * z, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// The old office's rug, under one desk: a faint gold fill and a double border,
+// in fixed gold like the rest of the art. The strokes sit on half pixels so
+// each is one crisp line: over the night sky a smeared one all but disappears.
+function drawMat(ctx) {
+  const z = Z, { x, y, w, h } = MAT;
+  ctx.fillStyle = rgba(0.10);
+  roundRect(ctx, x, y, w, h, 3 * z);
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgba(0.32);
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 3 * z);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(0.16);
+  roundRect(ctx, x + 2 * z + 0.5, y + 2 * z + 0.5, w - 4 * z - 1, h - 4 * z - 1, 2 * z);
+  ctx.stroke();
 }
 
 // The white "…" bubble by the head: the agent is waiting on the owner.
@@ -274,12 +300,13 @@ function drawConflictBadge(ctx, sx, sy) {
 
 // One agent at its desk. model: { id, state, additions, removals, conflicts }
 export function drawStation(ctx, model, now = Date.now()) {
-  const sx = 0, sy = TOP;
+  const sx = SX, sy = SY;
   const state = model.state;
   const pose = stationPose(state);
   const variant = deskVariant(model.id);
   const charX = sx + (variant === 0 ? DESK_CHAR_X : DESK2_CHAR_X) * Z;
   const sheet = SPRITES['char' + charVariant(model.id)] || SPRITES.char0;
+  drawMat(ctx);
   drawWorkstation(ctx, sx, sy, state, variant, model, now);
   drawMonitorGlow(ctx, sx, sy, state, now);
   const frame = stationFrame(state, now);
@@ -290,7 +317,8 @@ export function drawStation(ctx, model, now = Date.now()) {
   if (pose.bubble) drawMessageBubble(ctx, charX + 5 * Z, sy + 5 * Z);
   if (pose.ended) {
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(0, 0, ART_W, ART_H);
+    roundRect(ctx, MAT.x, MAT.y, MAT.w, MAT.h, 3 * Z);
+    ctx.fill();
     const cx = sx + Math.floor(WS_W / 2) * Z;
     const cy = sy + Math.floor(WS_H / 2) * Z - 2 * Z;
     ctx.fillStyle = '#ff4444';
@@ -417,10 +445,12 @@ export function drawJobsStation(ctx, jobCount) {
 const live = new Map();   // canvas -> model
 let clock = null;
 
+const sizeOf = (model) => (model.kind === 'jobs' ? [ART_W, ART_H] : [STATION_W, STATION_H]);
+
 function paint(canvas, model) {
   const ctx = canvas.getContext?.('2d');
   if (!ctx) return;
-  const k = canvas.width / ART_W;
+  const k = canvas.width / sizeOf(model)[0];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -441,8 +471,9 @@ function tick() {
 // page. model: { kind: 'jobs', jobs } or { id, state, additions, removals, conflicts }.
 export function mountStation(canvas, model) {
   const dpr = Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1));
-  canvas.width = ART_W * dpr;
-  canvas.height = ART_H * dpr;
+  const [w, h] = sizeOf(model);
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
   // Tabs are rebuilt on every update; with no clock running (reduced motion)
   // nothing else drops the old canvases.
   for (const c of live.keys()) if (!c.isConnected) live.delete(c);
