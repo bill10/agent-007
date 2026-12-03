@@ -141,6 +141,16 @@
     <!-- Divider: Projects | Agents -->
     <div class="divider" id="divider-explorer"></div>
 
+    <!-- A file's diff, opened from the Projects panel: a drawer at the left of the
+         main area that halves it with the terminal until closed (phones: full width) -->
+    <div class="diff-viewer" id="diff-viewer" role="region" aria-label="File diff" style="display:none">
+      <div class="diff-viewer-header">
+        <span class="diff-viewer-path" id="diff-viewer-path"></span>
+        <button class="diff-viewer-close" id="diff-viewer-close" title="Close (Esc)" aria-label="Close diff"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+      </div>
+      <pre class="diff-viewer-content" id="diff-viewer-content"></pre>
+    </div>
+
     <!-- Right panel: Terminal -->
     <div class="terminal-panel" id="terminal-panel">
       <div class="tabs-wrap">
@@ -153,14 +163,6 @@
       <div class="terminal-viewport" id="terminal-viewport">
         <div class="terminal-empty" id="terminal-empty">
           <p>No agent selected</p>
-        </div>
-        <!-- A file's diff, opened from the Projects panel; covers the viewport until closed -->
-        <div class="diff-viewer" id="diff-viewer" style="display:none">
-          <div class="diff-viewer-header">
-            <span class="diff-viewer-path" id="diff-viewer-path"></span>
-            <button class="diff-viewer-close" id="diff-viewer-close" title="Close (Esc)" aria-label="Close diff"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
-          </div>
-          <pre class="diff-viewer-content" id="diff-viewer-content"></pre>
         </div>
 
         <!-- Job board (shares the viewport with the terminals) -->

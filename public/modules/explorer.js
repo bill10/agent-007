@@ -1,7 +1,7 @@
 // File explorer panel — repo sections, branch trees, inline diffs
 import { agents, repos, orphans, activeSessionId, setView, canControlAgent } from './state.js';
 import { send } from './ws.js';
-import { switchToSession, restartAgent, restartPending, updateTabs } from './terminal.js';
+import { switchToSession, restartAgent, restartPending, updateTabs, fitActiveTerminal } from './terminal.js';
 
 // Restart, for an agent that is not running (terminal.js restartAgent): the
 // same button on an exited session's row and an orphan's.
@@ -776,15 +776,20 @@ function renderDiffHtml(diff) {
   }).join('\n');
 }
 
-// The diff covers the Agents viewport (terminals, board, chat) until closed;
-// on a phone it moves there from the file list.
+// The diff opens as a drawer at the left of the main area, taking half of it
+// from the Agents panel (style.css .diff-viewer); on a phone it covers the
+// Agents panel, so the view moves there from the file list. The terminal
+// changes width either way, so it refits after the reflow.
 function showDiffViewer() {
   if (!activeDiff) return;
   const viewer = document.getElementById('diff-viewer');
-  document.getElementById('diff-viewer-path').textContent = activeDiff.filePath;
+  const path = document.getElementById('diff-viewer-path');
+  path.textContent = path.title = activeDiff.filePath;
   document.getElementById('diff-viewer-content').innerHTML = renderDiffHtml(activeDiff.diff);
   viewer.style.display = 'flex';
+  document.body.classList.add('diff-open');
   setView('terminal');
+  requestAnimationFrame(fitActiveTerminal);
   document.getElementById('diff-viewer-close').onclick = () => closeDiffViewer();
   if (!closeDiffViewer._keyHandler) {
     closeDiffViewer._keyHandler = (e) => { if (e.key === 'Escape' && viewer.style.display !== 'none') closeDiffViewer(); };
@@ -800,7 +805,9 @@ export function closeDiffViewer({ back = true } = {}) {
   const viewer = document.getElementById('diff-viewer');
   if (viewer && viewer.style.display !== 'none') {
     viewer.style.display = 'none';
+    document.body.classList.remove('diff-open');
     if (back) setView('files');
+    requestAnimationFrame(fitActiveTerminal);
   }
 }
 

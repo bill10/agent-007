@@ -1069,25 +1069,37 @@ body {
 .explorer-diff .diff-hunk { color: var(--accent); }
 .explorer-diff .diff-empty { color: var(--text-dim); font-style: italic; }
 
-/* Diff viewer (covers the Agents viewport, opened from the Projects panel) */
+/* Diff viewer: a drawer at the left of the main area. Both it and the
+   terminal panel are flex: 1 1 0, so while it is open they split the space
+   right of the Projects panel 50/50; closed (display none) the terminal has
+   it all back. Phones: full width over the Agents panel (see max-width 700px). */
 .diff-viewer {
-  position: absolute;
-  inset: 0;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  z-index: 20;
+  border-right: 1px solid var(--border);
+  animation: diff-drawer-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
+@keyframes diff-drawer-in {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+@media (prefers-reduced-motion: reduce) { .diff-viewer { animation: none; } }
+/* The Projects header's bar (.explorer-header), so the two share one baseline */
 .diff-viewer-header {
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
   background: var(--bg-dark);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 .diff-viewer-path {
+  min-width: 0;
   font-size: 12px;
   color: var(--text);
   overflow: hidden;
@@ -1421,6 +1433,9 @@ body {
   }
   body[data-view="files"] #explorer-panel,
   body[data-view="terminal"] #terminal-panel { display: flex; }
+  /* The diff drawer is too narrow at half a phone: it takes the Agents view. */
+  body.diff-open #terminal-panel, body[data-view="files"] #diff-viewer { display: none !important; }
+  #diff-viewer { border-right: none; }
   .mobile-nav {
     display: flex;
     flex-shrink: 0;
