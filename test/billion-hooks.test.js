@@ -143,14 +143,23 @@ describe('a turn', () => {
     expect(currentTurn()).toBeNull();
   });
 
-  it('shows the newest step on the status line until set_status says something newer', async () => {
+  it('shows the newest step on the status line until set_status says something newer, and nothing once the turn ends', async () => {
     await billionHookEvent(ups('Run one operating cycle.'), { now: T0 });
     await billionHookEvent(pre('Bash', { description: 'Pull the latest main' }), { now: Date.now() });
     expect(statusPayload().text).toBe('Pull the latest main');
     setBillionStatus('Reviewing the open pull requests', Date.now() + 10);
     expect(statusPayload(Date.now() + 20).text).toBe('Reviewing the open pull requests');
     await billionHookEvent(stop('Cycle done.'), { now: Date.now() });
-    expect(statusPayload(Date.now() + 30).text).toBe('Reviewing the open pull requests');
+    expect(statusPayload(Date.now() + 30).text).toBe('');
+  });
+
+  it("keeps set_status's step in Work details after the turn ends", async () => {
+    const id = ownerMessage();
+    await billionHookEvent(ups(prompt('How is the release going?')), { now: T0 });
+    setBillionStatus('Posting a card', T0 + 10);
+    await billionHookEvent(stop('Posted.'), { now: T0 + 20 });
+    expect(statusPayload(T0 + 30).text).toBe('');
+    expect(replies()[0].workDetails.map(s => [s.text, s.kind])).toEqual([['Posting a card', 'status']]);
   });
 
   it('a background turn posts nothing on Stop and leaves waiting messages alone', async () => {
@@ -324,8 +333,10 @@ describe('the turn with no Stop', () => {
     expect(noteIdle(screenWith('✻ Thinking… (esc to interrupt)', 'WORKING'), T0 + 1000)).toBe(false);
     expect(noteIdle(screenWith('✻ Thinking… (esc to interrupt)'), T0 + 2000)).toBe(false);   // the mark still on screen
     expect(noteIdle(screenWith('Interrupted by user\n> '), T0 + 3000)).toBe(false);          // resting, not for long yet
+    setBillionStatus('Checking the release run', T0 + 3000);
     expect(noteIdle(screenWith('Interrupted by user\n> '), T0 + 3000 + IDLE_CLOSE_MS)).toBe(true);
     expect(currentTurn()).toBeNull();
+    expect(statusPayload(T0 + 4000 + IDLE_CLOSE_MS).text).toBe('');
     expect(replies()).toEqual([]);
     expect(pendingIds()).toEqual([id]);
   });

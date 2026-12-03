@@ -1026,9 +1026,11 @@ Agent007's side of the thread, and folds under the answer as Work details.*
 *Chat | Briefing* switch (under it on a phone or a narrow pane): what Agent007 is doing and
 what is running, "Working: reviewing PR #120 · 3 workers running · next briefing
 3:30 pm". Its words are whichever came last: Agent007's own `set_status`
-(up to 140 characters; gone after 30 minutes without an update) or the
-newest step of the turn it is in, from its CLI's hooks, on Claude Code and on
-Codex alike ("Working: Pull the latest main"), cleared when the turn ends.
+(up to 140 characters) or the newest step of the turn it is in, from its
+CLI's hooks, on Claude Code and on Codex alike ("Working: Pull the latest
+main"). Both are cleared when the turn ends (its Stop, or the idle close of a
+turn with no Stop); a `set_status` line is also gone after 30 minutes without
+an update.
 Both CLIs are on hooks now; only a Codex too old for them (see below) still
 has its steps read off its screen. The server adds
 "Thinking…" while Agent007's terminal is mid-turn with nothing to say, the

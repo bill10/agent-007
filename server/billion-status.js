@@ -43,6 +43,12 @@ export function setBillionStatus(text, now = Date.now()) {
   return { ok: true, cleared: !body };
 }
 
+// The turn ended (billion-turns.js: its Stop, or the idle close of a turn
+// with no Stop): its set_status line is no longer what Agent007 is doing.
+// The steps it logged stay in Work details. STATUS_TTL_MS covers an Agent007
+// that reports no turns (a Codex too old for hooks).
+export function clearSaid() { said = null; }
+
 // --- Tool steps read off Agent007's screen ---
 
 // Agent007's own notes, the only file names a step may show.
