@@ -1,10 +1,10 @@
 // Terminal (xterm.js) lifecycle, tabs, session switching, file upload
-import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionTermOn, billionOff, closeLanding, stationOrder } from './state.js';
+import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionTermOn, billionOff, closeLanding, stationOrder, agentOrderFromRow } from './state.js';
 import { send } from './ws.js';
 import { escapeHtml, safeColor } from './auth.js';
 import { isGlobalShortcut } from './shortcuts.js';
 import { stopVoice } from './voice.js';
-import { showJobBoard, hideJobBoard } from './jobs.js';
+import { hideJobBoard } from './jobs.js';
 import { showWaiting, hideWaiting, openCount, setQuestionsOpen, renderComposer, setBillionNotice, openBillionTerminal, paintBillionTerm } from './waiting.js';
 import { mountStation } from './stations.js';
 
@@ -419,7 +419,7 @@ export function switchToSession(sessionId, { focus = true } = {}) {
 }
 
 // The sessions with a tab, in strip order: all but Agent007's.
-const shownTabs = () => [...agents].filter(([, a]) => !a.isBillion).map(([id]) => id);
+const shownTabs = () => stationOrder(agents, { billionOff: true }).map(e => e.id);
 
 // Where closing this session's tab leaves the owner, worked out before it goes.
 const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: sessionId, active: activeSessionId, boardActive, chatActive: waitingActive });
@@ -461,7 +461,8 @@ export function removeSession(sessionId) {
 
 // --- The tab row: stations over the night skyline ---
 // Each tab shows its agent at its desk (stations.js), the name under it. The
-// main agent (Agent007's chat) comes first, Jobs second, then the agent tabs.
+// main agent (Agent007's chat) sits in the middle, the agents on both sides
+// (stationOrder); the Jobs board opens from the top bar's Job Board button.
 // Rename and close live in a right-click menu (long-press on touch, Shift+F10
 // or the menu key from the keyboard); the open agent tab also has a small x.
 
@@ -475,8 +476,9 @@ export function mainStationState(billion, open) {
   return billion ? billion.state : 'DISCONNECTED';
 }
 
-// In-progress jobs pin a post each on the Jobs board; the badge counts the
-// ones that need the owner (their agent asks, ended or is gone).
+// The top bar's Job Board button: pressed while the board is open; its badge
+// counts the in-progress jobs that need the owner (their agent asks, ended or
+// is gone).
 function jobCounts() {
   let running = 0, attention = 0;
   for (const j of jobs.values()) {
@@ -490,6 +492,7 @@ function jobCounts() {
 }
 
 let lastActiveKey = null;
+let centeredOnce = false;
 let renaming = null;      // the name element being edited inline; the row holds still meanwhile
 
 function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, model, menu }) {
@@ -523,7 +526,19 @@ function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, mo
 }
 
 function stationKey(el) {
-  return el.dataset.sessionId || (el.classList.contains('station-main') ? 'main' : 'jobs');
+  return el.dataset.sessionId || 'main';
+}
+
+function updateJobBoardButton() {
+  const btn = document.getElementById('btn-job-board');
+  if (!btn) return;
+  const { running, attention } = jobCounts();
+  const status = attention ? `${attention} need${attention === 1 ? 's' : ''} you` : `${running} in progress`;
+  btn.setAttribute('aria-pressed', String(!!boardActive));
+  btn.title = `Job Board · ${status}`;
+  btn.setAttribute('aria-label', `Job Board, ${status}`);
+  const badge = btn.querySelector('.topbar-badge');
+  if (badge) { badge.hidden = !attention; badge.textContent = attention > 9 ? '9+' : String(attention); }
 }
 
 export function updateTabs() {
@@ -563,23 +578,12 @@ export function updateTabs() {
         updateTabs();
       };
       tabs.push(tab);
-    } else if (entry.kind === 'jobs') {
-      const { running, attention } = jobCounts();
-      const status = attention ? `${attention} need${attention === 1 ? 's' : ''} you` : `${running} in progress`;
-      const tab = stationEl({
-        kind: 'jobs', name: 'Jobs', active: boardActive,
-        title: `Jobs · ${status}`, label: `Jobs, ${status}`,
-        badge: attention, badgeTitle: `${attention} job${attention === 1 ? '' : 's'} need attention`,
-        model: { kind: 'jobs', jobs: running },
-      });
-      tab.classList.add('board-tab');
-      tab.onclick = () => { showJobBoard(); updateTabs(); };
-      tabs.push(tab);
     } else {
       tabs.push(agentStation(entry.id, agents.get(entry.id), onAgent && entry.id === activeSessionId, container));
     }
   }
   container.replaceChildren(...tabs);
+  updateJobBoardButton();
   if (menuFor && !menuEl()?.hidden) container.querySelector(`.station[data-session-id="${CSS.escape(menuFor)}"]`)?.classList.add('menu-open');
   if (focusKey) tabs.find(t => stationKey(t) === focusKey)?.focus({ preventScroll: true });
   // The open tab is the one Tab lands on; with none open (an empty row), the first.
@@ -591,6 +595,13 @@ export function updateTabs() {
   const key = active ? active.dataset.sessionId || active.className : null;
   if (active && key !== lastActiveKey) active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   lastActiveKey = key;
+  // The first time the row overflows, it opens on Agent007 in the middle,
+  // unless an agent tab is open (that one was just scrolled into view).
+  const main = container.querySelector('.station-main');
+  if (!centeredOnce && main && container.scrollWidth > container.clientWidth + 1) {
+    centeredOnce = true;
+    if (!active || active === main) container.scrollLeft = mainNaturalLeft(container, main) + main.offsetWidth / 2 - container.clientWidth / 2;
+  }
   updateTopbarAgent();
   // Whether Agent007 is running shows in the text box, and under the Terminal pill.
   renderComposer();
@@ -645,10 +656,10 @@ function agentStation(sessionId, agent, active, container) {
   };
   tab.ondrop = (e) => {
     e.preventDefault();
-    // Rebuild the agents Map in the new tab order
+    // Rebuild the agents Map in the new tab order (the row alternates around
+    // Agent007, so it is read back through agentOrderFromRow).
     const newOrder = new Map();
-    for (const t of container.querySelectorAll('.terminal-tab[data-session-id]')) {
-      const id = t.dataset.sessionId;
+    for (const id of agentOrderFromRow([...container.querySelectorAll('.station')].map(stationKey))) {
       if (agents.has(id)) newOrder.set(id, agents.get(id));
     }
     for (const [id, a] of agents) if (!newOrder.has(id)) newOrder.set(id, a);
@@ -666,17 +677,55 @@ function closeTab(sessionId) {
 
 // Narrow tabs once the row overflows: the art never shrinks, so an agent tab
 // gets no wider than its desk and a long name is cut (whole in the tooltip).
+// A row that fits is centred on Agent007 (style.css's auto margins, plus
+// padding on the lighter side here: names differ in width, and an odd count
+// puts one more agent on the right). One that overflows scrolls, and Agent007
+// is sticky at either edge (style.css), so it is never scrolled out of view.
 export function fitTabRow() {
   const row = document.getElementById('terminal-tabs');
   if (!row) return;
   row.classList.remove('compact');
+  row.style.paddingLeft = row.style.paddingRight = '';
   if (row.scrollWidth > row.clientWidth + 1) row.classList.add('compact');
+  else balanceRow(row);
   updateTabFade();
+}
+function balanceRow(row) {
+  const main = row.querySelector('.station-main');
+  if (!main) return;
+  const m = main.getBoundingClientRect();
+  const left = m.left - row.firstElementChild.getBoundingClientRect().left;
+  const right = row.lastElementChild.getBoundingClientRect().right - m.right;
+  const base = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+  const room = row.clientWidth - 2 * base - left - right - m.width;
+  const pad = Math.min(Math.abs(right - left), room);
+  if (pad > 0) row.style[right > left ? 'paddingLeft' : 'paddingRight'] = `${base + pad}px`;
+}
+// Where Agent007 sits in the scrolled row when not stuck, from its neighbour.
+function mainNaturalLeft(row, main) {
+  const prev = main.previousElementSibling;
+  if (!prev) return parseFloat(getComputedStyle(row).paddingLeft) || 0;
+  return prev.getBoundingClientRect().right - row.getBoundingClientRect().left + row.scrollLeft;
 }
 function updateTabFade() {
   const row = document.getElementById('terminal-tabs');
-  const more = row && row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
-  row?.parentElement?.classList.toggle('has-more', !!more);
+  if (!row) return;
+  const more = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+  row.parentElement?.classList.toggle('has-more', more);
+  row.parentElement?.classList.toggle('has-less', row.scrollLeft > 2);
+  // Stuck at an edge, Agent007 sits over the tabs scrolling under it, and
+  // gets a backing so they do not show through.
+  const main = row.querySelector('.station-main');
+  if (main) {
+    const r = main.getBoundingClientRect();
+    const p = main.previousElementSibling?.getBoundingClientRect();
+    const n = main.nextElementSibling?.getBoundingClientRect();
+    const left = !!(n && n.left < r.right - 1), right = !!(p && p.right > r.left + 1);
+    main.classList.toggle('stuck', left || right);
+    // Which edge: the shadow falls on the tabs passing under it.
+    main.classList.toggle('stuck-left', left);
+    main.classList.toggle('stuck-right', right && !left);
+  }
 }
 
 // --- The tab menu: Rename and Close for an agent tab ---
@@ -821,7 +870,7 @@ export function setupTabRow() {
     keyboardSwitch = true;
     try { all[n].click(); } finally { keyboardSwitch = false; }
     const id = all[n].dataset.sessionId;
-    const sel = id ? `.station[data-session-id="${CSS.escape(id)}"]` : `.station-${all[n].classList.contains('station-main') ? 'main' : 'jobs'}`;
+    const sel = id ? `.station[data-session-id="${CSS.escape(id)}"]` : '.station-main';
     row.querySelector(sel)?.focus({ preventScroll: false });
   });
 

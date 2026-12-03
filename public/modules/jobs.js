@@ -12,7 +12,7 @@
 // as it is right now — a value the server persisted would be stale the moment
 // it was written.
 
-import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, activeSessionId, repos } from './state.js';
+import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, activeSessionId, repos, setView } from './state.js';
 // Circular with waiting.js, which is fine: each calls the other only at event time.
 import { hideWaiting } from './waiting.js';
 import { send } from './ws.js';
@@ -1293,7 +1293,7 @@ export function showJobBoard() {
   viewSwitched();
   // Always open on the columns. Opening the board is the user asking for the
   // live work; the archive is somewhere you go on purpose, not somewhere the
-  // Jobs tab can strand you.
+  // Job Board button can strand you.
   showingFinished = false;
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   if (agent) agent.termEl.style.display = 'none';
@@ -1332,6 +1332,9 @@ export function handleJobsList(msg) {
 export function setupJobBoard() {
   document.getElementById('btn-new-job').onclick = () => openForm(null);
   document.getElementById('btn-new-job-shortcut').onclick = openJobForm;
+  // The top bar's Job Board button; on a phone it also leaves the Projects panel.
+  const boardBtn = document.getElementById('btn-job-board');
+  if (boardBtn) boardBtn.onclick = () => { setView('terminal'); showJobBoard(); };
   document.getElementById('btn-job-cancel').onclick = closeForm;
   document.getElementById('btn-job-save').onclick = saveForm;
   document.getElementById('job-title').addEventListener('keydown', (e) => {

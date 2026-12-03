@@ -103,7 +103,7 @@ body {
 }
 .topbar-btn:hover { color: var(--accent); }
 /* Primary action — give it button chrome so it reads as a CTA, not a label. */
-#btn-new-agent, #btn-new-job-shortcut {
+#btn-job-board, #btn-new-agent, #btn-new-job-shortcut {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -114,18 +114,38 @@ body {
   color: var(--text);
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
-#btn-new-agent:hover, #btn-new-job-shortcut:hover {
+#btn-job-board:hover, #btn-new-agent:hover, #btn-new-job-shortcut:hover {
   color: var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .app-topbar .icon-btn { flex-shrink: 0; }
-#btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
+/* The Job Board button, pressed while the board is open. */
+#btn-job-board { position: relative; }
+#btn-job-board[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.topbar-badge {
+  min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px;
+  background: #e0853a; color: #1a1206;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.topbar-badge[hidden] { display: none; }
+#btn-job-board, #btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
 #btn-new-job-shortcut { margin-right: 6px; }
 @media (max-width: 700px) {
   .app-topbar { padding: 0 8px 0 12px; gap: 6px; }
-  #btn-new-agent, #btn-new-job-shortcut { padding: 0 8px; }
+  #btn-job-board, #btn-new-agent, #btn-new-job-shortcut { padding: 0 8px; }
   #btn-new-job-shortcut { margin-right: 0; }
+}
+/* A phone: the board button is its icon (the name stays its label), the badge
+   pinned to its corner. */
+@media (max-width: 480px) {
+  #btn-job-board .topbar-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #btn-job-board .topbar-badge { position: absolute; top: -6px; right: -7px; box-shadow: 0 0 0 2px var(--bg-dark); }
 }
 .topbar-status {
   margin-left: auto;
@@ -1210,7 +1230,16 @@ body {
   background: linear-gradient(to right, transparent, var(--sky) 85%);
   pointer-events: none; opacity: 0; transition: opacity 0.2s;
 }
-.tabs-wrap.has-more .tabs-fade { opacity: 1; }
+.tabs-fade-left { left: 0; right: auto; background: linear-gradient(to left, transparent, var(--sky) 85%); }
+.tabs-wrap.has-more .tabs-fade:not(.tabs-fade-left), .tabs-wrap.has-less .tabs-fade-left { opacity: 1; }
+/* The row is centred on Agent007 (terminal.js fitTabRow); overflowing, it
+   scrolls and Agent007 sticks at whichever edge it would leave by. */
+.terminal-tabs > :first-child { margin-left: auto; }
+.terminal-tabs > :last-child { margin-right: auto; }
+.station.station-main { position: sticky; left: 0; right: 0; z-index: 2; }
+.station-main.stuck { background: var(--sky); }
+.station-main.stuck-left { box-shadow: 8px 0 12px -4px rgba(0, 0, 0, 0.7); }
+.station-main.stuck-right { box-shadow: -8px 0 12px -4px rgba(0, 0, 0, 0.7); }
 
 .station {
   position: relative;
@@ -1230,9 +1259,6 @@ body {
 .station:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: -2px; border-radius: 4px; }
 .station-art { position: relative; width: 110px; height: 116px; flex-shrink: 0; }
 .station-art canvas { display: block; width: 110px; height: 116px; image-rendering: pixelated; }
-/* The Jobs board stands on no mat: its own size, centred in the same height. */
-.station-jobs .station-art { width: 96px; display: flex; align-items: center; }
-.station-jobs .station-art canvas { width: 96px; height: 98px; }
 .station-name {
   max-width: 160px;
   line-height: 18px;
@@ -1260,12 +1286,6 @@ body {
   background: #000; box-shadow: 0 0 0 1px var(--sky-gold); color: #fff; cursor: text;
   user-select: text; -webkit-user-select: text;
 }
-/* The pinned pair, Agent007 and Jobs, set apart from the agents. */
-.station-jobs { margin-right: 13px; }
-.station-jobs::before {
-  content: ''; position: absolute; right: -7px; top: 38px; bottom: 38px;
-  width: 1px; background: rgba(228, 232, 240, 0.18);
-}
 .station-badge {
   position: absolute; top: -5px; right: -3px;
   min-width: 18px; height: 18px; padding: 0 5px;
@@ -1274,7 +1294,6 @@ body {
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
   box-shadow: 0 0 0 2px var(--sky);
 }
-.station-jobs .station-badge { top: 4px; right: -7px; }
 /* The open agent tab's small x, shown on hover or keyboard focus. */
 .station .close-btn {
   position: absolute; top: 4px; right: 2px;
@@ -1292,10 +1311,9 @@ body {
 
 /* Narrow tabs once the row overflows: the art never shrinks, so an agent tab
    gets no wider than its desk and a long name is cut (whole in the tooltip).
-   Agent007, Jobs and the open tab keep their whole names. */
+   Agent007 and the open tab keep their whole names. */
 .terminal-tabs.compact .station { padding-left: 2px; padding-right: 2px; }
 .terminal-tabs.compact .station-agent:not(.active):not(.renaming) .station-name { max-width: 96px; }
-.terminal-tabs.compact .station-jobs { margin-right: 11px; }
 .terminal-tabs ::selection, .tab-menu ::selection { background: rgba(212, 168, 71, 0.45); color: #fff; }
 
 /* Right-click (long-press) menu on an agent tab */

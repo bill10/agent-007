@@ -1,18 +1,17 @@
 // @vitest-environment happy-dom
 // The tab row as stations (public/modules/stations.js + terminal.js
-// updateTabs): each agent at its desk in the office's own art, Agent007 first,
-// Jobs second, then the agents; close and rename in a right-click menu.
+// updateTabs): each agent at its desk in the office's own art, Agent007 in the
+// middle, the agents alternating either side; close and rename in a right-click menu.
 import { existsSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 const { send } = await import('../public/modules/ws.js');
-const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, drawJobsStation, boardPostPlan, BOARD_TITLE, ART_W, ART_H, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES } =
+const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES } =
   await import('../public/modules/stations.js');
-const { agents, jobs, stationOrder, setActiveSession, setBoardActive, setWaitingActive, setWaitingItems, setSelf } = await import('../public/modules/state.js');
+const { agents, jobs, stationOrder, agentOrderFromRow, setActiveSession, setBoardActive, setWaitingActive, setWaitingItems, setSelf } = await import('../public/modules/state.js');
 const { updateTabs, setupTabRow, mainStationState, stateLabel } = await import('../public/modules/terminal.js');
-const { COLUMNS } = await import('../public/modules/jobs.js');
 
 // A 2D context that records what was drawn, enough for drawStation.
 function recorder() {
@@ -49,7 +48,7 @@ describe('character and desk per agent', () => {
   });
 
   it('never shrinks the art: the desk at 3x, 96px wide', () => {
-    expect([ART_W, ART_H]).toEqual([96, 98]);
+    expect(MAT.w - 12).toBe(96);
   });
 
   it('gives each desk a gold mat that holds the monitor and the character whole', () => {
@@ -61,14 +60,10 @@ describe('character and desk per agent', () => {
     expect(mx + mw).toBeLessThan(MAT.x + MAT.w);
     expect(my).toBeGreaterThan(MAT.y + 6);
     expect(my + mh).toBeLessThan(MAT.y + MAT.h);
-    expect(MAT.w).toBeGreaterThan(ART_W);
     expect([MAT.x + MAT.w, MAT.y + MAT.h]).toEqual([STATION_W - 1, STATION_H - 1]);
-    // The rug's fill and double border; the Jobs board has none.
+    // The rug's fill and double border.
     const golds = (c) => c.calls.filter(([k, p]) => k === 'set' && /^(fill|stroke)Style$/.test(p)).map(([, , v]) => v);
     expect(golds(ctx).slice(0, 3)).toEqual([0.1, 0.32, 0.16].map(a => `rgba(212, 168, 71, ${a})`));
-    const jobsCtx = recorder();
-    drawJobsStation(jobsCtx, 2);
-    expect(golds(jobsCtx)).not.toContain('rgba(212, 168, 71, 0.32)');
   });
 
   it('draws the desk and the character inside the mat, on both desks', () => {
@@ -153,57 +148,38 @@ describe('status to pose', () => {
   });
 });
 
-describe('the Jobs station', () => {
-  it("is the board's In progress column", () => {
-    expect(BOARD_TITLE).toBe(COLUMNS.find(c => c.state === 'in-progress').label.toUpperCase());
-  });
-
-  it('pins one post per job, capped, with the rest as a +N note', () => {
-    const cap = boardPostPlan(100).shown;
-    expect(cap).toBeGreaterThan(0);
-    expect(boardPostPlan(0)).toEqual({ shown: 0, overflow: 0 });
-    expect(boardPostPlan(3)).toEqual({ shown: 3, overflow: 0 });
-    expect(boardPostPlan(cap + 2)).toEqual({ shown: cap, overflow: 2 });
-    const ctx = recorder();
-    drawJobsStation(ctx, cap + 2);
-    expect(ctx.calls.filter(([k]) => k === 'fillText').map(([, t]) => t)).toEqual([BOARD_TITLE, '+2']);
-  });
-});
-
-describe('the Jobs board art', () => {
-  it('has no stand: only rectangles, filling the art and centered in it', () => {
-    const ctx = recorder();
-    drawJobsStation(ctx, 3);
-    // The stand's legs were paths.
-    expect(ctx.calls.filter(([k]) => k === 'beginPath' || k === 'lineTo')).toEqual([]);
-    const rects = ctx.calls.filter(([k]) => k === 'fillRect').map(([, x, y, w, h]) => ({ x, y, w, h }));
-    const left = Math.min(...rects.map(r => r.x)), right = Math.max(...rects.map(r => r.x + r.w));
-    const top = Math.min(...rects.map(r => r.y)), bottom = Math.max(...rects.map(r => r.y + r.h));
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(right).toBeLessThanOrEqual(ART_W);
-    expect(right - left).toBeGreaterThanOrEqual(ART_W - 6);
-    expect(bottom - top).toBeGreaterThanOrEqual(80);
-    expect(Math.abs(top - (ART_H - bottom))).toBeLessThanOrEqual(1);
-  });
-});
-
 describe('tab order', () => {
   const entries = (...list) => list.map(([id, extra]) => [id, { name: id, ...extra }]);
+  const ids = (list, opts) => stationOrder(list, opts).map(e => e.id || e.kind);
 
-  it('puts the main agent first, Jobs second, then the agents in their own order', () => {
-    expect(stationOrder(entries(['w1'], ['w2']))).toEqual([{ kind: 'main' }, { kind: 'jobs' }, { kind: 'agent', id: 'w1' }, { kind: 'agent', id: 'w2' }]);
+  it('puts Agent007 in the middle and the agents on both sides, alternating, newest at the ends', () => {
+    expect(ids(entries())).toEqual(['main']);
+    expect(ids(entries(['w1']))).toEqual(['main', 'w1']);
+    expect(stationOrder(entries(['w1'], ['w2']))).toEqual([{ kind: 'agent', id: 'w2' }, { kind: 'main' }, { kind: 'agent', id: 'w1' }]);
+    expect(ids(entries(['w1'], ['w2'], ['w3'], ['w4'], ['w5']))).toEqual(['w4', 'w2', 'main', 'w1', 'w3', 'w5']);
   });
 
   it("never gives Agent007's own session a tab: its terminal is the Agent007 tab's Terminal pill", () => {
     const list = entries(['w1'], ['b1', { isBillion: true }], ['w2']);
-    expect(stationOrder(list).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1', 'w2']);
+    expect(ids(list)).toEqual(['w2', 'main', 'w1']);
     // An option the old hidden tab took changes nothing.
-    expect(stationOrder(list, { billionTabOpen: true }).map(e => e.id || e.kind)).toEqual(['main', 'jobs', 'w1', 'w2']);
-    expect(stationOrder(list, { billionOff: true }).map(e => e.id || e.kind)).toEqual(['jobs', 'w1', 'w2']);
+    expect(ids(list, { billionTabOpen: true })).toEqual(['w2', 'main', 'w1']);
   });
 
-  it('starts with Jobs when Agent007 is off', () => {
-    expect(stationOrder(entries(['w1']), { billionOff: true }).map(e => e.id || e.kind)).toEqual(['jobs', 'w1']);
+  it('lists the agents in their own order when Agent007 is off, and no Jobs tab ever', () => {
+    expect(ids(entries(['w1'], ['w2']), { billionOff: true })).toEqual(['w1', 'w2']);
+    expect(ids(entries(), { billionOff: true })).toEqual([]);
+  });
+
+  it('reads a row back to the agents\' own order, for a drag', () => {
+    for (const n of [0, 1, 2, 5, 6]) {
+      const list = entries(...Array.from({ length: n }, (_, i) => [`w${i + 1}`]));
+      expect(agentOrderFromRow(ids(list))).toEqual(list.map(([id]) => id));
+      expect(agentOrderFromRow(ids(list, { billionOff: true }))).toEqual(list.map(([id]) => id));
+    }
+    // w3 dragged from the far right to the far left: it becomes the newest left one.
+    expect(agentOrderFromRow(['w3', 'w2', 'main', 'w1'])).toEqual(['w1', 'w2', 'w3']);
+    expect(agentOrderFromRow(['w4', 'w3', 'w2', 'main', 'w1'])).toEqual(['w1', 'w2', 'w3', 'w4']);
   });
 });
 
@@ -221,7 +197,8 @@ describe('the station row', () => {
   const menu = () => document.getElementById('tab-menu');
 
   beforeEach(() => {
-    document.body.innerHTML = '<div><div id="terminal-tabs"></div></div><div id="terminal-empty"></div><div id="job-board"></div>'
+    document.body.innerHTML = '<button id="btn-job-board" aria-pressed="false"><span class="topbar-badge" hidden></span></button>'
+      + '<div><div id="terminal-tabs"></div></div><div id="terminal-empty"></div><div id="job-board"></div>'
       + '<div id="waiting-board"></div><div id="status-bar"></div>' + MENU;
     agents.clear();
     jobs.clear();
@@ -238,7 +215,7 @@ describe('the station row', () => {
   });
 
   it('draws every tab as a station with its name under the art', () => {
-    expect(names()).toEqual(['Agent007', 'Jobs', 'Viper', 'Raven']);
+    expect(names()).toEqual(['Raven', 'Agent007', 'Viper']);
     for (const s of document.querySelectorAll('.station')) {
       expect(s.querySelector('.station-art canvas')).not.toBeNull();
       expect(s.getAttribute('role')).toBe('tab');
@@ -248,23 +225,28 @@ describe('the station row', () => {
     expect(tab('w2').getAttribute('aria-label')).toBe('Raven, Needs you');
   });
 
-  it("badges Jobs with the jobs that need the owner and pins a post per job in progress", () => {
+  it("has no Jobs tab: the top bar's Job Board button badges the jobs that need the owner, pressed while the board is open", () => {
+    expect(document.querySelector('.station-jobs')).toBeNull();
     jobs.set('j1', { id: 'j1', state: 'in-progress', agentSessionId: 'w2' });
     jobs.set('j2', { id: 'j2', state: 'in-progress', agentSessionId: 'w1' });
     jobs.set('j3', { id: 'j3', state: 'todo' });
     updateTabs();
-    const jobsTab = document.querySelector('.station-jobs');
-    expect(jobsTab.querySelector('.station-badge').textContent).toBe('1');
-    expect(jobsTab.title).toBe('Jobs · 1 needs you');
+    const btn = document.getElementById('btn-job-board');
+    const badge = btn.querySelector('.topbar-badge');
+    expect(badge.hidden).toBe(false);
+    expect(badge.textContent).toBe('1');
+    expect(btn.title).toBe('Job Board · 1 needs you');
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
     jobs.delete('j1');
+    setBoardActive(true);
     updateTabs();
-    expect(document.querySelector('.station-jobs .station-badge')).toBeNull();
-    expect(document.querySelector('.station-jobs').title).toBe('Jobs · 1 in progress');
+    expect(badge.hidden).toBe(true);
+    expect(btn.title).toBe('Job Board · 1 in progress');
+    expect(btn.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('opens a menu with Rename and Close on an agent tab, and none on Agent007 or Jobs', () => {
+  it('opens a menu with Rename and Close on an agent tab, and none on Agent007', () => {
     rightClick(document.querySelector('.station-main'));
-    rightClick(document.querySelector('.station-jobs'));
     expect(menu().hidden).toBe(true);
     rightClick(tab('w1'));
     expect(menu().hidden).toBe(false);
@@ -285,7 +267,7 @@ describe('the station row', () => {
     rightClick(tab('w1'));
     menu().querySelector('[data-act="close"]').click();
     expect(send).toHaveBeenCalledWith({ type: 'kill', sessionId: 'w1' });
-    expect(names()).toEqual(['Agent007', 'Jobs', 'Raven']);
+    expect(names()).toEqual(['Agent007', 'Raven']);
   });
 
   it('opens the menu on a long press with a finger', () => {
@@ -312,7 +294,7 @@ describe('the station row', () => {
     setActiveSession('w1');
     updateTabs();
     expect([...document.querySelectorAll('.station .close-btn')].map(b => b.closest('.station').dataset.sessionId)).toEqual(['w1']);
-    // Agent007 and Jobs never close.
+    // Agent007 never closes, nor does anything with the board open.
     setBoardActive(true);
     updateTabs();
     expect(document.querySelectorAll('.station .close-btn').length).toBe(0);
@@ -322,7 +304,7 @@ describe('the station row', () => {
     setActiveSession('w1');
     updateTabs();
     expect([...document.querySelectorAll('.station')].filter(s => s.tabIndex === 0).map(s => s.dataset.sessionId)).toEqual(['w1']);
-    tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
     expect(document.querySelector('.station.active').dataset.sessionId).toBe('w2');
   });
 
@@ -359,7 +341,7 @@ describe('the station row', () => {
 
       const focus2 = vi.spyOn(agents.get('w2').term, 'focus');
       tab('w1').focus();
-      tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      tab('w1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
       flush();
       expect(focus2).not.toHaveBeenCalled();
       expect(document.activeElement).toBe(tab('w2'));
