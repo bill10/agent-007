@@ -1,13 +1,12 @@
 // The tab row's art: each tab is that agent's workstation, drawn as the old
 // pixel office drew its desks (same sprites, the desk at 3x, the character at
-// 2x, the same monitor, glow and "…" bubble), and the Jobs tab is the office's
-// "In progress" board, filling the art on its own. No layout, no walking: one canvas
+// 2x, the same monitor, glow and "…" bubble). No layout, no walking: one canvas
 // per tab, repainted on a shared clock.
 //
 // The row sits over a night skyline in both themes, so the art always uses
 // the dark theme's gold accent (the office read --accent; dark is #d4a847).
 
-const Z = 3;                 // desks and the board: 32px-tile art at 3x
+const Z = 3;                 // desks: 32px-tile art at 3x
 const WS_W = 32, WS_H = 36;  // a workstation, in Z units
 
 // Desks: Free Furniture Office Equipment Set by Antea (CC-BY 4.0)
@@ -43,10 +42,6 @@ const DESK2_MON_X = 13;  // desk2.png: monitor at x=13-26
 const DESK_CHAR_X = 5;   // character x on desk.png (centred on the keyboard)
 const DESK2_CHAR_X = 15; // on desk2.png
 const DESK_CHAR_Y = 13;  // character y below the workstation top (both desks)
-
-// The Jobs tab's canvas, and the width of a workstation.
-export const ART_W = WS_W * Z;   // 96
-export const ART_H = 98;
 
 // An agent tab's canvas: the workstation on its own mat, 2Z wider than the
 // desk each side, from 4Z above the monitor to below the character's feet, 1px
@@ -330,133 +325,19 @@ export function drawStation(ctx, model, now = Date.now()) {
   if (model.conflicts && model.conflicts.length > 0) drawConflictBadge(ctx, sx, sy);
 }
 
-// --- The Jobs tab: the office's "In progress" board ---
-const BOARD_W = 30, BOARD_H = 26, BOARD_FRAME = 1; // Z units
-export const BOARD_TITLE = 'IN PROGRESS';
-const BOARD_INK = '#b0392b';
-const BOARD_TITLE_FONT = `bold ${3 * Z}px monospace`;
-// Pin slots for job posts, fractions of the writable surface, slightly
-// jittered so a full board reads as pinned paper, not a spreadsheet.
-const POST_SLOTS = [
-  { x: 0.05, y: 0.25, w: 0.28, h: 0.32, lines: 3 },
-  { x: 0.37, y: 0.23, w: 0.27, h: 0.35, lines: 4 },
-  { x: 0.68, y: 0.26, w: 0.27, h: 0.31, lines: 3 },
-  { x: 0.06, y: 0.63, w: 0.27, h: 0.31, lines: 2 },
-  { x: 0.36, y: 0.65, w: 0.28, h: 0.29, lines: 3 },
-  { x: 0.67, y: 0.63, w: 0.27, h: 0.32, lines: 2 },
-];
-const PAPER_TINTS = ['#f6f3ea', '#eef1f7', '#fbf6e4', '#f2f4ef'];
-const PIN_COLORS = ['#c0392b', '#2980b9', '#27ae60', '#d4a847'];
-
-// One post per job, capped at the slots; the rest is a "+N" note.
-export function boardPostPlan(count) {
-  const n = Math.max(0, count | 0);
-  const shown = Math.min(n, POST_SLOTS.length);
-  return { shown, overflow: n - shown };
-}
-
-function drawJobPost(ctx, x, y, w, h, lines, idx) {
-  const z = Z;
-  ctx.fillStyle = 'rgba(0,0,0,0.14)';
-  ctx.fillRect(x + 1, y + 1, w, h);
-  ctx.fillStyle = PAPER_TINTS[idx % PAPER_TINTS.length];
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.10)';
-  ctx.fillRect(x, y + h - 1, w, 1);
-  const pad = Math.max(2, Math.round(w * 0.12));
-  let ly = y + Math.max(2, Math.round(h * 0.22));
-  ctx.fillStyle = 'rgba(45, 50, 58, 0.75)';
-  ctx.fillRect(x + pad, ly, Math.max(2, Math.round((w - 2 * pad) * 0.7)), 2);
-  ctx.fillStyle = 'rgba(70, 76, 86, 0.45)';
-  const gap = Math.max(2, Math.floor((h - (ly - y) - 4) / Math.max(1, lines - 1)));
-  for (let i = 1; i < lines; i++) {
-    ly += gap;
-    if (ly + 1 > y + h - 2) break;
-    ctx.fillRect(x + pad, ly, Math.max(2, Math.round((w - 2 * pad) * (i === lines - 1 ? 0.55 : 0.9))), 1);
-  }
-  ctx.fillStyle = PIN_COLORS[idx % PIN_COLORS.length];
-  const pinS = Math.max(2, Math.round(z * 0.7));
-  ctx.fillRect(x + Math.round(w / 2) - Math.round(pinS / 2), y - Math.round(pinS / 2), pinS, pinS);
-}
-
-// The board with one pinned post per job in progress, centered in the art
-// (the marker tray under it counted in).
-export function drawJobsStation(ctx, jobCount) {
-  const z = Z, w = BOARD_W * z, h = BOARD_H * z, fb = BOARD_FRAME * z;
-  const trayH = z + 1;
-  const x = (ART_W - w) / 2, y = Math.round((ART_H - h - trayH) / 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
-  ctx.fillRect(x + z, y + z, w, h);
-  ctx.fillStyle = '#b9c0c9';
-  ctx.fillRect(x, y, w, h);
-  const edge = Math.max(1, Math.round(fb / 2));
-  ctx.fillStyle = '#d5dae1';
-  ctx.fillRect(x, y, w, edge);
-  ctx.fillStyle = '#8d949d';
-  ctx.fillRect(x, y + h - edge, w, edge);
-  const sx = x + fb, sy = y + fb, sw = w - 2 * fb, sh = h - 2 * fb;
-  ctx.fillStyle = '#f7f8f5';
-  ctx.fillRect(sx, sy, sw, sh);
-  ctx.fillStyle = 'rgba(0,0,0,0.05)';
-  ctx.fillRect(sx, sy + sh - z, sw, z);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(sx, sy, sw, Math.max(1, Math.round(z / 2)));
-  ctx.save();
-  ctx.fillStyle = BOARD_INK;
-  ctx.font = BOARD_TITLE_FONT;
-  ctx.textAlign = 'center';
-  const maxW = sw - 2 * z;
-  ctx.fillText(BOARD_TITLE, sx + sw / 2, sy + 3 * z, maxW);
-  const titleW = Math.min(maxW, Math.round(ctx.measureText(BOARD_TITLE).width));
-  ctx.fillRect(Math.round(sx + (sw - titleW) / 2), sy + 4 * z, titleW, 1);
-  ctx.restore();
-  const { shown, overflow } = boardPostPlan(jobCount);
-  for (let pi = 0; pi < shown; pi++) {
-    const p = POST_SLOTS[pi];
-    drawJobPost(ctx, Math.round(sx + p.x * sw), Math.round(sy + p.y * sh),
-      Math.max(4, Math.round(p.w * sw)), Math.max(4, Math.round(p.h * sh)), p.lines, 3 + pi);
-  }
-  if (overflow > 0) {
-    ctx.save();
-    ctx.font = BOARD_TITLE_FONT;
-    ctx.textAlign = 'right';
-    const label = `+${overflow}`;
-    const labelMax = Math.round(sw / 2);
-    const labelW = Math.min(labelMax, Math.ceil(ctx.measureText(label).width));
-    ctx.fillStyle = '#f7f8f5';
-    ctx.fillRect(sx + sw - labelW - 2 * z, sy + sh - 4 * z, labelW + 2 * z, 4 * z);
-    ctx.fillStyle = BOARD_INK;
-    ctx.fillText(label, sx + sw - z, sy + sh - z, labelMax);
-    ctx.restore();
-  }
-  // Marker tray with two markers
-  const trayW = Math.round(w * 0.5), trayX = x + Math.round((w - trayW) / 2);
-  ctx.fillStyle = '#a7aeb8';
-  ctx.fillRect(trayX, y + h, trayW, z);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(trayX, y + h + z, trayW, 1);
-  ctx.fillStyle = '#c0392b';
-  ctx.fillRect(trayX + z, y + h, Math.round(trayW * 0.28), Math.max(1, Math.round(z * 0.7)));
-  ctx.fillStyle = '#2980b9';
-  ctx.fillRect(trayX + Math.round(trayW * 0.5), y + h, Math.round(trayW * 0.28), Math.max(1, Math.round(z * 0.7)));
-}
-
 // --- Canvases: one per tab, all repainted on one clock ---
 const live = new Map();   // canvas -> model
 let clock = null;
 
-const sizeOf = (model) => (model.kind === 'jobs' ? [ART_W, ART_H] : [STATION_W, STATION_H]);
-
 function paint(canvas, model) {
   const ctx = canvas.getContext?.('2d');
   if (!ctx) return;
-  const k = canvas.width / sizeOf(model)[0];
+  const k = canvas.width / STATION_W;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.imageSmoothingEnabled = false;
-  if (model.kind === 'jobs') drawJobsStation(ctx, model.jobs || 0);
-  else drawStation(ctx, model);
+  drawStation(ctx, model);
 }
 
 function tick() {
@@ -468,12 +349,11 @@ function tick() {
 }
 
 // Draw a model into a tab's canvas and keep it animated while it is in the
-// page. model: { kind: 'jobs', jobs } or { id, state, additions, removals, conflicts }.
+// page. model: { id, state, additions, removals, conflicts }.
 export function mountStation(canvas, model) {
   const dpr = Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1));
-  const [w, h] = sizeOf(model);
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
+  canvas.width = STATION_W * dpr;
+  canvas.height = STATION_H * dpr;
   // Tabs are rebuilt on every update; with no clock running (reduced motion)
   // nothing else drops the old canvases.
   for (const c of live.keys()) if (!c.isConnected) live.delete(c);

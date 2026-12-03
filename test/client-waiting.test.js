@@ -49,11 +49,11 @@ beforeEach(() => {
 });
 
 describe('the Agent007 tab', () => {
-  it('comes first, before Jobs, as Agent007 at its desk, badged with open questions only', () => {
+  it('is the only tab with no agents (no Jobs tab), Agent007 at its desk, badged with open questions only', () => {
     setWaitingItems([open(1), open(2), { ...open(3), status: 'answered', answer: 'yes' }]);
     updateTabs();
     const tabs = [...document.querySelectorAll('.terminal-tab')];
-    expect(tabs.map(t => t.querySelector('.station-name').textContent)).toEqual(['Agent007', 'Jobs']);
+    expect(tabs.map(t => t.querySelector('.station-name').textContent)).toEqual(['Agent007']);
     const tab = tabs[0];
     expect(tab.classList.contains('waiting-tab')).toBe(true);
     expect(tab.querySelector('canvas')).not.toBeNull();
@@ -128,19 +128,19 @@ describe("the chat tab and Agent007's terminal tab", () => {
     expect(app).toContain("if (!repoInput.value.trim() && repos.size === 1) repoInput.value = [...repos.keys()][0];");
   });
 
-  it("has no close control, and orders Agent007, Jobs, then agents: Agent007's session has no tab of its own", () => {
+  it("has no close control, and puts Agent007 first with one agent: Agent007's session has no tab of its own", () => {
     agents.set('w1', fakeAgent('viper'));
     agents.set('b1', fakeAgent('Agent007', { isBillion: true }));
     showWaiting();
     updateTabs();
-    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'viper']);
+    expect(tabNames()).toEqual(['Agent007', 'viper']);
     expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
     expect(document.querySelector('.waiting-tab .close-btn')).toBeNull();
 
     // What Agent007's explorer row calls: the Agent007 tab on its Terminal pill.
     switchToSession('w1');
     switchToSession('b1');
-    expect(tabNames()).toEqual(['Agent007', 'Jobs', 'viper']);
+    expect(tabNames()).toEqual(['Agent007', 'viper']);
     expect([activeSessionId, waitingActive, billionTermOn, subTab()]).toEqual(['b1', true, true, 'terminal']);
     expect(document.querySelectorAll('.station.active').length).toBe(1);
     expect(document.querySelector('.waiting-tab').classList.contains('active')).toBe(true);
@@ -229,7 +229,7 @@ describe("the chat tab and Agent007's terminal tab", () => {
     switchToSession('w1');
     removeSession('w1');
     expect([activeSessionId, waitingActive]).toEqual([null, true]);
-    expect(tabNames()).toEqual(['Agent007', 'Jobs']);
+    expect(tabNames()).toEqual(['Agent007']);
   });
 });
 

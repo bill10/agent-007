@@ -74,18 +74,31 @@ export function setWaitingActive(on) { waitingActive = !!on; }
 export let billionTermOn = false;
 export function setBillionTermOn(on) { billionTermOn = !!on; }
 
-// The tab row, left to right: the main agent (the Agent007 tab: its chat,
-// briefing and terminal), the Jobs board, then the other agents' terminal
-// tabs in their own order. Agent007's session never has a tab of its own.
-// Without Agent007 there is no main tab.
+// The tab row: Agent007 (its chat, briefing and terminal) in the middle, the
+// other agents alternating out from it in their own order: the first to its
+// right, the second to its left, and so on, so the newest sit at the ends.
+// Agent007's session never has a tab of its own. Without Agent007 there is no
+// middle: the agents in their own order.
 export function stationOrder(entries, { billionOff: off = false } = {}) {
-  const order = off ? [] : [{ kind: 'main' }];
-  order.push({ kind: 'jobs' });
-  for (const [id, a] of entries) {
-    if (a.isBillion) continue;
-    order.push({ kind: 'agent', id });
+  const ids = [...entries].filter(([, a]) => !a.isBillion).map(([id]) => ({ kind: 'agent', id }));
+  if (off) return ids;
+  const left = [], right = [];
+  ids.forEach((e, i) => (i % 2 ? left.unshift(e) : right.push(e)));
+  return [...left, { kind: 'main' }, ...right];
+}
+
+// The inverse, for a drag: the row's ids left to right ('main' for Agent007)
+// back to the agents' own order. Uneven sides after a drag across Agent007
+// leave the extras last; the next render rebalances them.
+export function agentOrderFromRow(row) {
+  const m = row.indexOf('main');
+  if (m < 0) return row;
+  const left = row.slice(0, m).reverse(), right = row.slice(m + 1), out = [];
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    if (i < right.length) out.push(right[i]);
+    if (i < left.length) out.push(left[i]);
   }
-  return order;
+  return out;
 }
 
 // Where closing a terminal tab leaves the owner. `tabs` are the shown tabs in

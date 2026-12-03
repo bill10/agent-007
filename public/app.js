@@ -558,7 +558,7 @@ function onMessage(msg) {
     case 'telegram-state': handleTelegramState(msg); break;
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
-    // The Jobs tab pins one post per job in progress.
+    // The top bar's Job Board button badges the jobs that need the owner.
     case 'jobs-list': handleJobsList(msg); updateTabs(); break;
     case 'upload-complete': handleUploadComplete(msg); break;
     case 'notification': handleNotification(msg); break;

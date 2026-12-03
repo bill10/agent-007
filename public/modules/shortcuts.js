@@ -24,7 +24,8 @@ export function setupShortcuts() {
     if (e.key >= '1' && e.key <= '9') {
       e.preventDefault();
       const idx = parseInt(e.key) - 1;
-      // The agent tabs as the row shows them: Agent007's session has none.
+      // The agents in their own order (Agent007's session has no tab): Cmd+1
+      // is the one just right of Agent007, Cmd+2 just left, and so on outward.
       const sessionIds = [...agents].filter(([, a]) => !a.isBillion).map(([id]) => id);
       if (idx < sessionIds.length) {
         switchToSession(sessionIds[idx]);
