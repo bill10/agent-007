@@ -553,7 +553,7 @@ export const SET_STATUS_TOOL = {
   name: 'set_status',
   description:
     `Say in one line (up to ${MAX_STATUS_CHARS} characters) what you are doing now, e.g. "reviewing PR #120". It shows `
-    + 'at the top of the owner\'s Agent007 tab beside what the server knows (workers running, the next briefing), so a '
+    + 'at the top of the owner\'s Agent007 tab beside what the server knows (workers running), so a '
     + 'slow reply is never a blank screen; while the owner waits on a reply each call adds a timestamped step to the step log '
     + 'under their message (beside the tools you use, which the server lists as plain phrases like "Running a command"), '
     + 'and the log folds into Work details when tell_owner answers it. Call it at each step and finding, so the owner can '

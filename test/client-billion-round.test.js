@@ -212,15 +212,13 @@ describe('the switch between Chat, This round and the terminal', () => {
 });
 
 describe('the status line', () => {
-  const next = Date.parse('2026-10-01T19:30:00Z');
-  const now = Date.parse('2026-10-01T16:00:00Z');
-  it('says what Agent007 is doing, how many workers run and when the next briefing is', () => {
-    expect(statusLine({ running: true, working: true, text: 'reviewing PR #120', workers: 3, nextRoundAt: next }, { on: true }, now))
-      .toMatch(/^Working: reviewing PR #120 · 3 workers running · next briefing \d{1,2}:30 (am|pm)$/);
-    expect(statusLine({ running: true, working: true, workers: 1 }, { on: true }, now)).toBe('Thinking… · 1 worker running');
-    expect(statusLine({ running: true, working: false }, { on: false }, now)).toBe('Idle');
-    expect(statusLine({ running: true, working: false, awaitingReply: true, text: 'x' }, {}, now)).toBe('Replying shortly…');
-    expect(statusLine({ running: false }, {}, now)).toBe('Agent007 is not running');
+  it('says what Agent007 is doing and how many workers run, not when the next briefing is', () => {
+    expect(statusLine({ running: true, working: true, text: 'reviewing PR #120', workers: 3, nextRoundAt: Date.now() + 36e5 }))
+      .toBe('Working: reviewing PR #120 · 3 workers running');
+    expect(statusLine({ running: true, working: true, workers: 1 })).toBe('Thinking… · 1 worker running');
+    expect(statusLine({ running: true, working: false })).toBe('Idle');
+    expect(statusLine({ running: true, working: false, awaitingReply: true, text: 'x' })).toBe('Replying shortly…');
+    expect(statusLine({ running: false })).toBe('Agent007 is not running');
   });
 
   it('draws once per change, pulsing while Agent007 works', () => {

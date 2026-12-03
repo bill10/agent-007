@@ -24,7 +24,7 @@ export const AWAIT_REPLY_MS = 60 * 60 * 1000;
 
 let said = null;            // { text, at }
 export const MAX_STEPS = 30;
-let facts = () => ({});     // server.js: { billion, workers, nextRoundAt }
+let facts = () => ({});     // server.js: { billion, workers }
 let last = '';
 
 export function setStatusFacts(fn) { facts = fn; }
@@ -193,7 +193,7 @@ export function requestFor(awaiting) {
 }
 
 export function statusPayload(now = Date.now()) {
-  const { billion, workers = 0, nextRoundAt = null } = facts() || {};
+  const { billion, workers = 0 } = facts() || {};
   const running = !!billion && !billion.exited;
   const question = running ? waitingOn(billion) : null;
   const working = running && !question && billion.state === 'WORKING';
@@ -206,7 +206,6 @@ export function statusPayload(now = Date.now()) {
     running,
     working,
     workers,
-    nextRoundAt,
     awaitingReply: pending.length > 0,
     // A question it waits on in its terminal: { type, message, since } or null.
     question: question && { type: question.type, message: redact(question.message), since: question.since },
