@@ -214,6 +214,14 @@ describe('the station row', () => {
     setupTabRow();
   });
 
+  it("draws Agent007's desk bigger than a worker's, at the size its framed tile shows", () => {
+    const main = document.querySelector('.station-main canvas');
+    const worker = tab('w1').querySelector('canvas');
+    expect(worker.width / STATION_W).toBe(main.width / 128);
+    expect(main.width / worker.width).toBeGreaterThan(1.15);
+    expect(main.width / worker.width).toBeLessThan(1.2);
+  });
+
   it('draws every tab as a station with its name under the art', () => {
     expect(names()).toEqual(['Raven', 'Agent007', 'Viper']);
     for (const s of document.querySelectorAll('.station')) {
