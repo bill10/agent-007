@@ -14,7 +14,8 @@
 // - Each step is a PreToolUse and its PostToolUse. Its line is the tool's own
 //   short description (stepLine), redacted. In the owner's turn it goes into
 //   the step log under their message; in any turn it is the status line's text
-//   until the next step or set_status.
+//   until the next step or set_status. The turn's end (Stop or the idle close)
+//   clears both, so an idle Agent007 shows no stale line.
 // - On Stop of the owner's turn, last_assistant_message (the text Agent007
 //   ended the turn with) is the reply to the message that opened it
 //   (owner.js turnReply has the one rule for a tell_owner in the same turn).
@@ -38,7 +39,7 @@ import { join } from 'path';
 import { timingSafeEqual } from 'crypto';
 import { CONFIG_DIR } from './state.js';
 import { redact, pendingOwnerMessages, updateOwnerProgress, turnReply, markNoReply, withQuote } from './owner.js';
-import { toolPhrase, MAX_STATUS_CHARS } from './billion-status.js';
+import { toolPhrase, MAX_STATUS_CHARS, clearSaid } from './billion-status.js';
 import { screenTail } from './messages.js';
 import { stepInput, readSpool } from './billion-hook.js';
 import { BILLION_HOOK_DIR } from './agent-mcp.js';
@@ -341,7 +342,7 @@ export async function billionHookEvent(p = {}, { broadcast, now = Date.now(), en
     if (!t && closedIdle && closedIdle.promptId && closedIdle.promptId === p.prompt_id) t = closedIdle;
     if (!t) return { ignored: 'no turn' };
     if (!samePrompt(t, p)) return { ignored: 'another turn' };
-    if (t === turn) { turn = null; step = null; }
+    if (t === turn) { turn = null; step = null; clearSaid(); }
     closedIdle = null;
     keep();
     if (!t.replyTo) return { reply: null };
@@ -420,6 +421,7 @@ function closeTurn() {
   closedIdle = turn;
   turn = null;
   step = null;
+  clearSaid();
   idleSince = 0;
   keep();
 }
