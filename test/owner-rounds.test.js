@@ -332,16 +332,16 @@ describe('Agent007\'s round tools over MCP', () => {
 describe('the status line', () => {
   it('shows Agent007\'s words until they are 30 minutes old, with what the server knows', () => {
     const b = { state: 'WORKING', exited: false };
-    setStatusFacts(() => ({ billion: b, workers: 3, nextRoundAt: 123 }));
+    setStatusFacts(() => ({ billion: b, workers: 3 }));
     expect(setBillionStatus('  reviewing   PR #120 ', 1000)).toEqual({ ok: true, cleared: false });
-    expect(statusPayload(1000)).toEqual({ type: 'billion-status', text: 'reviewing PR #120', running: true, working: true, workers: 3, nextRoundAt: 123, awaitingReply: false, question: null, pending: [], currentRequest: null, steps: [], progress: {} });
+    expect(statusPayload(1000)).toEqual({ type: 'billion-status', text: 'reviewing PR #120', running: true, working: true, workers: 3, awaitingReply: false, question: null, pending: [], currentRequest: null, steps: [], progress: {} });
     expect(statusPayload(1000 + STATUS_TTL_MS).text).toBe('');
     expect(setBillionStatus('x'.repeat(MAX_STATUS_CHARS + 1)).error).toMatch(/140/);
     expect(setBillionStatus('').cleared).toBe(true);
     b.state = 'WAITING';
     expect(statusPayload()).toMatchObject({ working: false, text: '' });
     setStatusFacts(() => ({}));
-    expect(statusPayload()).toMatchObject({ running: false, working: false, workers: 0, nextRoundAt: null });
+    expect(statusPayload()).toMatchObject({ running: false, working: false, workers: 0 });
   });
 
   it('says Agent007 is on the owner\'s message from when it is sent until Agent007\'s next tell_owner', async () => {

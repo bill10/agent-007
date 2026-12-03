@@ -104,8 +104,8 @@ export function roundTime(ms, now = Date.now()) {
       : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${hm}`;
 }
 
-// "Working: reviewing PR #120 · 3 workers running · next round 3:30 pm"
-export function statusLine(status = billionStatus, info = roundInfo, now = Date.now()) {
+// "Working: reviewing PR #120 · 3 workers running"
+export function statusLine(status = billionStatus) {
   const s = status || {};
   const waiting = Array.isArray(s.pending) ? s.pending.length : 0;
   const lead = !status ? 'Connecting…'
@@ -116,10 +116,8 @@ export function statusLine(status = billionStatus, info = roundInfo, now = Date.
       : s.awaitingReply ? (s.working ? (waiting > 1 ? `Working on your ${waiting} messages…` : 'Working on your message…') : 'Replying shortly…')
         : s.text ? (s.working ? `Working: ${s.text}` : s.text)
           : s.working ? 'Thinking…' : 'Idle';
-  const next = s.nextRoundAt ?? info?.next?.at;
   const bits = [lead];
   if (s.workers) bits.push(`${s.workers} worker${s.workers === 1 ? '' : 's'} running`);
-  if (next && info?.on !== false) bits.push(`next briefing ${roundTime(next, now)}`);
   return bits.join(' · ');
 }
 

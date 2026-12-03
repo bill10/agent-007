@@ -405,7 +405,7 @@ describe('Agent007\'s Notification hook', () => {
     sessions.clear();
     billion = fake('Agent007', { isBillion: true, state: 'WORKING' });
     sessions.set(billion.id, billion);
-    setStatusFacts(() => ({ billion, workers: 0, nextRoundAt: null }));
+    setStatusFacts(() => ({ billion, workers: 0 }));
   });
   afterEach(() => { _resetTurns(); _resetStatus(); sessions.clear(); });
   const ask = { hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' };

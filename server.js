@@ -58,7 +58,6 @@ import { refreshListing } from './server/skill-listing.js';
 import { hasClaudeTranscript, codexSessionIdFor } from './server/agent-transcripts.js';
 import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
 import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
-import { comingRound } from './server/rounds.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS } from './server/billion-status.js';
 import { receiveHook, noteIdle, billionStarted, setHookToken, hookConfigPath, hookSpoolDir, currentTurn } from './server/billion-turns.js';
 import { billionHookSettings, writeHookConfig } from './server/billion-hook.js';
@@ -744,7 +743,6 @@ function startRounds() {
     billion: liveBillion(),
     workers: allJobs().filter(job => job.postedByBillion && job.state === 'in-progress'
       && deriveJobStatus(job, sessionForJob(job)) === 'running').length,
-    nextRoundAt: comingRound()?.at ?? null,
   }));
   clearInterval(roundTimer);
   let ticking = false;
