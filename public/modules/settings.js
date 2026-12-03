@@ -12,6 +12,7 @@ import { authHeaders, showLogin, escapeHtml } from './auth.js';
 import { send } from './ws.js';
 import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
 import { setScan, homeOf, tilde } from './account.js';
+import { agents } from './state.js';
 
 // The two Agent007 and the board run on: named even when missing, with where
 // to get them (server/command-path.js has the same hints).
@@ -29,7 +30,7 @@ const newer = (a, b) => {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
-const CLI_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
+export const CLI_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
 const RESTART_NOTE = 'Running agents pick it up on their next Restart.';
 export function renderClis(agents, updates = {}) {
   const home = homeOf(agents);
@@ -54,6 +55,30 @@ export function renderClis(agents, updates = {}) {
     if (!agents.some(a => a.cli === cli)) lines.push(`<div class="settings-cli"><div><span class="settings-version-name">${CLI_NAMES[cli]}</span> · <span class="settings-status out">not installed</span></div><div class="settings-path">${escapeHtml(hint)}, then restart Agent 007</div></div>`);
   }
   return `${agents.length ? '' : '<p class="settings-empty">No agent CLIs found on the PATH.</p>'}${lines.join('')}`;
+}
+
+// "Agent007": the CLI it runs on and the switch to the other, a handover
+// file then a fresh conversation there (docs/AGENT007.md, "Claude Code or
+// Codex"; server/ws.js billion-switch). Hidden while Agent007 is not running
+// on a known CLI. Repainted with the explorer, on every agent change.
+export function renderBillionSettings() {
+  const box = document.getElementById('billion-settings');
+  if (!box) return;
+  const kind = [...agents.values()].find(a => a.isBillion)?.agent;
+  box.hidden = kind !== 'claude' && kind !== 'codex';
+  if (box.hidden) { delete box.dataset.kind; box.replaceChildren(); return; }
+  const [now, other, to] = kind === 'codex' ? ['Codex', 'Claude Code', 'claude'] : ['Claude Code', 'Codex', 'codex'];
+  if (box.dataset.kind === kind) return;   // unchanged: keep the button (and its focus)
+  box.dataset.kind = kind;
+  box.innerHTML = `<div class="settings-section-head"><h2>Agent007</h2></div>
+    <div class="billion-settings-row"><span>Agent007 runs on <strong class="settings-version-name">${now}</strong></span>
+    <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button></div>
+    <p class="settings-dim billion-settings-note">Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.</p>`;
+  box.querySelector('#billion-switch').onclick = () => {
+    if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
+      send({ type: 'billion-switch', agent: to });
+    }
+  };
 }
 
 // The Telegram line (server/owner.js telegramPayload): the connected chat and

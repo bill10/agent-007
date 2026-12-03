@@ -79,6 +79,8 @@
           </div>
         </div>
       </dialog>
+      <!-- The CLI Agent007 runs on, and the switch to the other (settings.js renderBillionSettings). -->
+      <div class="billion-settings" id="billion-settings" hidden></div>
       <!-- Every login, each with its CLI (account.js); the switch controls only on the owner's pages.
            Below it, one line per agent CLI with its version, path and Update (settings.js renderClis). -->
       <div class="account-panel" id="account-panel">
@@ -291,8 +293,8 @@
               <button type="button" role="tab" id="billion-sub-terminal" data-sub="terminal" aria-selected="false" tabindex="-1" aria-controls="billion-term">Terminal</button>
             </div>
             <div class="billion-status" id="billion-status" role="status" aria-live="polite"></div>
-            <!-- The CLI Agent007 runs on; a click switches it to the other (explorer.js renderBillionCli) -->
-            <button type="button" class="billion-cli billion-bar-control" id="billion-cli" hidden></button>
+            <!-- The CLI Agent007 runs on, a label only: the switch is in Settings (explorer.js renderBillionCli) -->
+            <span class="cli-label billion-cli" id="billion-cli" hidden></span>
           </div>
           <div class="round-view" id="round-view" role="tabpanel" aria-labelledby="billion-sub-round"></div>
           <!-- Agent007's own terminal, its one home (public/modules/waiting.js paintBillionTerm) -->

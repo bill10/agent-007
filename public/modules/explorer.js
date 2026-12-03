@@ -1,6 +1,7 @@
 // File explorer panel — repo sections, branch trees, inline diffs
 import { agents, repos, orphans, activeSessionId, setView, canControlAgent } from './state.js';
 import { send } from './ws.js';
+import { renderBillionSettings, CLI_NAMES } from './settings.js';
 import { switchToSession, restartAgent, restartPending, updateTabs, fitActiveTerminal } from './terminal.js';
 
 // Restart, for an agent that is not running (terminal.js restartAgent): the
@@ -394,26 +395,19 @@ export function renderExplorer() {
   content.scrollTop = scrollTop;
 }
 
-// Which CLI Agent007 runs on, and the switch to the other: a handover file,
-// then a fresh conversation there (docs/AGENT007.md, "Claude Code or Codex").
-// It sits in the Agent007 tab's bar; Agent007 has no row here, its tab is
-// the way to it. Painted with the explorer, which repaints on every agent change.
+// Which CLI Agent007 runs on: a label in its tab's bar, nothing to press.
+// The switch is in Settings (settings.js renderBillionSettings), out of the
+// way of a stray click. Agent007 has no row here, its tab is the way to it.
+// Painted with the explorer, which repaints on every agent change.
 function renderBillionCli() {
+  renderBillionSettings();
   const cli = document.getElementById('billion-cli');
   if (!cli) return;
-  const agent = [...agents.values()].find(a => a.isBillion);
-  const kind = agent?.agent;
+  const kind = [...agents.values()].find(a => a.isBillion)?.agent;
   cli.hidden = kind !== 'claude' && kind !== 'codex';
   if (cli.hidden) return;
-  const [now, other] = kind === 'codex' ? ['Codex', 'Claude Code'] : ['Claude Code', 'Codex'];
   cli.textContent = kind;
-  cli.title = `Agent007 runs on ${now}. Switch it to ${other}`;
-  cli.setAttribute('aria-label', cli.title);
-  cli.onclick = () => {
-    if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
-      send({ type: 'billion-switch', agent: kind === 'codex' ? 'claude' : 'codex' });
-    }
-  };
+  cli.title = `Agent007 runs on ${CLI_NAMES[kind]}. Switch it in Settings`;
 }
 
 function saveCollapsedRepos() {

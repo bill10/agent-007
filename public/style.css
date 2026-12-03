@@ -203,6 +203,11 @@ body {
 /* Version and Update, the panel's first section; the gear's dot says one is out. */
 .settings-version { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); line-height: 1.4; color: var(--text-muted); }
 .settings-version[hidden] { display: none; }
+.billion-settings { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); }
+.billion-settings[hidden] { display: none; }
+.billion-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.billion-settings-note { margin: 6px 0 0; line-height: 1.4; }
+@media (max-width: 700px) { .billion-settings .settings-refresh { min-height: 44px; } }
 .settings-version-name { color: var(--text); font-weight: bold; }
 .settings-version-new { color: var(--accent); }
 .settings-version-error { color: var(--state-disconnected); white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
@@ -2007,8 +2012,11 @@ body {
 }
 .agent-bar-rename:hover { color: var(--text); border-color: var(--border); }
 .agent-bar-rename:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.agent-bar-cli { margin-left: auto; }
+.agent-bar-cli ~ .agent-bar-readonly, .agent-bar-cli ~ .agent-bar-rename { margin-left: 0; }
 /* Icon and "Rename" where the bar has room; icon only in a narrow pane. */
 @container agentbar (max-width: 520px) {
+  .agent-bar-cli-model { display: none; }
   .agent-bar-rename { width: var(--bar-control-h); padding: 0; border-radius: 50%; }
   .agent-bar-rename-label { display: none; }
   .agent-bar-repo { max-width: 40%; }
@@ -2342,19 +2350,21 @@ a.chat-file-chip:hover { border-color: var(--accent); }
   .chat-autoread-label { display: none; }
 }
 .chat-autoread:hover { color: var(--text); border-color: var(--border); }
-/* The CLI Agent007 runs on, in every view of its tab; a click switches it. */
-.billion-cli {
-  flex-shrink: 0; margin-left: auto; padding: 0 10px;
-  font: inherit; font-size: 12px; color: var(--text-muted);
-  background: none; border: 1px solid var(--border); border-radius: 999px; cursor: pointer;
+/* The CLI an agent runs on (Agent007's bar and each worker's): a label, not a
+   control. No border, no pointer, no hover: quiet text on a faint ground. */
+.cli-label {
+  flex-shrink: 0; padding: 1px 7px;
+  font-size: 11px; color: var(--text-dim); letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 4px;
+  cursor: default; user-select: none;
 }
-.billion-cli[hidden] { display: none; }
-.billion-cli:hover { color: var(--accent); border-color: var(--accent); }
+.cli-label[hidden] { display: none; }
+.billion-cli { margin-left: auto; }
 .billion-cli + .chat-head { margin-left: 0; }
-/* A narrow pane: the pill shares the status line, so the controls keep one line. */
+/* A narrow pane: the label shares the status line, so the controls keep one line. */
 @container billion (max-width: 720px) {
   .billion-status { flex-basis: calc(100% - 7em); }
-  .billion-cli { order: 4; font-size: 11px; }
+  .billion-cli { order: 4; }
   .billion-cli + .chat-head { margin-left: auto; }
 }
 .chat-autoread.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }

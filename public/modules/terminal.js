@@ -934,6 +934,14 @@ export function updateTopbarAgent() {
   } else if (agent.branchName) {
     parts.push(`<span class="agent-bar-branch" title="Branch: ${escapeHtml(agent.branchName)}"><svg class="agent-bar-icon" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.2"/><circle cx="3.5" cy="9.5" r="1.2"/><circle cx="8.5" cy="4" r="1.2"/><path d="M3.5 3.7v4.6"/><path d="M8.5 5.2c0 2.2-1.8 2.6-3.4 3.1"/></svg><span class="agent-bar-branch-name">${escapeHtml(agent.branchName)}</span></span>`);
   }
+  // The CLI it runs on, and its card's model when a job started it (the
+  // client already has the card): a label, nothing to press.
+  if (agent.agent === 'claude' || agent.agent === 'codex') {
+    const model = jobs.get(agent.jobId)?.model;
+    const short = model && agent.agent === 'claude' ? model.replace(/^claude-/, '') : model;
+    const title = `Runs on ${agent.agent === 'codex' ? 'Codex' : 'Claude Code'}${model ? `, model ${model}` : ''}`;
+    parts.push(`<span class="cli-label agent-bar-cli" title="${escapeHtml(title)}">${agent.agent}${short ? `<span class="agent-bar-cli-model"> · ${escapeHtml(short)}</span>` : ''}</span>`);
+  }
   // Read-only badge when viewing an agent you don't own.
   if (!canControlAgent(agent)) {
     const c = safeColor(agent.ownerColor);
