@@ -761,19 +761,18 @@ function renderTreeNode(container, node, sessionId, depth, fullTreeMode = false,
   }
 }
 
+// One block span per line (style.css .diff-viewer-content > span), so a long
+// line wraps with its add/del background over every row it takes.
 function renderDiffHtml(diff) {
   if (!diff || !diff.trim()) return '<span class="diff-empty">No changes</span>';
-  return diff.split('\n').map(line => {
+  return diff.replace(/\n$/, '').split('\n').map(line => {
     const escaped = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    if (line.startsWith('+') && !line.startsWith('+++')) {
-      return `<span class="diff-add">${escaped}</span>`;
-    } else if (line.startsWith('-') && !line.startsWith('---')) {
-      return `<span class="diff-del">${escaped}</span>`;
-    } else if (line.startsWith('@@')) {
-      return `<span class="diff-hunk">${escaped}</span>`;
-    }
-    return escaped;
-  }).join('\n');
+    let cls = '';
+    if (line.startsWith('+') && !line.startsWith('+++')) cls = 'diff-add';
+    else if (line.startsWith('-') && !line.startsWith('---')) cls = 'diff-del';
+    else if (line.startsWith('@@')) cls = 'diff-hunk';
+    return `<span${cls ? ` class="${cls}"` : ''}>${escaped}</span>`;
+  }).join('');
 }
 
 // The diff opens as a drawer at the left of the main area, taking half of it

@@ -1148,8 +1148,17 @@ body {
   line-height: 1.6;
   color: var(--text-dim);
   margin: 0;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 4;
+}
+/* Each diff line is a block (explorer.js renderDiffHtml), so its background
+   covers all its wrapped rows; the hanging indent sets continuation rows in. */
+.diff-viewer-content > span {
+  display: block;
+  min-height: 1.6em;
+  padding-left: 2ch;
+  text-indent: -2ch;
 }
 .diff-viewer-content .diff-add { color: #98c379; background: rgba(26, 58, 26, 0.5); }
 .diff-viewer-content .diff-del { color: #e06c75; background: rgba(58, 26, 26, 0.5); }
