@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.90.0.0] - 2026-12-03
+
+### Changed
+
+- **A file's diff opens as a drawer beside the terminal, not over it.** Click a changed file in Projects and the diff slides in from the left of the main area, taking half of it; the terminal moves right, keeps the other half and refits its columns. Close it (× or Esc) and the terminal gets its full width back. On a phone the diff still takes the whole Agents view.
+
 ## [0.89.0.0] - 2026-12-03
 
 ### Changed
