@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.93.0.0] - 2026-12-03
+
+### Changed
+
+- **The CLI pill is a label now, and the Claude Code ↔ Codex switch moved to Settings.** The "claude"/"codex" pill in Agent007's tab bar was too easy to press by accident. It is now plain text you can't click, and every worker's bar shows the same label, plus its card's model when a job started it (for example "claude · opus-4-7"; phones show only the CLI). To switch Agent007, open Settings → Agent007 → "Switch to Codex" (or "Switch to Claude Code"). It asks for the same confirmation and does the same handover as the pill did.
+
 ## [0.92.0.3] - 2026-12-03
 
 ### Fixed
