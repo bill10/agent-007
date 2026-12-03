@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.92.0.0] - 2026-12-03
+
+### Changed
+
+- **Agent007's tile stands out in the agent header.** Its desk is drawn about 16% bigger (a little less on a phone) inside a permanent gold frame, so the lead agent is easy to find among the workers. Selection still reads the same on every tile: the gold underline and the bright name.
+
 ## [0.91.1.0] - 2026-12-03
 
 ### Fixed
