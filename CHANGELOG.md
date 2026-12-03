@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.92.0.2] - 2026-12-03
+
+### Changed
+
+- **Agent007's status line no longer says when the next briefing is.** The bar reads "Working: … · 2 workers running"; the briefing time still shows in the Briefing view.
+
 ## [0.92.0.1] - 2026-12-03
 
 ### Changed
