@@ -1,5 +1,5 @@
 // File explorer panel — repo sections, branch trees, inline diffs
-import { agents, repos, orphans, activeSessionId, setView, billionEnabled, canControlAgent } from './state.js';
+import { agents, repos, orphans, activeSessionId, setView, canControlAgent } from './state.js';
 import { send } from './ws.js';
 import { switchToSession, restartAgent, restartPending, updateTabs } from './terminal.js';
 
@@ -233,7 +233,7 @@ export function renderExplorer() {
   const scrollTop = content.scrollTop;
   content.innerHTML = '';
 
-  renderBillionRow(content);
+  renderBillionCli();
 
   const otherAgents = [...agents.values()].filter(a => !a.isBillion).length;
   if (repos.size === 0 && otherAgents === 0 && orphans.size === 0) {
@@ -394,63 +394,26 @@ export function renderExplorer() {
   content.scrollTop = scrollTop;
 }
 
-// Agent007, pinned above the repos (docs/AGENT007.md). The row stays while it is
-// stopped, with a Start button: nothing restarts it on its own.
-function renderBillionRow(content) {
-  const [sessionId, agent] = [...agents.entries()].find(([, a]) => a.isBillion) || [];
-  if (!billionEnabled && !agent) return;
-  const running = !!agent && agent.state !== 'DISCONNECTED';
-  const section = document.createElement('div');
-  section.className = 'explorer-repo explorer-billion';
-  const entry = document.createElement('div');
-  entry.className = `explorer-branch${sessionId && sessionId === activeSessionId ? ' active' : ''}`;
-  // The whole row starts a stopped Agent007, not just its button.
-  // Running, it opens the Agent007 tab on its Terminal pill (switchToSession).
-  entry.onclick = running ? () => switchToSession(sessionId) : () => send({ type: 'billion-start' });
-  const dot = document.createElement('span');
-  dot.className = 'explorer-dot';
-  // Red only for an Agent007 that ran and stopped; grey for one not started yet.
-  dot.style.background = stateColor(running ? agent.state : agent ? 'DISCONNECTED' : 'IDLE');
-  entry.appendChild(dot);
-  const name = document.createElement('span');
-  name.className = 'explorer-billion-name';
-  name.textContent = 'Agent007';
-  entry.appendChild(name);
-  if (!running) {
-    const stopped = document.createElement('span');
-    stopped.className = 'explorer-branch-label';
-    stopped.textContent = 'stopped';
-    entry.appendChild(stopped);
-    const start = document.createElement('button');
-    start.className = 'explorer-icon-btn explorer-billion-start';
-    start.textContent = '\u25b6';
-    start.title = agent ? 'Restart Agent007' : 'Start Agent007';
-    start.setAttribute('aria-label', start.title);
-    start.onclick = (e) => {
-      e.stopPropagation();
-      send({ type: 'billion-start' });
-    };
-    entry.appendChild(start);
-  }
-  // Which CLI it runs on, and the switch to the other: a handover file, then a
-  // fresh conversation there (docs/AGENT007.md, "Claude Code or Codex").
-  if (agent?.agent === 'claude' || agent?.agent === 'codex') {
-    const [now, other] = agent.agent === 'codex' ? ['Codex', 'Claude Code'] : ['Claude Code', 'Codex'];
-    const cli = document.createElement('button');
-    cli.className = 'explorer-icon-btn explorer-billion-cli';
-    cli.textContent = agent.agent;
-    cli.title = `Agent007 runs on ${now}. Switch it to ${other}`;
-    cli.setAttribute('aria-label', cli.title);
-    cli.onclick = (e) => {
-      e.stopPropagation();
-      if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
-        send({ type: 'billion-switch', agent: agent.agent === 'codex' ? 'claude' : 'codex' });
-      }
-    };
-    entry.appendChild(cli);
-  }
-  section.appendChild(entry);
-  content.appendChild(section);
+// Which CLI Agent007 runs on, and the switch to the other: a handover file,
+// then a fresh conversation there (docs/AGENT007.md, "Claude Code or Codex").
+// It sits in the Agent007 tab's bar; Agent007 has no row here, its tab is
+// the way to it. Painted with the explorer, which repaints on every agent change.
+function renderBillionCli() {
+  const cli = document.getElementById('billion-cli');
+  if (!cli) return;
+  const agent = [...agents.values()].find(a => a.isBillion);
+  const kind = agent?.agent;
+  cli.hidden = kind !== 'claude' && kind !== 'codex';
+  if (cli.hidden) return;
+  const [now, other] = kind === 'codex' ? ['Codex', 'Claude Code'] : ['Claude Code', 'Codex'];
+  cli.textContent = kind;
+  cli.title = `Agent007 runs on ${now}. Switch it to ${other}`;
+  cli.setAttribute('aria-label', cli.title);
+  cli.onclick = () => {
+    if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
+      send({ type: 'billion-switch', agent: kind === 'codex' ? 'claude' : 'codex' });
+    }
+  };
 }
 
 function saveCollapsedRepos() {

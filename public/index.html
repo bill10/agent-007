@@ -54,13 +54,70 @@
     </div>
   </div>
 
+  <!-- The one top bar, across the Projects panel and the main area -->
+  <header class="app-topbar">
+    <span class="topbar-title">Agent<svg class="app-logo" width="16" height="16" viewBox="0 0 32 32"><path d="M4 4 L16 16 L28 4 Z" fill="#d4a847" opacity="0.2" stroke="#d4a847" stroke-width="2" stroke-linejoin="round"/><line x1="16" y1="16" x2="16" y2="26" stroke="#d4a847" stroke-width="2"/><line x1="10" y1="26" x2="22" y2="26" stroke="#d4a847" stroke-width="2.5" stroke-linecap="round"/><circle cx="22" cy="6" r="2.5" fill="#d4a847"/></svg>007</span>
+    <button class="topbar-btn" id="btn-new-agent" title="Start an agent"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Agent</button>
+    <button class="topbar-btn" id="btn-new-job-shortcut" title="Post a job on the board"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Job</button>
+    <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false">
+      <!-- Lucide "settings" (MIT, lucide.dev); 24-box at 14px makes stroke 2 ≈ the 1.2 of the other header icons -->
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+    <div class="settings-panel" id="settings-panel" role="dialog" aria-label="Settings" hidden>
+      <!-- This copy's version and Update (settings.js renderVersion); the owner's pages only. -->
+      <div class="settings-version" id="settings-version" hidden></div>
+      <!-- What's new (settings.js showNotes): inside the panel, so a click in it is not "outside". -->
+      <dialog class="whats-new" id="whats-new" aria-labelledby="whats-new-title">
+        <div class="whats-new-box">
+          <div class="whats-new-head"><h2 id="whats-new-title">What’s new</h2><span class="settings-dim" id="whats-new-sub"></span></div>
+          <div class="whats-new-body" id="whats-new-body" tabindex="0"></div>
+          <div class="whats-new-foot">
+            <button type="button" class="settings-refresh" data-close>Close</button>
+            <button type="button" class="settings-refresh settings-primary" data-update>Update</button>
+          </div>
+        </div>
+      </dialog>
+      <!-- Every login, each with its CLI (account.js); the switch controls only on the owner's pages.
+           Below it, one line per agent CLI with its version, path and Update (settings.js renderClis). -->
+      <div class="account-panel" id="account-panel">
+        <div class="settings-section-head">
+          <h2>Accounts</h2>
+          <button class="settings-refresh" id="settings-refresh" type="button">Refresh</button>
+        </div>
+        <div class="account-body"></div>
+        <div class="settings-clis" id="settings-agents"></div>
+      </div>
+      <!-- Telegram's chat (settings.js renderTelegramSettings); the owner's pages only. -->
+      <div class="telegram-settings" id="telegram-settings" hidden></div>
+      <!-- Agent007's voice (settings.js renderVoiceSettings): what is set up on
+           the computer running Agent 007, and Kokoro's voice and speed for this browser. -->
+      <div class="voice-settings" id="voice-settings" hidden>
+        <div class="settings-section-head"><h2>Voice</h2></div>
+        <p class="settings-voice-line" id="voice-setup-line"></p>
+        <div class="settings-voice-row" id="voice-controls" hidden>
+          <label class="settings-voice"><span>Agent007's voice</span><select id="voice-pick" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
+          <label class="settings-voice settings-voice-speed"><span>Speed</span><select id="voice-speed" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
+          <button type="button" class="settings-refresh settings-voice-sample" id="voice-sample">Play sample</button>
+        </div>
+      </div>
+      <!-- One skill store (settings.js renderSkillStore); the owner's pages only. -->
+      <div class="skill-store-settings" id="skill-store-settings" hidden>
+        <div class="settings-section-head"><h2>One skill store</h2></div>
+        <p class="account-intro">Each skill kept once in ~/.agents/skills: Codex reads it there, Claude Code through a link. Checked at start and before each agent starts. Replaced folders are backed up, never deleted.</p>
+        <label class="rotation-toggle"><input type="checkbox" id="skill-store-on"><span>Keep every skill in one store</span></label>
+        <div class="skill-store-body" id="skill-store-body" aria-live="polite"></div>
+      </div>
+    </div>
+    <button class="icon-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle dark/light mode">
+      <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 14 14" style="display:none"><path d="M12 8.5A5.5 5.5 0 1 1 5.5 2 4 4 0 0 0 12 8.5z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+      <svg id="theme-icon-sun" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M11.2 2.8l-1.4 1.4M4.2 9.8l-1.4 1.4" stroke="currentColor" stroke-width="1.2"/></svg>
+    </button>
+  </header>
+
   <!-- Main layout -->
   <div class="main">
     <!-- Left panel: File Explorer -->
     <div class="explorer" id="explorer-panel">
-      <div class="panel-header">
-        <span class="topbar-title">Agent<svg class="app-logo" width="16" height="16" viewBox="0 0 32 32"><path d="M4 4 L16 16 L28 4 Z" fill="#d4a847" opacity="0.2" stroke="#d4a847" stroke-width="2" stroke-linejoin="round"/><line x1="16" y1="16" x2="16" y2="26" stroke="#d4a847" stroke-width="2"/><line x1="10" y1="26" x2="22" y2="26" stroke="#d4a847" stroke-width="2.5" stroke-linecap="round"/><circle cx="22" cy="6" r="2.5" fill="#d4a847"/></svg>007</span>
-      </div>
       <div class="explorer-header">
         <span class="explorer-label">Projects</span>
         <span class="explorer-header-actions">
@@ -86,64 +143,6 @@
 
     <!-- Right panel: Terminal -->
     <div class="terminal-panel" id="terminal-panel">
-      <div class="panel-header terminal-header">
-        <span class="topbar-agent-info" id="topbar-agent-info"></span>
-        <button class="topbar-btn" id="btn-new-agent" title="Start an agent"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Agent</button>
-        <button class="topbar-btn" id="btn-new-job-shortcut" title="Post a job on the board"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Job</button>
-        <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false">
-          <!-- Lucide "settings" (MIT, lucide.dev); 24-box at 14px makes stroke 2 ≈ the 1.2 of the other header icons -->
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        <div class="settings-panel" id="settings-panel" role="dialog" aria-label="Settings" hidden>
-          <!-- This copy's version and Update (settings.js renderVersion); the owner's pages only. -->
-          <div class="settings-version" id="settings-version" hidden></div>
-          <!-- What's new (settings.js showNotes): inside the panel, so a click in it is not "outside". -->
-          <dialog class="whats-new" id="whats-new" aria-labelledby="whats-new-title">
-            <div class="whats-new-box">
-              <div class="whats-new-head"><h2 id="whats-new-title">What’s new</h2><span class="settings-dim" id="whats-new-sub"></span></div>
-              <div class="whats-new-body" id="whats-new-body" tabindex="0"></div>
-              <div class="whats-new-foot">
-                <button type="button" class="settings-refresh" data-close>Close</button>
-                <button type="button" class="settings-refresh settings-primary" data-update>Update</button>
-              </div>
-            </div>
-          </dialog>
-          <!-- Every login, each with its CLI (account.js); the switch controls only on the owner's pages.
-               Below it, one line per agent CLI with its version, path and Update (settings.js renderClis). -->
-          <div class="account-panel" id="account-panel">
-            <div class="settings-section-head">
-              <h2>Accounts</h2>
-              <button class="settings-refresh" id="settings-refresh" type="button">Refresh</button>
-            </div>
-            <div class="account-body"></div>
-            <div class="settings-clis" id="settings-agents"></div>
-          </div>
-          <!-- Telegram's chat (settings.js renderTelegramSettings); the owner's pages only. -->
-          <div class="telegram-settings" id="telegram-settings" hidden></div>
-          <!-- Agent007's voice (settings.js renderVoiceSettings): what is set up on
-               the computer running Agent 007, and Kokoro's voice and speed for this browser. -->
-          <div class="voice-settings" id="voice-settings" hidden>
-            <div class="settings-section-head"><h2>Voice</h2></div>
-            <p class="settings-voice-line" id="voice-setup-line"></p>
-            <div class="settings-voice-row" id="voice-controls" hidden>
-              <label class="settings-voice"><span>Agent007's voice</span><select id="voice-pick" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
-              <label class="settings-voice settings-voice-speed"><span>Speed</span><select id="voice-speed" class="settings-voice-pick" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true"></select></label>
-              <button type="button" class="settings-refresh settings-voice-sample" id="voice-sample">Play sample</button>
-            </div>
-          </div>
-          <!-- One skill store (settings.js renderSkillStore); the owner's pages only. -->
-          <div class="skill-store-settings" id="skill-store-settings" hidden>
-            <div class="settings-section-head"><h2>One skill store</h2></div>
-            <p class="account-intro">Each skill kept once in ~/.agents/skills: Codex reads it there, Claude Code through a link. Checked at start and before each agent starts. Replaced folders are backed up, never deleted.</p>
-            <label class="rotation-toggle"><input type="checkbox" id="skill-store-on"><span>Keep every skill in one store</span></label>
-            <div class="skill-store-body" id="skill-store-body" aria-live="polite"></div>
-          </div>
-        </div>
-        <button class="icon-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle dark/light mode">
-          <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 14 14" style="display:none"><path d="M12 8.5A5.5 5.5 0 1 1 5.5 2 4 4 0 0 0 12 8.5z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
-          <svg id="theme-icon-sun" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M11.2 2.8l-1.4 1.4M4.2 9.8l-1.4 1.4" stroke="currentColor" stroke-width="1.2"/></svg>
-        </button>
-      </div>
       <div class="tabs-wrap">
         <div class="terminal-tabs" id="terminal-tabs" role="tablist" aria-label="Agents"></div>
         <span class="tabs-fade" aria-hidden="true"></span>
@@ -287,6 +286,8 @@
               <button type="button" role="tab" id="billion-sub-terminal" data-sub="terminal" aria-selected="false" tabindex="-1" aria-controls="billion-term">Terminal</button>
             </div>
             <div class="billion-status" id="billion-status" role="status" aria-live="polite"></div>
+            <!-- The CLI Agent007 runs on; a click switches it to the other (explorer.js renderBillionCli) -->
+            <button type="button" class="billion-cli billion-bar-control" id="billion-cli" hidden></button>
           </div>
           <div class="round-view" id="round-view" role="tabpanel" aria-labelledby="billion-sub-round"></div>
           <!-- Agent007's own terminal, its one home (public/modules/waiting.js paintBillionTerm) -->

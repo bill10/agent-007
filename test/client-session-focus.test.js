@@ -16,7 +16,7 @@ describe('session-created focus', () => {
     };
     document.body.innerHTML = '<div id="terminal-viewport"></div><div id="terminal-tabs"></div>'
       + '<div id="status-bar"></div><div id="terminal-empty"></div>'
-      + '<span id="topbar-agent-info"></span><div id="terminal-panel"></div><div id="job-board"></div>';
+      + '<div id="terminal-panel"></div><div id="job-board"></div>';
     agents.clear();
     setActiveSession(null);
     setBoardActive(false);
@@ -57,7 +57,7 @@ describe('session-removed', () => {
     };
     document.body.innerHTML = '<div id="terminal-viewport"></div><div id="terminal-tabs"></div>'
       + '<div id="status-bar"></div><div id="terminal-empty"></div>'
-      + '<span id="topbar-agent-info"></span><div id="terminal-panel"></div><div id="job-board"></div>';
+      + '<div id="terminal-panel"></div><div id="job-board"></div>';
     agents.clear();
     setActiveSession(null);
     setBoardActive(false);

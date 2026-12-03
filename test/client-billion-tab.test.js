@@ -18,7 +18,7 @@ beforeEach(() => {
   };
   document.body.innerHTML = '<div id="terminal-viewport"></div><div id="terminal-tabs"></div>'
     + '<div id="status-bar"></div><div id="terminal-empty"></div>'
-    + '<span id="topbar-agent-info"></span><div id="terminal-panel"></div><div id="job-board"></div>'
+    + '<div id="terminal-panel"></div><div id="job-board"></div>'
     + '<div id="waiting-board" style="display:none"><div id="billion-subtabs"><button data-sub="chat"></button><button data-sub="round"></button><button data-sub="terminal"></button></div>'
     + '<div id="round-view"></div><div id="billion-term"></div><div id="waiting-list"></div></div>';
   agents.clear();
