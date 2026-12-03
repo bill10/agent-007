@@ -90,11 +90,11 @@ Decided:
    start it again on the next server start.
 6. **Fixed name "Agent007"**, reserved. `send_message` addresses agents by name,
    so no other agent may take it. No cocktail codename.
-7. **Placement:** top of the left panel (above the repo groups, not under
-   "(no repo)"), first in the tab row at its own desk, and its terminal
-   running from the start. Its terminal has no tab of its own: it is the
-   Agent007 tab's **Terminal** view, where clicking Agent007's row (or the
-   chat notice's *Open Agent007's terminal*) lands.
+7. **Placement:** first in the tab row at its own desk (not in the Projects
+   panel, nor under "(no repo)"), and its terminal running from the start.
+   Its terminal has no tab of its own: it is the Agent007 tab's **Terminal**
+   view, where the chat notice's *Open Agent007's terminal* lands. The CLI it
+   runs on, and the switch to the other, sit in that tab's bar.
 8. **One Agent007 per server.** Messages only flow between agents with the same
    owner; per-user Agent007s wait until someone runs multi-user.
 

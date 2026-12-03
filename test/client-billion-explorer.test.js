@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Agent007's row in the explorer: pinned above the repos, with a Start button
-// while it is stopped, and absent on a server that does not run it.
+// Agent007 has no row in the Projects panel: its tab is the way to it. The
+// CLI it runs on, and the switch to the other, sit in that tab's bar.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
@@ -11,10 +11,11 @@ import { switchToSession } from '../public/modules/terminal.js';
 import { agents, repos, orphans, setActiveSession, setBillionEnabled } from '../public/modules/state.js';
 import { renderExplorer } from '../public/modules/explorer.js';
 
-const row = () => document.querySelector('.explorer-billion');
+const content = () => document.getElementById('explorer-content');
+const cli = () => document.getElementById('billion-cli');
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="explorer-content"></div>';
+  document.body.innerHTML = '<div id="explorer-content"></div><div id="billion-bar"><button id="billion-cli" hidden></button></div>';
   agents.clear();
   repos.clear();
   orphans.clear();
@@ -23,51 +24,16 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('Agent007 in the explorer', () => {
-  it('offers Start while no Agent007 is running, and sends billion-start without switching', () => {
-    renderExplorer();
-    expect(row().textContent).toContain('stopped');
-    row().querySelector('.explorer-billion-start').click();
-    expect(send).toHaveBeenCalledWith({ type: 'billion-start' });
-    expect(switchToSession).not.toHaveBeenCalled();
-  });
-
-  it('shows a running Agent007 without Start, first, and not again under "no repo"', () => {
+describe('Agent007 in the Projects panel', () => {
+  it('has no row, running or stopped, and is not listed under "no repo"', () => {
     repos.set('/r/app', { slug: 'app', exists: true });
+    renderExplorer();
+    expect(content().textContent).not.toContain('Agent007');
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null });
     setActiveSession('b');
     renderExplorer();
-    const content = document.getElementById('explorer-content');
-    expect(content.firstElementChild).toBe(row());
-    expect(row().querySelector('.explorer-billion-start')).toBeNull();
-    expect(row().querySelector('.explorer-branch').classList.contains('active')).toBe(true);
-    expect(content.querySelectorAll('.explorer-repo')).toHaveLength(2);   // Agent007 + app, no legacy section
-    row().querySelector('.explorer-branch').click();
-    expect(switchToSession).toHaveBeenCalledWith('b');
-  });
-
-  it('starts a stopped Agent007 from anywhere on its row, once', () => {
-    renderExplorer();
-    row().querySelector('.explorer-branch').click();
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ type: 'billion-start' });
-    send.mockClear();
-    row().querySelector('.explorer-billion-start').click();   // the button does not also fire the row
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows red only for an Agent007 that ran and stopped, grey before it has run', () => {
-    renderExplorer();
-    expect(row().querySelector('.explorer-dot').style.background).toBe('var(--state-idle)');
-    agents.set('b', { name: 'Agent007', isBillion: true, state: 'DISCONNECTED' });
-    renderExplorer();
-    expect(row().querySelector('.explorer-dot').style.background).toBe('var(--state-disconnected)');
-  });
-
-  it('treats a disconnected Agent007 as stopped', () => {
-    agents.set('b', { name: 'Agent007', isBillion: true, state: 'DISCONNECTED' });
-    renderExplorer();
-    expect(row().querySelector('.explorer-billion-start')).not.toBeNull();
+    expect(content().textContent).not.toContain('Agent007');
+    expect(content().querySelectorAll('.explorer-repo')).toHaveLength(1);   // app only
   });
 
   it('still says "No projects yet" when Agent007 is the only agent', () => {
@@ -75,26 +41,34 @@ describe('Agent007 in the explorer', () => {
     renderExplorer();
     expect(document.querySelector('.explorer-empty').textContent).toBe('No projects yet. Add one with + above.');
   });
-
-  it('has no row on a server without Agent007', () => {
-    setBillionEnabled(false);
-    renderExplorer();
-    expect(row()).toBeNull();
-  });
 });
 
-describe("Agent007's CLI", () => {
+describe("Agent007's CLI, in its tab's bar", () => {
+  it('is hidden until Agent007 runs on a known CLI', () => {
+    renderExplorer();
+    expect(cli().hidden).toBe(true);
+  });
+
   it('shows the CLI Agent007 runs on, and switches to the other once confirmed', () => {
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null, agent: 'claude' });
     renderExplorer();
-    const cli = row().querySelector('.explorer-billion-cli');
-    expect(cli.textContent).toBe('claude');
+    expect(cli().hidden).toBe(false);
+    expect(cli().textContent).toBe('claude');
     globalThis.confirm = vi.fn(() => false);
-    cli.click();
+    cli().click();
     expect(send).not.toHaveBeenCalled();
     globalThis.confirm = vi.fn(() => true);
-    cli.click();
+    cli().click();
     expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'codex' });
     expect(switchToSession).not.toHaveBeenCalled();
+  });
+
+  it('follows a switch to Codex', () => {
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
+    renderExplorer();
+    expect(cli().textContent).toBe('codex');
+    globalThis.confirm = vi.fn(() => true);
+    cli().click();
+    expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'claude' });
   });
 });

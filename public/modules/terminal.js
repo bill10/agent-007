@@ -158,7 +158,7 @@ export async function handleSessionCreated(msg) {
   agents.set(sessionId, {
     name, color, command, fitAddon,
     isBillion: !!isBillion,
-    agent: agent || null,   // 'claude', 'codex' or null: Agent007's row shows it
+    agent: agent || null,   // 'claude', 'codex' or null: the Agent007 tab's bar shows it
     state: state || 'WORKING',
     term, termEl,
     ownerId: ownerId || null,
@@ -852,13 +852,11 @@ export function setupTabRow() {
   window.addEventListener('blur', () => closeTabMenu({ refocus: false }));
 }
 
-// The header names what the open tab shows: Jobs, Agent007 or the agent.
 // An agent tab's project, branch, rename and view-only badge sit in the bar
 // under the tab row (#agent-bar), where the Agent007 tab has its pill bar.
 // What each bar was last filled with, so a rebuilt bar is filled again.
 const barHtml = new WeakMap();
 export function updateTopbarAgent() {
-  const el = document.getElementById('topbar-agent-info');
   const bar = document.getElementById('agent-bar');
   const agent = activeSessionId ? agents.get(activeSessionId) : null;
   // Read-only visual treatment, recomputed here so it stays fresh even if identity
@@ -866,8 +864,6 @@ export function updateTopbarAgent() {
   const panel = document.getElementById('terminal-panel');
   if (panel) panel.classList.toggle('readonly', !!agent && !canControlAgent(agent));
   const onAgent = !!agent && !agent.isBillion && !boardActive && !waitingActive;
-  const title = boardActive ? 'Jobs' : waitingActive ? 'Agent007' : onAgent ? agent.name : '';
-  if (el) el.innerHTML = title ? `<strong class="topbar-name">${escapeHtml(title)}</strong>` : '';
   if (!bar) return;
   if (!onAgent) {
     // Rename had the keyboard: it goes to the open tab, not the page's top.

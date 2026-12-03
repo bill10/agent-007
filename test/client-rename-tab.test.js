@@ -72,7 +72,7 @@ describe('rename an agent from its tab', () => {
   });
 
   it('offers a button in the agent bar as another path, for the owner only', () => {
-    document.body.innerHTML = '<div id="terminal-tabs"></div><span id="topbar-agent-info"></span><div id="agent-bar" hidden></div><div id="terminal-panel"></div>' + MENU;
+    document.body.innerHTML = '<div id="terminal-tabs"></div><div id="agent-bar" hidden></div><div id="terminal-panel"></div>' + MENU;
     agents.clear();
     agents.set('s1', { name: 'viper', state: 'IDLE', ownerId: 'u1' });
     setActiveSession('s1');

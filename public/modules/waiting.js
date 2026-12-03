@@ -208,13 +208,12 @@ function quotedLine(m) {
 }
 
 const billionEntry = () => [...agents.entries()].find(([, a]) => a.isBillion) || [];
-// A stopped Agent007 keeps its row (and its entry here) so it can be started.
+// A stopped Agent007 keeps its entry here so it can be started.
 const billionRunning = () => { const [, a] = billionEntry(); return !!a && a.state !== 'DISCONNECTED'; };
 
 // --- The Terminal pill: Agent007's own terminal, its one home ---
 
-// The Agent007 tab on its Terminal pill: the Projects panel's Agent007 row,
-// the chat notice's button and a switch to Agent007's session all land here.
+// The Agent007 tab on its Terminal pill: the chat notice's button and a switch to Agent007's session all land here.
 // focus: the terminal takes the keyboard once it shows.
 export function openBillionTerminal({ focus = true } = {}) {
   if (billionOff()) { showJobBoard(); updateTabs(); return; }
@@ -341,8 +340,8 @@ function noticeText() {
 }
 
 // The bar above the text box: what stands between the owner and Agent007, and
-// the button that gets past it. The explorer, with Agent007's own Start, starts
-// out collapsed on a first run, so this is the one a new owner sees.
+// the button that gets past it: the one Start a stopped Agent007 has, with the
+// Terminal view's.
 function renderNotice() {
   const bar = document.getElementById('chat-notice');
   if (!bar) return;

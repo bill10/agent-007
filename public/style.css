@@ -63,20 +63,17 @@ body {
   flex-direction: column;
 }
 
-/* Top bar */
-/* Panel headers (continuous top bar via per-panel headers) */
-.panel-header {
-  height: 36px;
+/* The one top bar, across the Projects panel and the main area:
+   the logo on the left, the actions on the right. */
+.app-topbar {
+  height: 40px;
   display: flex;
   align-items: center;
-  padding: 4px 12px;
+  padding: 0 12px 0 16px;
   gap: 8px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--bg-dark);
-}
-.terminal-header {
-  justify-content: flex-end;
 }
 .app-logo {
   vertical-align: -2px;
@@ -89,6 +86,7 @@ body {
   letter-spacing: 1px;
   line-height: 1;
   flex-shrink: 0;
+  margin-right: auto;
 }
 .topbar-btn {
   background: none;
@@ -121,23 +119,11 @@ body {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
-.topbar-agent-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.topbar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.terminal-header .icon-btn { flex-shrink: 0; }
+.app-topbar .icon-btn { flex-shrink: 0; }
 #btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
 #btn-new-job-shortcut { margin-right: 6px; }
 @media (max-width: 700px) {
-  .terminal-header { padding: 4px 8px; gap: 6px; }
-  .topbar-agent-info { font-size: 12px; gap: 6px; }
+  .app-topbar { padding: 0 8px 0 12px; gap: 6px; }
   #btn-new-agent, #btn-new-job-shortcut { padding: 0 8px; }
   #btn-new-job-shortcut { margin-right: 0; }
 }
@@ -166,7 +152,6 @@ body {
 .icon-btn:hover { color: var(--text); border-color: var(--text-dim); }
 
 /* Settings panel, anchored under the gear (top/right set in settings.js) */
-#settings-btn { margin-left: auto; }
 .settings-panel {
   position: fixed;
   z-index: 160;
@@ -915,15 +900,6 @@ body {
   border-radius: 50%;
   flex-shrink: 0;
 }
-/* Agent007's row, pinned above the repos */
-.explorer-billion-name { color: var(--text); font-weight: 600; }
-/* The one way back for a stopped Agent007, so it reads as the row's action. */
-.explorer-billion-start { margin-left: auto; color: var(--accent); }
-/* The CLI it runs on; a click switches to the other. */
-.explorer-billion-cli { margin-left: auto; width: auto; padding: 0 4px; font-size: 11px; }
-.explorer-billion-start + .explorer-billion-cli { margin-left: 0; }
-/* notify_owner's questions, under Agent007's row until dismissed */
-
 /* The name keeps its room (up to a long codename); the branch label gives way. */
 .explorer-branch-name {
   flex-shrink: 0;
@@ -1438,7 +1414,7 @@ body {
 .mobile-nav { display: none; }
 @media (max-width: 700px) {
   .divider, .explorer-reopen-btn, #btn-toggle-explorer { display: none !important; }
-  .explorer-billion-start, .explorer-billion-cli, .waiting-dismiss, .chat-link { min-width: 44px; min-height: 44px; }
+  .waiting-dismiss, .chat-link { min-width: 44px; min-height: 44px; }
   .account-btn, .account-folder { min-height: 44px; }
   #explorer-panel, #terminal-panel {
     display: none; width: 100% !important; min-width: 0; max-width: none; flex: 1;
@@ -2315,6 +2291,21 @@ a.chat-file-chip:hover { border-color: var(--accent); }
   .chat-autoread-label { display: none; }
 }
 .chat-autoread:hover { color: var(--text); border-color: var(--border); }
+/* The CLI Agent007 runs on, in every view of its tab; a click switches it. */
+.billion-cli {
+  flex-shrink: 0; margin-left: auto; padding: 0 10px;
+  font: inherit; font-size: 12px; color: var(--text-muted);
+  background: none; border: 1px solid var(--border); border-radius: 999px; cursor: pointer;
+}
+.billion-cli[hidden] { display: none; }
+.billion-cli:hover { color: var(--accent); border-color: var(--accent); }
+.billion-cli + .chat-head { margin-left: 0; }
+/* A narrow pane: the pill shares the status line, so the controls keep one line. */
+@container billion (max-width: 720px) {
+  .billion-status { flex-basis: calc(100% - 7em); }
+  .billion-cli { order: 4; font-size: 11px; }
+  .billion-cli + .chat-head { margin-left: auto; }
+}
 .chat-autoread.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .chat-autoread:focus-visible, .chat-resume:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chat-resume { color: var(--accent-contrast); background: var(--accent); font-weight: 700; }
