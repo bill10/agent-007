@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Agent007 has no row in the Projects panel: its tab is the way to it. The
-// CLI it runs on, and the switch to the other, sit in that tab's bar.
+// CLI it runs on is a label in that tab's bar; the switch is in Settings.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
@@ -13,9 +13,11 @@ import { renderExplorer } from '../public/modules/explorer.js';
 
 const content = () => document.getElementById('explorer-content');
 const cli = () => document.getElementById('billion-cli');
+const switchBtn = () => document.getElementById('billion-switch');
+const section = () => document.getElementById('billion-settings');
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="explorer-content"></div><div id="billion-bar"><button id="billion-cli" hidden></button></div>';
+  document.body.innerHTML = '<div id="explorer-content"></div><div id="billion-settings" hidden></div><div id="billion-bar"><span id="billion-cli" hidden></span></div>';
   agents.clear();
   repos.clear();
   orphans.clear();
@@ -44,31 +46,60 @@ describe('Agent007 in the Projects panel', () => {
 });
 
 describe("Agent007's CLI, in its tab's bar", () => {
-  it('is hidden until Agent007 runs on a known CLI', () => {
+  it('is hidden until Agent007 runs on a known CLI, with no switch in Settings', () => {
     renderExplorer();
     expect(cli().hidden).toBe(true);
+    expect(section().hidden).toBe(true);
+    expect(switchBtn()).toBeNull();
   });
 
-  it('shows the CLI Agent007 runs on, and switches to the other once confirmed', () => {
-    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null, agent: 'claude' });
+  it('is a label: no button, no focus stop, and a click switches nothing', () => {
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'claude' });
     renderExplorer();
     expect(cli().hidden).toBe(false);
     expect(cli().textContent).toBe('claude');
-    globalThis.confirm = vi.fn(() => false);
-    cli().click();
-    expect(send).not.toHaveBeenCalled();
+    expect(cli().tagName).toBe('SPAN');
+    expect(cli().tabIndex).toBe(-1);
+    expect(cli().onclick).toBeNull();
+    expect(document.querySelector('#billion-bar button')).toBeNull();
     globalThis.confirm = vi.fn(() => true);
     cli().click();
-    expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'codex' });
-    expect(switchToSession).not.toHaveBeenCalled();
+    expect(globalThis.confirm).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('follows a switch to Codex', () => {
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
     renderExplorer();
     expect(cli().textContent).toBe('codex');
+  });
+});
+
+describe("Agent007's CLI switch, in Settings", () => {
+  it('shows Claude Code and switches to Codex once confirmed', () => {
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null, agent: 'claude' });
+    renderExplorer();
+    expect(section().hidden).toBe(false);
+    expect(section().textContent).toContain('Agent007 runs on Claude Code');
+    expect(switchBtn().textContent).toBe('Switch to Codex');
+    globalThis.confirm = vi.fn(() => false);
+    switchBtn().click();
+    expect(send).not.toHaveBeenCalled();
     globalThis.confirm = vi.fn(() => true);
-    cli().click();
+    switchBtn().click();
+    expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'codex' });
+    expect(switchToSession).not.toHaveBeenCalled();
+  });
+
+  it('follows a switch to Codex, and switches back to Claude Code', () => {
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'claude' });
+    renderExplorer();
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
+    renderExplorer();
+    expect(section().textContent).toContain('Agent007 runs on Codex');
+    expect(switchBtn().textContent).toBe('Switch to Claude Code');
+    globalThis.confirm = vi.fn(() => true);
+    switchBtn().click();
     expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'claude' });
   });
 });

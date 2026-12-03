@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
-import { agents, setSelf, setActiveSession, setBoardActive, setWaitingActive } from '../public/modules/state.js';
+import { agents, jobs, setSelf, setActiveSession, setBoardActive, setWaitingActive } from '../public/modules/state.js';
 import { updateTopbarAgent } from '../public/modules/terminal.js';
 
 // An agent tab's project and branch sit in the bar under the tab row, where
@@ -28,6 +28,20 @@ describe('the agent bar', () => {
     expect(branch.textContent).toBe('feature/very-long-branch-name-for-tooltip');
     expect(branch.title).toContain('feature/very-long-branch-name-for-tooltip');
     expect(bar().querySelector('.agent-bar-rename')).not.toBeNull();
+  });
+
+  it("labels the worker's CLI, with its card's model when a job started it", () => {
+    show({ repoSlug: 'acme-widgets', branchName: 'main', agent: 'codex' });
+    const label = bar().querySelector('.agent-bar-cli');
+    expect(label.tagName).toBe('SPAN');
+    expect(label.textContent).toBe('codex');
+    jobs.set('j1', { id: 'j1', model: 'claude-opus-4-7' });
+    show({ repoSlug: 'acme-widgets', branchName: 'main', agent: 'claude', jobId: 'j1' });
+    expect(bar().querySelector('.agent-bar-cli').textContent).toBe('claude · opus-4-7');
+    expect(bar().querySelector('.agent-bar-cli').title).toBe('Runs on Claude Code, model claude-opus-4-7');
+    jobs.clear();
+    show({ repoSlug: 'acme-widgets', branchName: 'main' });
+    expect(bar().querySelector('.agent-bar-cli')).toBeNull();
   });
 
   it('shows the "no git" chip, with its tooltip, for a plain folder', () => {

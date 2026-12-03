@@ -94,7 +94,8 @@ Decided:
    panel, nor under "(no repo)"), and its terminal running from the start.
    Its terminal has no tab of its own: it is the Agent007 tab's **Terminal**
    view, where the chat notice's *Open Agent007's terminal* lands. The CLI it
-   runs on, and the switch to the other, sit in that tab's bar.
+   runs on is a label in that tab's bar; the switch to the other is in
+   Settings → Agent007, away from stray clicks.
 8. **One Agent007 per server.** Messages only flow between agents with the same
    owner; per-user Agent007s wait until someone runs multi-user.
 
@@ -704,8 +705,8 @@ the repo, naming which workflow deploys what), and merges only on a yes.
 ## Claude Code or Codex
 
 Agent007 runs on Claude Code by default, or on Codex with `AGENT007_AGENT=codex`.
-The button next to Agent007's name in the left panel switches it to the other
-one, and the server switches it by itself when the CLI it runs on hits its
+**Switch to …** under Settings → Agent007 switches it to the other one
+(its tab bar only labels the CLI), and the server switches it by itself when the CLI it runs on hits its
 usage limit (below).
 
 - **Which one.** `AGENT007_AGENT` in `.env` is the default. A switch is saved in
@@ -765,8 +766,8 @@ usage limit (below).
   credits`. At a warning past 75% and again past 90% it types, while Agent007
   rests at its prompt, `Your <CLI> usage is at N%; bring STATE.md up to date
   and commit now, in case you're switched.` At a hard limit, once Agent007 has
-  printed nothing for 5 seconds, it switches to the other CLI as the button
-  does, saves the reason in `agent007-agent.json`, logs one line and tells the
+  printed nothing for 5 seconds, it switches to the other CLI as Settings'
+  switch does, saves the reason in `agent007-agent.json`, logs one line and tells the
   owner through `tell_owner`'s rule below (a browser notice when it does not
   reach the phone). It never switches back
   on a timer, and never twice within 30 minutes: a limit on the new CLI that
