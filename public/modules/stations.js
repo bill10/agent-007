@@ -349,11 +349,12 @@ function tick() {
 }
 
 // Draw a model into a tab's canvas and keep it animated while it is in the
-// page. model: { id, state, additions, removals, conflicts }.
-export function mountStation(canvas, model) {
+// page. model: { id, state, additions, removals, conflicts }. scale draws it
+// that much bigger (Agent007's tile; style.css sets the size it shows at).
+export function mountStation(canvas, model, scale = 1) {
   const dpr = Math.max(1, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1));
-  canvas.width = STATION_W * dpr;
-  canvas.height = STATION_H * dpr;
+  canvas.width = Math.round(STATION_W * scale * dpr);
+  canvas.height = Math.round(STATION_H * scale * dpr);
   // Tabs are rebuilt on every update; with no clock running (reduced motion)
   // nothing else drops the old canvases.
   for (const c of live.keys()) if (!c.isConnected) live.delete(c);

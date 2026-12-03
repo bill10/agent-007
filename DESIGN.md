@@ -147,7 +147,7 @@ Two panels with per-panel headers:
 │ Agent🍸007  │ ✎ Raven / shop ⑂ agent/fizz   +Agent +Job ⚙ ☀│
 │ PROJECTS +↻<│                                              │
 ├─────────────┼──────────────────────────────────────────────┤
-│             │  night skyline: [Agent007][Jobs] | [Viper]... │  152px
+│             │  night skyline: [Agent007][Jobs] | [Viper]... │  171px
 │  Projects   │──────────────────────────────────────────────│
 │  (repos,    │                                              │
 │   files,    │  Agent007 chat / job board / diff / terminal  │
@@ -211,7 +211,12 @@ skyline is `public/modules/skyline.js`.
 starts at Jobs.
 
 ### Size
-- Row 152px: 8 top + 116 art + 4 + 18 name + 6 bottom. An agent tab is 118px
+- Row 171px (162px on a phone): 8 top + 135 art + 4 + 18 name + 6 bottom.
+  Agent007's tile is the tallest: the same art drawn 128x135 (~16% bigger;
+  120x126 at 480px and under) in a permanent 2px `--sky-gold` frame, 70%
+  opaque unless it is the open tab. The frame marks rank, not selection:
+  selection stays the underline and bright name on every tab. Tabs sit on the
+  bottom, so every name shares one baseline. An agent tab is 118px
   (110px of art + 4 each side); the Jobs tab keeps its 96x98 board, centred in
   the same height. The art never shrinks: the desk at Z=3 (96px wide), the
   16x32 character frames at 2x (32x64)
