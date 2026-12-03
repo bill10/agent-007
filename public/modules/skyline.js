@@ -46,12 +46,13 @@ export function skylineSvg() {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
-// One crescent moon, drawn once (not tiled), top right of the row.
+// One round moon, drawn once (not tiled), top right of the row: an 8 × 8
+// pixel disc with the corners cut, at 2x.
 export function moonSvg() {
-  const px = ['..XX', '.XX.', 'XX..', 'XX..', '.XX.', '..XX'];
+  const px = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', '.XXXXXX.', '..XXXX..'];
   let s = '';
   px.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') s += `<rect x="${x}" y="${y}" width="1" height="1"/>`; }));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 6" width="8" height="12" shape-rendering="crispEdges" fill="#d7dce6">${s}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="16" height="16" shape-rendering="crispEdges" fill="#d7dce6">${s}</svg>`;
 }
 
 const cssUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;

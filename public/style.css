@@ -1225,8 +1225,8 @@ body {
   overscroll-behavior-x: contain;
   background-image: var(--moon), var(--skyline);
   background-repeat: no-repeat, repeat-x;
-  background-position: right 72px top 14px, left bottom;
-  background-size: 8px 12px, 640px var(--tab-h);
+  background-position: right 68px top 12px, left bottom;
+  background-size: 16px 16px, 640px var(--tab-h);
   background-attachment: scroll, local;   /* the city scrolls with the tabs; the moon stays */
 }
 .terminal-tabs::-webkit-scrollbar { display: none; }
