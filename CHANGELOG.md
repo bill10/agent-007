@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.91.1.0] - 2026-12-03
+
+### Fixed
+
+- **Long lines wrap in the file changes drawer.** Since the diff drawer takes half the main area, long lines (HTML especially) ran off its right edge. They now wrap inside the drawer, with a small hanging indent on continuation rows, and the green and red add/delete backgrounds cover the whole wrapped line. Leading indentation and tab width are kept.
+
 ## [0.91.0.0] - 2026-12-03
 
 ### Changed
