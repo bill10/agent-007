@@ -1204,7 +1204,8 @@ body {
    Each tab is its agent at its desk (public/modules/stations.js), the
    name under it. The row is a scene, not chrome: the same in both themes,
    so its colours are fixed rather than theme tokens. Its sky follows the
-   local hour; skyline.js sets --skyline, --moon and --sky.
+   local hour; skyline.js sets --skyline, --moon (the sun by day),
+   --moon-pos and --sky.
    ============================================================ */
 :root {
   --sky: #0a0d17;
@@ -1231,7 +1232,7 @@ body {
   overscroll-behavior-x: contain;
   background-image: var(--moon), var(--skyline);
   background-repeat: no-repeat, repeat-x;
-  background-position: right 68px top 12px, left bottom;
+  background-position: var(--moon-pos, right 68px top 12px), left bottom;
   background-size: 16px 16px, 640px var(--tab-h);
   background-attachment: scroll, local;   /* the city scrolls with the tabs; the sun or moon stays */
 }

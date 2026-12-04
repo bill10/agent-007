@@ -12,7 +12,7 @@ export const SKY_W = 320, SKY_H = 76;
 const PHASES = {
   morning: { bands: ['#3d4a7c', '#b98aa0', '#f2bd84'], far: '#7a6a8a', near: '#2b2540', gold: 0.02, blue: 0, stars: false, disc: '#ffe2a8', sky: '#3d4a7c' },
   day:     { bands: ['#3f7fc8', '#5e98d6', '#8fbde6'], far: '#7f98bb', near: '#34415c', gold: 0,    blue: 0, stars: false, disc: '#ffd75e', sky: '#3f7fc8' },
-  evening: { bands: ['#2b2352', '#7a3f6e', '#e47b4c'], far: '#4c2d52', near: '#1a1224', gold: 0.04, blue: 0.01, stars: false, disc: null, sky: '#2b2352' },
+  evening: { bands: ['#2b2352', '#7a3f6e', '#e47b4c'], far: '#4c2d52', near: '#1a1224', gold: 0.04, blue: 0.01, stars: false, disc: '#ffa65c', sky: '#2b2352' },
   night:   { bands: ['#070a13', '#0b1022', '#141b3d'], far: '#111735', near: '#05070d', gold: 0.06, blue: 0.02, stars: true, disc: '#d7dce6', sky: '#0a0d17' },
 };
 
@@ -21,6 +21,15 @@ export function phaseFor(hour) {
   if (hour >= 9 && hour < 17) return 'day';
   if (hour >= 17 && hour < 20) return 'evening';
   return 'night';
+}
+
+// Where the sun is, as fractions of the row: x from 0 (left, 6:00) to 1
+// (right, 20:00), y from 0 (highest, 13:00) to 1 (on the horizon). Null
+// at night, when the moon sits still at the top right.
+export function sunAt(date) {
+  const t = (date.getHours() + date.getMinutes() / 60 - 6) / 14;
+  if (t < 0 || t >= 1) return null;
+  return { x: t, y: 1 - Math.sin(Math.PI * t) };
 }
 
 export function skylineSvg(phase = 'night') {
@@ -68,8 +77,8 @@ export function skylineSvg(phase = 'night') {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
-// The sun or moon, drawn once (not tiled), top right of the row: an 8 × 8
-// pixel disc with the corners cut, at 2x.
+// The sun or moon, drawn once (not tiled): an 8 × 8 pixel disc with the
+// corners cut, at 2x.
 export function discSvg(fill = '#d7dce6') {
   const px = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', '.XXXXXX.', '..XXXX..'];
   let s = '';
@@ -79,20 +88,26 @@ export function discSvg(fill = '#d7dce6') {
 
 const cssUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-// Sets --skyline, --moon (the sun by day, none at dusk) and --sky, which
-// style.css paints behind #terminal-tabs. `?sky=day` etc. pins a phase, to
-// look at one.
+// Sets --skyline, --moon (the sun by day), --moon-pos and --sky, which
+// style.css paints behind #terminal-tabs. `?at=7:30` pins the clock, to
+// look at one time of day.
 export function applySkyline(root = document.documentElement) {
-  const pinned = new URLSearchParams(location.search).get('sky');
+  const at = new URLSearchParams(location.search).get('at');
   let shown;
   const paint = () => {
-    const phase = PHASES[pinned] ? pinned : phaseFor(new Date().getHours());
-    if (phase === shown) return;
-    shown = phase;
+    const now = new Date();
+    if (at) now.setHours(...at.split(':').map(Number), 0, 0);
+    const phase = phaseFor(now.getHours());
     const p = PHASES[phase];
-    root.style.setProperty('--skyline', cssUrl(skylineSvg(phase)));
-    root.style.setProperty('--moon', p.disc ? cssUrl(discSvg(p.disc)) : 'none');
-    root.style.setProperty('--sky', p.sky);
+    if (phase !== shown) {
+      shown = phase;
+      root.style.setProperty('--skyline', cssUrl(skylineSvg(phase)));
+      root.style.setProperty('--moon', cssUrl(discSvg(p.disc)));
+      root.style.setProperty('--sky', p.sky);
+    }
+    // The sun climbs from 52px over the horizon to 4px at midday; the moon stays put.
+    const sun = sunAt(now);
+    root.style.setProperty('--moon-pos', sun ? `${(sun.x * 100).toFixed(1)}% ${Math.round(4 + sun.y * 48)}px` : 'right 68px top 12px');
   };
   paint();
   setInterval(paint, 5 * 60 * 1000);
