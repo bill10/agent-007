@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.93.2.0] - 2026-12-04
+
+### Changed
+
+- **Agent007's header tile is the same size as the workers' again.** It keeps its gold frame, and a faint hairline now separates it from the tab on each side. The header row is back to 152px tall, so the terminal gets that height back.
+
 ## [0.93.1.0] - 2026-12-04
 
 ### Changed
