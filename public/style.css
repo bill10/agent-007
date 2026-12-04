@@ -1211,7 +1211,7 @@ body {
   --sky-ink-dim: #a9b1c2;
   --sky-gold: #d4a847;
   --sky-plate: rgba(6, 8, 14, 0.82);
-  --tab-h: 171px;   /* 8 pad + 135 art (Agent007's tile; a worker's is 116: desk at 3x, character at 2x, on its mat) + 4 + 18 name + 6 pad: the skyline's height */
+  --tab-h: 152px;   /* 8 pad + 116 art (desk at 3x, character at 2x, on its mat) + 4 + 18 name + 6 pad: the skyline's height */
 }
 .tabs-wrap {
   position: relative;
@@ -1260,7 +1260,6 @@ body {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;   /* names share one baseline under Agent007's taller tile */
   align-items: center;
   gap: 4px;
   padding: 8px 4px 6px;
@@ -1274,14 +1273,20 @@ body {
 .station:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: -2px; border-radius: 4px; }
 .station-art { position: relative; width: 110px; height: 116px; flex-shrink: 0; }
 .station-art canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-/* Agent007: a bigger desk in a permanent gold frame. The frame is its rank,
+/* Agent007: a worker's desk in a permanent gold frame. The frame is its rank,
    not its selection: selection stays the underline and the bright name. */
-.station-main .station-art { width: 128px; height: 135px; border-radius: 11px; box-shadow: 0 0 0 2px var(--sky-gold); }
+.station-main .station-art { border-radius: 10px; box-shadow: 0 0 0 2px var(--sky-gold); }
 .station-main:not(.active) .station-art { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sky-gold) 70%, transparent); }
-@media (max-width: 480px) {
-  :root { --tab-h: 162px; }
-  .station-main .station-art { width: 120px; height: 126px; border-radius: 10px; }
+/* A faint hairline between Agent007 and the tab on each side of it; with no
+   neighbour there is no line. Drawn on the neighbour, so it takes no space. */
+.station-main + .station::before, .station:has(+ .station-main)::before {
+  content: '';
+  position: absolute; top: 34px; height: 64px; width: 1px;
+  background: var(--sky-ink-dim); opacity: 0.35;
+  pointer-events: none;
 }
+.station-main + .station::before { left: 0; }
+.station:has(+ .station-main)::before { right: 0; }
 .station-name {
   max-width: 160px;
   line-height: 18px;
