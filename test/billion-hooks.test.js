@@ -166,6 +166,8 @@ describe('a turn', () => {
     const id = ownerMessage('Anything new?', { queued: true, deliveredAt: undefined });
     expect(await billionHookEvent(ups('[Job board] Card 12 moved to Review.'), { now: T0 })).toEqual({ turn: 'background' });
     await billionHookEvent(pre('Bash', { description: 'Read the card' }), { now: T0 + 1 });
+    // The tab says why the message waits: what Agent007 is busy with.
+    expect(statusPayload(T0 + 1)).toMatchObject({ currentRequest: id, requestQueued: true, text: 'Read the card' });
     expect(await billionHookEvent(stop('Noted.'), { now: T0 + 2 })).toEqual({ reply: null });
     expect(replies()).toEqual([]);
     expect(chatMessages().find(m => m.id === id).workDetails).toBeUndefined();

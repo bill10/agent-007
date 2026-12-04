@@ -130,19 +130,25 @@ export function progressPhrase(status, max = PROGRESS_WORDS) {
 }
 
 // The step log heading for one pending message. `queued`: it still waits in
-// Agent007's queue, not given to Agent007 yet. `first`: Agent007 has it and it
-// is the one being answered. waiting.js shows it and progressSpeech says it,
+// Agent007's queue, not given to Agent007 yet, and the heading says what
+// Agent007 is busy with instead (its status line, as progressPhrase says it).
+// `first`: Agent007 has it and it is the one being answered. waiting.js shows it and progressSpeech says it,
 // so they cannot differ. A dropped link keeps the message; what Agent007 is
 // doing is unknown until it reconnects.
 export function progressHeading(status, first, queued = false) {
   if (status?.disconnected) return 'Reconnecting… your message is kept';
-  if (queued) return 'Waiting for Agent007 to finish its current step';
+  if (queued) {
+    const doing = progressPhrase(status);
+    return doing ? `Waiting for Agent007 to finish: ${doing}` : 'Waiting for Agent007 to finish its current step';
+  }
   return first ? 'Agent007 is working on this' : 'Agent007 has this, and is answering your earlier message first';
 }
 
-// What a progress update says: Agent007's status line, else the heading of the
-// request it is on, else nothing.
+// What a progress update says: for a message still queued, why it waits;
+// else Agent007's status line, else the heading of the request it is on, else
+// nothing.
 export function progressSpeech(status) {
+  if (status?.currentRequest && status.requestQueued) return progressHeading(status, true, true);
   return progressPhrase(status) || (status?.currentRequest ? progressHeading(status, true) : '');
 }
 

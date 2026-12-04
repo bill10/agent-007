@@ -20,7 +20,7 @@ import { renderRound, renderBillionStatus, initSubTabs, subTab, setSubTab } from
 import { patchChildren, rev, atBottom } from './dom-patch.js';
 import {
   readAloudSupported, speakableText, toggleSpeak, readNew, speakingMessage, stopReading,
-  autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange, readAloudProblem,
+  autoReadOn, setAutoRead, needsResume, resumeReading, queuedCount, onReadAloudChange, readAloudProblem, progressHeading,
 } from './readaloud.js';
 import { talkBar, talkButton, talkHeard, talkOn, endTalk, voiceNote } from './talk.js';
 import { renderMarkdown } from './markdown.js';
@@ -633,13 +633,15 @@ function stepItem(step, current, timer = true) {
 // newest step, a running timer, the steps so far folded as Work details).
 // When the reply comes, that same bubble becomes it: both are keyed
 // turn:<the owner's message id>, so the thread swaps one for the other where
-// it stands. One placeholder, for the message being answered; a queued or
-// later message waits in its own bubble's meta line. None for a message
+// it stands. One placeholder, for the message being answered, or, while
+// Agent007 is busy with something else, the oldest still queued (it says what
+// Agent007 must finish first); a later message waits in its own bubble's meta
+// line. None for a message
 // whose turn ended with no reply (noReply, server/billion-turns.js) or while
 // Agent007 is stopped (it is then not in billionStatus.pending).
 export function placeholderTarget(pendingIds, currentRequest) {
   const m = chatMessages.find(x => x.id === currentRequest && x.from === 'owner');
-  if (!m || !pendingIds.has(m.id) || m.queued || m.cancelled || m.noReply) return null;
+  if (!m || !pendingIds.has(m.id) || m.cancelled || m.noReply) return null;
   return m;
 }
 
@@ -721,8 +723,8 @@ function placeholderShell(m, detailsOpen) {
   return row;
 }
 
-// What the placeholder says: reconnecting, else the newest step, else that
-// Agent007 has it. Changed in place only when it changed.
+// What the placeholder says: reconnecting, else (still queued) what Agent007
+// must finish first, else the newest step, else that Agent007 has it. Changed in place only when it changed.
 function paintPlaceholder(row, m) {
   const s = billionStatus;
   const steps = stepList(s?.progress?.[m.id] || m.workDetails);
@@ -731,6 +733,7 @@ function paintPlaceholder(row, m) {
   // Stuck on a question in its terminal (Claude Code's Notification hook):
   // said here too, since nothing moves until someone answers it.
   const words = away ? 'Reconnecting… your message is kept'
+    : m.queued ? progressHeading(s, false, true)
     : s?.question && s.text ? s.text : steps.at(-1)?.text || 'Working on it';
   const text = row.querySelector('.chat-typing-text');
   if (text.dataset.words !== words) {
