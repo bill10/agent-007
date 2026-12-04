@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.93.1.0] - 2026-12-04
+
+### Changed
+
+- **A queued message now says why it waits.** While Agent007 is busy with something else (a cycle, a PR review, a board notice), your oldest queued message gets a placeholder bubble on Agent007's side: "Waiting for Agent007 to finish: Reviewing PR #120", updated live from the same status as the top line. When Agent007 takes the message, the same bubble becomes the usual working placeholder and then the reply. Talk to Agent007 says the same thing, and the top line now names what Agent007 is busy with instead of "Working on your message…" while your message is still queued.
+
 ## [0.93.0.0] - 2026-12-03
 
 ### Changed
