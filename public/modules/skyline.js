@@ -17,8 +17,8 @@ const PHASES = {
 };
 
 // Rough lat/lon for the browser's time zone: no permission prompt, and
-// close enough for the sky's phases. The Pacific zone is Seattle, where the
-// owner is, on purpose: LA's December day runs about an hour longer.
+// close enough for the sky's phases. The Pacific zone uses Seattle (about
+// 47.6°N): a northern point, so its winter days aren't an hour too long.
 const PLACES = {
   'America/Los_Angeles': [47.6, -122.3], 'America/Vancouver': [49.3, -123.1],
   'America/Denver': [39.7, -105.0], 'America/Phoenix': [33.4, -112.1],
