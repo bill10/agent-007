@@ -495,9 +495,6 @@ let lastActiveKey = null;
 let centeredOnce = false;
 let renaming = null;      // the name element being edited inline; the row holds still meanwhile
 
-// Agent007's tile is drawn this much bigger than a worker's: 128x135 (style.css).
-const MAIN_SCALE = 128 / 110;
-
 function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, model, menu }) {
   const tab = document.createElement('div');
   tab.className = `terminal-tab station station-${kind}${active ? ' active' : ''}`;
@@ -524,7 +521,7 @@ function stationEl({ kind, id, name, title, label, active, badge, badgeTitle, mo
   nameEl.className = 'station-name';
   nameEl.textContent = name;
   tab.append(art, nameEl);
-  mountStation(canvas, model, kind === 'main' ? MAIN_SCALE : 1);
+  mountStation(canvas, model);
   return tab;
 }
 
