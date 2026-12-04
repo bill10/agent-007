@@ -105,9 +105,11 @@ export function applySkyline(root = document.documentElement) {
       root.style.setProperty('--moon', cssUrl(discSvg(p.disc)));
       root.style.setProperty('--sky', p.sky);
     }
-    // The sun climbs from 52px over the horizon to 4px at midday; the moon stays put.
+    // The sun climbs from 52px over the horizon to 8px at midday: a tile's art
+    // starts 8px down, so the sun never shows above a tile (or its frame).
+    // The moon stays put.
     const sun = sunAt(now);
-    root.style.setProperty('--moon-pos', sun ? `${(sun.x * 100).toFixed(1)}% ${Math.round(4 + sun.y * 48)}px` : 'right 68px top 12px');
+    root.style.setProperty('--moon-pos', sun ? `${(sun.x * 100).toFixed(1)}% ${Math.round(8 + sun.y * 44)}px` : 'right 68px top 12px');
   };
   paint();
   setInterval(paint, 5 * 60 * 1000);
