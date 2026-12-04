@@ -218,6 +218,8 @@ describe('the status line', () => {
     expect(statusLine({ running: true, working: true, workers: 1 })).toBe('Thinking… · 1 worker running');
     expect(statusLine({ running: true, working: false })).toBe('Idle');
     expect(statusLine({ running: true, working: false, awaitingReply: true, text: 'x' })).toBe('Replying shortly…');
+    // The owner's message still queued: what Agent007 is busy with instead.
+    expect(statusLine({ running: true, working: true, awaitingReply: true, requestQueued: true, text: 'Reviewing PR #120' })).toBe('Working: Reviewing PR #120');
     expect(statusLine({ running: false })).toBe('Agent007 is not running');
   });
 
@@ -441,11 +443,37 @@ describe('the placeholder reply', () => {
     expect(said()).toBe('Checking second');
   });
 
-  it('shows none for a queued current message, an expired earlier request, a cancelled message or a stopped Agent007', () => {
-    setChatMessages([owner('m1', { queued: true })]);
-    setBillionStatus({ running: true, working: true, pending: ['m1'], currentRequest: 'm1', progress: {} });
+  it('stands for the oldest queued message while Agent007 is busy, says what it must finish first, live, and becomes the working placeholder in place', () => {
+    setChatMessages([owner('m1', { queued: true }), owner('m2', { queued: true })]);
+    setBillionStatus({ running: true, working: true, text: 'Reviewing PR #120', pending: ['m1', 'm2'], currentRequest: 'm1', requestQueued: true, progress: { m1: [], m2: [] } });
     renderWaiting();
-    expect(placeholders()).toHaveLength(0);
+    expect(placeholders()).toHaveLength(1);
+    const p = placeholder();
+    expect(p.dataset.key).toBe('turn:m1');
+    expect(said()).toBe('Waiting for Agent007 to finish: Reviewing PR #120');
+    expect(row('m1').querySelector('.chat-meta').textContent).toContain('queued');
+    expect(row('m2').querySelector('.chat-meta').textContent).toContain('queued');
+    expect(row('m1').querySelector('.chat-cancel')).not.toBeNull();
+    // The status changes: so does the bubble, the same node.
+    setBillionStatus({ running: true, working: true, text: 'Merging PR #120', pending: ['m1', 'm2'], currentRequest: 'm1', requestQueued: true, progress: { m1: [], m2: [] } });
+    renderWaiting();
+    expect(placeholder()).toBe(p);
+    expect(said()).toBe('Waiting for Agent007 to finish: Merging PR #120');
+    // Agent007 takes m1: the same bubble now works on it.
+    setChatMessages([owner('m1', { deliveredAt: ago(1) }), owner('m2', { queued: true })]);
+    setBillionStatus({ running: true, working: true, text: 'Reading the message', pending: ['m1', 'm2'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [] } });
+    renderWaiting();
+    expect(placeholder()).toBe(p);
+    expect(said()).toBe('Checking first');
+    // m1 cancelled while queued: the bubble moves on to m2.
+    setChatMessages([owner('m1', { cancelled: true, awaitsReply: false }), owner('m2', { queued: true })]);
+    setBillionStatus({ running: true, working: true, text: 'Reviewing PR #120', pending: ['m2'], currentRequest: 'm2', requestQueued: true, progress: { m2: [] } });
+    renderWaiting();
+    expect(placeholders()).toHaveLength(1);
+    expect(placeholder().dataset.key).toBe('turn:m2');
+  });
+
+  it('shows none for an expired earlier request, a cancelled message or a stopped Agent007', () => {
     setChatMessages([owner('m1'), owner('m2')]);
     setBillionStatus({ running: true, working: true, pending: ['m2'], currentRequest: 'm1', progress: { m1: ['Checking first'], m2: [] } });
     renderWaiting();

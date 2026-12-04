@@ -313,5 +313,9 @@ describe('progressSpeech', () => {
     expect(progressSpeech({ text: '', currentRequest: 'm1', progress: { m1: [{ text: 'Checking the job board', at: 'x', kind: 'tool' }] } })).toBe('Checking the job board');
     expect(progressHeading({ working: true }, false)).toBe('Agent007 has this, and is answering your earlier message first');
     expect(progressHeading({ working: true }, true, true)).toBe('Waiting for Agent007 to finish its current step');
+    expect(progressHeading({ working: true, text: 'Reviewing PR #120' }, false, true)).toBe('Waiting for Agent007 to finish: Reviewing PR #120');
+    expect(progressHeading({ disconnected: true, text: 'x' }, false, true)).toBe('Reconnecting… your message is kept');
+    // A queued message: why it waits, not the bare status line.
+    expect(progressSpeech({ text: 'Reviewing PR #120', working: true, currentRequest: 'a', requestQueued: true })).toBe('Waiting for Agent007 to finish: Reviewing PR #120');
   });
 });

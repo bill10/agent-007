@@ -206,6 +206,7 @@ export function statusPayload(now = Date.now()) {
   const awaiting = pendingOwnerMessages();
   const active = running ? awaiting.filter(m => now - Date.parse(m.at) < AWAIT_REPLY_MS) : [];
   const pending = active.map(m => m.id);
+  const currentRequest = requestFor(awaiting);
   return {
     type: 'billion-status',
     text: statusText(now),
@@ -220,7 +221,10 @@ export function statusPayload(now = Date.now()) {
     // The one the tab shows a placeholder reply for: the message the open
     // turn is on, else the oldest waiting one whose turn did not end with no
     // reply (noReply, billion-turns.js noteIdle).
-    currentRequest: requestFor(awaiting),
+    currentRequest,
+    // It still waits in Agent007's queue: Agent007 is busy with something else
+    // (a cycle, a PR review, a board notice), and the status line says what.
+    requestQueued: !!awaiting.find(m => m.id === currentRequest)?.queued,
     steps: [], // Compatibility with older clients; raw screen lines are never sent.
     progress: Object.fromEntries(awaiting.map(m => [m.id, m.workDetails || []])),
   };

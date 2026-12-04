@@ -113,7 +113,8 @@ export function statusLine(status = billionStatus) {
     : !s.running ? 'Agent007 is not running'
       // Claude Code's Notification hook: a question in its terminal holds it up.
       : s.question ? (s.text || 'Stuck on a question in its terminal')
-      : s.awaitingReply ? (s.working ? (waiting > 1 ? `Working on your ${waiting} messages…` : 'Working on your message…') : 'Replying shortly…')
+      // A queued message is not being worked on yet: say what is.
+      : s.awaitingReply && !s.requestQueued ? (s.working ? (waiting > 1 ? `Working on your ${waiting} messages…` : 'Working on your message…') : 'Replying shortly…')
         : s.text ? (s.working ? `Working: ${s.text}` : s.text)
           : s.working ? 'Thinking…' : 'Idle';
   const bits = [lead];
