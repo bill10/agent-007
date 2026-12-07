@@ -16,7 +16,9 @@
     #at=mara&panel=desk&page=live   the same, Live
     #panel=thread&thread=priya what a teammate asked MY agent (read-only)
     #at=jonas&panel=desk       an Away teammate: the question waits
-    #panel=mine                my own panel
+    #panel=mine                my own panel, with the tab row at its top
+    #closed=1                  the left panel hidden, with its reopen button
+  Arrow keys walk my agent; walls and desks block.
     #view=team                 phone: the Teammates list
     #out=1                     stepped out
     &hover=mara                keep one status bubble open, &sky=day|morning|evening
@@ -70,15 +72,17 @@
 .stepout input:focus-visible + .switch { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stepout-hint { margin: 5px 0 0; font-size: 10px; line-height: 1.45; color: var(--text-dim); }
 
-/* ---- The stage: the tab row stays put; the room is the floor under its windows ---- */
+/* ---- The stage: the room starts right under the top bar. The tab row lives in my own panel. ---- */
+@media (min-width: 901px) { .team.closed { display: none; } }
 .stage { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .room { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--floor-a); }
 /* The room is a scene like the tab row: fixed colours in both themes. */
 .floor { position: absolute; left: 0; top: 0; width: 100%; min-height: 100%; transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
 .floor::before { content: ''; position: absolute; inset: 0 -1200px; background: var(--floor-img) 0 8px; image-rendering: pixelated; }
 /* Baseboard under the windows, and the shade the wall throws on the floor. */
-.room::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 8px; background: linear-gradient(#05070d 0 5px, var(--floor-rail) 5px 7px, rgba(0, 0, 0, 0.5) 7px); pointer-events: none; }
-.room::after { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 22px; background: linear-gradient(rgba(0, 0, 0, 0.26) 0 10px, rgba(0, 0, 0, 0.12) 10px); pointer-events: none; }
+/* The room's own wall: a low strip of windows on the city, then the baseboard. */
+.room::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 48px; background: linear-gradient(transparent 0 40px, #05070d 40px 45px, var(--floor-rail) 45px 47px, rgba(0, 0, 0, 0.5) 47px), var(--skyline) repeat-x left bottom 8px / 640px 152px, var(--sky); pointer-events: none; }
+.room::after { content: ''; position: absolute; left: 0; right: 0; top: 48px; height: 22px; background: linear-gradient(rgba(0, 0, 0, 0.26) 0 10px, rgba(0, 0, 0, 0.12) 10px); pointer-events: none; }
 
 .desk { position: absolute; width: 110px; padding: 0; font: inherit; font-size: 12px; color: var(--sky-ink-dim); background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .desk canvas { display: block; width: 110px; height: 116px; image-rendering: pixelated; border-radius: 10px; transition: filter 0.15s; }
@@ -112,6 +116,7 @@
 .sp.typing { animation: typing 0.6s steps(2) infinite; }
 @keyframes typing { from { background-position-x: -96px; } to { background-position-x: -160px; } }
 .av { position: absolute; z-index: 3; width: 32px; height: 64px; pointer-events: none; }
+.av.keys { transition: left 0.09s linear, top 0.09s linear; }
 .av .sp { inset: 0; }
 .av.flip .sp { transform: scaleX(-1); }
 .av-tag { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 0 5px; line-height: 16px; border-radius: 3px; background: var(--sky-plate); color: var(--sky-ink); font-size: 11px; white-space: nowrap; }
@@ -119,14 +124,14 @@
 .decor { position: absolute; width: 32px; height: 64px; image-rendering: pixelated; pointer-events: none; }
 
 /* "Priya is at your desk": a plate at the top of the room, no sound, no ping. */
-.room-notice { position: absolute; z-index: 4; top: 20px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; height: 28px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.4), 0 8px 20px rgba(0, 0, 0, 0.45); white-space: nowrap; animation: notice-in 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.room-notice { position: absolute; z-index: 4; top: 60px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; height: 28px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.4), 0 8px 20px rgba(0, 0, 0, 0.45); white-space: nowrap; animation: notice-in 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes notice-in { from { transform: translateY(-8px); opacity: 0; } }
 .room-notice button, .room-btn { font: inherit; cursor: pointer; }
 .room-notice .go { padding: 0 6px; height: 22px; color: var(--sky-gold); background: none; border: 0; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .room-notice .x { display: grid; place-items: center; width: 22px; height: 22px; color: var(--sky-ink-dim); background: none; border: 0; border-radius: 3px; }
 .room-notice .x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 .room-notice[hidden] { display: none; }
-.room-btn { position: absolute; z-index: 4; top: 20px; right: 12px; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid rgba(169, 177, 194, 0.3); background: var(--sky-plate); color: var(--sky-ink); font-size: 12px; font-weight: 600; }
+.room-btn { position: absolute; z-index: 4; top: 60px; right: 12px; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid rgba(169, 177, 194, 0.3); background: var(--sky-plate); color: var(--sky-ink); font-size: 12px; font-weight: 600; }
 .room-btn:hover { color: var(--sky-gold); border-color: var(--sky-gold); }
 .room-btn:focus-visible, .room-notice button:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 2px; }
 .room.panel-open .room-btn { display: none; }
@@ -186,7 +191,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
   .vp-screen { font-size: 10px; padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .floor, .visit-panel, .switch::after { transition: none; }
+  .floor, .visit-panel, .switch::after, .av.keys { transition: none; }
   .sp.typing, .room-notice, .chat-pending .dot, .vp-view-bar .dot { animation: none; }
 }
 </style>
@@ -209,6 +214,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
         <button role="tab" id="sw-team" aria-selected="true">Teammates</button>
         <button role="tab" id="sw-projects" aria-selected="false">Projects</button>
       </div>
+      <span class="explorer-header-actions"><button class="explorer-icon-btn" id="btn-toggle-explorer" title="Hide panel (Cmd+E)" aria-label="Hide panel"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button></span>
     </div>
     <div class="team-office" id="team-office"></div>
     <div class="team-list" id="team-list"></div>
@@ -218,8 +224,9 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
     </div>
   </aside>
 
+  <button class="explorer-reopen-btn" id="btn-reopen-explorer" title="Show panel (Cmd+E)" aria-label="Show panel" hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+
   <div class="stage">
-    <div class="tabs-wrap"><div class="terminal-tabs" id="tabs" role="tablist" aria-label="Agents"></div></div>
     <div class="room" id="room">
       <div class="floor" id="floor"></div>
       <div class="room-notice" id="notice" role="status" hidden><span>Priya is at your desk</span><button class="go" id="notice-go">See what Priya asked</button><button class="x" id="notice-x" aria-label="Dismiss"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div>
@@ -262,6 +269,8 @@ const S = {
   thread: by[q.get('thread')] ? q.get('thread') : 'priya',   // whose questions to MY agent
   left: q.get('left') || 'team',
   out: q.get('out') === '1',
+  closed: q.get('closed') === '1',            // the left panel hidden
+  pos: null,                                  // my agent's spot on the floor when at nobody's desk
   notice: true,
 };
 document.body.dataset.view = q.get('view') || 'office';
@@ -402,9 +411,12 @@ function seated(t, variant) {
   return sp;
 }
 
-// ---- The tab row, as today: my own agents, Agent007 in the middle ----
+// ---- The tab row, as today, but it belongs to my own panel: it is not in the room ----
+const tabsWrap = document.createElement('div');
+tabsWrap.className = 'tabs-wrap';
+tabsWrap.innerHTML = '<div class="terminal-tabs" role="tablist" aria-label="Agents"></div>';
 function buildTabs() {
-  const row = $('tabs');
+  const row = tabsWrap.firstChild;
   const tabs = [
     { name: 'Viper', ch: 4, state: 'WORKING' }, { name: 'Cipher', ch: 2, state: 'WAITING' },
     { name: 'Agent007', ch: 0, state: 'WORKING', main: true },
@@ -414,13 +426,11 @@ function buildTabs() {
     const el = document.createElement('div');
     el.className = `terminal-tab station ${t.main ? 'station-main active' : 'station-agent'}`;
     el.setAttribute('role', 'tab'); el.tabIndex = t.main ? 0 : -1;
-    el.title = 'Opens in your own panel';
     const art = document.createElement('span'); art.className = 'station-art';
     const model = { state: t.state, variant: i % 2 };
     art.append(deskCanvas(model), seated(t, model.variant));
     const name = document.createElement('span'); name.className = 'station-name'; name.textContent = t.name;
     el.append(art, name);
-    el.onclick = () => { S.panel = 'mine'; setView('mine'); render(); };
     row.append(el);
   });
 }
@@ -466,8 +476,9 @@ function avatar(t, tag) {
   floor.append(av);
   return av;
 }
-const ROW = 232, TOP = 70;
+const ROW = 232, TOP = 118, WALL = 48;
 function layout() {
+  $('team').classList.toggle('closed', S.closed);
   const W = room.clientWidth, H = room.clientHeight, n = TEAM.length;
   const maxCols = Math.max(2, Math.floor((W - 40 + 126) / 236));
   const rows = Math.ceil(n / maxCols), cols = Math.ceil(n / rows);
@@ -478,9 +489,14 @@ function layout() {
   TEAM.forEach((t, i) => {
     const d = desks[t.id];
     d.x = Math.round(x0 + (i % cols) * pitch); d.y = y0 + Math.floor(i / cols) * ROW;
-    // A visitor stands just off the mat, on the side with room, facing the desk.
-    d.side = d.x + 150 <= W ? 1 : -1;
-    d.spot = { x: d.side > 0 ? d.x + 114 : d.x - 36, y: d.y + 50 };
+    // Where visitors stand, in order: on the mat in front of the desk, next to
+    // the seat; then just off the mat on that side; then off the other side;
+    // then in the aisle below, left to right.
+    const sx = SEAT_X[d.variant];
+    d.side = sx < 39 ? 1 : -1;
+    const off = (k) => ({ x: k > 0 ? d.x + 114 : d.x - 36, y: d.y + SEAT_Y + 4 });
+    d.spots = [{ x: d.x + sx + d.side * 36, y: d.y + SEAT_Y + 4 }, off(d.side), off(-d.side), { x: d.x + 4, y: d.y + 152 }, { x: d.x + 40, y: d.y + 152 }, { x: d.x + 76, y: d.y + 152 }];
+    d.spot = d.spots[0];
     d.home = { x: d.x + SEAT_X[d.variant], y: d.y + SEAT_Y };
     d.el.style.left = d.x + 'px'; d.el.style.top = d.y + 'px';
   });
@@ -512,13 +528,45 @@ function walk(av, pts, done) {
   };
   requestAnimationFrame(step);
 }
+// Where my agent is: in my chair, at a visitor's spot, or anywhere on the floor.
+const myPos = () => S.walkingTo ? { x: parseInt(myAv.style.left), y: parseInt(myAv.style.top) } : S.at === ME ? desks[ME].home : S.at ? desks[S.at].spot : S.pos;
+
+// Arrow keys: one 16px step a press (held keys repeat). Walls and desks block;
+// the front of a mat does not, so the spot beside a seat can be walked onto.
+// Stepping onto a desk's spot is arriving, exactly as a click is.
+const STEP = 16;
+function blocked(x, y) {
+  const fx = x + 16, fy = y + 60;   // the feet
+  if (x < 0 || x > room.clientWidth - 32 || fy < WALL + 10 || fy > floor.offsetHeight - 4) return true;
+  for (const id in desks) { const d = desks[id]; if (fx > d.x && fx < d.x + 110 && fy > d.y && fy < d.y + 92) return true; }
+  return false;
+}
+function keyStep(dx, dy) {
+  const p = myPos(), wasWalking = !!S.walkingTo;
+  walking++; S.walkingTo = null;            // a key takes over from a click-walk
+  S.face = [dy < 0 ? 1 : dy > 0 ? 0 : 2, dx < 0];
+  S.stride = ((S.stride || 0) + 1) % 3;
+  const x = p.x + dx * STEP, y = p.y + dy * STEP;
+  if (blocked(x, y)) { if (!S.at || wasWalking) { S.at = null; S.pos = p; render(); } return; }
+  S.pos = { x, y }; S.at = null;
+  if (S.panel === 'desk') S.panel = 'none';   // walking away closes the panel
+  for (const id in desks) {
+    const t = id === ME ? desks[ME].home : desks[id].spot;
+    if (Math.abs(x - t.x) <= 8 && Math.abs(y - t.y) <= 8) { S.at = id; S.pos = null; S.panel = 'desk'; S.stride = 1; }
+  }
+  myAv.classList.add('keys');
+  render();
+}
+
 // Click a desk (or a name): walk there; the panel pulls out on arrival.
 function go(id) {
   setView('office');
   if (S.at === id) { S.panel = 'desk'; return render(); }
-  const from = S.at === ME ? desks[ME].home : desks[S.at].spot;
+  const from = myPos();
   const to = id === ME ? desks[ME].home : desks[id].spot;
-  const aisle = (S.at === ME ? desks[ME].y : desks[S.at].y) + 152;
+  const rowY = S.at ? desks[S.at].y : Object.values(desks).map((d) => d.y).sort((a, b) => Math.abs(a + 152 - from.y) - Math.abs(b + 152 - from.y))[0];
+  const aisle = rowY + 152;
+  myAv.classList.remove('keys');
   S.panel = 'none'; S.walkingTo = id;      // walking away closes the panel
   render();
   walk(myAv, [from, { x: from.x, y: aisle }, { x: to.x, y: aisle }, to], () => {
@@ -657,7 +705,8 @@ function render() {
   desks[ME].model.out = !!meAway;
   if (desks[ME].seat) desks[ME].seat.hidden = !!meAway;
   myAv.hidden = !meAway;
-  if (!S.walkingTo && S.at !== ME) { place(myAv, desks[S.at].spot, desks[S.at].side > 0); myAv.firstChild.style.backgroundPosition = '-32px -128px'; }
+  if (!S.walkingTo && S.at && S.at !== ME) { place(myAv, desks[S.at].spot, desks[S.at].side > 0); myAv.firstChild.style.backgroundPosition = '-32px -128px'; }
+  else if (!S.walkingTo && !S.at) { place(myAv, S.pos, S.face[1]); myAv.firstChild.style.backgroundPosition = `${-S.stride * 32}px ${-S.face[0] * 64}px`; }
   place(guestAv, desks[ME].spot, desks[ME].side > 0);
   guestAv.firstChild.style.backgroundPosition = '-32px -128px';
   for (const id in desks) desks[id].el.classList.toggle('target', !S.walkingTo && S.at === id && id !== ME);
@@ -669,19 +718,19 @@ function render() {
   if (open) {
     panel.innerHTML = kind === 'mine' ? minePanel() : kind === 'thread' ? threadPanel(by[shown]) : matePanel(by[shown]);
     panel.setAttribute('aria-label', kind === 'mine' ? 'Your Agent007' : kind === 'thread' ? by[shown].name + ' asked your agent' : by[shown].name + '\'s agent');
+    if (kind === 'mine') panel.prepend(tabsWrap);   // the tab row is the top of my own panel, and only of that
     panel.querySelector('.vp-close').onclick = closePanel;
     panel.querySelectorAll('[data-page]').forEach((b) => { b.onclick = () => { S.page = b.dataset.page; render(); }; });
     const list = panel.querySelector('.waiting-list'); if (list) list.scrollTop = list.scrollHeight;
   }
-  const W = room.clientWidth, pw = open ? panel.offsetWidth : 0, d = desks[S.at];
-  const pan = open && pw < W ? Math.round((W - pw) / 2 - (d.x + 55 + (S.at === ME ? 0 : d.side * 24))) : 0;
+  const W = room.clientWidth, pw = open ? panel.offsetWidth : 0;
+  const cx = S.at ? desks[S.at].x + 55 : myPos().x + 16;
+  const pan = open && pw < W ? Math.round((W - pw) / 2 - cx) : 0;
   floor.style.transform = pan ? `translateX(${pan}px)` : '';
   const inRoom = (x0, x1) => !pan || (x0 + pan >= 0 && x1 + pan <= W - pw);
   for (const id in desks) desks[id].el.classList.toggle('cut', !inRoom(desks[id].x - 52, desks[id].x + 162));
   guestAv.classList.toggle('cut', !inRoom(desks[ME].spot.x - 10, desks[ME].spot.x + 42));
-  // 3: a tab is lit only while the panel shows that tab's own page
-  const mainTab = document.querySelector('.station-main');
-  mainTab.classList.toggle('active', kind === 'mine');
+  $('btn-reopen-explorer').hidden = !S.closed;
 
   document.querySelectorAll('.mobile-nav button').forEach((b) => {
     const on = b.dataset.view === 'team' ? view === 'team' : b.dataset.view === 'mine' ? view !== 'team' && kind === 'mine' : view !== 'team' && kind !== 'mine';
@@ -700,7 +749,19 @@ $('sw-projects').onclick = () => { S.left = 'projects'; render(); };
 $('stepout').onchange = (e) => { S.out = e.target.checked; if (!S.out) S.panel = 'none'; render(); };
 $('theme-toggle').onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'light' ? '' : 'light'; };
 document.querySelectorAll('.mobile-nav button').forEach((b) => { b.onclick = () => { const v = b.dataset.view; S.panel = v === 'mine' ? 'mine' : 'none'; setView(v); render(); }; });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.panel !== 'none' && !S.out) closePanel(); });
+const toggleLeft = () => { S.closed = !S.closed; layout(); render(); };
+$('btn-toggle-explorer').onclick = toggleLeft;
+$('btn-reopen-explorer').onclick = toggleLeft;
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.panel !== 'none' && !S.out) return closePanel();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') { e.preventDefault(); return toggleLeft(); }
+  const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  const a = document.activeElement;
+  // Arrows belong to a text field while one has the focus.
+  if (!dir || S.out || e.metaKey || e.ctrlKey || e.altKey || (a && (a.matches('input, textarea, select') || a.isContentEditable))) return;
+  e.preventDefault();
+  keyStep(...dir);
+});
 addEventListener('resize', () => { layout(); render(); });
 
 buildTabs(); buildRoom(); layout(); render();
