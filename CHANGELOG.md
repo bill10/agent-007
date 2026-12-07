@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.93.4.1] - 2026-12-07
+
+### Fixed
+
+- **A spawn into a repo with no `origin` remote no longer runs a doomed fetch.** git read "origin" as a local path and started `sh` just to fail. On Windows that starts the MSYS runtime, which on CI runners could hang about 10 seconds per spawn and timed out the worktree tests. The start-point test fixtures are now built without clone or push for the same reason.
+
 ## [0.93.4.0] - 2026-12-04
 
 ### Changed
