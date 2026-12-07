@@ -50,10 +50,7 @@ office, so there is no "owner is away" mark anywhere.
 - **The top bar stays** exactly where it is and as it is: logo, Job Board,
   + Agent, + Job, settings.
 - **The room starts directly under the top bar** and takes the full height: 860px
-  of a 1440×900 window. Its top 48px is the room's own wall, a low strip of
-  windows on the skyline, then a baseboard; the rest is floor. The floor is the
-  old office's plank pattern in the sky's colours and follows the same phase of
-  day. The room is a scene: its colours are fixed in both themes.
+  of a 1440×900 window. It is drawn as the original office was (section 3.1a).
 - **The tab row is not in the room.** The 152px row of the owner's own agents
   over the skyline belongs to the terminal panel: it is the top of the owner's
   own pull-out panel (section 3.5) and shows nowhere else.
@@ -63,13 +60,51 @@ office, so there is no "owner is away" mark anywhere.
   Terminal, a worker's terminal) are in the panel that pulls out from the
   right (section 3.5).
 
+### 3.1a The room's look
+
+![Light theme, day sky](screenshots/office-mockup/desktop-day-light.png)
+
+The room follows the original office canvas: warm and lit, not a dark scene.
+
+- **Floor:** warm wood planks, the original `drawFloor` palette (base
+  `rgb(74, 53, 37)` in five tones, 12px rows, staggered seams).
+- **Back wall,** 114px along the top: a ceiling edge, cream plaster in two
+  bands, a wainscot rail at 64px, a darker dado under it, then a baseboard. It
+  throws a short shade on the planks.
+- **Windows** in the wall, one for about every 420px of room width (two on a
+  phone), each 132×54 with six panes. The glass shows the sky by local time:
+  the same four phases and colours as the header skyline
+  (`public/modules/skyline.js`: dawn, day, evening, night), with its city
+  silhouette and, in one window, its sun or moon. The window changes when the
+  header does.
+- **Against the wall:** a low run of three bookshelves under each window and a
+  plant or cactus between windows.
+- **Desks stand on the floor.** No dark tile: each desk sits on a faint, pale
+  mat with a thin gold line, which marks the tile a visitor steps onto.
+  Characters are drawn at full contrast. My own desk keeps the 2px gold outline.
+- **A lounge** under the desk rows, centred, on a rug: a sofa above a coffee
+  table (with the coffee pot) and a sofa at each side facing it. Plants stand
+  in the two bottom corners. The lounge is furniture: nobody is sent to sit
+  there, and it blocks walking as desks do (section 4).
+- **Not there:** the three job boards on easels. They showed the job board,
+  which this room is not about.
+- **Labels** are dark plates with light text, so they read on wood: names, the
+  rename pencil, the gold worker dots. For **Away**, the desk, screen and character are drawn grey and darkened
+  (not transparent, which would let the wood show through); the mat and the
+  pale outlined z's by the monitor are not dimmed, so both still read.
+- **Both themes:** the room is a scene and keeps these colours in the dark and
+  the light theme, as the original did; only the sky in the windows changes.
+  The panels around it follow the theme.
+
 ### 3.2 Desks
 
 One desk per member, drawn by today's `public/modules/stations.js` (`drawStation`:
-the mat, the desk at 3x, the monitor, the glow) with the character at 2x. Own
+the desk at 3x, the monitor, the glow, with the room's pale mat in place of the
+tab row's dark one) with the character at 2x. Own
 desk first, then members in the order they joined, row by row, centred. A desk
-column is 236px and a row 232px. At 1440×900 that is 5 desks across and 3 rows
-(15 desks) before the room scrolls; with the left panel hidden, 6 across.
+column is 236px and a row 248px. At 1440×900 that is 5 desks across and 2 rows
+(10 desks) above the lounge before the room scrolls; with the left panel
+hidden, 6 across. More rows push the lounge down and the room scrolls.
 
 Only Agent007 has a desk. A member's workers are not drawn. Their count shows as
 small gold squares after the name (up to 5) and as "3 workers" in the list.
@@ -107,7 +142,8 @@ not walk.
 The status line is never drawn over a head. It shows in three places: next to
 the name in the Teammates list, in a bubble when a desk is hovered or has
 keyboard focus, and in the panel's bar at the desk. All three show the full
-line, up to 140 characters, wrapped.
+line, up to 140 characters, wrapped (the hover bubble shows three lines at
+most, so it never covers the label of the desk above).
 
 - **Source 1: the agent.** The existing `set_status` line (140 characters at
   most, gone after 30 minutes), unchanged.
@@ -293,7 +329,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 | Window 700 to 900px | Left panel hidden (as Projects is today). The panel takes the whole room |
 | Phone, under 700px | Section 3.10 |
 | Reduced motion | No walking: an agent appears at the desk. No typing or screen animation. The panel appears without sliding |
-| Light theme | The room and tab row keep their colours. The left panel and the pull-out panel follow the theme |
+| Light theme | The room and the tab row are scenes and keep their colours. The left panel and the pull-out panel follow the theme |
 
 ### 3.10 Phone
 
@@ -341,7 +377,8 @@ keys.
   the agent faces the way it steps.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,
   the bottom of the floor) and every desk: the desk, its monitor and its chair
-  row, which is the top 92px of a desk's tile. The front of a mat does not
+  row, which is the top 92px of a desk's tile, and the lounge (its sofas and table as one
+  block). The front of a mat does not
   block, so a spot beside a seat can be walked onto. Plants and other agents
   do not block. A blocked step turns the agent to face that way and
   moves nothing.
@@ -375,12 +412,22 @@ The old office was removed in PR #285 (commit `d97e265`); its code is at
 | Walk cycle, facing, mirroring the right-facing row for left | `drawWalker`, `drawCharFrame` |
 | A path as straight legs, and the point a distance along it | `pathThrough`, `pointAlongPath` (with their tests in `test/client-office-motion.test.js` at that commit) |
 | Motion off for reduced motion and hidden tabs; animations that expire on their start time | `motionEnabled`, the transient-motion block |
-| Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`: only if the room gains furniture. On a plain desk grid the fixed aisle is enough |
-| Plants | `plant_2.png`, `cactus.png` (pixel-agents, MIT); the mockup carries copies |
+| Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`, so a click-walk goes round the lounge |
+| Floor and wall | `drawFloor`, `drawWalls`: the palettes and proportions, as CSS or one cached canvas |
+| Windows | `drawWindows` for the frame, sill and six panes. The glass no longer uses its own `getWindowColors`: it takes the phase from `skyline.js` |
+| Bookshelf run under each window | `bookshelf.png` and the shelf placement |
+| Lounge | `sofa_front.png`, `sofa_side.png`, `coffee_table.png`, `coffee.png`, the rug, and the layout from `drawDecor` |
+| Plants | `plant_2.png`, `cactus.png` |
 
-Not coming back: the wood floor and plaster wall, the wall windows as furniture (the
-room's wall is one low strip of skyline), the job boards on easels, the conference table, pods by
-repo, idle agents wandering to sofas.
+**Assets that come back** into `public/assets/furniture/` (all from pixel-agents,
+MIT, at `d97e265^`): `bookshelf.png`, `sofa_front.png`, `sofa_side.png`,
+`coffee_table.png`, `coffee.png`, `plant_2.png`, `cactus.png`. `desk.png` and
+`desk2.png` are still there. The mockup carries copies in its own folder. Not
+needed: `chair_*.png` and `table_front.png` (the conference set).
+
+Not coming back: the job boards on easels, the conference table, pods by repo
+with their labelled rugs, idle agents wandering to the sofas, dust motes and
+light beams.
 
 One change of approach: the old office was one canvas with its own hit-testing.
 The new room should make each desk a real button holding a `stations.js` canvas,
@@ -701,7 +748,7 @@ no office set up, nothing changes.
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
 | 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look, phase-of-day floor and wall; the tab row and the owner's pages move into the pull-out panel; "My panel"; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look; the wood floor, the back wall with its sky windows and bookshelves, the lounge and corner plants, with the seven furniture sprites restored; the tab row and the owner's pages move into the pull-out panel; "My panel"; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
 | 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the visitor notice, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
@@ -732,7 +779,8 @@ the agent walks there, or walk it with the arrow keys. States can also be opened
 | `#rename=desk` (or `rename=row`) | Renaming my agent in place |
 | `#out=1` | Stepped out |
 | `#view=team` | Phone: the Teammates list (use a phone-width window) |
-| `&sky=day` (also `morning`, `evening`) | Another time of day |
+| `&sky=day` (also `morning`, `evening`) | Another time of day in the windows |
+| `&theme=light` | The app's light theme |
 
 All names and work in it are made up.
 
