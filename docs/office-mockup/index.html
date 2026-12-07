@@ -18,6 +18,7 @@
     #at=jonas&panel=desk       an Away teammate: the question waits
     #panel=mine                my own panel, with the tab row at its top
     #closed=1                  the left panel hidden, with its reopen button
+    #rename=desk               renaming my agent in place (also rename=row)
   Arrow keys walk my agent; walls and desks block.
     #view=team                 phone: the Teammates list
     #out=1                     stepped out
@@ -99,6 +100,15 @@
 .desk:hover .plate { color: var(--sky-ink); }
 .desk.target .plate, .desk.you .plate { color: #f1e3b8; font-weight: 600; }
 .desk.target::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -6px; height: 2px; background: var(--sky-gold); }
+/* My own name is a label I can click to rename in place. */
+.desk.you .plate { cursor: text; }
+.desk.you .plate:hover { box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.6); }
+.plate .pen { opacity: 0.7; }
+.rename { box-sizing: border-box; width: 150px; height: 22px; padding: 0 6px; font: inherit; font-size: 12px; color: #f1e3b8; background: #06080e; border: 1px solid var(--sky-gold); border-radius: 3px; outline: none; }
+.rename-desk { position: absolute; z-index: 7; text-align: center; }
+.rename-row { display: block; width: auto; margin: 0 10px 9px 22px; color: var(--text); background: var(--bg-dark); border-color: var(--accent); }
+.rename-err { position: absolute; z-index: 7; width: 190px; margin: 0; font-size: 10px; line-height: 14px; color: #f0a39a; text-align: center; }
+.team .rename-err { position: static; width: auto; margin: -4px 10px 9px 22px; text-align: left; color: var(--state-disconnected); }
 .pips { display: inline-flex; gap: 2px; }
 .pips i { width: 4px; height: 4px; background: var(--sky-gold); opacity: 0.85; }
 
@@ -179,6 +189,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
   .team-switch button { line-height: 23px; font-size: 12px; }
   .mate-go { padding: 11px 14px 12px 12px; column-gap: 10px; }
   .mate-asked { margin: 0 14px 12px 28px; min-height: 32px; font-size: 12px; }
+  .rename-row { margin: 0 14px 12px 28px; height: 36px; font-size: 14px; }
   .mate-name { font-size: 14px; }
   .mate-status { font-size: 13px; }
   .mate-meta { font-size: 11px; }
@@ -453,7 +464,13 @@ function buildRoom() {
     el.querySelector('.bubble-meta').textContent = meta;
     el.append(deskCanvas(model));
     const plate = document.createElement('span'); plate.className = 'plate';
-    plate.textContent = t.name + (t.id === ME ? ' (you)' : '');
+    plate.innerHTML = '<span class="plate-name"></span>';
+    plate.firstChild.textContent = t.name + (t.id === ME ? ' (you)' : '');
+    if (t.id === ME) {   // my own label renames in place; it does not walk
+      plate.title = 'Rename your agent';
+      plate.insertAdjacentHTML('beforeend', '<svg class="pen" width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 9l.6-2.6L7 1l2 2-5.4 5.4z" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>');
+      plate.onclick = (e) => { e.stopPropagation(); startRename('desk'); };
+    }
     if (t.workers) { const pips = document.createElement('span'); pips.className = 'pips'; pips.title = `${t.workers} workers running`; pips.innerHTML = '<i></i>'.repeat(Math.min(t.workers, 5)); plate.append(pips); }
     el.append(plate);
     el.setAttribute('aria-label', `${t.name}: ${full}. ${t.id === ME ? 'Your desk' : 'Walk to this desk'}`);
@@ -650,6 +667,28 @@ function threadPanel(t) {
 <div class="chat-body"><div class="waiting-list" role="log" aria-label="${t.name}'s questions to your agent">${body}</div></div>`;
 }
 
+// ---- Renaming my agent in place: from my desk's label or my own row ----
+// Same rules as Settings: 1 to 40 characters, unique in the office.
+const nameInput = Object.assign(document.createElement('input'), { className: 'rename', maxLength: 40, spellcheck: false });
+nameInput.setAttribute('aria-label', 'Your agent\'s name in the office');
+const nameErr = Object.assign(document.createElement('p'), { className: 'rename-err' });
+nameErr.setAttribute('role', 'alert');
+let placing = false;
+function startRename(where) { S.rename = where; S.renameErr = ''; nameInput.value = by[ME].name; render(); nameInput.select(); }
+function endRename(save) {
+  if (!S.rename) return;
+  const v = nameInput.value.trim().replace(/\s+/g, ' ');
+  if (save && v && v !== by[ME].name) {
+    const taken = TEAM.find((t) => t.id !== ME && t.name.toLowerCase() === v.toLowerCase());
+    if (taken) { S.renameErr = `${taken.name} is already in this office. Pick another name.`; render(); return; }
+    by[ME].name = v;
+    desks[ME].el.querySelector('.plate-name').textContent = v + ' (you)';
+  }
+  S.rename = null; S.renameErr = ''; render();
+}
+nameInput.onkeydown = (e) => { if (e.key === 'Enter') endRename(true); else if (e.key === 'Escape') { e.stopPropagation(); endRename(false); } };
+nameInput.onblur = () => { if (!placing) endRename(!S.renameErr); };
+
 // ---- Render ----
 function setView(v) { document.body.dataset.view = v; }
 function render() {
@@ -672,6 +711,7 @@ function render() {
   $('team-office').hidden = projects && !S.out;
   $('stepout').checked = S.out;
   $('stepout-hint').textContent = S.out ? 'You are out. Nothing leaves this app and nobody can visit or ask.' : '';
+  placing = true; nameInput.remove(); nameErr.remove(); nameErr.textContent = S.renameErr || '';
   const list = $('team-list'); list.textContent = '';
   if (projects) {
     const p = document.createElement('p'); p.className = 'team-note';
@@ -689,6 +729,10 @@ function render() {
     b.querySelector('.mate-status').textContent = statusOf(t);
     b.onclick = () => { if (innerWidth <= 700) { S.at = t.id; S.panel = 'desk'; setView('office'); render(); } else go(t.id); };
     row.append(b);
+    if (t.id === ME) {   // my own row: rename in place
+      if (S.rename === 'row') { nameInput.className = 'rename rename-row'; row.append(nameInput); if (S.renameErr) row.append(nameErr); }
+      else { const r = document.createElement('button'); r.className = 'mate-asked'; r.textContent = 'Rename'; r.title = 'Change your agent\'s name in the office'; r.onclick = () => startRename('row'); row.append(r); }
+    }
     if (t.asked) {   // what this teammate asked MY agent
       const a = document.createElement('button');
       a.className = 'mate-asked' + (t.unread ? ' unread' : '') + (kind === 'thread' && shown === t.id ? ' on' : '');
@@ -699,6 +743,17 @@ function render() {
     }
     list.append(row);
   }
+
+  // Room: the rename box sits where my desk's label is
+  const myPlate = desks[ME].el.querySelector('.plate');
+  myPlate.style.visibility = S.rename === 'desk' ? 'hidden' : '';
+  if (S.rename === 'desk') {
+    nameInput.className = 'rename rename-desk'; floor.append(nameInput);
+    nameInput.style.left = desks[ME].x - 20 + 'px'; nameInput.style.top = desks[ME].y + 119 + 'px';
+    if (S.renameErr) { floor.append(nameErr); nameErr.style.left = desks[ME].x - 40 + 'px'; nameErr.style.top = desks[ME].y + 145 + 'px'; }
+  } else { nameInput.style.left = nameInput.style.top = ''; }
+  if (S.rename) nameInput.focus();
+  placing = false;
 
   // Room: who sits where
   const meAway = S.at !== ME || S.walkingTo;
@@ -765,6 +820,7 @@ addEventListener('keydown', (e) => {
 addEventListener('resize', () => { layout(); render(); });
 
 buildTabs(); buildRoom(); layout(); render();
+if (q.get('rename')) { startRename(q.get('rename') === 'row' ? 'row' : 'desk'); if (q.get('name')) { nameInput.value = q.get('name'); if (q.get('try')) endRename(true); } }
 if (!reduced) setInterval(paintAll, 400);
 Promise.all(['desk', 'desk2'].map((k) => new Promise((res) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = res; im.src = `${ASSETS}furniture/${k}.png`; }))).then(paintAll);
 </script>

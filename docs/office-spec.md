@@ -99,7 +99,8 @@ says: it has one body, and it is standing at the other desk. If its app
 disconnects while visiting, it is shown back at its own desk, Away.
 
 The owner's own desk has the gold frame that Agent007's tab has, and the name
-"Sam (you)".
+"Sam (you)". Clicking that name label renames in place (section 6.3); it does
+not walk.
 
 ### 3.3 The status line
 
@@ -147,6 +148,8 @@ Teammates:
   asked your agent". It opens that teammate's thread with my agent, read-only,
   in my panel (section 3.7). The row has no such button for a teammate who has
   never asked. There is no separate Visitors page.
+- My own row has **Rename**, which edits my agent's office name in place
+  (section 6.3).
 - At the bottom, always visible: **Step out of the office** (section 3.8).
 
 **Hiding the panel.** The panel keeps today's control, whichever of the two it
@@ -423,6 +426,19 @@ read the owner's office threads, exactly as they can read the owner's chat.
 - The owner pastes the line into Settings → Office (or
   `agent007 office join <line>`), and picks a display name (40 characters at
   most, unique in the office).
+- **The name can be changed at any time**, by the same rules: 1 to 40
+  characters after trimming, unique in the office without regard to case.
+  Three places do it, all the same action: Settings → Office; clicking my own
+  name label under my desk; and **Rename** on my own row in the Teammates list.
+  The last two edit in place: Enter or clicking away saves, Esc cancels, and a
+  name already taken is refused with a sentence under the box. The app sends
+  `rename`; the server checks the rules again and tells everyone with `member`,
+  so every desk label, list row, name tag and thread title shows the new name
+  at once. Threads belong to the member, not the name, so they carry over. A
+  refused name comes back as `error` and the old one stays. Only my own name is
+  editable; an Away app cannot rename until it is back.
+
+  ![Renaming in place](screenshots/office-mockup/desktop-rename.png)
 - The app keeps the token in `~/.agent-007/office.json`, mode 0600.
 - `agent007 office remove "Mara"` deletes the member; their connection drops at
   once. `agent007 office list` shows members and when each was last seen.
@@ -436,6 +452,7 @@ keeps the connection alive; two missed pings mean Away.
 | Direction | Message | Carries |
 |---|---|---|
 | app → server | `hello` | token, protocol version, display name |
+| app → server | `rename` | the new display name |
 | server → app | `welcome` | own member id, every member with seat, character, presence, position, status |
 | server → all | `member` | a member joined, changed name, connected, went Away, or was removed |
 | app → server | `facts` | state (working, waiting, idle), worker count, open question count, the agent's status line and when it was set |
@@ -682,8 +699,8 @@ no office set up, nothing changes.
 | # | Card | Result |
 |---|---|---|
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
-| 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
-| 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
+| 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
+| 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
 | 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look, phase-of-day floor and wall; the tab row and the owner's pages move into the pull-out panel; "My panel"; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
 | 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the visitor notice, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
@@ -712,6 +729,7 @@ the agent walks there, or walk it with the arrow keys. States can also be opened
 | `#at=jonas&panel=desk` | An Away teammate: the question waits |
 | `#panel=mine` | My own panel, with the tab row at its top |
 | `#closed=1` | The left panel hidden, with its reopen strip |
+| `#rename=desk` (or `rename=row`) | Renaming my agent in place |
 | `#out=1` | Stepped out |
 | `#view=team` | Phone: the Teammates list (use a phone-width window) |
 | `&sky=day` (also `morning`, `evening`) | Another time of day |
