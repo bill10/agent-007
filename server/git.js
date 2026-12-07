@@ -181,6 +181,20 @@ export async function hasGithubRemote(repoPath) {
   }
 }
 
+// Whether the repo has a remote named origin. Ask before `fetch origin` or
+// `ls-remote origin`: without one, git reads "origin" as a local path and
+// spawns `git-upload-pack 'origin'` through sh just to fail. That is a wasted
+// process everywhere, and on Windows it starts the MSYS runtime each time,
+// which on CI runners can hang ~10s per spawn and break for every later sh.
+async function hasOrigin(repoPath) {
+  try {
+    await gitExec(['-C', repoPath, 'config', '--get', 'remote.origin.url']);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The repo's base branch, by name (no `origin/` prefix). Asks the remote's own
 // HEAD first, so a repo whose default is `develop` or `trunk` is handled without
 // a hardcoded list; falls back to the two common names, then null.
@@ -241,7 +255,7 @@ async function resolveStartPoint(repoPath, explicit) {
   }
 
   try {
-    await gitExec(['-C', repoPath, 'fetch', 'origin', '--quiet'], { timeout: FETCH_TIMEOUT });
+    if (await hasOrigin(repoPath)) await gitExec(['-C', repoPath, 'fetch', 'origin', '--quiet'], { timeout: FETCH_TIMEOUT });
   } catch (_) {
     // Offline, no remote, or auth prompt suppressed. Local refs may be stale,
     // which is still better than HEAD of an unrelated branch.
@@ -550,6 +564,7 @@ const BRANCH_EXISTS_RE = /a branch named .* already exists|cannot lock ref '[^']
 // Best-effort: on a timeout, no remote, or no network this returns null and the
 // caller uses a fresh random name and still checks local collisions atomically.
 async function remoteBranchNames(repoPath) {
+  if (!await hasOrigin(repoPath)) return null;
   try {
     const out = await gitExec(['-C', repoPath, 'ls-remote', '--heads', 'origin']);
     const names = new Set();

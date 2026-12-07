@@ -9,35 +9,39 @@ const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args], { enco
 
 // A clone whose local base branch is one commit BEHIND the remote, which is the
 // normal state of a checkout you have not pulled today.
+//
+// Built with plumbing, not clone and push: git talks to a path remote by
+// running upload-pack/receive-pack through sh, which on Windows starts the MSYS
+// runtime. On CI runners that start can hang ~10s or crash outright
+// ("sh.exe: *** fatal error - add_item"), so four such calls per fixture timed
+// these tests out. Only createWorktree's own fetch still goes over the wire,
+// since that fetch is what the tests are about.
 function staleClone() {
   const root = mkdtempSync(join(tmpdir(), 'a007-sp-'));
+  // -b main: a real remote's HEAD names its default branch, and it is what
+  // resolveBaseBranch reads first (init.defaultBranch is still master on CI).
   const bare = join(root, 'remote.git');
-  execFileSync('git', ['init', '-q', '--bare', bare]);
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare]);
   const repo = join(root, 'repo');
-  execFileSync('git', ['clone', '-q', bare, repo], { stdio: 'ignore' });
+  execFileSync('git', ['init', '-q', '-b', 'main', repo]);
   git(repo, 'config', 'user.name', 'bill10');
   git(repo, 'config', 'user.email', 'b@b');
   writeFileSync(join(repo, 'f.txt'), 'v1');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'commit A');
-  // Explicit, so the test does not inherit init.defaultBranch (master on CI).
-  git(repo, 'branch', '-M', 'main');
-  git(repo, 'push', '-q', '-u', 'origin', 'main');
-  // Point the bare repo's HEAD at main. `git init --bare` sets it from
-  // init.defaultBranch, which is still master on CI runners, so without this a
-  // fresh clone lands on an unborn master instead of main. A real remote's HEAD
-  // tracks its default branch, so this also makes the fixture realistic — and
-  // it is what resolveBaseBranch reads first.
-  execFileSync('git', ['-C', bare, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  // What clone + push -u leave behind: origin, and origin/main at commit A.
+  git(repo, 'remote', 'add', 'origin', bare);
+  git(repo, 'update-ref', 'refs/remotes/origin/main', a);
 
-  // Someone else lands a commit on the remote.
-  const other = join(root, 'other');
-  execFileSync('git', ['clone', '-q', bare, other], { stdio: 'ignore' });
-  git(other, 'config', 'user.name', 'other');
-  git(other, 'config', 'user.email', 'o@o');
-  writeFileSync(join(other, 'f.txt'), 'v2');
-  git(other, 'commit', '-q', '-am', 'commit B');
-  git(other, 'push', '-q', 'origin', 'main');
+  // Someone else lands commit B on the remote. The remote borrows the clone's
+  // objects for commit A (as a push would have copied them) and gets B's own.
+  writeFileSync(join(bare, 'objects', 'info', 'alternates'), join(repo, '.git', 'objects') + '\n');
+  const bareGit = (input, ...args) => execFileSync('git', ['-C', bare, ...args], { encoding: 'utf8', input }).trim();
+  const blob = bareGit('v2', 'hash-object', '-w', '--stdin');
+  const tree = bareGit(`100644 blob ${blob}\tf.txt\n`, 'mktree');
+  const b = bareGit('', '-c', 'user.name=other', '-c', 'user.email=o@o', 'commit-tree', tree, '-p', a, '-m', 'commit B');
+  bareGit('', 'update-ref', 'refs/heads/main', b);
 
   return { root, repo, bare };
 }
