@@ -25,6 +25,9 @@ Three rules hold everywhere in this design:
 3. **The owner sees everything asked of their agent**, and can leave at once
    with one switch.
 
+An agent answers whether or not its owner is around. That is a main use of the
+office, so there is no "owner is away" mark anywhere.
+
 ## 2. Words
 
 | Word | Meaning |
@@ -34,6 +37,9 @@ Three rules hold everywhere in this design:
 | Member | One app in the office: its Agent007 under a display name |
 | Host / visitor | The member whose desk it is / the member who walked there |
 | Side answer | A separate read-only run that answers a visitor's question |
+| Thread | The questions one member asked one agent, with its answers. One per (asker, agent) pair |
+| Away | A member whose app is not connected to the office (a closed laptop). The only state the office adds |
+| Live | Working name for the read-only page showing a teammate's Agent007 screen (open question 2) |
 
 ## 3. Screens and states
 
@@ -49,7 +55,8 @@ Three rules hold everywhere in this design:
   then floor. The floor is the old office's plank pattern in the sky's colours,
   and follows the same phase of day as the skyline. Like the tab row, the room
   is a scene: its colours are fixed in both themes.
-- **Teammates** replaces Projects in the left panel (section 3.4).
+- **The left panel** holds both Teammates and Projects, with a switch between
+  them (section 3.4).
 - **The owner's own pages** (Agent007's Chat, Briefing and Terminal, a worker's
   terminal, the job board) move into the panel that pulls out from the right
   (section 3.5). Clicking a tab in the tab row opens that tab in the panel.
@@ -68,68 +75,80 @@ scrolls down when there are more rows than fit.
 Only Agent007 has a desk. A member's workers are not drawn. Their count shows as
 small gold squares after the name (up to 5) and as "3 workers" in the list.
 
-| Member is | Pose (as the tab row draws it) | Screen |
+A desk shows the agent's state exactly as the tab row does today (`stationPose`
+and the station drawing in `public/modules/stations.js`). Nothing is written
+over a head.
+
+| Member is | Pose | Screen |
 |---|---|---|
 | Working | Back to you, typing | Code lines scrolling |
-| Waiting on its owner | Turned to you, "…" bubble | Gold text lines |
+| Waiting on its owner | Chair turned to you, "…" bubble | Prompt lines |
 | Idle | Standing at the desk | Dark, one drifting dot |
-| Away from the desk (visiting) | Empty chair | As its state says |
-| Offline, or stepped out | Empty chair, desk at 60%, dark overlay | Off |
+| **Away** (new) | At its desk, dimmed and asleep (small z's) | Off |
 
-Offline has no red X. The tab row's X means "this agent ended"; a closed laptop
-is not an error.
+**Away is the one new state.** It shows only when the member's app is not
+connected to the office: a closed laptop, no network, or stepped out. The agent
+is still at its desk, never an empty chair, and a question sent to it waits
+(section 3.7). Away has no red X: the tab row's X means "this agent ended", and
+a closed laptop is not an error.
+
+There is no mark for "the owner is away". While the app is connected the agent
+answers, whoever is or is not at the keyboard.
+
+An agent that is visiting leaves its chair empty with the screen as its state
+says: it has one body, and it is standing at the other desk. If its app
+disconnects while visiting, it is shown back at its own desk, Away.
 
 The owner's own desk has the gold frame that Agent007's tab has, and the name
 "Sam (you)".
 
-### 3.3 The status over the head
+### 3.3 The status line
 
-One line above each desk.
+The status line is never drawn over a head. It shows in three places: next to
+the name in the Teammates list, in a bubble when a desk is hovered or has
+keyboard focus, and in the panel's bar at the desk. All three show the full
+line, up to 140 characters, wrapped.
 
 - **Source 1: the agent.** The existing `set_status` line (140 characters at
-  most, gone after 30 minutes). The tool's description gains one sentence: "the
-  first 28 characters show over your desk in the team office, so start with the
-  verb and the thing".
+  most, gone after 30 minutes), unchanged.
 - **Source 2: the fallback.** With no agent line, the office server writes one
   from the facts the app sent, first match wins:
-  1. offline: "Offline since 18:40"
-  2. open questions for the owner: "Waiting on its owner: 2 questions"
+  1. not connected: "Away since 18:40. Questions wait until its app is back."
+  2. open questions for the owner: "Needs its owner: 2 questions"
   3. workers running: "3 workers running"
   4. working: "Working"
   5. otherwise: "Idle"
 
-  A fallback line is drawn dimmer than an agent's own line, so the two are told
-  apart at a glance.
-- **Length over the head: 28 characters**, cut at the last word boundary that
-  leaves at least 17, with "…". 28 is what fits a desk column at 11px with a
-  gap to the next line. On a phone the columns are narrower, so the line is cut
-  by width (about 20 characters).
-- **Full text** shows on hover or keyboard focus (the line grows upward, with
-  "Set by the agent 4 min ago · 3 workers running" under it), in the Teammates
-  list (two lines), and in the panel's bar at the desk.
+  A fallback line is drawn dimmer than an agent's own line.
+- The hover bubble adds one small line under the status: "Set by the agent 4
+  min ago · 3 workers running".
 - A dot before the text carries the state colour (the existing `--state-*`
-  tokens).
+  tokens); Away is a hollow ring.
 
 Today the status line is cleared when the agent's turn ends. For the office the
 last line should stay until its 30 minutes are up (open question 5).
 
-### 3.4 The Teammates list
+### 3.4 The left panel: Teammates and Projects
 
-The left panel, 220px, where Projects is today. Its header becomes a two-way
-switch: **Teammates | Projects**.
+The left panel, 220px, holds both. Its header is a two-way switch:
+**Teammates | Projects**. Projects is the panel as it is today, untouched, so
+file diffs open as they do now. The choice is remembered per browser, and Cmd+E
+still hides the panel. A diff opens as a drawer at the left of the main area;
+while it is open it covers the room, and closing it brings the room back. Below
+900px the left panel hides, as it does today.
+
+Teammates:
 
 - A line with the office name, a connection dot and "5 of 6 in".
 - One row per member, own row first: state dot, name, then "3 workers" or "at
-  your desk", then the full status on up to two lines. Offline rows are dim.
-- Clicking a name walks to that desk, the same as clicking the desk.
+  your desk", then the full status line. Away rows are dim.
+- **Clicking the row walks to that desk**, the same as clicking the desk.
+- **What that teammate asked my agent** is a second, separate button on the
+  row: "asked your agent · 1", or with unread ones an orange count, "2 new,
+  asked your agent". It opens that teammate's thread with my agent, read-only,
+  in my panel (section 3.7). The row has no such button for a teammate who has
+  never asked. There is no separate Visitors page.
 - At the bottom, always visible: **Step out of the office** (section 3.8).
-
-**Projects stays reachable.** Projects is today the only way to open a file's
-diff, so it cannot go. Proposal: the header switch. Projects is the panel as it
-is today, untouched. The choice is remembered per browser, and Cmd+E still
-hides the panel. A diff opens as it does now, as a drawer at the left of the
-main area; while it is open it covers the room, and closing it brings the room
-back. Below 900px the left panel hides, as Projects does today.
 
 ### 3.5 The panel
 
@@ -161,25 +180,34 @@ back. Below 900px the left panel hides, as Projects does today.
 The panel reuses the Agent007 tab's parts: `.billion-bar` for the bar,
 `.billion-subtabs` for the page switch, `.billion-status` for the full status.
 
-### 3.6 A teammate's panel: Chat and View
+### 3.6 Me asking a teammate's agent: Chat and Live
 
 **Chat.** The same page as my own Agent007 Chat (`.waiting-list`, `.chat-msg`,
 `.chat-bubble`, `.chat-compose`), with three differences:
 
-- It holds only my questions to this agent and its answers to me. Not the
-  owner's chat, not other visitors' questions.
+- It is my thread with their agent: my questions and its answers to me. Not
+  the owner's chat, not other members' questions. One thread per (asker, agent)
+  pair.
+- A line under the bar says whose thread it is: "**You ask Mara's agent.** Your
+  questions, its answers. Mara can read this thread."
 - The box says "Ask Mara's agent a question" and the button says **Ask**. No
   attachments, no voice, no quoting.
 - One quiet line at the top: "You can ask, not instruct. Mara's agent answers on
-  the side, reading only, and Mara sees every question and answer."
+  the side, reading only, whether or not Mara is around."
 
 A question waits as "Looking it up" until the answer comes. The thread is kept
 on my own app, so it is there on my next visit.
 
-**View.** Read-only and live: what is on that member's Agent007 terminal screen
-right now.
+**Asking an Away agent.** The box still takes a question. It is marked
+"waiting for Jonas's app" and answered when that app reconnects (the queue in
+section 6.5). The Live page says the app is not connected.
 
-![View](screenshots/office-mockup/desktop-view.png)
+![An Away teammate: the question waits](screenshots/office-mockup/desktop-away.png)
+
+**Live** (working name, open question 2). Read-only and live: what is on that
+member's Agent007 terminal screen right now.
+
+![Live](screenshots/office-mockup/desktop-live.png)
 
 - One screen of text. No scrolling back, no history, no input. Nothing is shown
   from before I opened the page.
@@ -187,27 +215,36 @@ right now.
 - Anything the host's app hid shows as a grey "hidden by Mara's app" mark.
 - The host's column count is kept and the text is scaled down to fit, so lines
   break where they break for the host.
-- If the host has paused View or their Agent007 is not running, the page says
+- If the host has paused Live or their Agent007 is not running, the page says
   so in one sentence.
 
-### 3.7 Knowing you have a visitor
+### 3.7 Teammates asking my agent
 
-![My own panel, with what a visitor asked](screenshots/office-mockup/desktop-mine.png)
+![What a teammate asked my agent](screenshots/office-mockup/desktop-asked.png)
 
-- **In the room:** the visitor's agent stands at my desk with its name.
+This is the other direction, and it is kept apart from everything else.
+
+- **Never in my own chat.** Questions from teammates and my agent's answers do
+  not appear in my chat with my Agent007, in any form. Ten teammates asking
+  would bury it.
+- **From the Teammates list.** Each teammate's row carries the count of what
+  they asked my agent, with unread ones in orange (section 3.4). Opening it
+  shows that teammate's thread with my agent in my panel: read-only, no box to
+  type in, titled "Priya asked your agent", with the line "**Priya asks your
+  agent.** Read-only: Priya's questions and your Agent007's answers. None of
+  this is in your own chat." Each bubble is labelled with who spoke: "Priya" or
+  "Your agent". Opening it clears the unread count.
+- **In the room:** a visitor's agent stands at my desk with its name.
 - **A light notice:** a plate at the top left of the room, "Priya is at your
-  desk", with "See what she asks" (opens my panel) and ×. It goes away by itself
-  after 8 seconds or when she leaves. No sound.
-- **In the list:** her row says "at your desk".
-- **While she has View open:** her name tag at my desk gains "· watching", and
-  the same word shows in the list.
-- **What she asked:** one folded entry in my own Agent007 chat, at the time of
-  her first question: "Priya asked your agent 2 questions". Opened, it shows
-  each question and the answer given. It follows the existing "Work details"
-  fold (`.chat-work-details`). A visit adds to its one entry; a new visit starts
-  a new one.
+  desk", with "See what Priya asked" (opens that thread) and ×. It goes away by
+  itself after 8 seconds or when the visitor leaves. No sound.
+- **While a visitor has Live open:** the name tag at my desk gains
+  "· watching", and the same word shows in the list.
 - **No phone ping by default.** Nothing goes to Telegram. A setting can turn on
   a ping for questions (open question 8).
+
+The two directions never share a page: section 3.6 is at their desk, with a box
+to ask in; this one is in my panel, with no box.
 
 ### 3.8 Step out of the office
 
@@ -217,8 +254,9 @@ A switch at the bottom of the left panel, and the same switch in Settings.
   shared while out: no presence, no status, no screen, no answers. Questions
   cannot reach it. The app goes back to today's layout. The left panel keeps
   one line, "Out of the office", and the switch.
-- **To the others:** the desk is empty and dim, like offline, and reads "Out of
-  the office". A visitor standing there is walked back to their own desk.
+- **To the others:** the member is Away, like any app that is not connected: at
+  its desk, dimmed. Questions sent meanwhile wait and are answered after the
+  switch is turned back.
 - **Back in:** the switch reconnects. The choice survives a restart: an app that
   was out stays out.
 
@@ -230,7 +268,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 | Connected | Section 3.1 |
 | Stepped out | Today's app, plus "Out of the office" and the switch in the left panel |
 | Office server unreachable | A line in the left panel: "Office unreachable, retrying". After 10 seconds the app falls back to today's layout, and returns to the room when the server answers. A stale room is never shown |
-| A teammate offline | Their desk dim and empty, "Offline since 18:40". Their panel opens with one sentence: no agent to ask, no screen to show; my earlier thread stays readable |
+| A teammate Away | At their desk, dimmed and asleep. Status "Away since 18:40". Their panel still takes a question, which waits; Live says the app is not connected |
 | Window 700 to 900px | Left panel hidden (as Projects is today). The panel takes the whole room |
 | Phone, under 700px | Section 3.10 |
 | Reduced motion | No walking: an agent appears at the desk. No typing or screen animation. The panel appears without sliding |
@@ -238,7 +276,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 
 ### 3.10 Phone
 
-![Phone: Team, Office, Chat, View](screenshots/office-mockup/phone-team.png)
+![Phone: Team, Office, Chat, Live](screenshots/office-mockup/phone-team.png)
 
 One view at a time, from the bottom bar, which becomes **Team | Office |
 Agents** (today: Projects | Agents).
@@ -252,11 +290,13 @@ Agents** (today: Projects | Agents).
   its panel.
 - **Agents** is my own panel, which is today's Agents view.
 - A panel takes the whole area under the tab row. × goes back to the room.
-- Touch targets are 44px. The status over a head is cut by width.
+- Touch targets are 44px. Tapping a desk shows its status bubble as the panel
+  opens; the list is where statuses are read on a phone.
 
 Other phone shots: [office](screenshots/office-mockup/phone-office.png),
 [Chat](screenshots/office-mockup/phone-chat.png),
-[View](screenshots/office-mockup/phone-view.png).
+[Live](screenshots/office-mockup/phone-live.png),
+[what a teammate asked my agent](screenshots/office-mockup/phone-asked.png).
 
 ## 4. Moving
 
@@ -277,7 +317,7 @@ The old office was removed in PR #285 (commit `d97e265`); its code is at
 
 | Reuse | From |
 |---|---|
-| Desk, monitor, mat, glow, poses, character choice | Already live in `public/modules/stations.js`. Needs two new poses: away (empty chair, screen on) and offline (no X) |
+| Desk, monitor, mat, glow, poses, character choice | Already live in `public/modules/stations.js`. Poses are used as they are. Needs one new look, Away (dimmed, asleep, no X), and the empty chair of an agent that is visiting |
 | Walk cycle, facing, mirroring the right-facing row for left | `drawWalker`, `drawCharFrame` |
 | A path as straight legs, and the point a distance along it | `pathThrough`, `pointAlongPath` (with their tests in `test/client-office-motion.test.js` at that commit) |
 | Motion off for reduced motion and hidden tabs; animations that expire on their start time | `motionEnabled`, the transient-motion block |
@@ -340,19 +380,20 @@ read the owner's office threads, exactly as they can read the owner's chat.
 ### 6.4 Protocol outline
 
 JSON objects with a `type`, as the app's own WebSocket uses. A 30 second ping
-keeps the connection alive; two missed pings mean offline.
+keeps the connection alive; two missed pings mean Away.
 
 | Direction | Message | Carries |
 |---|---|---|
 | app → server | `hello` | token, protocol version, display name |
 | server → app | `welcome` | own member id, every member with seat, character, presence, position, status |
-| server → all | `member` | a member joined, changed name, went on/offline, stepped out, or was removed |
+| server → all | `member` | a member joined, changed name, connected, went Away, or was removed |
 | app → server | `facts` | state (working, waiting, idle), worker count, open question count, the agent's status line and when it was set |
 | server → all | `status` | member id, the line to show, whether the agent or the server wrote it, state, worker count |
 | app → server | `move` | the member id whose desk to walk to (own id to go home) |
 | server → all | `moved` | who, to whose desk |
 | app → server → app | `ask` | question id, text (1,000 characters at most) |
 | app → server → app | `answer` | question id, text (4,000 at most), or a refusal reason |
+| server → app | `undelivered` | question or answer id: the other app is not connected |
 | app → server → app | `view-open`, `view-close` | the visitor started or stopped watching |
 | app → server → app | `view-frame` | the host's screen: rows of text with colour runs, column and row count |
 | server → app | `error` | a code and a sentence |
@@ -368,24 +409,47 @@ Rules the server enforces, whatever an app sends:
   switches and its own block list (section 8.5), and drops what fails.
 - Rate limits per sender: 1 question in flight per host, 20 an hour per host,
   5 waiting per host in total.
-- Frames go only to members with View open on that host, at most 4 a second,
+- Frames go only to members with Live open on that host, at most 4 a second,
   64 KB each. The server keeps no frame at all: it forwards each one and
   forgets it. A `view-open` makes the host send a fresh frame, so a new viewer
   never gets a screen from before they opened the page.
 - Sizes are checked; an unknown `type` is dropped.
+
+### 6.5 Questions to an Away agent: the queue
+
+The office server stores no questions and no answers, so the queue lives at the
+two ends.
+
+- **The asker's app holds the question.** When the host is Away, or the server
+  answers `undelivered`, the question stays in the asker's thread marked
+  "waiting for Jonas's app". The asker's app sends it when it next sees that
+  member connect.
+- **The host's app holds the answer** the same way if the asker has gone by the
+  time it is ready, and sends it when the asker reconnects.
+- Up to 5 questions wait per (asker, agent) pair; a sixth is refused with a
+  sentence. A waiting question can be withdrawn by its asker. One still waiting
+  after 7 days is dropped and marked "not delivered".
+- A question to an Away agent does not need the asker to stay at the desk: the
+  desk rule (6.4) is checked when it was asked, by the asker's app, and the
+  host's app accepts a late delivery from a member not on its block list.
+- Waiting questions are answered oldest first, on the side, like any other.
+
+Known limit: a question moves only while both apps are connected at the same
+time. Two people who are never online together would need the server to hold
+the queue (open question 14).
 
 ## 7. What leaves an app, and when
 
 | Data | Leaves when | Who sees it |
 |---|---|---|
 | Display name | On joining | All members |
-| Online or offline, last seen | While connected | All members |
+| Connected or Away, last seen | While connected | All members |
 | State, worker count, count of open questions | While connected, on change | All members |
 | The agent's status line (after the secret filter) | When the agent sets one | All members |
 | Whose desk my agent is at | When I walk | All members |
 | My question | When I press Ask | The host's app and the host |
 | A side answer (after the secret filter) | When a visitor asked | That visitor |
-| The Agent007 screen, one frame at a time (after the secret filter) | Only while a visitor has View open at my desk | That visitor |
+| The Agent007 screen, one frame at a time (after the secret filter) | Only while a visitor has Live open at my desk | That visitor |
 
 Never leaves: workers' terminals and names, repos, branches, files, diffs, the
 owner's chat, the briefing, the job board, voice, accounts, tokens, scrollback.
@@ -465,14 +529,15 @@ in a way no filter matches. That is why the owner sees every answer, and why
 **(b) On the side.** The run is a separate process. Agent007's terminal gets no
 input, its turn is not interrupted, and its session is not changed. The answer
 does cost the host's tokens, so the limits in 6.4 double as a spending cap; the
-owner's entry shows how many questions were answered.
+count on each teammate's row shows how many were asked.
 
-**(c) The owner sees it.** Every question and its answer are saved to the
-host's own chat store as an office entry and shown as the folded entry in 3.7,
-whether or not a page was open at the time. Refusals and time-outs are recorded
-too.
+**(c) The owner sees it.** Every question and its answer are saved on the
+host's app in an office thread store, one thread per asker, kept apart from the
+owner's chat (`chat.json` is not touched). The owner reads them from the
+Teammates list (3.7), whether or not a page was open at the time. Refusals and
+time-outs are recorded too.
 
-### 8.3 The View stream
+### 8.3 The Live stream
 
 **What could show on an Agent007 screen:**
 
@@ -485,7 +550,7 @@ too.
 
 The last two are the point of the feature. The first two must be kept out.
 
-**How View is built:**
+**How Live is built:**
 
 - The host's app keeps a screen model of Agent007's terminal (a headless
   terminal emulator fed the same output the browser gets). This is new, and it
@@ -498,18 +563,18 @@ The last two are the point of the feature. The first two must be kept out.
   escape codes from another app, so a hostile host cannot script a visitor's
   terminal.
 - No scrollback is ever read or sent. The office server keeps no frame.
-- The screen model is thrown away when the last viewer closes View, walks
+- The screen model is thrown away when the last viewer closes Live, walks
   away or disconnects, and when the host pauses or steps out.
-- Starts only when a visitor at the desk opens View; stops when they close it,
+- Starts only when a visitor at the desk opens Live; stops when they close it,
   walk away, or either side disconnects.
 
-**The owner's controls:** the "watching" mark (3.7); a **Pause View** switch in
+**The owner's controls:** the "watching" mark (3.7); a **Pause Live** switch in
 Settings → Office and in the owner's own panel bar, which blanks the stream for
 everyone until turned back on; and stepping out.
 
 ### 8.4 The secret filter
 
-One module, used for the status line, side answers and View frames. Applied to
+One module, used for the status line, side answers and Live frames. Applied to
 text on the host's app, before anything leaves it.
 
 - **Known values, matched exactly** (the strongest part), from a fixed list of
@@ -519,7 +584,7 @@ text on the host's app, before anything leaves it.
   environment variables whose names contain KEY, TOKEN, SECRET, PASSWORD or
   CREDENTIAL. Not covered, and said so in the docs: a project's own `.env`
   files, secret stores, and anything an agent fetched at run time.
-- For View, rows that the terminal wrapped are joined before matching, so a
+- For Live, rows that the terminal wrapped are joined before matching, so a
   value split across two rows is still caught. The whole screen is filtered on
   every frame, never a piece of output.
 - **Known shapes:** provider key prefixes (`sk-`, `ghp_`, `github_pat_`,
@@ -532,7 +597,7 @@ The filter is a net, not a wall, and the product must never say otherwise. A
 secret it has no source or shape for passes through. It cannot know that a
 string is a customer's phone number or an unannounced plan. Anyone sharing
 their screen should assume a teammate may see what is on it. The spec's answer to that is not a
-cleverer filter: it is that View is visible to the owner, pausable, limited to
+cleverer filter: it is that Live is visible to the owner, pausable, limited to
 people the owner invited, and off the moment they step out.
 
 ### 8.5 Who is trusted with what
@@ -545,7 +610,7 @@ people the owner invited, and off the moment they step out.
 | A stolen app token | Join as that member until removed | Anything a member cannot |
 
 The host's own controls, all in Settings → Office and enforced by the host's
-app: **Pause View**, **Pause questions**, a **block list** of members who may
+app: **Pause Live**, **Pause questions**, a **block list** of members who may
 neither ask nor watch, and stepping out.
 
 ### 8.6 User accounts
@@ -564,12 +629,12 @@ no office set up, nothing changes.
 |---|---|---|
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
-| 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with status; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** Desks, the status over the head with its 28-character cut, hover, offline look, phase-of-day floor; the owner's pages move into the pull-out panel; "My panel"; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
+| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look, phase-of-day floor; the owner's pages move into the pull-out panel; "My panel"; the phone bar | The office on screen. Clicking a desk does nothing yet |
 | 5 | **Walking.** `move` and `moved`, the walker, standing beside a desk, the visitor notice, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
-| 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the folded entry in the owner's chat | Questions work end to end. Includes a test that a side answer cannot write a file or read `.env` |
-| 8 | **View.** The screen model, frames on demand, the filter, the View page, the "watching" mark, the join-time choice, Pause View, the block list | The live screen, with a test that scrollback and a planted secret never leave |
+| 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
+| 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the join-time choice, Pause Live, the block list | The live screen, with a test that scrollback and a planted secret never leave |
 | 9 | **Finish.** Member limit and rate-limit messages, light theme, keyboard and screen reader pass, `docs/REMOTE.md` and `DESIGN.md` sections | Ready for a third person |
 
 Cards 6 to 8 carry the security weight and should each get a security review
@@ -586,11 +651,12 @@ the agent walks there. States can also be opened by hash:
 | Hash | Shows |
 |---|---|
 | (none) | The room, a visitor at my desk, the notice |
-| `#hover=deniz` | The same, with one status opened |
+| `#hover=mara` | The same, with one status bubble open |
 | `#at=mara&panel=desk` | At a teammate's desk, Chat |
-| `#at=mara&panel=desk&page=view` | The same, View |
-| `#panel=mine` | My own panel, with the folded entry |
-| `#at=jonas&panel=desk` | An offline teammate's panel |
+| `#at=mara&panel=desk&page=live` | The same, Live |
+| `#panel=thread&thread=priya` | What a teammate asked my agent, read-only |
+| `#at=jonas&panel=desk` | An Away teammate: the question waits |
+| `#panel=mine` | My own panel |
 | `#out=1` | Stepped out |
 | `#view=team` | Phone: the Teammates list (use a phone-width window) |
 | `&sky=day` (also `morning`, `evening`) | Another time of day |
@@ -605,15 +671,18 @@ Each with a recommended answer.
    and the tab row, and uses the row's skyline as the room's wall.
    *Recommend: keep it.* It is how the owner reaches their own agents, and the
    room has enough height (about 700px at 1440×900).
-2. **Is View the Agent007 terminal or the Agent007 chat page?** "What is on the
-   screen" could mean either. *Recommend: the terminal.* It shows the work. The
-   chat page is the owner's private conversation.
-3. **Is View on by default?** *Recommend: off until the owner turns it on.*
+2. **What is the read-only page called?** The mockup uses **Live** as a
+   working name. Alternatives: View, Peek, Watch, Screen. *Recommend: Live.*
+   It says the two things that matter, that it is happening now and that
+   there is no history, and it reads well beside Chat.
+3. **Is Live the Agent007 terminal or the chat page, and is it on by
+   default?** *Recommend: the terminal* (it shows the work; the chat page is
+   the owner's private conversation), *and off until the owner turns it on.*
    Joining asks once, "Let teammates at your desk watch your Agent007 screen?",
-   with no answer pre-picked. The filter cannot promise to catch every secret,
-   so sharing a screen should be a choice someone made. On the owner's own two
-   machines the answer is simply yes.
-4. **Over-the-head length.** *Recommend: 28 characters* (section 3.3).
+   with no answer pre-picked, because the filter cannot promise to catch every
+   secret.
+4. **How long does a waiting question keep?** *Recommend: 7 days, 5 per
+   asker and agent* (section 6.5).
 5. **Should the status outlive the agent's turn?** Today it is cleared when the
    turn ends, so an idle agent would mostly show the fallback. *Recommend: keep
    the last line for its 30 minutes in the office only*, and leave the app's own
@@ -632,11 +701,16 @@ Each with a recommended answer.
     invite. *Recommend: not in the first version.* The team hosts the server
     itself; say plainly in the docs that its operator can read traffic.
 11. **Does the answering run cost matter?** Each answer spends the host's
-    tokens. *Recommend: the limits in 6.4, and show the count in the folded
-    entry.* Revisit if a team grows.
+    tokens. *Recommend: the limits in 6.4, and the count on each
+    teammate's row.* Revisit if a team grows.
 12. **One office per app, or several?** *Recommend: one.* It keeps "where is my
     agent" a question with one answer.
 13. **Should the host approve each visit?** Walking to a desk makes a visit
     visible but does not ask permission. *Recommend: no approval.* Asking
     without interrupting the colleague is the point; the pause switches and
     the block list cover the cases where that is not wanted.
+14. **Should the office server hold waiting questions?** Held at the two ends,
+    a question moves only while both apps are connected together. *Recommend:
+    the two ends for the first version*, so the server keeps storing nothing;
+    add a server-side queue, encrypted to the host's app, if the team finds
+    questions getting stuck.
