@@ -47,8 +47,9 @@ office, so there is no "owner is away" mark anywhere.
 
 ![The office](screenshots/office-mockup/desktop-office.png)
 
-- **The top bar stays** exactly where it is and as it is: logo, Job Board,
-  + Agent, + Job, settings.
+- **The top bar stays** exactly where it is: logo, Job Board, + Agent, + Job,
+  settings. While connected to an office it gains one button, "My panel"
+  (section 3.5).
 - **The room starts directly under the top bar** and takes the full height: 860px
   of a 1440×900 window. It is drawn as the original office was (section 3.1a).
 - **The tab row is not in the room.** The 152px row of the owner's own agents
@@ -171,7 +172,7 @@ The left panel, 220px, holds both. Its header is a two-way switch:
 file diffs open as they do now. The choice is remembered per browser, and Cmd+E
 still hides the panel. A diff opens as a drawer at the left of the main area;
 while it is open it covers the room, and closing it brings the room back. Below
-900px the left panel hides, as it does today.
+900px the left panel starts hidden; its reopen strip stays (section 3.4).
 
 Teammates:
 
@@ -193,6 +194,13 @@ shows: the hide button at the right of its header (`#btn-toggle-explorer`), the
 thin reopen strip at the left edge when hidden (`#btn-reopen-explorer`), and
 Cmd+E for both. Hidden, the room takes the full width and the desks re-centre.
 The choice is remembered as today.
+
+**The count while the list is out of sight.** The total of unread questions to
+my agent, over all teammates, shows as one small orange badge on the reopen
+strip: a number, "9+" past nine, nothing else. The same badge sits on the
+Teammates side of the switch while the panel shows Projects, and on Team in the
+phone's bottom bar. It is hidden at zero and while the Teammates list is
+showing, where each row carries its own count.
 
 ![The left panel hidden](screenshots/office-mockup/desktop-closed.png)
 
@@ -228,8 +236,12 @@ The choice is remembered as today.
 
   ![My own panel](screenshots/office-mockup/desktop-mine.png)
 - **A teammate's panel has no tab row**, only its bar with Chat | Live.
-- **"My panel"** (top right of the room) pulls out my own panel from anywhere,
-  without walking. My agent stays where it is.
+- **"My panel"** is a button in the top bar, with the other controls (after
+  + Job, before settings). It pulls out my own panel from anywhere, without
+  walking; my agent stays where it is. It shows pressed while my own panel is
+  out, and pressing it again puts the panel away. It is in the top bar only
+  while connected to an office, and not on a phone, where the bottom bar has
+  Agents. Nothing floats over the room.
 - Whether the panel was open is remembered per browser, so an owner who mostly
   chats with Agent007 keeps the chat open and the room beside it.
 
@@ -290,10 +302,11 @@ This is the other direction, and it is kept apart from everything else.
   agent.** Read-only: Priya's questions and your Agent007's answers. None of
   this is in your own chat." Each bubble is labelled with who spoke: "Priya" or
   "Your agent". Opening it clears the unread count.
-- **In the room:** a visitor's agent stands at my desk with its name.
-- **A light notice:** a plate at the top left of the room, "Priya is at your
-  desk", with "See what Priya asked" (opens that thread) and ×. It goes away by
-  itself after 8 seconds or when the visitor leaves. No sound.
+- **In the room:** a visitor's agent stands on my desk's mat with its name, and
+  the visitor's row in the list reads "at your desk". That is the whole notice:
+  there is no toast, no banner and no sound.
+- **With the list out of sight,** the total unread count shows on the reopen
+  strip, the switch or the phone's Team button (section 3.4).
 - **While a visitor has Live open:** the name tag at my desk gains
   "· watching", and the same word shows in the list.
 - **No phone ping by default.** Nothing goes to Telegram. A setting can turn on
@@ -325,8 +338,8 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 | Stepped out | Today's app, plus "Out of the office" and the switch in the left panel |
 | Office server unreachable | A line in the left panel: "Office unreachable, retrying". After 10 seconds the app falls back to today's layout, and returns to the room when the server answers. A stale room is never shown |
 | A teammate Away | At their desk, dimmed and asleep. Status "Away since 18:40". Their panel still takes a question, which waits; Live says the app is not connected |
-| Left panel hidden | The room takes the full width; a reopen strip at the left edge |
-| Window 700 to 900px | Left panel hidden (as Projects is today). The panel takes the whole room |
+| Left panel hidden | The room takes the full width; a reopen strip at the left edge, with the unread count on it |
+| Window 700 to 900px | Left panel starts hidden. Unlike today, the reopen strip stays at this width, since it is where the unread count shows and the way to the list. The panel takes the whole room |
 | Phone, under 700px | Section 3.10 |
 | Reduced motion | No walking: an agent appears at the desk. No typing or screen animation. The panel appears without sliding |
 | Light theme | The room and the tab row are scenes and keep their colours. The left panel and the pull-out panel follow the theme |
@@ -748,8 +761,8 @@ no office set up, nothing changes.
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
 | 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look; the wood floor, the back wall with its sky windows and bookshelves, the lounge and corner plants, with the seven furniture sprites restored; the tab row and the owner's pages move into the pull-out panel; "My panel"; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
-| 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the visitor notice, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
+| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look; the wood floor, the back wall with its sky windows and bookshelves, the lounge and corner plants, with the seven furniture sprites restored; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
 | 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the join-time choice, Pause Live, the block list | The live screen, with a test that scrollback and a planted secret never leave |
@@ -768,14 +781,14 @@ the agent walks there, or walk it with the arrow keys. States can also be opened
 
 | Hash | Shows |
 |---|---|
-| (none) | The room, a visitor at my desk, the notice |
+| (none) | The room, a visitor at my desk |
 | `#hover=mara` | The same, with one status bubble open |
 | `#at=mara&panel=desk` | At a teammate's desk, Chat |
 | `#at=mara&panel=desk&page=live` | The same, Live |
 | `#panel=thread&thread=priya` | What a teammate asked my agent, read-only |
 | `#at=jonas&panel=desk` | An Away teammate: the question waits |
 | `#panel=mine` | My own panel, with the tab row at its top |
-| `#closed=1` | The left panel hidden, with its reopen strip |
+| `#closed=1` | The left panel hidden; the reopen strip carries the unread count |
 | `#rename=desk` (or `rename=row`) | Renaming my agent in place |
 | `#out=1` | Stepped out |
 | `#view=team` | Phone: the Teammates list (use a phone-width window) |

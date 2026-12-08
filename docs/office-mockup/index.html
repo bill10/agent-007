@@ -17,7 +17,7 @@
     #panel=thread&thread=priya what a teammate asked MY agent (read-only)
     #at=jonas&panel=desk       an Away teammate: the question waits
     #panel=mine                my own panel, with the tab row at its top
-    #closed=1                  the left panel hidden, with its reopen button
+    #closed=1                  the left panel hidden: the reopen strip carries the unread count
     #rename=desk               renaming my agent in place (also rename=row)
   Arrow keys walk my agent; walls and desks block.
     #view=team                 phone: the Teammates list
@@ -74,7 +74,7 @@
 .stepout-hint { margin: 5px 0 0; font-size: 10px; line-height: 1.45; color: var(--text-dim); }
 
 /* ---- The stage: the room starts right under the top bar. The tab row lives in my own panel. ---- */
-@media (min-width: 901px) { .team.closed { display: none; } }
+@media (min-width: 701px) { .team.closed { display: none; } }
 .stage { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .room { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #2a1e14; }
 /* The room is a scene, as the old office was: warm wood and cream plaster, the
@@ -141,18 +141,19 @@
 .av-tag { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 0 5px; line-height: 16px; border-radius: 3px; background: var(--sky-plate); color: var(--sky-ink); font-size: 11px; white-space: nowrap; }
 .av.me .av-tag { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
 
-/* "Priya is at your desk": a plate at the top of the room, no sound, no ping. */
-.room-notice { position: absolute; z-index: 4; top: 126px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; height: 28px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.4), 0 8px 20px rgba(0, 0, 0, 0.45); white-space: nowrap; animation: notice-in 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes notice-in { from { transform: translateY(-8px); opacity: 0; } }
-.room-notice button, .room-btn { font: inherit; cursor: pointer; }
-.room-notice .go { padding: 0 6px; height: 22px; color: var(--sky-gold); background: none; border: 0; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
-.room-notice .x { display: grid; place-items: center; width: 22px; height: 22px; color: var(--sky-ink-dim); background: none; border: 0; border-radius: 3px; }
-.room-notice .x:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
-.room-notice[hidden] { display: none; }
-.room-btn { position: absolute; z-index: 4; top: 126px; right: 12px; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid rgba(169, 177, 194, 0.3); background: #06080e; color: var(--sky-ink); font-size: 12px; font-weight: 600; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
-.room-btn:hover { color: var(--sky-gold); border-color: var(--sky-gold); }
-.room-btn:focus-visible, .room-notice button:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 2px; }
-.room.panel-open .room-btn { display: none; }
+/* "My panel" lives in the top bar, pressed while my own panel is out. Nothing floats over the room. */
+#mine-btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+#mine-btn:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#mine-btn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#mine-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Unread questions to my agent, in total: the one thing that shows while the Teammates list does not. */
+.asked-count { min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: #e0853a; color: #1a1206; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.asked-count[hidden] { display: none !important; }
+#btn-reopen-explorer { position: relative; }
+#btn-reopen-explorer .asked-count { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); padding: 0 2px; }
+.team-switch .asked-count { display: inline-block; margin-left: 6px; vertical-align: 1px; }
+.mobile-nav button { position: relative; }
+.mobile-nav .asked-count { position: absolute; top: 7px; left: calc(50% + 6px); }
 
 /* ---- The panel: pulls out from the right edge, half the screen ---- */
 .visit-panel { left: auto; width: 50vw; max-width: 100%; border-left: 1px solid var(--border); box-shadow: -18px 0 36px rgba(0, 0, 0, 0.42); transform: translateX(102%); visibility: hidden; transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 0.34s; }
@@ -182,16 +183,18 @@
 .room ::selection, .tabs-wrap ::selection { background: rgba(212, 168, 71, 0.45); color: #fff; }
 
 /* Stepped out: the office is gone and the app is as it is today. */
-body.out .room .floor, body.out .room-btn, body.out .room-notice, body.out .vp-close { display: none; }
+body.out .room .floor, body.out #mine-btn, body.out .vp-close { display: none; }
 body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform: none; visibility: visible; }
 
 /* ---- Narrow window: the panel is the whole room ---- */
 @media (max-width: 900px) {
-  .team { display: none; }
+  #btn-reopen-explorer:not([hidden]) { display: block !important; }   /* the strip stays: it is where the count shows */
   .visit-panel { width: 100%; border-left: 0; }
 }
 /* ---- Phone: one view at a time; Team is the way in ---- */
 @media (max-width: 700px) {
+  #mine-btn, #btn-reopen-explorer:not([hidden]) { display: none !important; }   /* the bottom bar has Agents and Team */
+  .team { display: none; }
   body[data-view="team"] .team { display: flex; width: 100%; flex: 1; border-right: 0; }
   body[data-view="team"] .stage { display: none; }
   .team-switch button { line-height: 23px; font-size: 12px; }
@@ -204,14 +207,13 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
   .team-foot { padding: 10px 14px 12px; }
   .stepout { min-height: 44px; font-size: 13px; }
   .room { overflow-y: auto; }
-  .room-btn { display: none; }
   .bubble { width: 150px; }
   .vp-close { width: 40px; height: 40px; }
   .vp-screen { font-size: 10px; padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .floor, .visit-panel, .switch::after, .av.keys { transition: none; }
-  .sp.typing, .room-notice, .chat-pending .dot, .vp-view-bar .dot { animation: none; }
+  .sp.typing, .chat-pending .dot, .vp-view-bar .dot { animation: none; }
 }
 </style>
 </head>
@@ -222,6 +224,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
   <button class="topbar-btn" id="btn-job-board" title="Job Board"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M4.3 1.5v9M7.7 1.5v9"/></svg><span class="topbar-btn-label">Job Board</span></button>
   <button class="topbar-btn" id="btn-new-agent"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Agent</button>
   <button class="topbar-btn" id="btn-new-job-shortcut"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Job</button>
+  <button class="topbar-btn" aria-pressed="false" id="mine-btn" title="Pull out your own panel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My panel</button>
   <button class="icon-btn" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="icon-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle dark/light mode"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M11.2 2.8l-1.4 1.4M4.2 9.8l-1.4 1.4" stroke="currentColor" stroke-width="1.2"/></svg></button>
 </header>
@@ -230,7 +233,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
   <aside class="team" id="team" aria-label="Teammates">
     <div class="explorer-header">
       <div class="team-switch" role="tablist" aria-label="Left panel">
-        <button role="tab" id="sw-team" aria-selected="true">Teammates</button>
+        <button role="tab" id="sw-team" aria-selected="true">Teammates<b class="asked-count" data-asked hidden></b></button>
         <button role="tab" id="sw-projects" aria-selected="false">Projects</button>
       </div>
       <span class="explorer-header-actions"><button class="explorer-icon-btn" id="btn-toggle-explorer" title="Hide panel (Cmd+E)" aria-label="Hide panel"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1L3 6l5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button></span>
@@ -243,20 +246,18 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
     </div>
   </aside>
 
-  <button class="explorer-reopen-btn" id="btn-reopen-explorer" title="Show panel (Cmd+E)" aria-label="Show panel" hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+  <button class="explorer-reopen-btn" id="btn-reopen-explorer" title="Show panel (Cmd+E)" aria-label="Show panel" hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg><b class="asked-count" data-asked hidden></b></button>
 
   <div class="stage">
     <div class="room" id="room">
       <div class="floor" id="floor"></div>
-      <div class="room-notice" id="notice" role="status" hidden><span>Priya is at your desk</span><button class="go" id="notice-go">See what Priya asked</button><button class="x" id="notice-x" aria-label="Dismiss"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div>
-      <button class="room-btn" id="mine-btn" title="Pull out your own panel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My panel</button>
       <section class="waiting-board visit-panel" id="panel" aria-label="Panel"></section>
     </div>
   </div>
 </div>
 
 <nav class="mobile-nav" id="mobile-nav" aria-label="Views">
-  <button data-view="team"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><path d="M1.5 12c0-2.2 1.5-3.5 3.5-3.5S8.5 9.8 8.5 12"/><circle cx="10" cy="5.5" r="1.5"/><path d="M10 8.5c1.6 0 2.5 1.1 2.5 2.8"/></svg>Team</button>
+  <button data-view="team"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><path d="M1.5 12c0-2.2 1.5-3.5 3.5-3.5S8.5 9.8 8.5 12"/><circle cx="10" cy="5.5" r="1.5"/><path d="M10 8.5c1.6 0 2.5 1.1 2.5 2.8"/></svg>Team<b class="asked-count" data-asked hidden></b></button>
   <button data-view="office"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="2" width="7" height="4.5"/><path d="M1.5 9h11M3 9v3M11 9v3M7 6.5V9"/></svg>Office</button>
   <button data-view="mine"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="9" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4 6l2 1.5L4 9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>Agents</button>
 </nav>
@@ -288,9 +289,8 @@ const S = {
   thread: by[q.get('thread')] ? q.get('thread') : 'priya',   // whose questions to MY agent
   left: q.get('left') || 'team',
   out: q.get('out') === '1',
-  closed: q.get('closed') === '1',            // the left panel hidden
+  closed: q.get('closed') === '1' || (innerWidth > 700 && innerWidth <= 900),            // the left panel hidden
   pos: null,                                  // my agent's spot on the floor when at nobody's desk
-  notice: true,
 };
 document.body.dataset.view = q.get('view') || 'office';
 
@@ -738,6 +738,7 @@ function render() {
   const kind = S.panel === 'none' ? 'none' : S.panel === 'thread' ? 'thread' : S.panel === 'mine' || S.at === ME ? 'mine' : 'desk';
   const shown = kind === 'mine' ? ME : kind === 'thread' ? S.thread : S.at;
   const open = kind !== 'none';
+  if (kind === 'thread') by[shown].unread = 0;   // opening a thread reads it
 
   // Left panel
   const projects = S.left === 'projects' || S.out;
@@ -803,7 +804,6 @@ function render() {
   place(guestAv, desks[ME].spot, desks[ME].side > 0);
   guestAv.firstChild.style.backgroundPosition = '-32px -128px';
   for (const id in desks) desks[id].el.classList.toggle('target', !S.walkingTo && S.at === id && id !== ME);
-  $('notice').hidden = !S.notice || S.out || open || narrow;
 
   // Panel, and the room sliding so the desk stays in what is left of it
   room.classList.toggle('panel-open', open);
@@ -824,6 +824,12 @@ function render() {
   for (const id in desks) desks[id].el.classList.toggle('cut', !inRoom(desks[id].x - 52, desks[id].x + 162));
   guestAv.classList.toggle('cut', !inRoom(desks[ME].spot.x - 10, desks[ME].spot.x + 42));
   $('btn-reopen-explorer').hidden = !S.closed;
+  // The total of unread questions to my agent, wherever the Teammates list is out of sight.
+  const unread = TEAM.reduce((n, t) => n + (t.unread || 0), 0);
+  const listSeen = narrow ? view === 'team' && S.left === 'team' : !S.closed && S.left === 'team';
+  document.querySelectorAll('[data-asked]').forEach((b) => { b.hidden = !unread || S.out || listSeen; b.textContent = unread > 9 ? '9+' : unread; });
+  $('btn-reopen-explorer').setAttribute('aria-label', 'Show panel' + (unread ? `, ${unread} unread question${unread > 1 ? 's' : ''} to your agent` : ''));
+  $('mine-btn').setAttribute('aria-pressed', kind === 'mine');
 
   document.querySelectorAll('.mobile-nav button').forEach((b) => {
     const on = b.dataset.view === 'team' ? view === 'team' : b.dataset.view === 'mine' ? view !== 'team' && kind === 'mine' : view !== 'team' && kind !== 'mine';
@@ -834,9 +840,7 @@ function render() {
 function closePanel() { S.panel = 'none'; if (document.body.dataset.view === 'mine') setView('office'); render(); }
 
 // ---- Wiring ----
-$('mine-btn').onclick = () => { S.panel = 'mine'; render(); };
-$('notice-go').onclick = () => { S.thread = 'priya'; S.panel = 'thread'; by.priya.unread = 0; render(); };
-$('notice-x').onclick = () => { S.notice = false; render(); };
+$('mine-btn').onclick = () => { S.panel = S.panel === 'mine' || (S.panel === 'desk' && S.at === ME) ? 'none' : 'mine'; render(); };
 $('sw-team').onclick = () => { S.left = 'team'; render(); };
 $('sw-projects').onclick = () => { S.left = 'projects'; render(); };
 $('stepout').onchange = (e) => { S.out = e.target.checked; if (!S.out) S.panel = 'none'; render(); };
