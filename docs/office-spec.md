@@ -72,7 +72,7 @@ The room follows the original office canvas: warm and lit, not a dark scene.
 - **Back wall,** 114px along the top: a ceiling edge, cream plaster in two
   bands, a wainscot rail at 64px, a darker dado under it, then a baseboard. It
   throws a short shade on the planks.
-- **Windows** in the wall, one for about every 420px of room width (two on a
+- **Windows** in the wall, one for about every 420px of room width (one on a
   phone), each 132×54 with six panes. The glass shows the sky by local time:
   the same four phases and colours as the header skyline
   (`public/modules/skyline.js`: dawn, day, evening, night), with its city
@@ -83,10 +83,34 @@ The room follows the original office canvas: warm and lit, not a dark scene.
 - **Desks stand on the floor.** No dark tile: each desk sits on a faint, pale
   mat with a thin gold line, which marks the tile a visitor steps onto.
   Characters are drawn at full contrast. My own desk keeps the 2px gold outline.
-- **A lounge** under the desk rows, centred, on a rug: a sofa above a coffee
-  table (with the coffee pot) and a sofa at each side facing it. Plants stand
-  in the two bottom corners. The lounge is furniture: nobody is sent to sit
-  there, and it blocks walking as desks do (section 4).
+- **Composition,** top to bottom, after the original (`computePodLayout`,
+  `computeConference`, `computeDecorPlacement`):
+  1. The back wall, always at the top of the room.
+  2. **The desks as one tight pod** on a shared rug, centred under the wall.
+     Desks are 36px apart and rows 200px apart, never spread across the width.
+  3. **A conference set** centred in the band between the pod and the lounges:
+     the table with four side chairs, a head chair and a foot chair.
+  4. **Two lounges** at the bottom, one at each end, each on its own rug: a
+     sofa above a coffee table and a sofa at each side facing it. Their outer
+     edges line up with the pod's rug (and are never closer than 40px to the
+     room's edge), so the room reads as one set and not as corners. A plant
+     and a cactus stand stacked in the middle between them. No plants in the
+     corners.
+  The floor left over is shared evenly as the gaps between wall, pod,
+  conference set, lounges and the bottom edge (about 37px each at 1440×900).
+- **Filled by scale, not by spreading.** The room is drawn at the largest whole
+  zoom (1x, 2x, 3x) at which the whole composition fits, and centred. At
+  1440×900 that is 1x: six desks in one row, the conference set, both lounges.
+- **A short or narrow room drops furniture, never overlaps it:** the conference
+  set goes first, then the lounges. The gaps are shared evenly again each
+  time, so no bare band is taller than about a desk row. Under 648px wide there is one lounge, centred, and no plants beside it.
+  With twelve members at 1440×900 the pod is two rows of six and the
+  conference set is dropped. On a phone the pod is two across and fills the
+  screen; there is no other furniture.
+- The conference set and the lounges are furniture: nobody is sent to sit
+  there, and they block walking as desks do (section 4).
+
+  ![Twelve members](screenshots/office-mockup/desktop-twelve.png)
 - **Not there:** the three job boards on easels. They showed the job board,
   which this room is not about.
 - **Labels** are dark plates with light text, so they read on wood: names, the
@@ -102,10 +126,11 @@ The room follows the original office canvas: warm and lit, not a dark scene.
 One desk per member, drawn by today's `public/modules/stations.js` (`drawStation`:
 the desk at 3x, the monitor, the glow, with the room's pale mat in place of the
 tab row's dark one) with the character at 2x. Own
-desk first, then members in the order they joined, row by row, centred. A desk
-column is 236px and a row 248px. At 1440×900 that is 5 desks across and 2 rows
-(10 desks) above the lounge before the room scrolls; with the left panel
-hidden, 6 across. More rows push the lounge down and the room scrolls.
+desk first, then members in the order they joined, row by row. A desk column
+is 146px and a row 200px. The pod wraps into the fewest rows the width allows,
+six desks across at most: at 1440×900 one row holds 6 and two rows hold 12.
+Beyond what the height holds, the furniture is dropped (section 3.1a) and then
+the room scrolls.
 
 Only Agent007 has a desk. A member's workers are not drawn. Their count shows as
 small gold squares after the name (up to 5) and as "3 workers" in the list.
@@ -143,7 +168,7 @@ not walk.
 The status line is never drawn over a head. It shows in three places: next to
 the name in the Teammates list, in a bubble when a desk is hovered or has
 keyboard focus, and in the panel's bar at the desk. All three show the full
-line, up to 140 characters, wrapped (the hover bubble shows three lines at
+line, up to 140 characters, wrapped (the hover bubble shows two lines at
 most, so it never covers the label of the desk above).
 
 - **Source 1: the agent.** The existing `set_status` line (140 characters at
@@ -211,8 +236,9 @@ showing, where each row carries its own count.
 - **Arriving at a teammate's desk** pulls a panel out from the right edge. It is
   half the window wide (50vw) and as tall as the room, from the top bar to the
   bottom.
-- **The room slides** so the desk being visited sits in the middle of what is
-  left of the room. A desk the panel cuts keeps its art and drops its name and
+- **The room slides** only when the panel would cover the desk being visited;
+  then that desk sits in the middle of what is left of the room. A desk
+  already in view stays where it is. A desk the panel cuts keeps its art and drops its name and
   status, so no half-lines show.
 - **A visitor stands in front of the desk, on its mat**, inside the desk's
   tile, next to the seat and facing the agent. Spots are taken in this order;
@@ -390,8 +416,8 @@ keys.
   the agent faces the way it steps.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,
   the bottom of the floor) and every desk: the desk, its monitor and its chair
-  row, which is the top 92px of a desk's tile, and the lounge (its sofas and table as one
-  block). The front of a mat does not
+  row, which is the top 92px of a desk's tile, the conference set and each
+  lounge (each as one block). The front of a mat does not
   block, so a spot beside a seat can be walked onto. Plants and other agents
   do not block. A blocked step turns the agent to face that way and
   moves nothing.
@@ -425,22 +451,25 @@ The old office was removed in PR #285 (commit `d97e265`); its code is at
 | Walk cycle, facing, mirroring the right-facing row for left | `drawWalker`, `drawCharFrame` |
 | A path as straight legs, and the point a distance along it | `pathThrough`, `pointAlongPath` (with their tests in `test/client-office-motion.test.js` at that commit) |
 | Motion off for reduced motion and hidden tabs; animations that expire on their start time | `motionEnabled`, the transient-motion block |
-| Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`, so a click-walk goes round the lounge |
+| Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`, so a click-walk goes round the conference set and the lounges |
 | Floor and wall | `drawFloor`, `drawWalls`: the palettes and proportions, as CSS or one cached canvas |
 | Windows | `drawWindows` for the frame, sill and six panes. The glass no longer uses its own `getWindowColors`: it takes the phase from `skyline.js` |
 | Bookshelf run under each window | `bookshelf.png` and the shelf placement |
-| Lounge | `sofa_front.png`, `sofa_side.png`, `coffee_table.png`, `coffee.png`, the rug, and the layout from `drawDecor` |
+| The pod | `computePodLayout` for the tight gaps and the shared rug (`podRugRect`, `drawRug`), as one pod, not one per repo |
+| Lounges | `sofa_front.png`, `sofa_side.png`, `coffee_table.png`, `coffee.png`, the rug, and the placement from `computeDecorPlacement`: two corners, plants stacked between |
+| Conference set | `table_front.png`, `chair_side.png`, `chair_front.png`, `chair_back.png`, placed by `computeConference` and drawn in `drawConference`'s order. Furniture only: no seats are claimed |
 | Plants | `plant_2.png`, `cactus.png` |
 
 **Assets that come back** into `public/assets/furniture/` (all from pixel-agents,
 MIT, at `d97e265^`): `bookshelf.png`, `sofa_front.png`, `sofa_side.png`,
-`coffee_table.png`, `coffee.png`, `plant_2.png`, `cactus.png`. `desk.png` and
-`desk2.png` are still there. The mockup carries copies in its own folder. Not
-needed: `chair_*.png` and `table_front.png` (the conference set).
+`coffee_table.png`, `coffee.png`, `plant_2.png`, `cactus.png`,
+`table_front.png`, `chair_side.png`, `chair_front.png`, `chair_back.png`.
+`desk.png` and `desk2.png` are still there. The mockup carries copies in its
+own folder.
 
-Not coming back: the job boards on easels, the conference table, pods by repo
-with their labelled rugs, idle agents wandering to the sofas, dust motes and
-light beams.
+Not coming back: the job boards on easels, pods by repo with their labels,
+spare desks, idle agents wandering to the sofas or the conference table, dust
+motes and light beams.
 
 One change of approach: the old office was one canvas with its own hit-testing.
 The new room should make each desk a real button holding a `stations.js` canvas,
@@ -761,7 +790,7 @@ no office set up, nothing changes.
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
 | 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look; the wood floor, the back wall with its sky windows and bookshelves, the lounge and corner plants, with the seven furniture sprites restored; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 4 | **The room.** Desks, the poses as the tab row draws them, the status bubble on hover, the Away look; the wood floor, the back wall with its sky windows and bookshelves, the desk pod on its rug, the conference set, the two lounges and the plants between them, the whole-number zoom and the order furniture is dropped in, with the eleven furniture sprites restored; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
 | 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
@@ -792,6 +821,7 @@ the agent walks there, or walk it with the arrow keys. States can also be opened
 | `#rename=desk` (or `rename=row`) | Renaming my agent in place |
 | `#out=1` | Stepped out |
 | `#view=team` | Phone: the Teammates list (use a phone-width window) |
+| `&n=12` | Twelve members instead of six |
 | `&sky=day` (also `morning`, `evening`) | Another time of day in the windows |
 | `&theme=light` | The app's light theme |
 

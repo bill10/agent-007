@@ -23,6 +23,7 @@
     #view=team                 phone: the Teammates list
     #out=1                     stepped out
     &hover=mara                keep one status bubble open, &sky=day|morning|evening
+    &n=12                      twelve members instead of six
 
   Sprites: desks by Antea (CC-BY 4.0); characters and plants from pixel-agents
   (MIT, public/assets/characters/LICENSE).
@@ -79,7 +80,7 @@
 .room { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #2a1e14; }
 /* The room is a scene, as the old office was: warm wood and cream plaster, the
    same in both themes. Only the sky in its windows changes, with the time. */
-.floor { position: absolute; left: 0; top: 0; width: 100%; min-height: 100%; transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.floor { position: absolute; left: 0; top: 0; width: 100%; min-height: 100%; transform-origin: 0 0; transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
 .floor::before { content: ''; position: absolute; inset: 0 -1200px; background: var(--floor-img) 0 114px; image-rendering: pixelated; }
 /* Back wall: ceiling edge, plaster, wainscot rail, baseboard, and the shade it throws on the planks. */
 .wall { position: absolute; left: -1200px; right: -1200px; top: 0; height: 114px; background: linear-gradient(#a89888 0 6px, #c8bfb0 6px 38px, #beb5a5 38px 64px, #d4c8b8 64px 66px, #aca494 66px 108px, #c0b090 108px 111px, #a09070 111px); box-shadow: 0 8px 0 rgba(0, 0, 0, 0.16), 0 16px 0 rgba(0, 0, 0, 0.07); pointer-events: none; }
@@ -122,11 +123,11 @@
 
 /* Nothing is written over a head at rest: the pose and the screen say the
    state. The full status line is a bubble on hover or focus. */
-.bubble { display: none; position: absolute; z-index: 6; left: 50%; top: -7px; transform: translate(-50%, -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.55); pointer-events: none; }
+.bubble { display: none; position: absolute; z-index: 6; left: 50%; top: -5px; transform: translate(-50%, -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.55); pointer-events: none; }
 .bubble::after { content: ''; position: absolute; left: calc(50% - 2px); top: 100%; width: 4px; height: 4px; background: #06080e; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%); }
 .bubble .dot { align-self: center; }
 .bubble.fallback, .bubble.away { color: var(--sky-ink-dim); }
-.bubble-full { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.bubble-full { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .bubble-meta { grid-column: 2; margin-top: 2px; color: var(--sky-ink-dim); font-size: 10px; }
 .desk:hover .bubble, .desk:focus-visible .bubble, .desk.show .bubble { display: grid; }
 
@@ -278,6 +279,8 @@ const TEAM = [
   { id: 'jonas', name: 'Jonas', ch: 4, away: true, fallback: 'Away since 18:40. Questions wait until its app is back.' },
   { id: 'aiko', name: 'Aiko', ch: 5, state: 'IDLE', fallback: 'Idle', workers: 0 },
 ];
+if (new URLSearchParams(location.hash.slice(1)).get('n') === '12') ['Tomas', 'Lena', 'Kofi', 'Ines', 'Ravi', 'Nora'].forEach((name, i) => TEAM.push(
+  { id: name.toLowerCase(), name, ch: i, state: i % 3 === 2 ? 'IDLE' : 'WORKING', fallback: i % 3 === 2 ? 'Idle' : `${1 + i % 3} worker${i % 3 ? 's' : ''} running`, workers: i % 3 === 2 ? 0 : 1 + i % 3 }));
 const by = Object.fromEntries(TEAM.map((t) => [t.id, t]));
 const statusOf = (t) => t.own || t.fallback;
 // ---- State, from the hash ----
@@ -502,18 +505,53 @@ function avatar(t, tag) {
   floor.append(av);
   return av;
 }
-const ROW = 248, WALL = 114, TOP = WALL + 62;
-let lounge = null;   // the rectangle the sofas and table take; it blocks walking
+// The room is composed as the old office was, top to bottom: the back wall, the
+// desks as one tight pod on a shared rug, a conference set in the middle band,
+// and a lounge in each bottom corner with two plants stacked between them.
+const WALL = 114, ROW = 200, PITCH = 146, POD_PAD = 14, GAP = 24, EDGE = 12;
+const LOUNGE_W = 252, LOUNGE_H = 190, LOUNGE_INSET = 40, CONF_W = 228, CONF_H = 242;
+let ZM = 1;          // the whole room's zoom: the largest whole number at which everything fits
+let blocks = [];     // rectangles the furniture takes; they block walking like desks
+const RW = () => room.clientWidth / ZM;
 function furn(src, x, y, w, h, cls) {
   const im = document.createElement('img'); im.src = src; im.alt = ''; im.className = 'furn set ' + (cls || '');
   Object.assign(im.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   floor.append(im); return im;
 }
-// Wall and lounge: windows on the sky, a low bookshelf run under each, plants
-// between them; below the desks a sofa each side of a coffee table and one above it.
-function furnish(W, floorH, ly) {
+function rug(x, y, w, h) {
+  const r = document.createElement('div'); r.className = 'rug set';
+  Object.assign(r.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }); floor.prepend(r);
+}
+// What fits a room W by H: desks wrap into the fewest rows the width allows (six
+// across at most). A short room drops the conference set first, then the lounges.
+function arrange(W, H, n) {
+  const maxCols = Math.max(1, Math.min(6, Math.floor((W - 2 * POD_PAD - 16 + PITCH - 110) / PITCH)));
+  const rows = Math.ceil(n / maxCols), cols = Math.ceil(n / rows);
+  const podH = POD_PAD + (rows - 1) * ROW + 140 + 10, podW = (cols - 1) * PITCH + 110 + 2 * POD_PAD;
+  const free = H - WALL - podH;                       // floor left under the wall once the pod is down
+  const lounges = free - LOUNGE_H < 3 * GAP ? 0 : W >= 2 * (LOUNGE_W + LOUNGE_INSET) + 32 + 2 * GAP ? 2 : 1;
+  const conf = lounges > 0 && W >= CONF_W + 80 && free - LOUNGE_H - CONF_H >= 4 * GAP;
+  // The spare floor is shared evenly between the pieces, so no band of it is left bare.
+  const gap = Math.max(16, Math.floor(lounges ? (free - LOUNGE_H - (conf ? CONF_H : 0)) / (conf ? 4 : 3) : free / 2));
+  const podTop = WALL + gap, loungeTop = H - gap - LOUNGE_H;
+  // The lounges line up with the pod's rug, not the room's corners, so the room reads as one set.
+  const band = Math.min(W - 2 * LOUNGE_INSET, Math.max(podW, 2 * LOUNGE_W + CONF_W + 2 * LOUNGE_INSET));
+  return { rows, cols, podH, podW, podTop, loungeTop, lounges, conf, gap, band, whole: conf && lounges === 2 };
+}
+function lounge(lx, ly) {
+  rug(lx - 22, ly - 18, LOUNGE_W, LOUNGE_H);
+  furn('sofa_front.png', lx + 56, ly, 96, 48);
+  furn('sofa_side.png', lx, ly + 54, 48, 96);
+  furn('sofa_side.png', lx + 160, ly + 54, 48, 96, 'flip');
+  furn('coffee_table.png', lx + 56, ly + 54, 96, 96);
+  furn('coffee.png', lx + 82, ly + 72, 48, 48);
+  blocks.push({ x0: lx - 6, x1: lx + 214, y0: ly, y1: ly + 156 });
+}
+function furnish(W, H, c) {
   floor.querySelectorAll('.set').forEach((e) => e.remove());
-  const n = Math.max(2, Math.round(W / 420));
+  blocks = [];
+  // Wall: windows on the sky, a low bookshelf run under each, plants between them.
+  const n = Math.max(1, Math.round(W / 420));
   for (let i = 0; i < n; i++) {
     const cx = Math.round(W * (i + 0.5) / n);
     const win = document.createElement('div'); win.className = 'win set' + (i === n - 1 ? ' disc' : '');
@@ -521,43 +559,53 @@ function furnish(W, floorH, ly) {
     for (let k = 0; k < 3; k++) furn('bookshelf.png', cx - 72 + k * 48, WALL + 3 - 48, 48, 48);
     if (i) furn(i % 2 ? 'plant_2.png' : 'cactus.png', Math.round(W * i / n) - 16, WALL + 16 - 64, 32, 64);
   }
-  const lx = Math.round(W / 2) - 104;
-  const rug = document.createElement('div'); rug.className = 'rug set';
-  Object.assign(rug.style, { left: lx - 22 + 'px', top: ly - 18 + 'px', width: 252 + 'px', height: 190 + 'px' }); floor.append(rug);
-  furn('sofa_front.png', lx + 56, ly, 96, 48);
-  furn('sofa_side.png', lx, ly + 54, 48, 96);
-  furn('sofa_side.png', lx + 160, ly + 54, 48, 96, 'flip');
-  furn('coffee_table.png', lx + 56, ly + 54, 96, 96);
-  furn('coffee.png', lx + 82, ly + 72, 48, 48);
-  lounge = { x0: lx - 6, x1: lx + 214, y0: ly, y1: ly + 156 };
-  furn('plant_2.png', 14, floorH - 84, 32, 64); furn('cactus.png', W - 46, floorH - 84, 32, 64);
+  // The conference set, centred in the band between the pod and the lounges.
+  if (c.conf) {
+    const band = c.podTop + c.podH, tx = Math.round(W / 2) - 72;
+    const ty = band + Math.round((c.loungeTop - band - CONF_H) / 2) + 18;
+    furn('chair_side.png', tx - 42, ty + 58, 48, 48); furn('chair_side.png', tx - 42, ty + 118, 48, 48);
+    furn('chair_side.png', tx + 138, ty + 58, 48, 48, 'flip'); furn('chair_side.png', tx + 138, ty + 118, 48, 48, 'flip');
+    furn('chair_front.png', tx + 48, ty - 15, 48, 48);
+    furn('table_front.png', tx, ty, 144, 192);
+    furn('coffee.png', tx + 56, ty + 76, 32, 32);
+    furn('chair_back.png', tx + 48, ty + 176, 48, 48);
+    blocks.push({ x0: tx - 42, x1: tx + 186, y0: ty - 15, y1: ty + 224 });
+  }
+  // Two lounges in the bottom corners, the plants stacked in the middle; one lounge when narrow.
+  const ly = c.loungeTop + 18;
+  if (c.lounges === 2) {
+    const bx = Math.round((W - c.band) / 2);
+    lounge(bx + 22, ly); lounge(bx + c.band - LOUNGE_W + 22, ly);
+    const px = Math.round(W / 2) - 16, cy = c.loungeTop + LOUNGE_H - 64 - 14;
+    furn('cactus.png', px, cy, 32, 64); furn('plant_2.png', px, cy - GAP - 64, 32, 64);
+  } else if (c.lounges === 1) lounge(Math.round(W / 2) - 104, ly);
 }
 function layout() {
   $('team').classList.toggle('closed', S.closed);
-  const W = room.clientWidth, H = room.clientHeight, n = TEAM.length;
-  const maxCols = Math.max(2, Math.floor((W - 40 + 126) / 236));
-  const rows = Math.ceil(n / maxCols), cols = Math.ceil(n / rows);
-  const pitch = cols > 1 ? Math.min(236, (W - 40 - 110) / (cols - 1)) : 0;
-  const x0 = Math.round((W - (pitch * (cols - 1) + 110)) / 2);
-  const contentH = (rows - 1) * ROW + 140, total = contentH + 78 + 150;   // desks, a gap, the lounge
-  const y0 = Math.max(TOP, WALL + Math.round((H - WALL - total) / 2.2));
+  const n = TEAM.length, rw = room.clientWidth, rh = room.clientHeight;
+  // Fill the room by scale, not by spreading: the largest whole zoom at which the whole room fits.
+  ZM = 1;
+  for (let k = 3; k > 1; k--) { const t = arrange(rw / k, rh / k, n); if (t.whole && t.cols * PITCH <= rw / k) { ZM = k; break; } }
+  const W = rw / ZM, H = rh / ZM, c = arrange(W, H, n);
+  const podW = c.podW - 2 * POD_PAD, x0 = Math.round((W - podW) / 2), y0 = c.podTop + POD_PAD;
   TEAM.forEach((t, i) => {
     const d = desks[t.id];
-    d.x = Math.round(x0 + (i % cols) * pitch); d.y = y0 + Math.floor(i / cols) * ROW;
+    d.x = x0 + (i % c.cols) * PITCH; d.y = y0 + Math.floor(i / c.cols) * ROW;
     // Where visitors stand, in order: on the mat in front of the desk, next to
     // the seat; then just off the mat on that side; then off the other side;
     // then in the aisle below, left to right.
     const sx = SEAT_X[d.variant];
     d.side = sx < 39 ? 1 : -1;
-    const off = (k) => ({ x: k > 0 ? d.x + 114 : d.x - 36, y: d.y + SEAT_Y + 4 });
-    d.spots = [{ x: d.x + sx + d.side * 36, y: d.y + SEAT_Y + 4 }, off(d.side), off(-d.side), { x: d.x + 4, y: d.y + 152 }, { x: d.x + 40, y: d.y + 152 }, { x: d.x + 76, y: d.y + 152 }];
+    const off = (k) => ({ x: k > 0 ? d.x + 112 : d.x - 34, y: d.y + SEAT_Y + 4 });
+    d.spots = [{ x: d.x + sx + d.side * 36, y: d.y + SEAT_Y + 4 }, off(d.side), off(-d.side), { x: d.x + 4, y: d.y + 136 }, { x: d.x + 40, y: d.y + 136 }, { x: d.x + 76, y: d.y + 136 }];
     d.spot = d.spots[0];
     d.home = { x: d.x + SEAT_X[d.variant], y: d.y + SEAT_Y };
     d.el.style.left = d.x + 'px'; d.el.style.top = d.y + 'px';
   });
-  const ly = y0 + contentH + 78, floorH = Math.max(H, ly + 150 + 56);
-  floor.style.height = floorH + 'px';
-  furnish(W, floorH, ly);
+  const floorH = Math.max(H, c.podTop + c.podH + EDGE);
+  Object.assign(floor.style, { width: W + 'px', height: floorH + 'px' });
+  furnish(W, floorH, c);
+  rug(x0 - POD_PAD, c.podTop, podW + 2 * POD_PAD, c.podH);   // the desks share one rug, like a pod
 }
 function place(av, p, flip) { av.style.left = p.x + 'px'; av.style.top = p.y + 'px'; av.classList.toggle('flip', !!flip); }
 
@@ -591,9 +639,9 @@ const myPos = () => S.walkingTo ? { x: parseInt(myAv.style.left), y: parseInt(my
 const STEP = 16;
 function blocked(x, y) {
   const fx = x + 16, fy = y + 60;   // the feet
-  if (x < 0 || x > room.clientWidth - 32 || fy < WALL + 10 || fy > floor.offsetHeight - 4) return true;
+  if (x < 0 || x > RW() - 32 || fy < WALL + 10 || fy > floor.offsetHeight - 4) return true;
   for (const id in desks) { const d = desks[id]; if (fx > d.x && fx < d.x + 110 && fy > d.y && fy < d.y + 92) return true; }
-  if (fx > lounge.x0 && fx < lounge.x1 && fy > lounge.y0 && fy < lounge.y1) return true;   // sofas and table
+  if (blocks.some((b) => fx > b.x0 && fx < b.x1 && fy > b.y0 && fy < b.y1)) return true;   // sofas, tables, chairs
   return false;
 }
 function keyStep(dx, dy) {
@@ -619,8 +667,8 @@ function go(id) {
   if (S.at === id) { S.panel = 'desk'; return render(); }
   const from = myPos();
   const to = id === ME ? desks[ME].home : desks[id].spot;
-  const rowY = S.at ? desks[S.at].y : Object.values(desks).map((d) => d.y).sort((a, b) => Math.abs(a + 152 - from.y) - Math.abs(b + 152 - from.y))[0];
-  const aisle = rowY + 152;
+  const rowY = S.at ? desks[S.at].y : Object.values(desks).map((d) => d.y).sort((a, b) => Math.abs(a + 136 - from.y) - Math.abs(b + 136 - from.y))[0];
+  const aisle = rowY + 136;
   myAv.classList.remove('keys');
   S.panel = 'none'; S.walkingTo = id;      // walking away closes the panel
   render();
@@ -816,12 +864,13 @@ function render() {
     panel.querySelectorAll('[data-page]').forEach((b) => { b.onclick = () => { S.page = b.dataset.page; render(); }; });
     const list = panel.querySelector('.waiting-list'); if (list) list.scrollTop = list.scrollHeight;
   }
-  const W = room.clientWidth, pw = open ? panel.offsetWidth : 0;
+  const W = RW(), pw = open ? panel.offsetWidth / ZM : 0;
   const cx = S.at ? desks[S.at].x + 55 : myPos().x + 16;
-  const pan = open && pw < W ? Math.round((W - pw) / 2 - cx) : 0;
-  floor.style.transform = pan ? `translateX(${pan}px)` : '';
+  // Slide only when the panel would cover where I am; a desk already in view stays put.
+  const pan = open && pw < W && (cx > W - pw - 95 || cx < 95) ? Math.round((W - pw) / 2 - cx) : 0;
+  floor.style.transform = pan || ZM > 1 ? `scale(${ZM}) translateX(${pan}px)` : '';
   const inRoom = (x0, x1) => !pan || (x0 + pan >= 0 && x1 + pan <= W - pw);
-  for (const id in desks) desks[id].el.classList.toggle('cut', !inRoom(desks[id].x - 52, desks[id].x + 162));
+  for (const id in desks) desks[id].el.classList.toggle('cut', !inRoom(desks[id].x, desks[id].x + 110));
   guestAv.classList.toggle('cut', !inRoom(desks[ME].spot.x - 10, desks[ME].spot.x + 42));
   $('btn-reopen-explorer').hidden = !S.closed;
   // The total of unread questions to my agent, wherever the Teammates list is out of sight.
