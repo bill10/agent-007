@@ -14,7 +14,7 @@
 // file grew another SIZE_REGROW. A file back under its limit is forgotten, so
 // it is flagged at once if it outgrows it again.
 
-import { readFileSync, realpathSync } from 'fs';
+import { readFileSync, realpathSync, statSync } from 'fs';
 import { join, resolve, relative, isAbsolute, dirname } from 'path';
 
 const KB = 1024;
@@ -64,11 +64,17 @@ function insideDir(dir, from, spec) {
   return rel.split('\\').join('/');
 }
 
+// A file's identity on disk, so @charter.md on a case-insensitive disk, or a
+// link to CHARTER.md, is still known for the charter.
+const identity = (path) => { try { const st = statSync(path); return `${st.dev}:${st.ino}`; } catch { return null; } };
+
 // Every file the check covers that exists: [{ file, bytes, limit }].
 export function measureDesk(dir, limits = SIZE_LIMITS) {
   const out = [];
+  const ours = new Set([...SERVER_WRITTEN].map(name => identity(join(dir, name))).filter(Boolean));
+  const serverWritten = (file) => SERVER_WRITTEN.has(file) || ours.has(identity(join(dir, file)));
   const add = (file, limit) => {
-    if (SERVER_WRITTEN.has(file)) return;
+    if (serverWritten(file)) return;
     const bytes = size(join(dir, file));
     if (bytes !== null) out.push({ file, bytes, limit });
   };
@@ -83,7 +89,7 @@ export function measureDesk(dir, limits = SIZE_LIMITS) {
       if (!rel || seen.has(rel)) continue;
       seen.add(rel);
       add(rel, limits.imported);
-      if (!SERVER_WRITTEN.has(rel)) walk(rel, depth + 1);
+      if (!serverWritten(rel)) walk(rel, depth + 1);
     }
   };
   walk('CLAUDE.md', 1);

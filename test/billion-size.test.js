@@ -60,6 +60,13 @@ describe('measureDesk', () => {
     expect(files()).toEqual(['CLAUDE.md']);
   });
 
+  it('knows the charter by any spelling or link that reaches it', () => {
+    put('CHARTER.md', 40 * KB);
+    symlinkSync(join(dir, 'CHARTER.md'), join(dir, 'rules-link.md'));
+    put('CLAUDE.md', 50, '@rules-link.md\n@charter.md\n');
+    expect(files()).toEqual(['CLAUDE.md']);
+  });
+
   it('follows nested imports once each, relative to the importing file', () => {
     put('CLAUDE.md', 50, '@notes/a.md\n@notes/a.md\n');
     put('notes/a.md', 50, '@b.md\n@../CLAUDE.md\n');

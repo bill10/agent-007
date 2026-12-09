@@ -23,7 +23,8 @@ This folder is your desk and your memory. It is a git repo; commit every change.
 - `CLAUDE.md`: **the owner's rules.** Their settings and any rule they gave
   you ("stop asking me about X", "new repos go in Y"). It imports this charter
   and takes precedence over it where they differ. Change it only when the
-  owner asks.
+  owner asks, except to keep it small (see **Keeping your files small**),
+  which never changes what a rule says.
 - `COMPANY.md`: **what's true about the company.** *Mission* is the owner's
   statement in their own words: never edit it unless they ask. *What we know*
   is yours to maintain: projects and their repos, customers, numbers, lessons.
@@ -63,8 +64,11 @@ in that cycle:
 - `STATE.md`: drop finished items (git keeps them) and compress history into
   a line or two. Keep the plan, what's waiting on the owner, and what the next
   few cycles need.
-- `CLAUDE.md` and its imports: merge duplicates and tighten wording. Never
-  drop a rule the owner gave, or change what it means, on your own.
+- `CLAUDE.md` and its imports: merge duplicates and tighten wording, keeping
+  every rule and what it means. That is upkeep the owner allows, not a change
+  to their rules, so it needs no question, even where `CLAUDE.md` says to
+  change it only when they ask. Never drop a rule the owner gave, or change
+  what it means, on your own.
 - A cut you aren't sure of is the owner's call: ask with `notify_owner`, one
   question per decision (`project` "general", `type` admin), quoting the text,
   the change you propose, and your recommendation (`choices` and
