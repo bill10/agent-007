@@ -1,7 +1,0 @@
-Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
-
-The attached image is the approved concept of a pixel-art office. Match its pixel-art style, palette, outline weight and pixel size exactly. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.
-
-The back wall of the concept only, as one wide straight-on strip filling the ENTIRE image width, flat front view, no perspective: at the very top a thin pale ceiling edge; then one continuous band of large windows running the full width, divided by evenly spaced slim grey metal mullions into identical panes, with a pale sill under it; below the sill a strip of plain pale cream wall; at the bottom a thin white skirting board. Every window pane is filled with one flat pure magenta (#FF00FF), nothing drawn in the panes (they will be cut out). The left and right ends of the image are cut straight through the pattern so the strip can repeat. No furniture, no plants, no floor, no people. Fill the rest of the image below the skirting board with flat pure magenta.
-
-Save the image as: wall.png

@@ -1,0 +1,11 @@
+Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
+
+The first attached image is the approved concept of a pixel-art office. Match its pixel-art style, palette, shading, outline weight, pixel size and level of detail exactly. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.
+
+The second attached image is the approved EMPTY version of the room, but it is too shallow. Redraw the same room DEEPER, as a landscape image in 3:2 shape (for example 1536 by 1024), keeping the same camera, the same style and detail, and every item at the same size relative to the image WIDTH as in the second image:
+- Top: the same pale back wall, side walls, corner plants, the two low bookshelves with trailing plants, and the same band of windows with slim grey mullions spanning the same width. Every window pane is filled with flat pure magenta (#FF00FF), nothing drawn in the panes. The wall ends and the floor begins at about 26 percent of the image height.
+- Middle: from the wall down to 63 percent of the image height the floor is completely EMPTY clean light oak planks across the whole width between the corner plants (desks are added later). Nothing stands there.
+- Bottom band, from 65 percent of the height to just above the bottom edge: in the centre the glass-walled meeting room with its glass double door at the front, white table, four grey chairs and two small plants inside, a little larger than in the second image, entirely inside the image; a tall plant in a white planter on each side of it; in the bottom-left and bottom-right corners the same grey and teal L-shaped sofas with a low wood coffee table and a teal pouf on a round cream rug. Nothing in this band reaches above 65 percent of the image height.
+No people, no desks, no office chairs outside the meeting room. No magenta or pink anywhere except the window panes. Evenly, brightly lit.
+
+Save the image as: bg4.png

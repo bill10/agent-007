@@ -45,12 +45,12 @@ office, so there is no "owner is away" mark anywhere.
 
 ### 3.1 Layout when connected
 
-![The office](screenshots/office-mockup/desktop-office.png)
+![The office](screenshots/office-mockup/desktop-office.jpg)
 
 - **The top bar stays** exactly where it is: logo, Job Board, + Agent, + Job,
   settings. While connected to an office it gains one button, "My panel"
   (section 3.5).
-- **The room starts directly under the top bar** and takes the full height: 860px
+- **The room starts directly under the top bar** and takes the full height: 852px
   of a 1440×900 window. Its look is section 3.1a.
 - **The tab row is not in the room.** The 152px row of the owner's own agents
   over the skyline belongs to the terminal panel: it is the top of the owner's
@@ -63,67 +63,75 @@ office, so there is no "owner is away" mark anywhere.
 
 ### 3.1a The room's look
 
-![Light theme, day sky](screenshots/office-mockup/desktop-day-light.png)
+![Concept and build, side by side](screenshots/office-mockup/side-by-side.jpg)
 
-The room follows the concept the owner picked
+*Left: the concept the owner picked. Right: the mockup at 1440×900.*
+
+The room is the concept the owner picked
 ([concept C](screenshots/office-mockup/concepts/concept-c.jpg)): bright, modern
-and relaxed. Its art is new, made for this office (section 5).
+and relaxed, drawn in a 3/4 view from the front of the room towards the back
+wall. Its art is generated and **used at the size it was drawn**, not shrunk to
+a small sprite grid (section 5).
 
-**Units.** The room is laid out in art pixels, written "u": a character is
-16u wide and 32u tall. Everything is drawn at one whole-number zoom, so every
-art pixel is a square of 2, 3 or 4 screen pixels. Text (name labels, the status
-bubble) is not zoomed.
+**One picture, with sprites over it.**
 
-- **Floor:** light oak planks, 6u high, one repeating tile.
-- **Back wall** along the top, 40u to 76u high: a pale ceiling edge, **one
-  continuous band of windows** with slim grey mullions every 33u, a sill, 18u
-  of cream wall, a white skirting board. Only the glass changes height (14u to
-  50u): a room with height to spare gets a taller window band, not more
-  plaster and not more bare floor.
-- **The sky in the windows** follows local time: the same four phases and
-  colours as the header skyline (`public/modules/skyline.js`: dawn, day,
-  evening, night), with its city silhouette and its sun or moon. It changes
-  when the header does.
-- **Against the wall:** low bookshelves at both ends, their tops at the sill,
-  two each side (one on a phone), a trailing plant on the outer one. A shelf
-  that would stand in front of a desk's monitor is left out.
-- **Composition,** top to bottom:
-  1. The window wall, always at the top.
-  2. **The desks, in single-sided rows that all face the wall** (section 3.2),
-     centred, six across at most. A tall plant closes each end of a row where
-     there is room.
-  3. **One band across the bottom:** a lounge at each end and the
-     **glass-walled meeting room** between them, a tall plant on each side of
-     the glass as a divider. A lounge is an L-shaped grey and teal sofa, a low
-     wood coffee table on a round cream rug, a teal pouf at its edge; the right-hand
-     lounge is the left one mirrored. The meeting room is 116u by 100u: a grey
-     metal frame, glass panels, a white table and four chairs.
-- **Filled by scale, not by spreading.** The room uses the largest whole zoom
-  (4x, 3x, 2x) at which the wall, every desk row and the whole bottom band fit.
-  At 1440×900 that is 3x, for six members (one row) and for twelve (two rows of
-  six, which fills the room to the edges). At 1280×720 it is still 3x: the
-  bottom band closes up and loses its two divider plants. It never goes under
-  2x: a character smaller than 32×64 is too small to read.
-- **Spare height** is spent in this order, so no bare band is left: up to 10u
-  of floor under the wall, an aisle of up to 14u above the bottom band, up to
-  10u at the bottom, then glass (up to 36u more), and only what is still left
-  as more floor.
-- **A room too short for everything at 2x drops furniture, never overlaps it:**
-  the meeting room goes first (the two lounges stay, moved together), then the
-  lounges.
-- **A room narrower than the bottom band** (a phone) stacks it: the meeting
-  room, then the two lounges side by side, and the room scrolls down.
+- **The room picture** (1536×1024) is the empty room as one piece: the pale
+  back wall and side walls, one wide band of windows, low bookshelves with
+  trailing plants under the windows at both ends, tall plants in the corners,
+  the light oak floor, and across the bottom a lounge in each corner with the
+  **glass-walled meeting room** between them and a tall plant each side of the
+  glass. A lounge is a grey and teal L-shaped sofa, a low wood coffee table and
+  a teal pouf on a round cream rug. Shadows are part of the picture.
+- **Over it, as separate sprites** at the same scale and camera: the desks,
+  their chairs, the planters between desks, a small rug under my own chair,
+  and the people.
+- **The sky in the windows** is a third layer behind the window frame, so it
+  can change: four generated skylines, one for each phase the header skyline
+  keeps (`public/modules/skyline.js`: dawn, day, evening, night), swapped when
+  the header's phase changes. **Night stays bright:** a lit navy sky with stars
+  and a glowing city, as in the concept, never near black.
+
+**Units.** Positions are in the picture's own pixels, written "u". A standing
+person is about 70u wide and 108u tall; a desk is 202u wide.
+
+**Scale.** The whole room (picture and sprites together) is drawn at one scale
+so that the picture **covers** the room area: the larger of
+width ÷ 1536 and height ÷ 1024. Nothing is spread out and no bare floor is
+added.
+
+| Window | Room area | Scale | What does not fit |
+|---|---|---|---|
+| 1440×900, left panel open | 1220×852 | 0.83 | 29px each side of the picture, which is wall |
+| 1440×900, left panel hidden | 1440×852 | 0.94 | The bottom 108px: scroll, or walk down |
+| 1280×720, left panel open | 1060×672 | 0.69 | Nothing |
+| Phone, 390 wide | 390×about 700 | about 0.68 | The room fills the height and scrolls sideways |
+
+- What does not fit **scrolls** (drag, wheel or touch), and the view follows my
+  agent: it moves only as far as needed to keep my agent, or the desk I am at,
+  clear of the edges. At rest the room is centred.
+- The scale is not a whole number. The art is drawn with soft, generated
+  "pixels" about 3u wide, not on a strict grid, so it is scaled smoothly; only
+  the screens (drawn in code) keep hard pixels.
+- **Desks**, top to bottom: the window wall; then **two rows of desks on the
+  open floor, every one facing the wall** (section 3.2); then the lounges and
+  the meeting room.
+  - Up to six members sit **three across with a planter between desks**, as
+    the concept's bench has.
+  - Seven to twelve sit **up to six across as one bench**, desks touching, no
+    planters; the outer monitors stand in front of the bookshelves.
+  - One to three members are one row. Twelve is the room's limit and the office's default limit (section 6.3).
+
+  ![Twelve members](screenshots/office-mockup/desktop-twelve.jpg)
 - The meeting room and the lounges are furniture: nobody is sent to sit there,
   and they block walking as desks do (section 4).
-
-  ![Twelve members](screenshots/office-mockup/desktop-twelve.png)
 - **Not there:** job boards or whiteboards. This room is not about the job
   board.
 - **Labels** are dark plates with light text, so they read on the light floor:
-  names, the rename pencil, the gold worker dots.
-- **Both themes:** the room is a scene and keeps these colours in the dark and
+  names, the rename pencil, the gold worker dots. They are text, not art, and
+  are not scaled.
+- **Both themes:** the room is a scene and keeps its colours in the dark and
   the light theme; only the sky in the windows changes. The panels around it
-  follow the theme.
+  follow the theme ([light theme, day sky](screenshots/office-mockup/desktop-day-light.jpg)).
 
 ### 3.2 Desks
 
@@ -131,19 +139,19 @@ One desk per member: own desk first, then members in the order they joined, row
 by row. **Every agent faces up, away from us, so its monitor faces the room.**
 Nobody sits behind a desk facing the viewer. The screen is the status display.
 
-A station is 45u wide and 58u deep, back to front: the desk with its monitor at
-the far edge, the agent (seen from behind, head and shoulders over the chair),
-the chair's back. One desk sprite serves every state; the screen's content, the
-"…" bubble and the z's are drawn in code on top of it, as
-`public/modules/stations.js` draws the tab row's monitor today. The screen is
-22u by 12u: 66×36px at 3x. The bubble and the z's sit beside the monitor, not
-above it, so they never reach the row above.
+A station is 202u wide and 184u deep, back to front: the desk (oak top, a low
+white privacy screen along its far edge, a large monitor in front of that, a
+drawer unit under the right side), the agent seen from behind, and the chair's
+back over the agent. One desk sprite serves every state; the screen's content
+is drawn in code on its monitor, as `public/modules/stations.js` draws the tab
+row's monitor today. The screen is 81u by 39u: 67×32px at 1440×900. The "…"
+bubble and the z's sit at the monitor's top right corner. The name label is
+under the chair. The two rows are 224u apart, so a label never reaches the
+monitors of the row below.
 
-Each desk stands on a flat pale mat, 56u wide, which reaches past the desk on
-both sides so a visitor can stand beside the seat (section 3.5). Desks are 58u
-apart, which leaves 2u of floor between mats. A row is a station plus its name
-label. Six across at most: more members wrap into the fewest rows the width
-allows. On a phone the row is three across and the room scrolls.
+There is no mat. **My own desk** is marked as the concept would: a small round
+rug under my chair and a thin gold line round the desk. A hovered desk, and the
+desk I am visiting, glow lightly.
 
 Only Agent007 has a desk. A member's workers are not drawn. Their count shows as
 small gold squares after the name (up to 5) and as "3 workers" in the list.
@@ -155,8 +163,8 @@ over a head.
 | Member is | Pose (always back to us) | Screen |
 |---|---|---|
 | Working | Seated, typing | Code lines, scrolling |
-| Waiting on its owner | Seated, still, a "…" bubble at the monitor's corner | A prompt with a blinking cursor |
-| Idle | Standing, its chair pushed in under the desk | Dark, one drifting dot |
+| Waiting on its owner | Seated, still, a "…" bubble at the monitor's corner | Two lines and a prompt with a blinking cursor |
+| Idle | Standing beside its chair, which is pushed in under the desk | Dark, one drifting dot |
 | **Away** (new) | Seated; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
 Today's tab row turns the chair to the viewer for "waiting". The room does not:
@@ -175,7 +183,7 @@ An agent that is visiting leaves its chair empty with the screen as its state
 says: it has one body, and it is standing at the other desk. If its app
 disconnects while visiting, it is shown back at its own desk, Away.
 
-The owner's own desk has a gold outline round its mat, as Agent007's tab has, and the name
+The owner's own desk has the rug and the gold line, and the name
 "Sam (you)". Clicking that name label renames in place (section 6.3); it does
 not walk.
 
@@ -243,25 +251,24 @@ Teammates side of the switch while the panel shows Projects, and on Team in the
 phone's bottom bar. It is hidden at zero and while the Teammates list is
 showing, where each row carries its own count.
 
-![The left panel hidden](screenshots/office-mockup/desktop-closed.png)
+![The left panel hidden](screenshots/office-mockup/desktop-closed.jpg)
 
 ### 3.5 The panel
 
-![At a teammate's desk, Chat](screenshots/office-mockup/desktop-chat.png)
+![At a teammate's desk, Chat](screenshots/office-mockup/desktop-chat.jpg)
 
 - **Arriving at a teammate's desk** pulls a panel out from the right edge. It is
   half the window wide (50vw) and as tall as the room, from the top bar to the
   bottom.
-- **The room slides** only when the panel would cover the desk being visited;
-  then that desk sits in the middle of what is left of the room. A desk
-  already in view stays where it is. A desk the panel cuts keeps its art and drops its name and
-  status, so no half-lines show.
-- **A visitor stands on the desk's mat, beside the seat**, turned to the
+- **The room slides** only when the panel would cover the desk being visited,
+  and only as far as needed to bring that desk clear of the panel's edge. A
+  desk already in view stays where it is.
+- **A visitor stands beside the seat**, turned to the
   agent. Spots are taken in this order; a visitor takes the first free one and
   keeps it until leaving:
-  1. on the mat, to the right of the seat;
-  2. on the mat, to the left of the seat;
-  3. then in the aisle below the desk, left to right (three per desk).
+  1. to the right of the seat;
+  2. to the left of the seat;
+  3. then in the aisle behind the chair, left to right (three per desk).
 
   A sixth visitor waits in the aisle of the next row. In practice the limit
   is the team's size.
@@ -274,7 +281,7 @@ showing, where each row carries its own count.
   open tab's page: the Agent007 bar (Chat, Briefing, Terminal) or a worker's
   terminal.
 
-  ![My own panel](screenshots/office-mockup/desktop-mine.png)
+  ![My own panel](screenshots/office-mockup/desktop-mine.jpg)
 - **A teammate's panel has no tab row**, only its bar with Chat | Live.
 - **"My panel"** is a button in the top bar, with the other controls (after
   + Job, before settings). It pulls out my own panel from anywhere, without
@@ -310,12 +317,12 @@ on my own app, so it is there on my next visit.
 "waiting for Jonas's app" and answered when that app reconnects (the queue in
 section 6.5). The Live page says the app is not connected.
 
-![An Away teammate: the question waits](screenshots/office-mockup/desktop-away.png)
+![An Away teammate: the question waits](screenshots/office-mockup/desktop-away.jpg)
 
 **Live** (working name, open question 1). Read-only and live: what is on that
 member's Agent007 terminal screen right now.
 
-![Live](screenshots/office-mockup/desktop-live.png)
+![Live](screenshots/office-mockup/desktop-live.jpg)
 
 - One screen of text. No scrolling back, no history, no input. Nothing is shown
   from before I opened the page.
@@ -328,7 +335,7 @@ member's Agent007 terminal screen right now.
 
 ### 3.7 Teammates asking my agent
 
-![What a teammate asked my agent](screenshots/office-mockup/desktop-asked.png)
+![What a teammate asked my agent](screenshots/office-mockup/desktop-asked.jpg)
 
 This is the other direction, and it is kept apart from everything else.
 
@@ -342,7 +349,7 @@ This is the other direction, and it is kept apart from everything else.
   agent.** Read-only: Priya's questions and your Agent007's answers. None of
   this is in your own chat." Each bubble is labelled with who spoke: "Priya" or
   "Your agent". Opening it clears the unread count.
-- **In the room:** a visitor's agent stands on my desk's mat with its name, and
+- **In the room:** a visitor's agent stands beside my seat with its name, and
   the visitor's row in the list reads "at your desk". That is the whole notice:
   there is no toast, no banner and no sound.
 - **With the list out of sight,** the total unread count shows on the reopen
@@ -386,7 +393,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 
 ### 3.10 Phone
 
-![Phone: Team, Office, Chat, Live](screenshots/office-mockup/phone-team.png)
+![Phone: Team, Office, Chat, Live](screenshots/office-mockup/phone-team.jpg)
 
 One view at a time, from the bottom bar, which becomes **Team | Office |
 Agents** (today: Projects | Agents).
@@ -396,20 +403,20 @@ Agents** (today: Projects | Agents).
   there for everyone else to see; I do not have to watch it. The
   Teammates | Projects switch is at the top, so Projects and diffs are one tap
   away.
-- **Office** is the room at 2x, three desks across, scrolling down: the desks,
-  then the meeting room, then the lounges. Tapping a desk opens
-  its panel.
+- **Office** is the same room, filling the height and scrolling sideways; it
+  opens on my own desk. About two desks are in view at a time. Tapping a desk
+  opens its panel.
 - **Agents** is my own panel, which is today's Agents view: the tab row and
-  the open tab's page ([shot](screenshots/office-mockup/phone-mine.png)).
+  the open tab's page ([shot](screenshots/office-mockup/phone-mine.jpg)).
 - A panel takes the whole area under the top bar. × goes back to the room.
 - There are no arrow keys on a phone; moving is by tapping a name or a desk.
 - Touch targets are 44px. Tapping a desk shows its status bubble as the panel
   opens; the list is where statuses are read on a phone.
 
-Other phone shots: [office](screenshots/office-mockup/phone-office.png),
-[Chat](screenshots/office-mockup/phone-chat.png),
-[Live](screenshots/office-mockup/phone-live.png),
-[what a teammate asked my agent](screenshots/office-mockup/phone-asked.png).
+Other phone shots: [office](screenshots/office-mockup/phone-office.jpg),
+[Chat](screenshots/office-mockup/phone-chat.jpg),
+[Live](screenshots/office-mockup/phone-live.jpg),
+[what a teammate asked my agent](screenshots/office-mockup/phone-asked.jpg).
 
 ## 4. Moving
 
@@ -418,24 +425,26 @@ keys.
 
 **Clicking** walks the agent by itself:
 
-- **Route:** out of the chair, down to the aisle under the desk row, along it,
-  then up onto the target desk's first free spot (section 3.5).
-- **Speed:** 64u a second (192px at 3x), faster for a long walk so none takes more than
+- **Route:** out of the chair, down to the aisle behind the desk row, along it,
+  then up onto the target desk's first free spot (section 3.5). When the
+  target is in the other row, the agent takes the lane at the left end of the
+  desks between the two aisles. It never crosses a desk.
+- **Speed:** 300u a second, faster for a long walk so none takes more than
   about 2.4 seconds. Walk frames change every 150ms.
 
 **Arrow keys** (up, down, left, right) walk it by hand:
 
-- **Step:** 8u a press, one floor cell, which is half a character's width
-  (24px at 3x). A held key repeats, capped at 8 steps a second (64u a second,
-  the click-walk's speed). The walk frame advances one per step and
-  the agent faces the way it steps.
+- **Step:** 32u a press, one floor cell, a little under half a person's width
+  (27px at 1440×900). A held key repeats, capped at 8 steps a second. The walk
+  frame advances one per step and the agent faces the way it steps.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,
-  the bottom of the floor); every desk and its chair; the meeting room (one
-  block); each lounge's sofa and coffee table. The mat beside a seat does not
-  block, so a visitor's spot can be walked onto. Plants, rugs, poufs and other
-  agents do not block. A blocked step turns the agent to face that way and
+  the bottom of the floor); every desk and its chair; the planters between
+  desks; and what stands in the picture: the bookshelves, the corner plants,
+  the meeting room (one block), each lounge's sofa, coffee table and pouf. The
+  floor beside a seat does not block, so a visitor's spot can be walked onto.
+  Rugs and other agents do not block. A blocked step turns the agent to face that way and
   moves nothing.
-- **Arriving:** stepping to within half a cell (4u) of a desk's first free
+- **Arriving:** stepping to within half a cell (16u) of a desk's first free
   spot snaps the agent onto it and opens the panel, exactly as a click does.
   The same at my own chair: the agent sits and my own panel opens.
 - **Leaving:** the first step off a spot closes the desk's panel, the same as
@@ -451,65 +460,78 @@ keys.
 Mara's desk" is a fact the protocol carries as such, and each browser draws
 that walk itself, so a slow connection cannot make it stutter. A key-walk is
 sent as floor cells, at most 6 a second, and other browsers slide the agent
-from cell to cell. Cells are in room units from the first desk's corner, so
-windows of different widths and zooms agree on where between the desks an agent is.
+from cell to cell. Cells are in the room picture's own units, so
+windows of different sizes and scales agree on where an agent is.
 
 ## 5. Art and reuse
 
 ### 5.1 The room's art is new
 
-The owner's decision: the room's furniture is not the old office's. It was made
-for this office with an image model, from the chosen concept, and is used
-directly. That also means **no third-party furniture art and no licence to
-carry** for it.
+The owner's decision: everything in the room is made for this office with an
+image model, from the chosen concept, and **used directly at the size it was
+drawn**. An earlier build shrank each item to a few dozen pixels with a small
+palette and lost what made the concept good; that is not done any more. It also
+means **no third-party art in the room and no licence to carry** for it.
 
 How it was made, so it can be redone or extended:
 
-1. One image per group, generated with the concept as the style reference, on a
-   flat magenta background, in a strictly straight-on 3/4 view: a sheet of the
-   separate items, the meeting room, the floor, the wall.
-2. A script cuts each item off the background, trims it, and brings it to room
-   scale with nearest-neighbour sampling only. Alpha is on or off (no soft
-   halo), stray background pixels are removed, and each sprite's palette is cut
-   to a small palette (5 to 32 colours; 96 for the meeting room).
-3. All items of the sheet use one scale (7.5 source pixels to 1u), chosen against the
-   16u-wide characters; the chair alone is cut smaller.
+1. **The room picture:** the concept redrawn as an empty room (no people, no
+   desks), with every window pane filled flat magenta. A second pass, with the
+   first as reference, made the room deeper (3:2) so two desk rows fit above
+   the meeting room.
+2. **The window frame** is cut from that picture with the panes made
+   transparent, and laid back over it; the sky shows through from behind.
+3. **The skies:** one image of four skyline strips (dawn, day, evening,
+   night), cut into four and tiled mirrored to the window's width.
+4. **The desk kit:** one sheet on flat magenta with the desk (seen from behind
+   its sitter, screen left dark for the code to draw on), the chair from
+   behind, a planter and a round rug.
+5. **The people:** six sheets, one each. The first was made from the concept;
+   the other five were made with the first as a second reference, so all six
+   share one layout and size: 3 columns by 5 rows (walking towards us, away,
+   right, left, each as stride, stand, stride; and seated from behind, typing).
+6. A script (`cut.py`) removes the magenta, cuts each item or frame out, and
+   scales it once to the room picture's scale (the kit to 0.34, the people to
+   0.377) on premultiplied colour, so no pink fringe is left; alpha is on or
+   off. No palette is cut. People are re-laid on an even grid with their feet
+   on one line.
+7. Three small corrections after a design review, all by script: the room
+   picture's colour is turned down by a fifth to the concept's calmer oak, the
+   people's pure-black outlines become dark brown like the furniture's, and
+   the chair's back is cut lower.
 
-| Sprite | Size (u) | Bytes | From |
+| File | Size (px) | Bytes | What |
 |---|---|---|---|
-| `floor.png` | 160×36, tiles | 1,581 | floor image, one six-plank period, recoloured to the concept's oak |
-| `wall_top.png` | 33×3, tiles across | 97 | wall image: the ceiling edge and the top of the window frame |
-| `wall_glass.png` | 33×1, stretched to the glass height | 85 | wall image: one row of mullion and cut-out pane, so the sky shows through |
-| `wall_base.png` | 33×23, tiles across | 168 | wall image: sill, cream wall, skirting |
-| `desk.png` | 45×37 | 1,538 | sheet; desk with monitor, the screen left dark for the code to draw on |
-| `chair.png` | 16×23 | 646 | sheet; seen from behind, cut a little smaller so head and shoulders show over it |
-| `plant_tall.png` | 25×38 | 1,685 | sheet |
-| `plant_trailing.png` | 19×22 | 979 | sheet |
-| `bookshelf.png` | 43×27 | 1,807 | sheet |
-| `sofa.png` | 73×34 | 1,205 | sheet; mirrored for the right-hand lounge |
-| `coffee_table.png` | 38×17 | 750 | sheet |
-| `pouf.png` | 19×20 | 406 | sheet |
-| `rug.png` | 84×47 | 2,403 | sheet, cut larger than drawn |
-| `meeting_room.png` | 116×100 | 17,239 | meeting-room image; its floor recoloured to the room's oak |
+| `room.jpg` | 1536×1024 | 441,073 | The empty room, one piece |
+| `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
+| `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
+| `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
+| `chair.png` | 67×73 | 8,182 | Office chair from behind, its back cut lower so shoulders show over it |
+| `plant.png` | 78×165 | 20,411 | Planter between desks |
+| `rug.png` | 174×98 | 32,210 | The rug under my own chair |
+| `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
 
-Fourteen files, 30,589 bytes in all.
+Sixteen files, about 1.5 MB. In the mockup they are in
+`docs/office-mockup/art/`; the build puts them in `public/assets/office/`. The
+prompts and the cutting script are in `docs/office-mockup/art-src/`. The
+generated source images (1.4 to 2 MB each) are not in the repo; the prompts
+make new ones.
 
-In the mockup they are in `docs/office-mockup/art/`; the build puts them in
-`public/assets/office/`. The prompts and the scripts that cut them are in
-`docs/office-mockup/art-src/`. The four generated source images (about 1.4 MB
-each) are not in the repo; the prompts make new ones.
+**The people are generated too.** All six sheets came out usable on the first
+try: the same person in all fifteen frames, an even grid, feet on one line.
+The four-direction walk reads as a walk in the mockup. Two seated sheets are a
+little shorter than the others, which only shows as a lower head at the desk.
 
-**Characters stay as they are:** the six existing sheets
-(`public/assets/characters/`, pixel-agents, MIT, credited). They have the
-walking frames in three directions and the seated frames from behind that the
-room needs. The furniture was scaled to suit them.
+**Today's sprites stay for today's app only:** the six character sheets
+(pixel-agents, MIT) and `desk.png` / `desk2.png` (Antea, CC-BY 4.0) draw the
+tab row, which in the office is the top of my own panel. None of the removed
+office's furniture sprites come back.
 
-**A generated character was tried** and is not used
-([the sheet](screenshots/office-mockup/concepts/test-character.jpg)): see open
-question 14.
-
-`desk.png` and `desk2.png` (Antea, CC-BY 4.0) stay for the tab row only. None
-of the removed office's furniture sprites come back.
+**Limits to know.** The art is "pixel art" as an image model draws it: its
+pixels are not on a strict grid, so it cannot be recoloured or edited pixel by
+pixel like a hand-made sprite, and it is scaled smoothly, not by whole
+numbers. The furniture in the picture cannot be moved without making a new
+picture. Each direction of the walk has two stride frames.
 
 ### 5.2 Code that comes back from the removed office
 
@@ -524,7 +546,7 @@ The old office was removed in PR #285 (commit `d97e265`); its code is at
 | Motion off for reduced motion and hidden tabs; animations that expire on their start time | `motionEnabled`, the transient-motion block |
 | Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`, so a click-walk goes round the meeting room and the lounges |
 
-Not coming back: the old floor, wall, windows and furniture, the pods by repo,
+Not coming back: the old floor, wall, windows, furniture and walking character sheets in the room, the pods by repo,
 the job boards on easels, spare desks, idle agents wandering to the sofas, dust
 motes and light beams.
 
@@ -585,11 +607,12 @@ read the owner's office threads, exactly as they can read the owner's chat.
   refused name comes back as `error` and the old one stays. Only my own name is
   editable; an Away app cannot rename until it is back.
 
-  ![Renaming in place](screenshots/office-mockup/desktop-rename.png)
+  ![Renaming in place](screenshots/office-mockup/desktop-rename.jpg)
 - The app keeps the token in `~/.agent-007/office.json`, mode 0600.
 - `agent007 office remove "Mara"` deletes the member; their connection drops at
   once. `agent007 office list` shows members and when each was last seen.
-- A limit of 12 members per office, raised by a flag.
+- A limit of 12 members per office, raised by a flag. The room picture seats
+  twelve; a bigger office needs a bigger picture (section 3.1a).
 
 ### 6.4 Protocol outline
 
@@ -848,7 +871,7 @@ no office set up, nothing changes.
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
 | 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** The generated sprites and their two scripts in `public/assets/office/`; the oak floor, the window wall with the sky by time of day, bookshelves and plants; desks in rows facing the wall with the screen drawn in code for the four states, the status bubble on hover, the Away look; the meeting room and the two lounges; the whole-number zoom and the order furniture is dropped in; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 4 | **The room.** The generated art and its script in `public/assets/office/`; the room picture covering the room area, scrolling and following my agent; the window frame over the sky by time of day; desks, chairs, planters and people as sprites, three across up to six members and six across up to twelve; the screen drawn in code for the four states, the status bubble on hover, the Away look; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
 | 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
@@ -862,8 +885,8 @@ restricts tools; if one cannot, that CLI gets the context-pack path.
 ## 10. Mockup
 
 `docs/office-mockup/index.html` is one static file. It loads the app's own
-`public/style.css` and character sheets by relative path, so it shows the real
-colours, type and characters; the room's art is in `docs/office-mockup/art/`. Desks, names and the panel are clickable: click a desk and
+`public/style.css` by relative path, so the top bar, the panels and the tab row
+are the real ones; the room's art is in `docs/office-mockup/art/`. Desks, names and the panel are clickable: click a desk and
 the agent walks there, or walk it with the arrow keys. States can also be opened by hash:
 
 | Hash | Shows |
@@ -932,19 +955,11 @@ Each with a recommended answer.
     the two ends for the first version*, so the server keeps storing nothing;
     add a server-side queue, encrypted to the host's app, if the team finds
     questions getting stuck.
-14. **Should the characters be redrawn in the room's style too?** One
-    generated character was tried: a sheet of walking frames in four
-    directions and a seated back view
-    ([the sheet](screenshots/office-mockup/concepts/test-character.jpg)). It
-    came out well: one person in all fifteen frames, the frames on an even
-    grid (321px apart, within 8px) and the feet on one line in every row. So a
-    generated character is possible. It is not in the mockup, for three
-    reasons. It is drawn larger than today's characters (about 23u by 38u
-    against 16u by 32u), so either the furniture is rescaled to it or it is
-    shrunk and loses its face. It has not been seen walking: each direction
-    has two stride frames and a standing one, and whether they read as a walk
-    only shows in motion. And the room needs six people who look like one
-    set; one good sheet does not show that six separate generations match.
-    *Recommend: keep the existing six sheets for the first version, and make
-    matching characters a card of its own:* generate six from one reference,
-    animate them in the room, and fix frames by hand where the walk stutters.
+14. **Are the generated people good enough to keep?** The room's six people
+    are generated in the concept's style, as the owner asked. They hold up in
+    the mockup: one person per sheet in all frames, and they walk in four
+    directions. What they do not have is a hand-made sprite's exactness: two
+    stride frames a direction, and two of the six sit slightly lower at the
+    desk. *Recommend: keep them for the first version, and fix single frames
+    by hand only where the walk or the seat looks wrong in the running app.*
+    Today's six character sheets stay for the tab row.

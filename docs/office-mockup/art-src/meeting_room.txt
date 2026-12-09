@@ -1,8 +1,0 @@
-Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
-
-The attached image is the approved concept of a pixel-art office. Match its pixel-art style, palette, outline weight and pixel size exactly. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.
-
-ONE item only, large, centred, filling most of the frame: the glass-walled meeting room from the middle of the concept, redrawn strictly orthographic: a RECTANGULAR footprint, no perspective, the left and right walls perfectly vertical, the front and back walls perfectly horizontal. Dark grey metal frame, pale blue-white glass panels with a few diagonal highlight streaks, a glass double door in the middle of the front wall. Inside, seen through the glass from above: a light oak plank floor, a white rectangular table with four grey office chairs (two on the far side facing us, two on the near side backs to us) and a small potted plant in each back corner. No people.
-Background: one flat pure magenta (#FF00FF) fill everywhere outside the items. No floor, no cast shadows on the background, no gradients, no vignette. No magenta or pink anywhere inside the items themselves.
-
-Save the image as: glass.png

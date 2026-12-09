@@ -1,0 +1,14 @@
+Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
+
+The attached image is the approved concept of a pixel-art office. Match its pixel-art style, palette, outline weight and pixel size exactly. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.
+
+A character sprite sheet for ONE office worker in exactly the style and size of the people in the concept (big head, short body; short dark hair, teal jumper, dark trousers). A strict grid of identical cells, every frame the same size, the character centred the same way in each cell, feet on the same baseline in every cell of a row. 3 columns, 5 rows:
+Row 1: walking towards the viewer (facing down): left foot forward, standing, right foot forward.
+Row 2: walking away from the viewer (back view): left foot forward, standing, right foot forward.
+Row 3: walking to the right (side view): stride, standing, opposite stride.
+Row 4: walking to the left (side view): stride, standing, opposite stride.
+Row 5: seen from behind, SEATED and typing (upper body only, cut flat at the waist): arms out left, arms neutral, arms out right.
+The same person, same colours, same proportions in every frame.
+Background: one flat pure magenta (#FF00FF) fill everywhere outside the items. No floor, no cast shadows on the background, no gradients, no vignette. No magenta or pink anywhere inside the items themselves.
+
+Save the image as: char.png
