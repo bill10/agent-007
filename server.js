@@ -25,7 +25,7 @@ import {
   PORT, HOST, LOOPBACK_HOSTS, WILDCARD_BIND_HOSTS, WORKTREE_DIR, PUBLIC_URL, sessions,
   codenamePool, colorCycler, nextSessionId,
 } from './server/state.js';
-import { loadConfig, recoverCrashedSessions, saveActiveSession, removeActiveSession, syncOrphansToConfig, sessionAgent, sessionPermissionFlags, sessionOrigin } from './server/config.js';
+import { loadConfig, saveConfig, recoverCrashedSessions, saveActiveSession, removeActiveSession, syncOrphansToConfig, sessionAgent, sessionPermissionFlags, sessionOrigin } from './server/config.js';
 import { addRepo, recheckRepoKinds, isFolderProject, folderBusy, folderClaims, repoKind, createWorktree, removeWorktree, pruneWorktrees, discardWorktree, scanForOrphanedWorktrees, startTreeScanLoop, detectConflicts, deleteBranch } from './server/git.js';
 import { createSessionFromConfig, killSessionProcesses, blockSpawns } from './server/pty.js';
 import { setupWebSocket, broadcast, broadcastToBrowsers, sessionPayload, broadcastOrphansList, verifyClient, respawnAgent, respawnBoardWorkers, mayAnswerOwner } from './server/ws.js';
@@ -41,6 +41,7 @@ import { BILLION_NAME, billionEnabled, billionRuns, billionDir, ensureBillionRep
 import { writeHandover } from './server/billion-handover.js';
 import { migrateRename, carryConversation, takeRenameStart, carriedCodexSession, endCarriedSession, deprecatedEnvNotices, OLD_NAME, OLD_AGENT_FOLDER } from './server/rename-agent007.js';
 import { wakeTick, billionBusy, WAKE_TICK_MS } from './server/billion-wake.js';
+import { sizeNotes } from './server/billion-size.js';
 import { limitTick, cliReady, matchLimit, SETTLE_MS } from './server/billion-limit.js';
 import { migrate as migrateAccount, rollback as rollbackAccount, retire as retireAccount, setup as setupAccount, setArmed as armAccount, isArmed as accountArmed, publicState as accountState, canMigrate, checkSwitch, recheck as recheckAccount, BUSY_ERROR } from './server/account-migration.js';
 import { publicRotationState, rotationState, addRotationAccount, configureRotation, rotateAccount, recoverRotation, selectedCount, otherCli, ROTATION_CLIS } from './server/account-rotation.js';
@@ -698,6 +699,16 @@ const pool = cli => (mayAnswerOwner() && poolOn(cli) ? {
   fallback: () => selectedCount(undefined, otherCli(cli)) > 0,
   prepare: () => rotate(cli, { allowCurrent: true, preferCurrent: true }),
 } : null);
+// Agent007's files over their size limits, for the wake prompt; the back-off
+// is kept in config.json, so a restart doesn't repeat a flag.
+function billionSizeNotes(now) {
+  const { lines, flagged } = sizeNotes(billionDir(), config.agent007FileSizes, now);
+  return { lines, sent: () => {
+    if (JSON.stringify(flagged) === JSON.stringify(config.agent007FileSizes || {})) return;
+    config.agent007FileSizes = flagged;
+    saveConfig();
+  } };
+}
 function startBillionWakes() {
   clearInterval(wakeTimer);
   wakeTimer = setInterval(() => {
@@ -707,7 +718,7 @@ function startBillionWakes() {
     if (!session || accountLimitRunning || switching) return;
     const busy = billionBusy(allJobs(), (job) => (job.agentSessionId ? sessions.get(job.agentSessionId) : null),
       session.lastWakeAt || session.createdAt || 0, now);
-    wakeTick(session, { now, busy });
+    wakeTick(session, { now, busy, notes: billionSizeNotes });
     limitTick(session, {
       now,
       switchTo: async (to, reason) => {

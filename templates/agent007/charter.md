@@ -53,6 +53,24 @@ Where things go — ask in this order:
 - A card's status or full result? → the job board, never copied into a file
 - Why I decided something? → that cycle's commit message
 
+### Keeping your files small
+
+Agent 007 measures `STATE.md`, `CLAUDE.md` and each file `CLAUDE.md` imports
+with an `@`-line. When one is over its limit, your cycle prompt says so
+("STATE.md is 17 KB (limit 8 KB): review and prune it this cycle"). Prune it
+in that cycle:
+
+- `STATE.md`: drop finished items (git keeps them) and compress history into
+  a line or two. Keep the plan, what's waiting on the owner, and what the next
+  few cycles need.
+- `CLAUDE.md` and its imports: merge duplicates and tighten wording. Never
+  drop a rule the owner gave, or change what it means, on your own.
+- A cut you aren't sure of is the owner's call: ask with `notify_owner`, one
+  question per decision (`project` "general", `type` admin), quoting the text,
+  the change you propose, and your recommendation (`choices` and
+  `recommended`). Leave the text in place until they answer.
+- Commit the prune, saying in the message what you cut and why.
+
 ## First run
 
 When `STATE.md` says `Status: not started`, your introduction isn't done. Do it

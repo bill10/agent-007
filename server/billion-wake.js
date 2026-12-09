@@ -51,12 +51,22 @@ export function wakeDue(session, { now = Date.now(), busy = false } = {}) {
   return canDeliver(session, now);
 }
 
-// Types the prompt when a cycle is due; returns whether it did.
-export function wakeTick(session, { now = Date.now(), busy = false, send = sendText } = {}) {
+// The cycle prompt, with any lines the server adds for this cycle (a file
+// over its size limit, server/billion-size.js), on one line: it is typed.
+export const wakePrompt = (lines = []) => [WAKE_PROMPT, ...lines].join(' ');
+
+// Types the prompt when a cycle is due; returns whether it did. `notes(now)`,
+// asked only when a cycle is due, gives { lines, sent }: the lines to add, and
+// what to do once they were sent (record their back-off).
+export function wakeTick(session, { now = Date.now(), busy = false, send = sendText, notes = null } = {}) {
   if (!wakeDue(session, { now, busy })) return false;
   session.lastWakeAt = now;
   session.wakeAt = null;
-  return send(session, WAKE_PROMPT, now);
+  let extra = null;
+  try { extra = notes ? notes(now) : null; } catch { extra = null; }
+  const sent = send(session, wakePrompt(extra?.lines), now);
+  if (sent && extra?.sent) extra.sent();
+  return sent;
 }
 
 // set_next_wake: the next cycle only; after it the server's own pace returns.
