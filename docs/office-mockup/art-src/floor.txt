@@ -1,0 +1,7 @@
+Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
+
+The attached image is the approved concept of a pixel-art office. Match its pixel-art style, palette, outline weight and pixel size exactly. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.
+
+A seamless floor texture only, filling the ENTIRE image edge to edge: the light oak plank floor from the concept, seen from directly above. Horizontal planks, all exactly the same height, running left to right, with staggered end joints, subtle tone variation between planks, thin slightly darker seam lines. Nothing else: no furniture, no walls, no shadows, no border, no objects. Even flat lighting, identical brightness in every corner.
+
+Save the image as: floor.png
