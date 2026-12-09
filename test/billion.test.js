@@ -217,7 +217,7 @@ describe('charterChanges', () => {
     writeFileSync(f, '# Old\n\nNothing alike.\n');
     const notice = charterChanges(f, charter);
     expect(notice).toMatch(/^Your charter changed/);
-    expect(notice).toContain('Read CHARTER.md sections "Agent007\'s charter", "Your files", "First run"');
+    expect(notice).toContain('Read CHARTER.md sections "Agent007\'s charter", "Your files", "Keeping your files small", "First run"');
     expect(notice).toContain('"Escalate"');
     expect(notice).not.toContain('Every question to the owner');
     expect(notice.split('\n')).toHaveLength(1);

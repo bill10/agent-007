@@ -186,6 +186,7 @@ scripts/demo/      Re-records the README demos with stub claude/gh on a scratch 
 lib/               Pure functions, tested (helpers.js, jobs.js job logic, cron.js parser)
 public/            Frontend (vanilla JS, no build)
 templates/agent007/ Agent007's starting files (charter, owner rules, STATE.md, COMPANY.md)
+                   (STATE.md and CLAUDE.md size limits: SIZE_LIMITS in server/billion-size.js)
 ```
 
 ## Submitting a PR

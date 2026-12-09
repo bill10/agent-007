@@ -394,6 +394,18 @@ into `~/.agent-007/agent007/` on first run.
   not imported (an import is read once per session and this changes every
   cycle). After a restart it's the handoff note.
 
+**Keeping the files small** (`server/billion-size.js`). On each wake the
+server measures `STATE.md`, `CLAUDE.md`, and each file `CLAUDE.md` imports with
+an `@`-line inside Agent007's folder (no model call; the files Agent 007 writes
+on start, `CHARTER.md`, `AGENTS.md` and `HANDOVER.md`, are never counted). Limits,
+in `SIZE_LIMITS`: `STATE.md` 8 KB, `CLAUDE.md` 10 KB, each imported file 8 KB.
+One over its limit adds a line to the cycle prompt (`STATE.md is 17 KB (limit
+8 KB): review and prune it this cycle`), then not again for 24 hours unless it
+grows another 20% (kept in `config.json` as `agent007FileSizes`). The charter's
+"Keeping your files small" says how: drop finished items, merge duplicates,
+never drop or change an owner's rule on its own, and ask with `notify_owner`,
+one question per cut it isn't sure of, leaving the text until answered.
+
 All of this — what each file is for, when it's read, and the boundary test —
 goes into `CLAUDE.md` itself, the one file guaranteed to be in context.
 
