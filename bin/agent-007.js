@@ -25,6 +25,8 @@ const HELP = `Usage: agent007 [--port <n>]
        agent007 install [--dry-run | --voice | --remote | --public-url <url> | --all [--yes]]
        agent007 uninstall | status
        agent007 restart [--now] | logs [-f] [-n <lines>] | update [--now]
+       agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
+       agent007 office invite "Name" [--url <address>] | remove "Name" | list
 
 Starts Agent 007 at http://localhost:7007 (or --port). agent-007 is the same
 command under its older name; in a clone, npm start -- <command>.
@@ -44,6 +46,18 @@ Commands:
                    folders go to ~/.agent-007/skill-backup; two different
                    copies of one name are left alone. --dry-run only says
                    what it would do. Settings can run it by itself
+
+Team office (docs/office-spec.md; the server only, apps cannot join it yet):
+  office serve     Run the office server, the relay a team's apps will connect
+                   to, on ws://127.0.0.1:7008 (--port, --host). Invite-only: it
+                   keeps a member list in ~/.agent-007/office-server.json and
+                   nothing else. Seats 12 members unless --limit says more.
+                   Reach it over a tailnet or a TLS proxy; docs/REMOTE.md
+  office invite    Add a member and print their join line once: the server's
+                   address and a new token, of which only the hash is kept.
+                   --url is that address (wss://...), asked for once
+  office remove    Delete a member; a running server drops them at once
+  office list      Members, and when each was last seen
 
 Run it as a service (macOS and Linux):
   install          Start Agent 007 at login and bring it back if it stops
@@ -157,6 +171,9 @@ async function main() {
         yes: { type: 'boolean', short: 'y' },
         follow: { type: 'boolean', short: 'f' },
         lines: { type: 'string', short: 'n' },
+        limit: { type: 'string' },
+        host: { type: 'string' },
+        url: { type: 'string' },
       },
     });
   } catch (err) {
@@ -189,7 +206,7 @@ async function main() {
     process.env.PUBLIC_URL = values['public-url'];
     launchEnv.PUBLIC_URL = values['public-url'];
   }
-  if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', ...SERVICE_COMMANDS].includes(positionals[0])) {
+  if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', 'office', ...SERVICE_COMMANDS].includes(positionals[0])) {
     console.error(`Unknown command: ${positionals[0]}\n\n${HELP}`);
     process.exit(2);
   }
@@ -266,6 +283,9 @@ async function main() {
     // Shown in Settings too, as its last sync.
     if (!result.dryRun) writeStoreState({ ...readStoreState(), last: result });
     process.exitCode = result.errors.length ? 1 : 0;
+  } else if (positionals[0] === 'office') {
+    const { runOffice } = await import('./office.js');
+    process.exitCode = await runOffice(positionals.slice(1), values);
   } else if (SERVICE_COMMANDS.includes(positionals[0])) {
     const { runCommand, defaultContext } = await import('../server/service.js');
     process.exitCode = await runCommand(positionals[0], values, defaultContext({ launchEnv, cmd: ownCommand }));

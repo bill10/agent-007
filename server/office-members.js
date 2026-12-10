@@ -1,0 +1,193 @@
+// The office server's member list: its one file, and the rules for tokens,
+// names, seats and the member limit (docs/office-spec.md, sections 6.1 to 6.3).
+//
+// The file is <config dir>/office-server.json: { url, members }. `url` is the
+// address invites carry. A member is { id, name, tokenHash, invitedAt,
+// joinedAt, seat, character, lastSeen }. A token is shown once, by `office
+// invite`; only its SHA-256 hash is kept, as users.json does. No question,
+// answer, status or screen content is ever written here.
+//
+// Nothing in this module starts anything: the relay (server/office.js) and
+// the commands (bin/office.js) both work through it.
+
+import { randomBytes, timingSafeEqual } from 'crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { hashToken } from './auth.js';
+import { configDir } from './settings.js';
+
+export const OFFICE_PROTOCOL = 1;
+export const MEMBER_LIMIT = 12;      // the room picture seats twelve (section 3.1a)
+export const NAME_MAX = 40;
+export const CHARACTERS = 6;         // person_0.png to person_5.png (section 5.1)
+export const TOKEN_PREFIX = 'a007o_';
+
+// Not office.json: that is the app's own file, holding the token it joined
+// with (card 2), and one machine may run both.
+export const officePath = (env = process.env) => join(configDir(env), 'office-server.json');
+
+// What a refused app is told: `error` with one of these codes and its sentence.
+const SENTENCES = {
+  'bad-token': () => 'This invite is not valid. Ask whoever runs the office for a new one.',
+  'name-invalid': () => `A name is 1 to ${NAME_MAX} characters.`,
+  'name-taken': (name) => `The name "${name}" is taken in this office. Pick another.`,
+  'office-full': (limit) => `This office is full: it seats ${limit}. Whoever runs it can raise the limit.`,
+  'removed': () => 'You were removed from this office.',
+  'replaced': () => 'This member connected from somewhere else.',
+  'hello-first': () => 'Send hello first.',
+  'version': () => `This office speaks protocol version ${OFFICE_PROTOCOL}. Update Agent 007 on both ends.`,
+  'server': () => 'The office server could not read its member list. Try again later.',
+};
+
+export class OfficeError extends Error {
+  constructor(code, detail) {
+    super(SENTENCES[code](detail));
+    this.code = code;
+  }
+}
+
+export const mintOfficeToken = () => TOKEN_PREFIX + randomBytes(32).toString('base64url');
+const newMemberId = () => 'm_' + randomBytes(4).toString('hex');
+
+// The name as it is kept, or null when it breaks the rules: 1 to 40 characters
+// after trimming, and no control or invisible format characters (it is drawn in
+// every teammate's app, where "Mara" plus a zero-width space would pass for Mara).
+export function cleanName(raw) {
+  if (typeof raw !== 'string') return null;
+  const name = raw.trim();
+  const length = [...name].length;
+  return length >= 1 && length <= NAME_MAX && !/[\p{Cc}\p{Cf}]/u.test(name) ? name : null;
+}
+
+// Two names are the same name when these match: case is ignored.
+const nameKey = (name) => name.normalize('NFKC').toLowerCase();
+
+export const findByName = (members, name) => members.find(m => nameKey(m.name) === nameKey(String(name).trim()));
+
+// Unique in the office, counting invites nobody has used yet, so `office
+// remove "Mara"` always means one member.
+function checkName(members, raw, exceptId) {
+  const name = cleanName(raw);
+  if (!name) throw new OfficeError('name-invalid');
+  const other = findByName(members, name);
+  if (other && other.id !== exceptId) throw new OfficeError('name-taken', name);
+  return name;
+}
+
+// Constant-time against each stored hash, as resolveToken in server/auth.js.
+export function findByToken(members, token) {
+  if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX)) return null;
+  const presented = Buffer.from(hashToken(token), 'utf8');
+  return members.find(m => typeof m.tokenHash === 'string' && m.tokenHash.length === presented.length
+    && timingSafeEqual(Buffer.from(m.tokenHash, 'utf8'), presented)) || null;
+}
+
+export const joined = (members) => members.filter(m => m.joinedAt).sort((a, b) => a.seat - b.seat);
+
+// --- Changes to an office object { url, members }. Each throws OfficeError. ---
+
+// `office invite`: a new member and the token to hand them. The limit is not
+// checked here; it is the server's flag, checked when an invite is first used.
+export function invite(office, rawName, now = new Date()) {
+  const name = checkName(office.members, rawName);
+  const token = mintOfficeToken();
+  const member = {
+    id: newMemberId(), name, tokenHash: hashToken(token), invitedAt: now.toISOString(),
+    joinedAt: null, seat: null, character: null, lastSeen: null,
+  };
+  office.members.push(member);
+  return { member, token };
+}
+
+// `hello`: the member this token belongs to, seated on its first hello. A name
+// in the hello replaces the one the invite was made under.
+export function admit(office, token, rawName, { limit = MEMBER_LIMIT, now = new Date() } = {}) {
+  const member = findByToken(office.members, token);
+  if (!member) throw new OfficeError('bad-token');
+  const name = rawName === undefined ? member.name : checkName(office.members, rawName, member.id);
+  const first = !member.joinedAt;
+  if (first) {
+    const seated = joined(office.members);
+    if (seated.length >= limit) throw new OfficeError('office-full', limit);
+    // The lowest free seat, kept for good: nobody changes desk when a member is removed.
+    member.seat = [...seated.keys(), seated.length].find(n => !seated.some(m => m.seat === n));
+    // The least used of the six people, so neighbours differ (open question 8).
+    const used = Array.from({ length: CHARACTERS }, (_, c) => seated.filter(m => m.character === c).length);
+    member.character = used.indexOf(Math.min(...used));
+    member.joinedAt = now.toISOString();
+  }
+  member.name = name;
+  member.lastSeen = now.toISOString();
+  return { member, first };
+}
+
+export function rename(office, id, rawName) {
+  const member = office.members.find(m => m.id === id);
+  if (!member) throw new OfficeError('removed');
+  member.name = checkName(office.members, rawName, id);
+  return member;
+}
+
+// --- The file ---
+
+// A missing file is an empty office. A file that cannot be read throws: the
+// server then refuses everyone rather than let anyone in.
+export function readOffice(path = officePath()) {
+  if (!existsSync(path)) return { url: null, members: [] };
+  const raw = JSON.parse(readFileSync(path, 'utf8'));
+  return { url: typeof raw?.url === 'string' ? raw.url : null, members: Array.isArray(raw?.members) ? raw.members : [] };
+}
+
+// Read, change, write. The write is a rename, so a reader sees the old file or
+// the new one, never half of one. `change` may return false to write nothing.
+// Under a lock file, because the server and the commands are separate
+// processes: without it the server's next write could put back a member that
+// `office remove` had just deleted, token and all.
+export function updateOffice(path, change) {
+  mkdirSync(dirname(path), { recursive: true });
+  const lock = `${path}.lock`;
+  for (let tries = 0; ; tries++) {
+    try { closeSync(openSync(lock, 'wx')); break; } catch (err) {
+      if (err.code !== 'EEXIST' && err.code !== 'EPERM') throw err;      // EPERM: Windows, while the holder deletes it
+      // A holder is done in milliseconds. One older than that died holding it.
+      try { if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true }); } catch {}
+      if (tries >= 200) throw new Error(`${lock} is held by another agent007 office command`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);      // a 10 ms sleep
+    }
+  }
+  try {
+    const office = readOffice(path);
+    const result = change(office);
+    if (result === false) return { office, result };
+    const tmp = `${path}.tmp-${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(office, null, 2), { mode: 0o600 });
+    renameSync(tmp, path);
+    return { office, result };
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+const LOCK_STALE_MS = 5000;
+
+// --- The join line: the server's address with the token as its fragment ---
+// (a fragment is never sent in a request, so it stays out of proxy logs).
+
+// ws://, wss://, or the http(s) address a proxy serves; null for anything else.
+export function officeUrl(raw) {
+  let url;
+  try { url = new URL(String(raw).trim()); } catch { return null; }
+  const protocol = { 'http:': 'ws:', 'https:': 'wss:', 'ws:': 'ws:', 'wss:': 'wss:' }[url.protocol];
+  if (!protocol) return null;
+  url.protocol = protocol;
+  url.hash = '';
+  return url.href;
+}
+
+export const joinLine = (url, token) => `${url}#${token}`;
+
+export function parseJoinLine(line) {
+  const at = String(line).trim().lastIndexOf('#');
+  const url = at > 0 ? officeUrl(String(line).trim().slice(0, at)) : null;
+  const token = String(line).trim().slice(at + 1);
+  return url && token.startsWith(TOKEN_PREFIX) ? { url, token } : null;
+}

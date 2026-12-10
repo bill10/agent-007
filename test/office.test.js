@@ -1,0 +1,418 @@
+// The office server skeleton (docs/office-spec.md, build card 1): the member
+// list's rules, the relay's first messages, and the commands.
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { execFileSync, spawn } from 'child_process';
+import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'fs';
+import { createServer } from 'net';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import WebSocket from 'ws';
+import { removeTempDir } from './temp-dir.js';
+import { hashToken } from '../server/auth.js';
+import {
+  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, admit, cleanName, findByToken, invite, joinLine, mintOfficeToken,
+  officePath, officeUrl, parseJoinLine, readOffice, rename, updateOffice,
+} from '../server/office-members.js';
+import { startOfficeServer } from '../server/office.js';
+import { runOffice } from '../bin/office.js';
+
+const code = (fn) => { try { fn(); } catch (err) { return err instanceof OfficeError ? err.code : err; } return null; };
+const fresh = () => ({ url: 'wss://office.example/', members: [] });
+
+describe('office tokens', () => {
+  it('mints a007o_ plus 32 random bytes and keeps only the hash', () => {
+    const o = fresh();
+    const { member, token } = invite(o, 'Mara');
+    expect(token).toMatch(/^a007o_[A-Za-z0-9_-]{43}$/);
+    expect(mintOfficeToken()).not.toBe(token);
+    expect(member.tokenHash).toBe(hashToken(token));
+    expect(JSON.stringify(o)).not.toContain(token);
+  });
+
+  it('finds a member by its token only', () => {
+    const o = fresh();
+    const { member, token } = invite(o, 'Mara');
+    expect(findByToken(o.members, token)).toBe(member);
+    for (const wrong of [mintOfficeToken(), member.tokenHash, token.slice(6), '', undefined, 7, {}]) {
+      expect(findByToken(o.members, wrong)).toBe(null);
+    }
+  });
+
+  it('puts the address and the token in one join line and reads it back', () => {
+    expect(officeUrl('https://office.example')).toBe('wss://office.example/');
+    expect(officeUrl('http://100.64.0.1:7008/#x')).toBe('ws://100.64.0.1:7008/');
+    expect(officeUrl('wss://office.example/team')).toBe('wss://office.example/team');
+    for (const bad of ['office.example', 'ftp://office.example', '']) expect(officeUrl(bad)).toBe(null);
+    const token = mintOfficeToken();
+    expect(parseJoinLine(`  ${joinLine('wss://office.example/', token)}\n`)).toEqual({ url: 'wss://office.example/', token });
+    for (const bad of ['wss://office.example/', `#${token}`, 'wss://office.example/#nope', token]) expect(parseJoinLine(bad)).toBe(null);
+  });
+});
+
+describe('office names', () => {
+  it('are 1 to 40 characters after trimming', () => {
+    expect(cleanName('  Mara  ')).toBe('Mara');
+    expect(cleanName('x'.repeat(40))).toBe('x'.repeat(40));
+    expect(cleanName(` ${'é'.repeat(40)} `)).toBe('é'.repeat(40));
+    // Mara with a zero-width space, or a direction override, would pass for Mara on screen.
+    for (const bad of ['', '   ', 'x'.repeat(41), 'a\nb', 'a\u0007', 'Mara\u200b', '\u202eMara', undefined, null, 7, ['Mara']]) expect(cleanName(bad)).toBe(null);
+  });
+
+  it('are unique in the office, case ignored, at invite, hello and rename', () => {
+    const o = fresh();
+    const mara = invite(o, 'Mara');
+    const jonas = invite(o, 'Jonas');
+    expect(code(() => invite(o, ' mara '))).toBe('name-taken');
+    expect(code(() => invite(o, ''))).toBe('name-invalid');
+    expect(code(() => admit(o, jonas.token, 'MARA'))).toBe('name-taken');
+    expect(code(() => admit(o, jonas.token, 'x'.repeat(41)))).toBe('name-invalid');
+    expect(jonas.member.joinedAt).toBe(null);      // a refused hello seats nobody
+    admit(o, jonas.token, 'Jo');
+    admit(o, mara.token);                           // no name in the hello: the invite's stays
+    expect(o.members.map(m => m.name)).toEqual(['Mara', 'Jo']);
+    expect(code(() => rename(o, jonas.member.id, 'mArA'))).toBe('name-taken');
+    expect(code(() => rename(o, jonas.member.id, '  '))).toBe('name-invalid');
+    expect(o.members[1].name).toBe('Jo');           // the old name stays
+    expect(rename(o, jonas.member.id, 'JO').name).toBe('JO');      // its own name in another case is not taken
+    expect(rename(o, jonas.member.id, 'Jonas').name).toBe('Jonas');
+    expect(new OfficeError('name-taken', 'Mara').message).toBe('The name "Mara" is taken in this office. Pick another.');
+  });
+});
+
+describe('office member limit and seats', () => {
+  it('seats 12 by default and refuses the 13th', () => {
+    const o = fresh();
+    const tokens = Array.from({ length: 13 }, (_, i) => invite(o, `Member ${i + 1}`).token);
+    for (const token of tokens.slice(0, 12)) admit(o, token);
+    expect(MEMBER_LIMIT).toBe(12);
+    expect(code(() => admit(o, tokens[12]))).toBe('office-full');
+    expect(new OfficeError('office-full', 12).message).toBe('This office is full: it seats 12. Whoever runs it can raise the limit.');
+    admit(o, tokens[0]);                            // a member already seated is never refused
+    expect(admit(o, tokens[12], undefined, { limit: 13 }).member.seat).toBe(12);
+    // Seats in the order they joined; the six people are shared evenly.
+    expect(o.members.map(m => m.seat)).toEqual([...Array(13).keys()]);
+    expect(o.members.slice(0, 12).map(m => m.character)).toEqual([0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5]);
+  });
+
+  it('gives a freed seat to the next to join, and moves nobody', () => {
+    const o = fresh();
+    const tokens = ['A', 'B', 'C', 'D'].map(name => invite(o, name).token);
+    for (const token of tokens.slice(0, 3)) admit(o, token);
+    o.members.splice(1, 1);                         // B is removed
+    expect(admit(o, tokens[3]).member).toMatchObject({ name: 'D', seat: 1, character: 1 });
+    expect(o.members.map(m => m.seat)).toEqual([0, 2, 1]);
+  });
+});
+
+// --- The relay, with real connections ---
+
+function connect(port, options) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, options);
+  const got = [], waiting = [];
+  ws.on('message', (data) => {
+    got.push(JSON.parse(data));
+    for (const w of [...waiting]) w();
+  });
+  ws.on('error', () => {});
+  return {
+    ws,
+    say: (message) => ws.send(JSON.stringify(message)),
+    // The first message not yet taken that matches, now or when it comes.
+    next: (match) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no message matched; got ${JSON.stringify(got)}`)), 4000);
+      const look = () => {
+        const i = got.findIndex(m => Object.entries(match).every(([k, v]) => m[k] === v));
+        if (i < 0) return;
+        clearTimeout(timer);
+        waiting.splice(waiting.indexOf(look), 1);
+        resolve(got.splice(i, 1)[0]);
+      };
+      waiting.push(look);
+      look();
+    }),
+    opened: new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); }),
+    closed: new Promise((resolve) => ws.on('close', (closeCode, reason) => resolve({ code: closeCode, reason: String(reason) }))),
+  };
+}
+
+describe('office server', () => {
+  let dir, path, env, server, clients;
+
+  // The command, as the host types it; what it printed.
+  async function office(...args) {
+    const out = [];
+    const values = {};
+    const words = args.filter((a, i) => {
+      if (a.startsWith('--')) values[a.slice(2)] = args[i + 1];
+      return !a.startsWith('--') && !(args[i - 1] || '').startsWith('--');
+    });
+    const exit = await runOffice(words, values, { env, log: (line) => out.push(line), error: (line) => out.push(line) });
+    return { exit, out: out.join('\n') };
+  }
+  const inviteLine = async (name) => parseJoinLine((await office('invite', name, '--url', 'ws://127.0.0.1:7008')).out.match(/ws:\S+/)[0]);
+  async function enter(token, name, options) {
+    const c = connect(server.port, options);
+    clients.push(c);
+    await c.opened;
+    c.say({ type: 'hello', version: OFFICE_PROTOCOL, token, ...(name === undefined ? {} : { name }) });
+    return c;
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'a007-office-'));
+    env = { AGENT007_CONFIG_DIR: dir };
+    path = officePath(env);
+    clients = [];
+  });
+  afterEach(async () => {
+    for (const c of clients) c.ws.terminate();
+    await server?.close();
+    server = null;
+    removeTempDir(dir);
+  });
+
+  it('two invited apps join, see each other, one renames, one is removed', async () => {
+    const maraToken = (await inviteLine('Mara')).token;
+    const jonasToken = (await inviteLine('Jonas')).token;
+    server = await startOfficeServer({ port: 0, path, watchMs: 25 });
+
+    const mara = await enter(maraToken);
+    const hers = await mara.next({ type: 'welcome' });
+    expect(hers).toMatchObject({ version: 1, limit: 12 });
+    expect(hers.members).toEqual([{
+      id: hers.you, name: 'Mara', seat: 0, character: 0, online: true, lastSeen: expect.any(String),
+      position: { desk: hers.you }, status: null,
+    }]);
+
+    // Jonas picks his own display name as he joins.
+    const jonas = await enter(jonasToken, ' Jonas K ');
+    const his = await jonas.next({ type: 'welcome' });
+    expect(his.members.map(m => [m.name, m.seat, m.character, m.online])).toEqual([['Mara', 0, 0, true], ['Jonas K', 1, 1, true]]);
+    expect(his.you).toBe(his.members[1].id);
+    expect(await mara.next({ type: 'member' })).toMatchObject({ event: 'joined', member: { id: his.you, name: 'Jonas K', online: true } });
+
+    // A taken name is refused with a sentence; the old one and the connection stay.
+    jonas.say({ type: 'rename', name: 'mara' });
+    expect(await jonas.next({ type: 'error' })).toEqual({ type: 'error', code: 'name-taken', message: 'The name "mara" is taken in this office. Pick another.' });
+    jonas.say({ type: 'rename', name: 'x'.repeat(41) });
+    expect(await jonas.next({ type: 'error' })).toMatchObject({ code: 'name-invalid', message: 'A name is 1 to 40 characters.' });
+    jonas.say({ type: 'rename', name: 'Jo' });
+    for (const c of [mara, jonas]) {
+      expect(await c.next({ type: 'member' })).toMatchObject({ event: 'renamed', member: { id: his.you, name: 'Jo', seat: 1 } });
+    }
+
+    // Not built yet, or not a message at all: dropped, and the connection lives.
+    jonas.say({ type: 'move', to: hers.you });
+    jonas.say({ type: 'nonsense' });
+    jonas.ws.send('not json');
+    jonas.say({ type: 'ping' });
+    expect(await jonas.next({ type: 'pong' })).toEqual({ type: 'pong' });
+
+    // Removed on the host: dropped at once, and everyone is told.
+    expect((await office('remove', 'jo')).out).toMatch(/Removed "Jo"/);
+    expect(await jonas.next({ type: 'error' })).toEqual({ type: 'error', code: 'removed', message: 'You were removed from this office.' });
+    expect(await jonas.closed).toEqual({ code: 4401, reason: 'removed' });
+    expect(await mara.next({ type: 'member' })).toMatchObject({ event: 'removed', member: { id: his.you, name: 'Jo', online: false } });
+
+    // His token is gone for good.
+    const back = await enter(jonasToken);
+    expect(await back.next({ type: 'error' })).toMatchObject({ code: 'bad-token' });
+
+    // The one file holds hashes and members, and nothing an app sent but its name.
+    const file = readFileSync(path, 'utf8');
+    expect(file).not.toContain(maraToken);
+    expect(Object.keys(JSON.parse(file).members[0]).sort()).toEqual(['character', 'id', 'invitedAt', 'joinedAt', 'lastSeen', 'name', 'seat', 'tokenHash']);
+    expect((await office('list')).out).toMatch(/1 member of ws:\/\/127\.0\.0\.1:7008\/\n {2}Mara {2}last seen 20/);
+  });
+
+  it('refuses a wrong token, another protocol version and anything before hello', async () => {
+    await inviteLine('Mara');
+    server = await startOfficeServer({ port: 0, path });
+    const wrong = await enter(mintOfficeToken());
+    expect(await wrong.next({ type: 'error' })).toEqual({ type: 'error', code: 'bad-token', message: 'This invite is not valid. Ask whoever runs the office for a new one.' });
+    expect(await wrong.closed).toEqual({ code: 4401, reason: 'bad-token' });
+
+    const old = connect(server.port);
+    clients.push(old);
+    await old.opened;
+    old.say({ type: 'hello', version: 0, token: mintOfficeToken() });
+    expect(await old.next({ type: 'error' })).toMatchObject({ code: 'version' });
+    expect((await old.closed).code).toBe(4400);
+
+    const early = connect(server.port);
+    clients.push(early);
+    await early.opened;
+    early.say({ type: 'rename', name: 'Mara' });
+    expect(await early.next({ type: 'error' })).toMatchObject({ code: 'hello-first' });
+    expect((await early.closed).code).toBe(4400);
+    expect(readOffice(path).members[0]).toMatchObject({ name: 'Mara', joinedAt: null });
+  });
+
+  it('closes a connection that never says hello, and never accepts a browser', async () => {
+    server = await startOfficeServer({ port: 0, path, helloMs: 30 });
+    const silent = connect(server.port);
+    clients.push(silent);
+    expect(await silent.closed).toEqual({ code: 4400, reason: 'hello-first' });
+    const browser = connect(server.port, { origin: 'http://localhost:7007' });
+    clients.push(browser);
+    await expect(browser.opened).rejects.toThrow(/401/);
+  });
+
+  it('refuses the 13th member, and seats them once the limit is raised', async () => {
+    const tokens = [];
+    for (let i = 1; i <= 13; i++) tokens.push((await inviteLine(`Member ${i}`)).token);
+    server = await startOfficeServer({ port: 0, path });
+    for (const token of tokens.slice(0, 12)) await (await enter(token)).next({ type: 'welcome' });
+    const late = await enter(tokens[12]);
+    expect(await late.next({ type: 'error' })).toEqual({ type: 'error', code: 'office-full', message: 'This office is full: it seats 12. Whoever runs it can raise the limit.' });
+    expect((await late.closed).code).toBe(4400);
+
+    for (const c of clients) c.ws.terminate();
+    await server.close();
+    server = await startOfficeServer({ port: 0, path, limit: 13 });      // office serve --limit 13
+    const welcome = await (await enter(tokens[12])).next({ type: 'welcome' });
+    expect(welcome.limit).toBe(13);
+    expect(welcome.members).toHaveLength(13);
+    expect(welcome.members.filter(m => m.online).map(m => m.seat)).toEqual([12]);
+  });
+
+  it('tells the others when an app goes Away: closed, or two pings missed', async () => {
+    const tokens = [];
+    for (const name of ['Mara', 'Jonas', 'Priya']) tokens.push((await inviteLine(name)).token);
+    server = await startOfficeServer({ port: 0, path, pingMs: 50 });
+    const mara = await enter(tokens[0]);
+    const jonas = await enter(tokens[1]);
+    const jonasId = (await jonas.next({ type: 'welcome' })).you;
+    const priya = await enter(tokens[2], undefined, { autoPong: false });      // a closed laptop
+    const priyaId = (await priya.next({ type: 'welcome' })).you;
+
+    jonas.ws.close();
+    expect(await mara.next({ type: 'member', event: 'away' })).toMatchObject({ member: { id: jonasId, online: false, lastSeen: expect.any(String) } });
+    expect(await mara.next({ type: 'member', event: 'away' })).toMatchObject({ member: { id: priyaId, online: false } });
+
+    // Back with the same token: the same member, seat and person.
+    const again = await enter(tokens[1]);
+    expect((await again.next({ type: 'welcome' })).you).toBe(jonasId);
+    expect(await mara.next({ type: 'member', event: 'connected' })).toMatchObject({ member: { id: jonasId, seat: 1, online: true } });
+
+    // A second connection with one token takes the first one's place; nobody goes Away.
+    const twin = await enter(tokens[1]);
+    await twin.next({ type: 'welcome' });
+    expect(await again.next({ type: 'error' })).toMatchObject({ code: 'replaced' });
+    expect((await again.closed).code).toBe(4409);
+    twin.say({ type: 'rename', name: 'Jonas II' });
+    expect(await mara.next({ type: 'member', event: 'renamed' })).toMatchObject({ member: { name: 'Jonas II', online: true } });
+  });
+
+  it('drops a removed member even when the server wrote the file before it looked', async () => {
+    const tokens = [];
+    for (const name of ['Mara', 'Jonas']) tokens.push((await inviteLine(name)).token);
+    server = await startOfficeServer({ port: 0, path, watchMs: 60_000 });      // the watcher never gets its turn
+    const mara = await enter(tokens[0]);
+    await mara.next({ type: 'welcome' });
+    const jonas = await enter(tokens[1]);
+    await jonas.next({ type: 'welcome' });
+    await office('remove', 'Jonas');
+    mara.say({ type: 'rename', name: 'Mara M' });
+    expect(await jonas.closed).toEqual({ code: 4401, reason: 'removed' });
+    expect(await mara.next({ type: 'member', event: 'removed' })).toMatchObject({ member: { name: 'Jonas' } });
+    // The server's own write did not put him back.
+    expect(readOffice(path).members.map(m => m.name)).toEqual(['Mara M']);
+    expect((await office('list')).out).not.toMatch(/Jonas/);
+  });
+
+  it('waits its turn for the member file, and takes over a lock left by a dead process', () => {
+    writeFileSync(`${path}.lock`, '');
+    utimesSync(`${path}.lock`, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    updateOffice(path, (o) => { o.url = 'wss://office.example/'; });
+    expect(readOffice(path).url).toBe('wss://office.example/');
+    expect(existsSync(`${path}.lock`)).toBe(false);
+    expect(() => updateOffice(path, () => { throw new Error('refused'); })).toThrow('refused');
+    expect(existsSync(`${path}.lock`)).toBe(false);      // released on a refusal too
+  });
+
+  it('lets nobody in while the member list cannot be read', async () => {
+    const { token } = await inviteLine('Mara');
+    const good = readFileSync(path, 'utf8');
+    server = await startOfficeServer({ port: 0, path });
+    writeFileSync(path, '{ torn');
+    const c = await enter(token);
+    expect(await c.next({ type: 'error' })).toMatchObject({ code: 'server' });
+    writeFileSync(path, good);
+    expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ members: [{ name: 'Mara' }] });
+  });
+
+  it('invite, remove and list say what is wrong', async () => {
+    expect(await office('list')).toMatchObject({ exit: 0, out: expect.stringMatching(/No members yet/) });
+    expect(await office('invite', 'Mara')).toMatchObject({ exit: 2, out: expect.stringMatching(/--url/) });
+    expect(await office('invite', 'Mara', '--url', 'office.example')).toMatchObject({ exit: 2 });
+    expect(readOffice(path).members).toEqual([]);
+    const first = await office('invite', 'Mara', '--url', 'https://office.example');
+    expect(first.out).toMatch(/wss:\/\/office\.example\/#a007o_/);
+    expect(first.out).not.toMatch(/not encrypted/);
+    // The address is remembered; a name is taken whatever its case.
+    expect((await office('invite', 'Jonas')).out).toMatch(/wss:\/\/office\.example\/#a007o_/);
+    expect(await office('invite', 'MARA')).toMatchObject({ exit: 1, out: 'The name "MARA" is taken in this office. Pick another.' });
+    expect(await office('invite', 'x'.repeat(41))).toMatchObject({ exit: 1, out: 'A name is 1 to 40 characters.' });
+    expect((await office('list')).out).toMatch(/2 members of wss:\/\/office\.example\/\n {2}Mara {3}invited 20\S+, has not joined\n {2}Jonas {2}invited/);
+    expect(await office('remove', 'Nobody')).toMatchObject({ exit: 1 });
+    expect(await office('remove', 'mara')).toMatchObject({ exit: 0 });
+    expect(readOffice(path).members.map(m => m.name)).toEqual(['Jonas']);
+    for (const args of [[], ['serve', 'extra'], ['invite'], ['remove'], ['list', 'extra'], ['join', 'x']]) {
+      expect(await office(...args)).toMatchObject({ exit: 2, out: expect.stringMatching(/^Usage: agent007 office serve/) });
+    }
+    expect(await office('serve', '--limit', '0')).toMatchObject({ exit: 2 });
+  });
+
+  it('agent007 office serve starts the server, on its own port and file', async () => {
+    const cli = (...args) => execFileSync('node', ['bin/agent-007.js', 'office', ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+    const { token } = parseJoinLine(cli('invite', 'Mara', '--url', 'ws://127.0.0.1:7008').match(/ws:\S+/)[0]);
+    expect(cli('list')).toMatch(/Mara {2}invited/);
+    const free = await new Promise((resolve) => {
+      const probe = createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
+    });
+    // PORT and HOST are the app's and must not move the office server.
+    const child = spawn('node', ['bin/agent-007.js', 'office', 'serve', '--port', String(free), '--limit', '3'], { env: { ...process.env, ...env, PORT: '7007', HOST: '0.0.0.0' } });
+    try {
+      let out = '';
+      const port = await new Promise((resolve, reject) => {
+        child.stderr.on('data', (d) => { out += d; });
+        child.stdout.on('data', (d) => {
+          out += d;
+          const m = out.match(/Office server on ws:\/\/127\.0\.0\.1:(\d+), 1 members, seats 3/);
+          if (m) resolve(Number(m[1]));
+        });
+        child.on('exit', () => reject(new Error(`office serve exited: ${out}`)));
+      });
+      expect(port).toBe(free);
+      server = { port, close: async () => {} };
+      expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ limit: 3, members: [{ name: 'Mara', online: true }] });
+    } finally {
+      child.removeAllListeners('exit');
+      child.kill();
+    }
+  }, 30000);
+});
+
+describe('office: nothing changes for the app', () => {
+  it('no app module imports the office server', () => {
+    // Rule 1 of the spec: with no office set up, no office code runs.
+    for (const file of ['server.js', 'server/ws.js', 'server/http.js', 'server/state.js']) {
+      expect(readFileSync(file, 'utf8')).not.toMatch(/office/i);
+    }
+  });
+
+  it('updateOffice writes nothing when the change says so', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'a007-office-'));
+    try {
+      const path = join(dir, 'nested', 'office-server.json');
+      expect(updateOffice(path, () => false).office).toEqual({ url: null, members: [] });
+      expect(() => readFileSync(path)).toThrow();
+      updateOffice(path, (o) => { o.url = 'wss://office.example/'; });
+      expect(readOffice(path)).toEqual({ url: 'wss://office.example/', members: [] });
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+});
