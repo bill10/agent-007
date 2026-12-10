@@ -550,14 +550,11 @@ question is answered, and Settings → Office says so.
 
 **A project with a deny-list name in its own path** (`~/secret-santa`,
 `~/code/credentials-service/api`, `~/code/.envs/app`, and `~/code/secretary`
-too) is itself a folder of that name, so every file in it is denied. With
-Claude Code, and with Codex on Linux, a name is matched anywhere in a path:
-the project is not read, and Settings → Office names it and says to rename the
-folder. (With Claude Code this was so before; it is now said.) With Codex on
-macOS the patterns start at each project, so such a project is read like any
-other, unless it lies inside another registered project under a folder of
-such a name. If Agent007's own folder has such a name in its path, Claude
-Code and Codex on Linux answer no question, and Settings says so.
+too) is itself a folder of that name, so every file in it is denied. It is
+not read, and Settings → Office names it and says to rename the folder. (With
+Claude Code this was so before, without a word; with Codex such a project was
+read before folders were covered.) If Agent007's own folder has such a name
+in its path, no question is answered, and Settings says so.
 
 Per system:
 

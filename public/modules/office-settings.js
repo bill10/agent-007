@@ -328,7 +328,7 @@ function keptOutNote(paths) {
 function namedNote(paths) {
   const list = pathList(paths);
   if (!list.length) return '';
-  return ` Nor ${list.length === 1 ? 'this one' : 'these'}, because a folder on the way to ${list.length === 1 ? 'it' : 'them'} has a name that is never read (like “secret”, “credentials” or “.env”); rename that folder to have ${list.length === 1 ? 'it' : 'them'} read: ${list.join(', ')}.`;
+  return ` It does not read ${list.length === 1 ? 'this project' : 'these projects'}, because a folder on the way to ${list.length === 1 ? 'it' : 'them'} has a name that is never read (like “secret”, “credentials” or “.env”); rename that folder to have ${list.length === 1 ? 'it' : 'them'} read: ${list.join(', ')}.`;
 }
 
 // A switch waiting for its answer takes no second change, and keeps the keyboard's

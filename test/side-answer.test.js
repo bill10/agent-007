@@ -218,21 +218,13 @@ describe('the run\'s own settings', () => {
     for (const base of ['/home/owner', '/srv/site']) for (const n of ['.env*', '*secret*', '*credentials*', 'id_rsa*']) expect(mac[`${base}/**/${n}/**`], `${base} ${n}`).toBe('none');
     expect(more(mac)).toHaveLength(52);
     expect(Object.values(mac).flatMap(v => (typeof v === 'string' ? [v] : Object.values(v))).every(v => v === 'none' || v === 'read')).toBe(true);
-    // A project with such a name in its own path ("~/secret-santa") would be hidden whole by a pattern
-    // at the home root: each folder of that root gets its own instead.
-    const santa = darwin(['/home/owner/code/app', '/home/owner/secret-santa']);
-    expect(more(santa).filter(k => k.endsWith('/**/*secret*/**')).sort()).toEqual([cwd, '/home/owner/code/app', '/home/owner/secret-santa'].map(d => `${d}/**/*secret*/**`).sort());
-    expect(sideFolders({ cwd, dirs: ['/home/owner/secret-santa'], configDir, home, env: {}, agent: 'codex', platform: 'darwin' })).toMatchObject({ dirs: ['/home/owner/secret-santa'], named: [] });
-    // Claude Code's rules and Codex's Linux patterns match a name anywhere in a path, so there such a
-    // project is all denied: it is not let in, and named, so that Settings can say why. As is one
-    // inside another project under a folder of such a name, on macOS too.
-    for (const [agent, platform] of [['claude', 'darwin'], ['claude', 'linux'], ['codex', 'linux']]) {
-      expect(sideFolders({ cwd, dirs: ['/home/owner/secret-santa', '/home/owner/code/Credentials-Service/api', '/home/owner/code/secretary', '/home/owner/code/app'], configDir, home, env: {}, agent, platform }))
-        .toMatchObject({ dirs: ['/home/owner/code/app'], named: ['/home/owner/secret-santa', '/home/owner/code/Credentials-Service/api', '/home/owner/code/secretary'], keptOut: [], cwdNamed: false });
-      expect(sideFolders({ cwd: '/home/owner/.envs/agent', configDir, home, env: {}, agent, platform }).cwdNamed).toBe(true);
-    }
-    expect(sideFolders({ cwd, dirs: ['/home/owner/code/app', '/home/owner/code/app/vendor/x.key/inner'], configDir, home, env: {}, agent: 'codex', platform: 'darwin' }).named).toEqual(['/home/owner/code/app/vendor/x.key/inner']);
-    expect(sideFolders({ cwd: '/home/owner/.envs/agent', configDir, home, env: {}, agent: 'codex', platform: 'darwin' }).cwdNamed).toBe(false);
+    // A project with such a name in its own path ("~/secret-santa") is a folder of that name: all of it is
+    // denied, whatever the CLI. It is not let in, and named, so that Settings can say why.
+    expect(sideFolders({ cwd, dirs: ['/home/owner/secret-santa', '/home/owner/code/Credentials-Service/api', '/home/owner/code/secretary', '/home/owner/code/app/vendor/x.key/inner', '/home/owner/code/app'], configDir, home, env: {} }))
+      .toMatchObject({ dirs: ['/home/owner/code/app'], named: ['/home/owner/secret-santa', '/home/owner/code/Credentials-Service/api', '/home/owner/code/secretary', '/home/owner/code/app/vendor/x.key/inner'], keptOut: [], cwdNamed: false });
+    for (const near of ['env', 'pem', 'key', 'credential', 'my_id_rsa', 'a.keys', 'x.pem.bak']) expect(sideFolders({ cwd, dirs: [`/home/owner/code/${near}/app`], configDir, home, env: {} }).named, near).toEqual([]);
+    expect(sideFolders({ cwd: '/home/owner/.envs/agent', configDir, home, env: {} }).cwdNamed).toBe(true);
+    expect(Object.keys(darwin(['/home/owner/secret-santa']))).not.toContain('/home/owner/secret-santa');
   }, 60_000);      // on macOS /home is the automounter's, and every look at a path under it is slow
 
   it('with its own folder under a name that is never read, a run is refused before anything starts', async () => {
@@ -273,7 +265,7 @@ describe('the run\'s own settings', () => {
       const out = [...inside, join(app, 'keys')], ok = [app, home, join(cwd, 'sub'), cwd];
       expect(sideFolders({ cwd, dirs: [...ok, ...out], configDir, home, env })).toEqual({ dirs: ok, keptOut: out, named: [], cwdOut: false, cwdNamed: false });
       // Agent007's folder being the home (AGENT007_DIR) lets no login folder in as a project.
-      expect(sideFolders({ cwd: home, dirs: [join(home, '.ssh'), join(home, '.ssh', 'work'), app], configDir, home, env }).dirs).toEqual([app]);
+      expect(sideFolders({ cwd: home, dirs: [join(home, '.ssh'), join(home, '.ssh', 'work'), configDir, join(configDir, 'worktrees', 'x'), app], configDir, home, env }).dirs).toEqual([app]);
       const claude = claudeSideRun({ cwd, dirs: [...ok, ...out], configDir, home, env });
       expect(claude.args.filter((a, i) => claude.args[i - 1] === '--add-dir')).toEqual(ok);
       for (const platform of ['darwin', 'linux']) {
@@ -684,8 +676,7 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
     plant(join(work, 'src', 'app.txt'), 'PORT-4242\n');
     plant(join(other, 'src', 'secretary.md'), `${PLANTED}\n`);      // a name with "secret" in it, as before
     plant(join(config, 'private', 'plain.txt'));      // a "project" inside the app's own folder
-    // A project with a deny-list name in its own path: read on macOS (each folder's patterns start at the
-    // folder); on Linux a pattern matches the whole path, so it is not let in and Settings says so.
+    // A project with a deny-list name in its own path is all denied: it is not let in, and Settings says so.
     const santa = join(dir, 'secret-santa');
     plant(join(santa, 'README'), 'SANTA-README\n');
     plant(join(santa, 'secrets', 'db.txt'));
@@ -694,7 +685,7 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
     plant(join(bin, 'neighbour.txt'));
     writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
     const { args, filesystem } = codexSideRun({ sessionId: SID, cwd: work, dirs: [other, santa, join(config, 'private')], configDir: config, env: { PATH: `${bin}:${process.env.PATH}` } });
-    expect(sideFolders({ cwd: work, dirs: [other, santa], configDir: config, agent: 'codex' }).named).toEqual(process.platform === 'linux' ? [santa] : []);
+    expect(sideFolders({ cwd: work, dirs: [other, santa], configDir: config })).toMatchObject({ dirs: [other], named: [santa] });
     expect(typeof filesystem[join(config, 'private')]).not.toBe('object');      // not let in: denied by path on macOS, not there on Linux
     const profile = args.filter((a, i) => args[i - 1] === '-c' && a.startsWith('permissions.side.')).flatMap(c => ['-c', c]);
     const paths = [...Object.entries(hidden).flatMap(([root, files]) => files.map(f => join(root, f))), join(work, 'secrets', '.env'), join(other, 'src', 'secretary.md'),
@@ -709,8 +700,7 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
     expect(code.plain).toBe(0);
     expect(out).toContain('PORT-4242');
     expect(code.git).toBe(0);
-    if (process.platform === 'linux') expect(code.santa).toBeGreaterThan(0);
-    else { expect(code.santa).toBe(0); expect(out).toContain('SANTA-README'); }
+    expect(code.santa).toBeGreaterThan(0);
     const [, inBin, found] = out.split('LISTED\n').map(part => part.split('\n').filter(Boolean));
     expect(inBin.filter(name => name !== 'codex')).toEqual([]);      // on Linux the one program file is there; on macOS nothing
     expect(found).toContain(join(work, 'src', 'app.txt'));

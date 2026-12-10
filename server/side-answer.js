@@ -42,7 +42,7 @@
 import { execFileSync, spawn as nodeSpawn } from 'child_process';
 import { existsSync, readdirSync, realpathSync } from 'fs';
 import { homedir } from 'os';
-import { delimiter, dirname, join, relative, resolve, sep } from 'path';
+import { delimiter, dirname, join, resolve, sep } from 'path';
 import { ANSWER_MAX, ASK_MAX } from './office-members.js';
 import { cleanText } from './office-ask.js';
 import { commandExists } from './command-path.js';
@@ -149,25 +149,24 @@ function deniedPaths({ cwd, configDir, home, env }) {
 // holds such a folder (the home itself) is let in, with that folder denied.
 //
 // And `named`: a project with a deny-list name in its own path
-// ("~/secret-santa") is a folder of that name, so every file in it is denied.
-// Claude Code's rules and Codex's Linux patterns match a name anywhere in the
-// path; Codex on macOS is anchored at each folder, so there only a name between
-// one registered folder and another inside it counts. Not let in either, so
-// that Settings can say why nothing of it is read.
+// ("~/secret-santa") is a folder of that name, so every file in it is denied:
+// Claude Code's rules and Codex's patterns match a name anywhere in a path
+// (Codex on macOS could be anchored at each project instead, but that puts
+// every pattern in every folder and halves how many projects fit on Seatbelt's
+// one command line). Not let in either, so that Settings can say why nothing
+// of it is read.
 const within = (p, dir) => p === dir || p.startsWith(dir + sep);
-export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env = process.env, agent = 'claude', platform = process.platform }) {
+export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
   const logins = [...DENY_HOME.map(p => join(home, p)), ...['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].filter(k => env[k]).map(k => resolve(env[k]))].map(real);
   const work = real(cwd), app = real(configDir);
-  const out = (d) => { const p = real(d); return logins.some(k => within(p, k)) || (within(p, app) && !within(p, work)); };
-  const anywhere = agent === 'claude' || platform === 'linux';
-  const all = [work, ...dirs.map(real)];
-  const hidden = (d) => { const p = real(d); return anywhere ? namedIn(p) : all.some(a => a !== p && within(p, a) && namedIn(relative(a, p))); };
-  const named = dirs.filter(d => !out(d) && hidden(d));
-  return { dirs: dirs.filter(d => !out(d) && !hidden(d)), keptOut: dirs.filter(out), named, cwdOut: logins.some(k => within(work, k)), cwdNamed: anywhere && namedIn(work) };
+  // Agent007's folder inside the app's is the exception, and only then: a work folder that is the home lets nothing of the app's in.
+  const out = (d) => { const p = real(d); return logins.some(k => within(p, k)) || (within(p, app) && !(within(work, app) && within(p, work))); };
+  const hidden = (d) => !out(d) && namedIn(real(d));
+  return { dirs: dirs.filter(d => !out(d) && !hidden(d)), keptOut: dirs.filter(out), named: dirs.filter(hidden), cwdOut: logins.some(k => within(work, k)), cwdNamed: namedIn(work) };
 }
 
 export function claudeSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
-  dirs = sideFolders({ cwd, dirs, configDir, home, env, agent: 'claude' }).dirs;
+  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
   const denied = deniedPaths({ cwd, configDir, home, env });
   const abs = (p) => `/${resolve(p)}`;      // "//path" is an absolute path in a permission rule
   const settings = {
@@ -262,7 +261,7 @@ function linuxFilesystem({ folders, folder, denied, codexHomes, program, home })
 }
 
 export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env, platform = process.platform }) {
-  dirs = sideFolders({ cwd, dirs, configDir, home, env, agent: 'codex', platform }).dirs;
+  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
   const globs = (list) => Object.fromEntries(list.map(n => [`**/${n}`, 'none']));
   const linux = platform === 'linux';
   // Linux names them in each folder: bubblewrap cannot take a pattern, so Codex
@@ -300,18 +299,12 @@ export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home
     // under the same home root rather than again in each: Seatbelt takes the
     // whole profile on one command line, which a few dozen projects fill.
     // Everything else under a home root is unreadable already, so a pattern
-    // there denies nothing new. Unless a folder has such a name in its own path
-    // below the root ("~/secret-santa"): then each folder of that root gets
-    // its own, or the pattern would hide that project whole.
-    // Letter case needs no pattern: Seatbelt matches these names in any case,
-    // on a disk that tells case apart too (run: ".ENV" and "Server.PEM" are
-    // denied by ".env*" and "*.pem").
+    // there denies nothing new. Letter case needs no pattern: Seatbelt matches
+    // these names in any case, on a disk that tells case apart too (run:
+    // ".ENV" and "Server.PEM" are denied by ".env*" and "*.pem").
+    // (A folder with a pattern's own characters in its path, "[" or "*", is refused whole by Codex: the run does not start.)
     const roots = [...(HOMES[platform] || []), resolve(home)].map(real);
-    const folders = [cwd, ...dirs].map(real);
-    const root = (d) => roots.find(r => within(d, r)) || d;
-    const split = new Set(folders.filter(d => namedIn(relative(root(d), d))).map(root));
-    for (const base of new Set(folders.map(d => (split.has(root(d)) ? d : root(d))))) {
-      // (A folder with a pattern's own characters in its path, "[" or "*", is refused whole by Codex: the run does not start.)
+    for (const base of new Set([cwd, ...dirs].map(real).map(d => roots.find(r => within(d, r)) || d))) {
       for (const n of DENY_NAMES) filesystem[`${base}/**/${n}/**`] = 'none';
     }
   }
@@ -382,7 +375,7 @@ export function sideAnswer({
   const support = sideSupport(agent, platform, () => true);
   if (!support.ok) return Promise.resolve({ refused: 'unavailable', message: `This agent cannot answer on the side: ${support.why}.` });
   // Agent007's own folder inside a folder of logins (AGENT007_DIR=~/.ssh/x): nothing to hold the run to.
-  const folders = sideFolders({ cwd, dirs, configDir, env, agent, platform });
+  const folders = sideFolders({ cwd, dirs, configDir, env });
   if (folders.cwdOut || folders.cwdNamed) return Promise.resolve({ refused: 'unavailable', message: 'This agent cannot answer on the side: its folder is inside one that is never read.' });
   dirs = folders.dirs;
   const run = (agent === 'claude' ? claudeSideRun : codexSideRun)({ sessionId, cwd, dirs, configDir, env, platform });
