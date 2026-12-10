@@ -284,6 +284,48 @@ Only works if you have a real public IP (not CGNAT), and exposes the host to the
 internet. If you must, put it behind an authenticating reverse proxy — never
 expose the raw server.
 
+## Office server
+
+The team office ([office-spec.md](office-spec.md)) connects several people's
+Agent 007 apps through one small relay, the office server. **Only the server
+exists so far**: an app cannot join one yet, and an app with no office set up
+is unchanged.
+
+Run it on a machine the whole team can reach (someone's always-on machine, or
+a small VM). It is separate from the app: it runs no agent, reads no repo and
+keeps one file, the member list.
+
+```bash
+agent007 office serve                  # ws://127.0.0.1:7008; --port, --host, --limit
+agent007 office invite "Mara" --url wss://office.tailXXXX.ts.net
+agent007 office list                   # members, their ids, when each was last seen
+agent007 office remove "Mara"          # or its id; the token stops working at once
+```
+
+- **Invite-only, one token per app.** `invite` prints a join line once: the
+  server's address with a new token after the `#`. Send it privately. The
+  server keeps only the token's SHA-256 hash, in
+  `~/.agent-007/office-server.json`, so a lost line means `remove` and a new
+  `invite`. `--url` is asked for once and reused by later invites.
+- **Names** are 1 to 40 characters and unique in the office, whatever the
+  case. The invite's name is what the host calls the member; the member's app
+  may join under another, and rename later, so `list` shows what each is
+  called now and `remove` also takes the id.
+- **12 members** unless `serve --limit <n>` says more. The limit is checked
+  when an invite is first used, not when it is made.
+- **Nothing is stored but the member list:** names, token hashes, seats and
+  when each app was last connected. Whoever runs the server can still read
+  what passes through it.
+- **Reaching it is the network's job**, as for the app. It listens on
+  `127.0.0.1` (`--host` changes that; the app's `HOST` and `PORT` do not
+  apply) and speaks plain WebSocket, so put it on a
+  tailnet (`tailscale serve --bg --https 8443 7008`, then invite with
+  `--url wss://<machine>.tailXXXX.ts.net:8443`) or behind a TLS proxy. Never
+  serve it over plain `ws://` outside a private network: the token travels in
+  the first message.
+- It refuses any connection that carries a browser `Origin`: apps connect from
+  their own server, and a token never reaches a browser.
+
 ## Environment variables
 
 | Variable          | Default     | Purpose |
