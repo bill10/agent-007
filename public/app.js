@@ -20,7 +20,7 @@ import {
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
 import { setOfficeState } from './modules/office-settings.js';
-import { setRoomState, officeViewSwitched, roomLost } from './modules/office-room.js';
+import { officeViewSwitched, roomLost } from './modules/office-room.js';
 import { setupOfficePanel } from './modules/office-panel.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
@@ -486,8 +486,7 @@ function setupResize() {
 
 // --- WS Message Router ---
 function onMessage(msg) {
-  // The office's room in the main area (modules/office-room.js); Settings → Office takes the same message below.
-  if (msg.type === 'office-state') setRoomState(msg);
+  // The office's room (modules/office-room.js) has 10 seconds once this page loses its app.
   if (msg.type === 'billion-status' && msg.disconnected) roomLost();
   switch (msg.type) {
     case 'welcome':

@@ -13,7 +13,7 @@
 // Names and status lines come from other people's apps: text nodes only.
 
 import { authHeaders } from './auth.js';
-import { memberLine } from './office-settings.js';
+import { memberLine, onOfficeState } from './office-settings.js';
 import { setView } from './state.js';
 
 // Everything is placed in the room picture's own pixels ("u") and drawn at one
@@ -482,6 +482,8 @@ export function officeViewSwitched() {
 }
 
 if (typeof document !== 'undefined') {
+  // Every `office-state` from the app's socket, by the one listener list Settings and the Teammates list share.
+  onOfficeState(setRoomState);
   const mark = (e) => {
     if (!shown) return;
     gesture = true;
