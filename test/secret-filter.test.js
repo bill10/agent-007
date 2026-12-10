@@ -96,6 +96,28 @@ describe('filterSecrets: headers, URLs, PEM, assignments', () => {
     expect(filterSecrets(`{"apiKey":"${v}"}`)).toBe(`{"apiKey":"${HIDDEN}"}`);
     expect(filterSecrets(`SECRET_KEY_BASE=${v}`)).toBe(`SECRET_KEY_BASE=${HIDDEN}`);
   });
+  it('hides values with code-like characters in them (a password can have them)', () => {
+    for (const [line, out] of [
+      [j('password=Pa(ss', 'w0rd!xyz'), `password=${HIDDEN}`],
+      [j('"password": "my(pass', 'word99"'), `"password": "${HIDDEN}"`],
+      [j('password=[abc', '123456'), `password=${HIDDEN}`],
+      [j('"token": "{abc', '123456}"'), `"token": "${HIDDEN}"`],
+      [j('"apiKey": "getFake', 'Value()"'), `"apiKey": "${HIDDEN}"`],
+    ]) expect(filterSecrets(line), line).toBe(out);
+  });
+  it('hides a passphrase', () => {
+    expect(filterSecrets(j('passphrase: correct', 'horsebattery9'))).toBe(`passphrase: ${HIDDEN}`);
+  });
+  it('hides any credential after an Authorization header name', () => {
+    const letters = j('abcdefgh', 'ijklmnop');
+    expect(filterSecrets(`Authorization: Bearer ${letters}`)).toBe(`Authorization: Bearer ${HIDDEN}`);
+    expect(filterSecrets(`Proxy-Authorization: Basic ${letters}`)).toBe(`Proxy-Authorization: Basic ${HIDDEN}`);
+    expect(filterSecrets(`authorization: ${letters}`)).toBe(`authorization: ${HIDDEN}`);
+    expect(filterSecrets(JSON.stringify({ Authorization: `Bearer ${letters}` }))).toBe(`{"Authorization":"Bearer ${HIDDEN}"}`);
+    expect(filterSecrets(`curl -H 'Authorization: token ${letters}' x`)).toBe(`curl -H 'Authorization: token ${HIDDEN}' x`);
+    // In prose, a short all-letter word after Bearer is still left alone.
+    expect(filterSecrets('Bearer authentication is in RFC 6750.')).toBe('Bearer authentication is in RFC 6750.');
+  });
   it('hides a JSON value with escaped quotes whole', () => {
     const raw = JSON.stringify({ password: j('ab', '"', 'cdefghij') });
     expect(filterSecrets(raw)).toBe(`{"password":"${HIDDEN}"}`);
@@ -218,6 +240,8 @@ describe('filterSecrets: long input stays fast', () => {
     'escape starts': fill('\x1b]\x1b['),
     'prefix starts': fill('sk-ghp_xoxb-AKIA'),
     'quotes and colons': fill('"key":"'),
+    'Authorization headers': fill('Authorization: Bearer '),
+    'secret-named calls': fill('token=a.b.c('),
     'a real secret every 100 chars': fill(`${'x'.repeat(60)} ${SHAPES.ghp} `),
   };
   for (const [name, text] of Object.entries(cases)) {

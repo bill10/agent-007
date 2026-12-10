@@ -45,6 +45,10 @@ const SHAPES = [
 
 // Authorization headers: keep the scheme, hide the credential. Prose like
 // "Basic usage" or "Bearer authentication" has no digit or symbol and is short.
+// After an Authorization header name the credential is hidden whatever it
+// looks like; the optional scheme word (Bearer, Basic, ...) stays.
+const AUTH_HEADER = /\b((?:Proxy-)?Authorization["']?[ \t]*[:=][ \t]*["']?(?:[A-Za-z][\w-]{0,20}[ \t]+)?)([^\s"'\\]{1,2000})/gi;
+// Elsewhere, in prose, only what looks like a credential.
 const AUTH = /\b(Bearer|Basic|Token)([ \t]+)([A-Za-z0-9._~+/=-]{8,})/gi;
 const looksLikeCredential = (v) => v.length >= 24 || /[0-9+/=]/.test(v);
 
@@ -54,7 +58,7 @@ const URL_PASSWORD = /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,200}:)([^\s/@]{1,
 // NAME=value, NAME: value, "name": "value", ?name=value&, where the name looks
 // secret. Hides the value only.
 const ASSIGNMENT = /([A-Za-z_][\w.-]{0,80})(["']?[ \t]*[:=][ \t]*)("(?:[^"\\\r\n]|\\.){1,500}"|'[^'\r\n]{1,500}'|[^\s"'`,;&}<>]{1,500})/g;
-const SECRET_WORDS = new Set(['key', 'apikey', 'token', 'secret', 'secrets', 'password', 'passwd', 'pwd', 'credential', 'credentials']);
+const SECRET_WORDS = new Set(['key', 'apikey', 'token', 'secret', 'secrets', 'password', 'passwd', 'pwd', 'credential', 'credentials', 'passphrase']);
 // The secret word must end the name (SECRET_KEY_BASE aside), so tokenCount,
 // token_count and keyboard are left alone.
 const secretName = (name) => {
@@ -62,8 +66,13 @@ const secretName = (name) => {
   if (['base', 'value'].includes(words.at(-1))) words.pop();
   return SECRET_WORDS.has(words.at(-1));
 };
-// A reference or code, not a value: $VAR, ${...}, $(cmd), <placeholder>, getToken(), already hidden.
-const notAValue = (v) => v.length < 6 || /^\$(?:[{(]|[A-Z_][A-Z0-9_]*$)|^<.*>$|^[[{]|\w\(/.test(v) || v === HIDDEN;
+// A value that is only a reference, not a secret: $VAR, ${...}, $(cmd), <placeholder>.
+// Anything else is hidden, even if it has ( [ { in it: a password can.
+const REFERENCE = /^(?:\$(?:[A-Z_][A-Z0-9_]*|\{[^{}]*\}|\([^()]*\))|<[^<>]*>)$/;
+// A bare value is cut at whitespace, so "$(gh auth token)" arrives as "$(gh".
+// It is code only when the whole of it is a call: getToken(), a.b.get().
+const BARE_CODE = /^(?:\$[({]|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\([^()]*\)$)/;
+const notAValue = (v, quoted) => v.length < 6 || v === HIDDEN || REFERENCE.test(v) || (!quoted && BARE_CODE.test(v));
 
 function hideKnown(text, known) {
   const forms = new Set();
@@ -88,12 +97,13 @@ export function filterSecrets(text, known = []) {
     out = out.replace(ANSI, '');
     out = hideKnown(out, Array.isArray(known) ? known : []);
     for (const re of SHAPES) out = out.replace(re, HIDDEN);
+    out = out.replace(AUTH_HEADER, (m, head) => head + HIDDEN);
     out = out.replace(AUTH, (m, scheme, gap, cred) => (looksLikeCredential(cred) ? scheme + gap + HIDDEN : m));
     out = out.replace(URL_PASSWORD, (m, head) => `${head}${HIDDEN}@`);
     out = out.replace(ASSIGNMENT, (m, name, sep, value) => {
       const q = value[0] === '"' || value[0] === "'" ? value[0] : '';
       const bare = q ? value.slice(1, -1) : value;
-      return secretName(name) && !notAValue(bare) ? name + sep + q + HIDDEN + q : m;
+      return secretName(name) && !notAValue(bare, Boolean(q)) ? name + sep + q + HIDDEN + q : m;
     });
     return out;
   } catch {
