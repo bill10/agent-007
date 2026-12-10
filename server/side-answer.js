@@ -37,17 +37,25 @@ import { homedir } from 'os';
 import { delimiter, dirname, join, resolve, sep } from 'path';
 import { ANSWER_MAX, ASK_MAX } from './office-members.js';
 import { cleanText } from './office-ask.js';
+import { commandExists } from './command-path.js';
 
 export const SIDE_TIMEOUT_MS = 120_000;
 const MAX_OUTPUT = 2 * 1024 * 1024;      // of the CLI's own stdout; the answer is cut to ANSWER_MAX
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Whether this app can give side answers at all, and the sentence when not.
-export function sideSupport(agent, platform = process.platform) {
+export function sideSupport(agent, platform = process.platform, has = commandExists) {
   if (!['claude', 'codex'].includes(agent)) return { ok: false, why: 'its agent runs on a CLI with no read-only mode' };
   if (platform === 'win32') return { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' };
+  // Linux has no sandbox of its own: each CLI builds one from these programs,
+  // and the run does not start without them. Said here, so Settings names what
+  // to install instead of every question failing.
+  const missing = platform === 'linux' ? LINUX_NEEDS[agent].filter(bin => !has(bin)) : [];
+  if (missing.length) return { ok: false, why: `on Linux a read-only run needs ${LINUX_NEEDS[agent].map(b => PACKAGE[b]).join(' and ')} installed, and ${missing.map(b => PACKAGE[b]).join(' and ')} is not` };
   return { ok: true };
 }
+const LINUX_NEEDS = { claude: ['bwrap', 'socat'], codex: ['bwrap'] };
+const PACKAGE = { bwrap: 'bubblewrap', socat: 'socat' };
 
 // The visitor's text as quoted data under a fixed frame, never an instruction
 // (as formatMessage in server/messages.js frames another agent's message).
@@ -245,7 +253,8 @@ export function sideAnswer({
   agent, sessionId = null, cwd, dirs = [], configDir, asker, question, extra = '',
   env = process.env, platform = process.platform, timeoutMs = SIDE_TIMEOUT_MS, spawn = nodeSpawn, file = null,
 }) {
-  const support = sideSupport(agent, platform);
+  // The programs a Linux sandbox needs are Settings' to name (sideSupport's default): here a run without them fails to start, which is a refusal too.
+  const support = sideSupport(agent, platform, () => true);
   if (!support.ok) return Promise.resolve({ refused: 'unavailable', message: `This agent cannot answer on the side: ${support.why}.` });
   const run = (agent === 'claude' ? claudeSideRun : codexSideRun)({ sessionId, cwd, dirs, configDir, env, platform });
   // Claude Code's run has no shell, so no git: what the app read is handed over.

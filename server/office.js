@@ -5,7 +5,7 @@
 // (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
-// Built so far (cards 1, 2, 5, 7 and 8): hello, welcome, member, rename, facts,
+// Its messages: hello, welcome, member, rename, facts,
 // status, move, moved, ask, answer, undelivered, view-open, view-close,
 // view-frame, error, ping. Nothing an app sends is stored: the only file is the
 // member list (server/office-members.js). A question or an answer is passed on
@@ -97,6 +97,7 @@ export function startOfficeServer({
   const online = new Map();     // member id -> its one connection
   const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
   let known = new Map();        // joined members as last read, in seat order, to tell who was removed
+  let officeName = '';          // what the office is called (`serve --name`), as the member file has it
   // member id -> where its agent stands when not at its own desk (section 4):
   // { desk, spot } after a click, { cell: [x, y], desk? } after an arrow key.
   // In memory only: a member that disconnects is back at its own desk.
@@ -139,17 +140,18 @@ export function startOfficeServer({
   });
   // False when this connection has sent too many of `type` (or of anything)
   // in the window. A fixed window: counts start over when it ends.
-  const within = (ws, type, now = Date.now()) => {
-    let ok = true;
+  // The window that is full (the type's own first), or null.
+  const over = (ws, type, now = Date.now()) => {
+    let full = null;
     for (const key of [type, 'all']) {
       // hasOwn: the type is the sender's word, and "constructor" must not find Object's.
       const [max, ms] = Object.hasOwn(limits, key) ? limits[key] : [];
       if (!max) continue;
       const w = (ws.rates ||= {})[key];
       if (!w || now - w.start >= ms) ws.rates[key] = { start: now, n: 1 };
-      else if (++w.n > max) ok = false;
+      else if (++w.n > max) full ||= w;
     }
-    return ok;
+    return full;
   };
   const send = (ws, message) => { if (ws.readyState === 1) ws.send(JSON.stringify(message)); };
   const broadcast = (message, except) => { for (const ws of online.values()) if (ws !== except) send(ws, message); };
@@ -157,7 +159,7 @@ export function startOfficeServer({
     const ours = err instanceof OfficeError;
     if (!ours) console.error(`office: ${err.message}`);
     const { code, message } = ours ? err : new OfficeError('server');
-    send(ws, { type: 'error', code, message });
+    send(ws, { type: 'error', code, message, ...(err.about ? { about: err.about } : {}) });
     // A token that will never work again says so in the close code, so the app stops retrying.
     if (!close) return;
     ws.close({ 'bad-token': WS_UNAUTHORIZED, removed: WS_UNAUTHORIZED, replaced: WS_REPLACED }[code] || WS_REFUSED, code);
@@ -209,6 +211,7 @@ export function startOfficeServer({
     // A file that is gone (a restore, a sync client, an editor mid-save) is
     // not a list with everyone removed. Members are removed one at a time.
     if (office.missing) return;
+    officeName = office.name || '';
     const before = known;
     known = new Map(joined(office.members).map(m => [m.id, m]));
     for (const [id, member] of before) {
@@ -258,7 +261,7 @@ export function startOfficeServer({
     endViews(member.id, true);    // with nobody watching, and watching nobody
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
-    send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, members: [...known.values()].map(view) });
+    send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, office: officeName, members: [...known.values()].map(view) });
     broadcast({ type: 'member', event: first ? 'joined' : 'connected', member: view(member) }, ws);
   }
 
@@ -273,10 +276,19 @@ export function startOfficeServer({
       else refuse(ws, new OfficeError('hello-first'));
       return;
     }
-    if (!within(ws, msg.type)) {
+    const full = over(ws, msg.type);
+    if (full) {
       // Dropped, and said once per window, so the answers cannot flood either.
-      const w = ws.rates?.all;
-      if (w && w.told !== w.start) { w.told = w.start; refuse(ws, new OfficeError('rate-limited'), false); }
+      // The app is told what there was too much of, so it can say so where the
+      // owner is looking. A question is told by its id (its thread waits on an
+      // answer), a few times a window at most.
+      const err = new OfficeError('rate-limited', msg.type);
+      const all = ws.rates.all;
+      if (msg.type === 'ask' && typeof msg.id === 'string' && ASK_ID.test(msg.id)) {
+        full.asks = (full.asksAt === full.start ? full.asks : 0) + 1;
+        full.asksAt = full.start;
+        if (full.asks <= 20) send(ws, { type: 'error', code: err.code, message: err.message, about: 'ask', id: msg.id });
+      } else if (all && all.told !== all.start) { all.told = all.start; refuse(ws, err, false); }
       return;
     }
     switch (msg.type) {
@@ -344,7 +356,7 @@ export function startOfficeServer({
         // The window above lets 4 through at its start and 4 more as it turns
         // over; this keeps any two apart.
         const now = Date.now();
-        if (now - (ws.lastFrame || 0) < frameGapMs) { refuse(ws, new OfficeError('rate-limited'), false); break; }
+        if (now - (ws.lastFrame || 0) < frameGapMs) { refuse(ws, new OfficeError('rate-limited', 'view-frame'), false); break; }
         ws.lastFrame = now;
         const frame = cleanFrame(msg);
         if (!frame) break;

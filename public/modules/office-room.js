@@ -20,7 +20,8 @@
 
 import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
-import { askPage, showThread, hideThread } from './office-chat.js';
+import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
+import { mountSay, say } from './office-say.js';
 import { setView } from './state.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
@@ -45,6 +46,7 @@ const FACE = { down: 0, up: 1, right: 2, left: 3 };   // the sheet's rows: towar
 const KEY_MS = 125;                               // a held arrow: at most 8 steps a second
 const SEND_MS = 200;                              // `move` at most 5 a second, under the office's 6
 const ECHO_MS = 1500;                             // my own steps are ahead of what the office says back
+const NOTICE_MS = 7000;                           // how long a refusal stays written in the room
 
 // Which of the four looks a member's desk has: working, waiting, idle or away.
 export const lookOf = (m) => memberLine(m).state;
@@ -134,6 +136,7 @@ let placed = false;      // the first positions after the room comes on screen a
 const walkers = new Map();   // member id -> { el, sprite, tag, pos, key, run, face, stride }: everyone not at its own desk
 // My agent: whose desk it is at (my own id when seated, null on the floor) and whose it is walking to.
 const me = { at: null, to: null, arrive: null, via: null, acted: 0, stepped: 0 };
+let opener = null;       // what had the keyboard when a panel was asked for: it gets it back on close
 let visit = null;        // the teammate whose panel is out
 let visitMode = 'ask';   // 'ask': my thread with their agent; 'asked': theirs with mine
 const slotOf = (id) => order.findIndex(m => m.id === id);
@@ -147,9 +150,19 @@ function build() {
   const room = el('div', { className: 'office-room', id: 'office-room' }, scroller);
   room.setAttribute('role', 'region');
   room.setAttribute('aria-label', 'The office');
+  // The room is a picture. Its text is the desks: each is a button whose name
+  // says who sits there, in what state, with what status line, and who stands
+  // at it. This line says how to move.
+  const hint = el('p', { className: 'sr-only or-hint' });
+  // A refusal with no other place to be said (walking faster than the office follows).
+  const notice = el('p', { className: 'or-notice', hidden: true });
+  notice.setAttribute('role', 'status');
+  room.prepend(hint);
+  room.append(notice);
 
   const mine = el('button', { type: 'button', className: 'topbar-btn', id: 'btn-my-agent', title: 'Pull out your own agent’s panel' });
   mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent';
+  mine.setAttribute('aria-controls', 'terminal-panel');
   mine.onclick = () => { me.via = null; setPanel(!panelOpen); };
 
   const close = el('button', { type: 'button', className: 'or-close', id: 'office-panel-close', title: 'Close (Esc)' });
@@ -170,7 +183,7 @@ function build() {
   visitClose.setAttribute('aria-label', 'Close panel');
   visitClose.innerHTML = close.innerHTML;
   visitClose.onclick = () => closeVisit(true);
-  const visitEl = el('section', { className: 'office-visit', id: 'office-visit' },
+  const visitEl = el('section', { className: 'office-visit', id: 'office-visit', tabIndex: -1 },
     el('div', { className: 'billion-bar' },
       el('span', { className: 'ov-name' }),
       el('div', { className: 'billion-subtabs ov-tabs', hidden: true }),
@@ -196,7 +209,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl };
+  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -206,8 +219,8 @@ function buildDesk(m, mine, look) {
   const node = el('div', { className: `or-desk is-${look}${mine ? ' is-you' : ''}`, tabIndex: 0 });
   // My own holds the rename button, so it is a group; both walk there on a click or Enter.
   node.setAttribute('role', mine ? 'group' : 'button');
-  node.onclick = (e) => { if (!e.target.closest('.or-plate, .or-rename')) walkTo(m.id); };
-  node.onkeydown = (e) => { if (e.target === node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); walkTo(m.id); } };
+  node.onclick = (e) => { if (!e.target.closest('.or-plate, .or-rename')) walkTo(m.id, node); };
+  node.onkeydown = (e) => { if (e.target === node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); walkTo(m.id, node); } };
   const bubble = el('span', { className: 'or-bubble' },
     el('i', { className: 'or-dot' }), el('span', { className: 'or-bubble-full' }), el('span', { className: 'or-bubble-meta' }));
   bubble.setAttribute('aria-hidden', 'true');
@@ -274,7 +287,24 @@ function fillBubble(d) {
   bubble.classList.toggle('is-fallback', line.fallback);
   bubble.querySelector('.or-bubble-full').textContent = line.text;
   bubble.querySelector('.or-bubble-meta').textContent = bubbleMeta(d.m);
-  d.el.setAttribute('aria-label', `${d.m.name}${mine ? ' (you)' : ''}: ${STATE_WORDS[line.state]}. ${line.text} ${mine ? 'Your desk' : 'Walk to this desk'}`);
+  labelDesk(d);
+}
+
+// A desk's name for a screen reader: who sits there, in what state, its status
+// line, and who is standing at it. With every desk's, that is the room in words.
+const listed = (names) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+function labelDesk(d) {
+  const line = memberLine(d.m), mine = d.m.id === state?.you, slot = slotOf(d.m.id);
+  const here = order.filter(m => m.id !== state.you && whereIs(m)?.at === slot)
+    .map(m => (mine && state.watching?.includes(m.id) ? `${m.name}, watching your agent’s screen,` : m.name));
+  const meHere = !mine && me.at === d.m.id && !me.to, gone = mine && walkers.has(d.m.id);
+  const said = STATE_WORDS[line.state] === line.text ? `${line.text}.` : `${STATE_WORDS[line.state]}. ${line.text}`;
+  d.el.setAttribute('aria-label', [
+    `${d.m.name}${mine ? ' (you)' : ''}: ${said}`,
+    here.length ? `${listed(here)} ${here.length === 1 ? 'is' : 'are'} standing at this desk.` : '',
+    meHere ? 'Your agent is standing here.' : gone ? (me.at && !me.to ? `Your agent is at ${order.find(m => m.id === me.at)?.name || 'another'}’s desk.` : 'Your agent is away from its desk.') : '',
+    mine ? 'Your desk: Enter walks your agent back to it.' : meHere ? 'Enter opens this agent’s panel.' : 'Enter walks your agent to this desk.',
+  ].filter(Boolean).join(' '));
 }
 
 // The bubble covers no name plate: over a first-row desk it sits above the
@@ -386,6 +416,8 @@ function render() {
     fillBubble(d);
   });
   for (const [id, d] of desks) if (!seen.has(id)) { d.el.remove(); desks.delete(id); }
+  const hint = `${order.length} desk${order.length === 1 ? '' : 's'}, ${order.filter(m => m.online).length} in. Each desk is a button that says who is there. Enter on one walks your agent to it; the arrow keys walk it by hand.`;
+  if (dom.hint.textContent !== hint) dom.hint.textContent = hint;
   syncWalkers(moved || !placed);
   placed = true;
   if (visit) fillVisit();
@@ -401,9 +433,21 @@ const pose = (sprite, col, face) => { sprite.style.backgroundPosition = `calc(${
 // Feet are the cell's bottom centre; whoever stands lower on the floor is drawn in front.
 function place(w, p) {
   w.pos = { x: p.x, y: p.y };
-  w.el.style.setProperty('--x', p.x);
-  w.el.style.setProperty('--y', p.y);
+  for (const node of [w.el, w.tag]) { node.style.setProperty('--x', p.x); node.style.setProperty('--y', p.y); }
   w.el.style.zIndex = Math.round(p.y) + 1;
+}
+// A held arrow slides the agent from cell to cell; its name goes with it.
+const sliding = (w, on) => { for (const node of [w.el, w.tag]) node.classList.toggle('is-keys', on); };
+// Where a visitor's name goes (3.5), so it covers neither the host nor another
+// name. Walking, and on the open floor, it is over the head. Beside a seat it
+// is over the head and kept to that side of the desk. Behind a chair it is on
+// the floor under the host's own name plate, where the host's head is not.
+function seatTag(w, at = -1, pt = null) {
+  const d = at >= 0 ? plan.desks[at] : null;
+  const side = d ? facingSeat(d, pt) : '';
+  const where = !side ? '' : side !== 'up' ? (side === 'left' ? 'right' : 'left') : `behind${[null, null, '-l', '-r', ''][spotNear(d, pt)]}`;
+  if (where) w.tag.dataset.at = where; else delete w.tag.dataset.at;
+  if (d) w.tag.style.setProperty('--plate', d.y + 180);
 }
 
 // An agent away from its own desk: on its feet, with its name. Its chair is empty meanwhile (3.2).
@@ -414,11 +458,12 @@ function addWalker(m, pos) {
   const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
   const sprite = el('span', { className: 'or-person' });
   sprite.style.backgroundImage = `url(${ART}person_${sheet}.png)`;
-  const tag = el('span', { className: 'or-tag', textContent: tagText(m) });
-  const node = el('div', { className: `or-walker${mine ? ' is-me' : ''}` }, sprite, tag);
-  node.setAttribute('aria-hidden', 'true');      // the Teammates list says who is at whose desk
+  // The name is not part of the figure: names are a layer over every figure, so no body covers one.
+  const tag = el('span', { className: `or-tag${mine ? ' is-me' : ''}`, textContent: tagText(m) });
+  const node = el('div', { className: `or-walker${mine ? ' is-me' : ''}` }, sprite);
+  for (const n of [node, tag]) n.setAttribute('aria-hidden', 'true');      // each desk's own name says who stands at it
   const w = { el: node, sprite, tag, pos, key: '', run: 0, face: 'down', stride: 1 };
-  dom.floor.append(node);
+  dom.floor.append(node, tag);
   place(w, pos);
   pose(sprite, 1, 'down');
   walkers.set(m.id, w);
@@ -430,6 +475,7 @@ function dropWalker(id) {
   if (!w) return;
   w.run++;
   w.el.remove();
+  w.tag.remove();
   walkers.delete(id);
   desks.get(id)?.el.classList.remove('is-empty');
 }
@@ -439,7 +485,8 @@ function dropWalker(id) {
 // agent appears at the end.
 function walk(w, pts, done) {
   const run = ++w.run;
-  w.el.classList.remove('is-keys');
+  sliding(w, false);
+  seatTag(w);
   const legs = [];
   for (let i = 1; i < pts.length; i++) legs.push([pts[i - 1], pts[i], Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)]);
   const total = legs.reduce((sum, l) => sum + l[2], 0);
@@ -492,10 +539,10 @@ function moveWalker(m, t, jump, done) {
   const end = () => {
     if (!t) dropWalker(m.id);
     // Standing at a desk it is turned to the seat; on the open floor, the way it walked.
-    else pose(w.sprite, 1, t.spot !== undefined ? spotFacing(t.spot) : t.at >= 0 ? facingSeat(plan.desks[t.at], t.pt) : w.face);
+    else seatTag(w, t.at, t.pt), pose(w.sprite, 1, t.spot !== undefined ? spotFacing(t.spot) : t.at >= 0 ? facingSeat(plan.desks[t.at], t.pt) : w.face);
     done?.();
   };
-  if (jump) { w.run++; w.el.classList.remove('is-keys'); place(w, t ? t.pt : home); return end(); }
+  if (jump) { w.run++; sliding(w, false); place(w, t ? t.pt : home); return end(); }
   walk(w, !t || t.spot !== undefined ? route(plan, w.pos, t ? t.pt : home, own) : [w.pos, t.pt], end);
 }
 
@@ -529,7 +576,7 @@ function syncWalkers(jump) {
 // The desk I am visiting glows lightly (3.2), and its row in the list is marked.
 function markTarget() {
   const at = me.at && !me.to && me.at !== state?.you ? me.at : null;
-  for (const [id, d] of desks) d.el.classList.toggle('is-target', id === at);
+  for (const [id, d] of desks) { d.el.classList.toggle('is-target', id === at); labelDesk(d); }
 }
 
 // `move` to my own app, which passes it to the office: at most 5 a second, the last one always sent.
@@ -555,8 +602,18 @@ function takenAt(host) {
 }
 
 // Arriving opens the desk's panel: a teammate's, or at my own desk mine.
-function arrive(id) {
-  if (id !== state.you) return openVisit(id);
+// `asked`: by a click or Enter, not by stepping there with the arrow keys. Then
+// the panel takes the keyboard (the question box), unless the owner has moved on
+// to something else meanwhile. Stepping there leaves the keys to the walking.
+function arrive(id, asked = false) {
+  if (id !== state.you) {
+    openVisit(id);
+    const name = order.find(m => m.id === id)?.name;
+    if (visit === id && name) say(`Your agent is at ${name}’s desk. ${name}’s panel is open.`);
+    const active = document.activeElement;
+    if (asked && wide() && visit === id && (!active || active === document.body || active === opener)) focusAsk();
+    return;
+  }
   hideVisit();
   if (!wide()) return setView('terminal');
   if (!panelOpen) { setPanel(true, { remember: false }); me.via = 'desk'; }
@@ -572,13 +629,16 @@ function leave(was) {
 // A click on a desk or a teammate's row: walk there along the aisles; the
 // panel pulls out on arrival. On a phone it opens straight away, and the
 // agent still walks for everyone else to see.
-export function walkTo(id) {
+// `from` is what was clicked (a desk, a row of the list): the panel that opens
+// takes the keyboard, and gives it back there when it closes.
+export function walkTo(id, from = null) {
   if (!shown || state?.connection !== 'online') return;
+  opener = from;
   const host = slotOf(id), own = slotOf(state.you);
   if (host < 0 || own < 0) return;
   if (document.body.dataset.view !== 'office' && !wide()) setView('office');
   if (me.to === id) return;
-  if (me.at === id && !me.to) return arrive(id);
+  if (me.at === id && !me.to) return arrive(id, true);
   leave();
   let t = null;
   if (id !== state.you) {
@@ -588,7 +648,7 @@ export function walkTo(id) {
   me.to = id;
   me.at = null;
   const phone = !wide();
-  me.arrive = () => { me.to = me.arrive = null; me.at = id; markTarget(); if (!phone) arrive(id); follow(); };
+  me.arrive = () => { me.to = me.arrive = null; me.at = id; markTarget(); if (!phone) arrive(id, true); follow(); };
   sendMove({ desk: id });
   markTarget();
   moveWalker(order[own], t, false, me.arrive);
@@ -616,8 +676,9 @@ function step(dx, dy) {
   } else {
     w ||= addWalker(order[own], s.pos);
     w.run++;
-    w.el.classList.add('is-keys');
+    sliding(w, true);
     place(w, s.pos);
+    seatTag(w, s.at, s.pos);
     w.key = `c${s.pos.x},${s.pos.y}`;
     w.face = face;
     w.stride = (w.stride + 1) % 3;
@@ -655,12 +716,28 @@ function mountVisitPages() {
   tabs.replaceChildren(...visitPages.map(p => tab(p.id, p.label)));
   tabs.hidden = visitPages.length < 2;      // one page needs no row
   tabs.setAttribute('role', 'tablist');
-  for (const p of visitPages) { if (p.node.parentNode !== dom.visit) { p.node.hidden = true; dom.visit.append(p.node); } }
+  tabs.setAttribute('aria-label', 'This agent’s pages');
+  // A tablist: the arrows move between its tabs, Tab leaves it for the page.
+  tabs.onkeydown = (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    const all = [...tabs.children], next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+    e.preventDefault();
+    next.click();
+    next.focus();
+  };
+  for (const p of visitPages) {
+    if (p.node.parentNode !== dom.visit) { p.node.hidden = true; dom.visit.append(p.node); }
+    p.node.id ||= `office-page-${p.id}`;
+    p.node.setAttribute('role', 'tabpanel');
+    p.node.setAttribute('aria-label', p.label);
+  }
+  for (const b of tabs.children) b.setAttribute('aria-controls', `office-page-${b.dataset.page}`);
   markVisitPage();
 }
 function markVisitPage() {
   const id = visitPage?.id || '';
-  for (const b of dom.visit.querySelectorAll('.ov-tabs button')) b.setAttribute('aria-selected', String(b.dataset.page === id));
+  for (const b of dom.visit.querySelectorAll('.ov-tabs button')) { b.setAttribute('aria-selected', String(b.dataset.page === id)); b.tabIndex = b.dataset.page === id ? 0 : -1; }
   for (const p of visitPages) p.node.hidden = p !== visitPage;
 }
 // One page at a time. A page is told when it goes, so Live stops the moment it is out of sight.
@@ -714,7 +791,10 @@ export function openAsked(id) {
   if (!shown || !order.some(m => m.id === id) || id === state.you) return;
   if (visit === id && visitMode === 'asked') return closeVisit();
   if (!wide()) setView('office');
+  opener = document.activeElement?.closest?.('.team-asked') || null;
   openVisit(id, 'asked');
+  // Read-only: the panel itself takes the keyboard, so its title is read and Tab goes on into it.
+  if (visit === id && wide()) dom.visit.focus({ preventScroll: true });
 }
 // Out of sight. I am still standing there, and they still see me.
 function hideVisit() {
@@ -726,7 +806,9 @@ function hideVisit() {
   document.body.classList.remove('office-visit-open');
   document.dispatchEvent(new CustomEvent('office-visit', { detail: null }));
   document.dispatchEvent(new CustomEvent('office-asked', { detail: null }));
-  if (had) desks.get(me.at)?.el.focus({ preventScroll: true });
+  // The keyboard goes back to what asked for the panel, or to the desk I am at.
+  if (had) (opener?.isConnected ? opener : desks.get(me.at)?.el)?.focus({ preventScroll: true });
+  opener = null;
 }
 function closeVisit() {
   hideVisit();
@@ -814,6 +896,7 @@ function show() {
     files.after(dom.navOffice);
   }
   document.body.classList.add('in-office');
+  mountSay(true);
   setPanel(savedPanel(), { remember: false });
   // A window between phone and desktop width starts with the left panel hidden (spec 3.9).
   // Once per visit: an office that comes back after an outage does not move the owner again.
@@ -833,6 +916,10 @@ function hide() {
   if (!shown) return;
   shown = false;
   syncTicker();
+  mountSay(false);
+  clearTimeout(noticeTimer);
+  dom.notice.hidden = true;
+  heard = null;
   // Nobody is walking in a room that is not there; the office says where everyone is when it is back.
   hideVisit();
   for (const id of [...walkers.keys()]) dropWalker(id);
@@ -851,6 +938,7 @@ function hide() {
   document.body.classList.remove('in-office', 'office-panel-open');
   document.body.style.removeProperty('--office-left');
   dom.mine.remove(); dom.room.remove(); dom.close.remove(); dom.navOffice.remove(); dom.visit.remove();
+  opener = null;
   const files = document.querySelector('#mobile-nav [data-view="files"]');
   if (files && filesLabel !== null) files.innerHTML = filesLabel;
   filesLabel = null;
@@ -874,6 +962,40 @@ export function setRoomState(next) {
   else fallbackTimer = setTimeout(() => setRoomState(state), FALLBACK_MS - (Date.now() - lostAt) + 1);
   show();
   render();
+  if (online) announce(next);
+}
+
+// What changed that the picture shows and a screen reader cannot see (3.7): a
+// teammate arrived at my desk, started or stopped watching my agent's screen,
+// or asked my agent something. Said once each, politely; nothing on the first
+// state heard, and nothing about anyone merely walking about.
+let heard = null;      // { you, at: Set, watching: Set, unread: Map } as last heard
+function announce(s) {
+  const name = (id) => s.members.find(m => m.id === id)?.name;
+  const now = {
+    you: s.you,
+    at: new Set(s.members.filter(m => m.id !== s.you && m.online && m.position?.desk === s.you).map(m => m.id)),
+    watching: new Set(s.watching || []),
+    unread: new Map(Object.entries(s.asks || {}).map(([id, c]) => [id, Number(c?.unread) || 0])),
+  };
+  const was = heard;
+  heard = now;
+  if (!was || was.you !== now.you) return;
+  for (const id of now.at) if (!was.at.has(id) && name(id)) say(`${name(id)} is at your desk.`);
+  for (const id of now.watching) if (!was.watching.has(id) && name(id)) say(`${name(id)} is watching your agent’s screen.`);
+  for (const id of was.watching) if (!now.watching.has(id) && name(id)) say(`${name(id)} stopped watching your agent’s screen.`);
+  // Not while that thread is the one on screen: its own page says what arrived.
+  for (const [id, n] of now.unread) if (n > (was.unread.get(id) || 0) && name(id) && !(visit === id && visitMode === 'asked')) say(`${name(id)} asked your agent a question.`);
+}
+
+// `office-notice` from my own app: a sentence the office refused something with, written in the room for a few seconds.
+let noticeTimer = null;
+export function roomNotice(text) {
+  if (!shown || typeof text !== 'string' || !text) return;
+  dom.notice.textContent = text.slice(0, 300);
+  dom.notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { dom.notice.hidden = true; }, NOTICE_MS);
 }
 
 // The page lost its own app (ws.js): nothing is known, so the room has its 10 seconds.
@@ -906,7 +1028,7 @@ if (typeof document !== 'undefined') {
   // A key that belongs to a terminal, a text box or something open over the page is not the room's.
   const elsewhere = (e) => {
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('input, textarea, select, [contenteditable], .xterm, dialog, .settings-panel, #spawn-form, .tab-menu, [role="tablist"], [role="menu"]')) return true;
+    if (target?.closest('input, textarea, select, [contenteditable], .xterm, dialog, .settings-panel, #spawn-form, .tab-menu, [role="tablist"]:not(.ov-tabs), [role="menu"]')) return true;
     if (document.body.classList.contains('diff-open')) return true;
     const modal = document.getElementById('dir-browser-modal');
     return !!document.querySelector('.settings-panel:not([hidden])') || (!!modal && modal.style.display !== 'none');
@@ -925,7 +1047,7 @@ if (typeof document !== 'undefined') {
   const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   document.addEventListener('keydown', (e) => {
     const dir = Object.hasOwn(ARROWS, e.key) ? ARROWS[e.key] : null;
-    if (!dir || !shown || !wide() || state?.connection !== 'online' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e)) return;
+    if (!dir || !shown || !wide() || state?.connection !== 'online' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || e.target.closest?.('.ov-tabs')) return;
     e.preventDefault();
     step(...dir);
   });

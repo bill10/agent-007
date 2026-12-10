@@ -51,6 +51,7 @@ export function createAsks({
   onChange = () => {},          // the counts changed
   paused = () => false,         // paused(asker): the owner's Pause questions switch, or the asker is blocked (8.5)
   now = () => Date.now(),
+  saveMs = 0,                   // writes within this long are one write; 0 writes at once
 } = {}) {
   let store = null;             // read when first needed, for the office in office.json
   let url = null;
@@ -72,7 +73,23 @@ export function createAsks({
     for (const items of Object.values(store.out)) for (const it of items) delete it.sentAt;
     return store;
   }
+  // One write for a burst of changes (a question, its answer, the read). What
+  // is lost if the app is killed inside the wait is the last fraction of a second.
+  let saveTimer = null;
   function save() {
+    if (!saveMs) return write();
+    saveTimer ||= setTimeout(() => { saveTimer = null; write(); }, saveMs);
+    saveTimer.unref?.();
+  }
+  // What waits to be written is written now: on stopping, and before the store changes office.
+  function writeNow() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    write();
+  }
+  function write() {
+    if (!store) return;
     try {
       mkdirSync(dirname(file), { recursive: true });
       const tmp = `${file}.tmp-${process.pid}`;
@@ -232,7 +249,16 @@ export function createAsks({
 
   return {
     // The office whose threads these are; another address starts empty.
-    setOffice(next) { if (next !== url) { url = next; store = null; } },
+    setOffice(next) { if (next !== url) { writeNow(); url = next; store = null; } },
+    flush: writeNow,
+    // Who is in the office now: a member that was removed takes its threads
+    // with it, both what I asked its agent and what it asked mine.
+    prune(ids) {
+      if (!url) return;
+      let gone = false;
+      for (const threads of [load().out, store.in]) for (const id of Object.keys(threads)) if (!ids.has(id)) { delete threads[id]; gone = true; }
+      if (gone) { save(); onChange(); }
+    },
     ask, withdraw,
     thread(dir, member) {
       if (!url || typeof member !== 'string') return [];

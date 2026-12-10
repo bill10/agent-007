@@ -1,8 +1,8 @@
 // The office server's member list: its one file, and the rules for tokens,
 // names, seats and the member limit (docs/office-spec.md, sections 6.1 to 6.3).
 //
-// The file is <config dir>/office-server.json: { url, members }. `url` is the
-// address invites carry. A member is { id, name, tokenHash, invitedAt,
+// The file is <config dir>/office-server.json: { url, name, members }. `url` is
+// the address invites carry, `name` what the office is called (`serve --name`). A member is { id, name, tokenHash, invitedAt,
 // joinedAt, seat, character, lastSeen }. A token is shown once, by `office
 // invite`; only its SHA-256 hash is kept, as users.json does. No question,
 // answer, status or screen content is ever written here.
@@ -52,17 +52,22 @@ const SENTENCES = {
   'bad-token': () => 'This invite is not valid. Ask whoever runs the office for a new one.',
   'name-invalid': () => `A name is 1 to ${NAME_MAX} characters.`,
   'name-taken': (name) => `The name "${name}" is taken in this office. Pick another.`,
-  'office-full': (limit) => `This office is full: it seats ${limit}. Whoever runs it can raise the limit.`,
+  'office-full': (limit) => `This office is full (it seats ${limit}): ask whoever runs it to restart it with a higher --limit, then join again.`,
   'removed': () => 'You were removed from this office.',
-  'replaced': () => 'This member connected from somewhere else.',
+  'replaced': () => 'Another Agent 007 connected with this join line, so this one was disconnected: one join line is for one app.',
   'hello-first': () => 'Send hello first.',
-  'rate-limited': () => 'Too many messages. Slow down.',
+  // `about` is the kind of message there were too many of.
+  'rate-limited': (about) => ({
+    move: 'Your agent walked faster than the office follows, so it is where the office last saw it: walk on from there.',
+    ask: 'That is too many questions in a minute. Ask again in a minute.',
+    rename: 'That is too many renames in a minute. Try again in a minute.',
+  }[about] || 'Too many messages. Slow down.'),
   'ask-nobody': () => 'That member is not in this office.',
   'ask-size': () => `A question is 1 to ${ASK_MAX} characters.`,
   'ask-desk': () => 'Walk to that desk first: a question is asked at the desk.',
   'ask-busy': () => 'One question at a time: wait for the answer to the last one.',
   'ask-limit': () => `That is ${ASKS_PER_HOUR} questions to this agent in an hour. Ask again later.`,
-  'version': () => `This office speaks protocol version ${OFFICE_PROTOCOL}. Update Agent 007 on both ends.`,
+  'version': () => `This office server and this app are different versions of Agent 007 (the office speaks protocol ${OFFICE_PROTOCOL}): update both, then try again.`,
   'server': () => 'The office server could not read its member list. Try again later.',
 };
 
@@ -70,6 +75,7 @@ export class OfficeError extends Error {
   constructor(code, detail) {
     super(SENTENCES[code](detail));
     this.code = code;
+    if (code === 'rate-limited' && typeof detail === 'string') this.about = detail;
   }
 }
 
@@ -171,14 +177,14 @@ export function rename(office, id, rawName) {
 export function readOffice(path = officePath()) {
   let text;
   try { text = readFileSync(path, 'utf8'); } catch (err) {
-    if (err.code === 'ENOENT') return { url: null, members: [], missing: true };
+    if (err.code === 'ENOENT') return { url: null, name: '', members: [], missing: true };
     throw err;
   }
   const raw = JSON.parse(text);
   if (!Array.isArray(raw?.members)) throw new Error(`${path} is not an office member list`);
   // A hand edit may leave anything in the list; only whole member records count.
   const members = raw.members.filter(m => m && typeof m.id === 'string' && typeof m.name === 'string');
-  return { url: typeof raw.url === 'string' ? raw.url : null, members };
+  return { url: typeof raw.url === 'string' ? raw.url : null, name: cleanLine(raw.name, NAME_MAX), members };
 }
 
 // Read, change, write. The write is a rename, so a reader sees the old file or

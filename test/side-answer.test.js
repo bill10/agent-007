@@ -31,7 +31,8 @@ const version = (cli) => { try { return execFileSync(cli, ['--version'], { encod
 const atLeast = (v, min) => !!v && (v[0] - min[0] || v[1] - min[1] || v[2] - min[2]) >= 0;
 const has = (bin) => { try { execFileSync('which', [bin], { stdio: 'ignore' }); return true; } catch { return false; } };
 const sandboxed = process.platform === 'darwin' || (process.platform === 'linux' && has('bwrap'));
-const claudeHere = posix && sandboxed && atLeast(version('claude'), [2, 1, 259]);
+// Claude Code's own sandbox on Linux is bubblewrap and socat: with either missing the run does not start.
+const claudeHere = posix && sandboxed && (process.platform !== 'linux' || has('socat')) && atLeast(version('claude'), [2, 1, 259]);
 const codexHere = posix && sandboxed && atLeast(version('codex'), [0, 162, 0]);
 const live = (process.env.SIDE_ANSWER_LIVE || '').split(',');
 const run = (file, args, options) => new Promise((done) => {
@@ -152,7 +153,11 @@ describe('the run\'s own settings', () => {
 
   it('a CLI that cannot be held to it gives no side answers, and says why', async () => {
     expect(sideSupport('claude', 'darwin')).toEqual({ ok: true });
-    expect(sideSupport('codex', 'linux')).toEqual({ ok: true });
+    expect(sideSupport('codex', 'linux', () => true)).toEqual({ ok: true });
+    // Linux: each CLI's sandbox is built from programs that must be installed; Settings names them.
+    expect(sideSupport('codex', 'linux', () => false)).toEqual({ ok: false, why: 'on Linux a read-only run needs bubblewrap installed, and bubblewrap is not' });
+    expect(sideSupport('claude', 'linux', bin => bin === 'bwrap')).toEqual({ ok: false, why: 'on Linux a read-only run needs bubblewrap and socat installed, and socat is not' });
+    expect(sideSupport('claude', 'linux', () => true)).toEqual({ ok: true });
     expect(sideSupport('claude', 'win32')).toMatchObject({ ok: false, why: expect.stringMatching(/Windows/) });
     expect(sideSupport('gemini', 'darwin').ok).toBe(false);
     let spawned = false;

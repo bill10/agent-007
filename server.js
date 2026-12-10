@@ -111,6 +111,7 @@ const office = createOfficeClient({
   // To the owner's own pages only, as the Agent007 chat goes.
   onChange: (view) => { if (mayAnswerOwner()) broadcastToBrowsers(view); },
   onThread: (thread) => { if (mayAnswerOwner()) broadcastToBrowsers(thread); },
+  onNotice: (text) => { if (mayAnswerOwner()) broadcastToBrowsers({ type: 'office-notice', text }); },
   answer: officeAnswer,
   sideAnswers: () => (billionRuns() ? sideSupport(billionAgent()) : { ok: false, why: 'Agent007 is off' }),
 });

@@ -88,7 +88,7 @@ describe('office member limit and seats', () => {
     for (const token of tokens.slice(0, 12)) admit(o, token);
     expect(MEMBER_LIMIT).toBe(12);
     expect(code(() => admit(o, tokens[12]))).toBe('office-full');
-    expect(new OfficeError('office-full', 12).message).toBe('This office is full: it seats 12. Whoever runs it can raise the limit.');
+    expect(new OfficeError('office-full', 12).message).toBe('This office is full (it seats 12): ask whoever runs it to restart it with a higher --limit, then join again.');
     admit(o, tokens[0]);                            // a member already seated is never refused
     expect(admit(o, tokens[12], undefined, { limit: 13 }).member.seat).toBe(12);
     // Seats in the order they joined; the six people are shared evenly.
@@ -289,7 +289,7 @@ describe('office server', () => {
     server = await startOfficeServer({ port: 0, path });
     for (const token of tokens.slice(0, 12)) await (await enter(token)).next({ type: 'welcome' });
     const late = await enter(tokens[12]);
-    expect(await late.next({ type: 'error' })).toEqual({ type: 'error', code: 'office-full', message: 'This office is full: it seats 12. Whoever runs it can raise the limit.' });
+    expect(await late.next({ type: 'error' })).toEqual({ type: 'error', code: 'office-full', message: 'This office is full (it seats 12): ask whoever runs it to restart it with a higher --limit, then join again.' });
     expect((await late.closed).code).toBe(4400);
 
     for (const c of clients) c.ws.terminate();
@@ -495,21 +495,24 @@ describe('office server', () => {
       const probe = createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
     });
     // PORT and HOST are the app's and must not move the office server.
-    const child = spawn('node', ['bin/agent-007.js', 'office', 'serve', '--port', String(free), '--limit', '3'], { env: { ...process.env, ...env, PORT: '7007', HOST: '0.0.0.0' } });
+    const child = spawn('node', ['bin/agent-007.js', 'office', 'serve', '--port', String(free), '--limit', '3', '--name', 'Ember & Co'], { env: { ...process.env, ...env, PORT: '7007', HOST: '0.0.0.0' } });
     try {
       let out = '';
       const port = await new Promise((resolve, reject) => {
         child.stderr.on('data', (d) => { out += d; });
         child.stdout.on('data', (d) => {
           out += d;
-          const m = out.match(/Office server on ws:\/\/127\.0\.0\.1:(\d+), 1 members, seats 3/);
+          const m = out.match(/Office server "Ember & Co" on ws:\/\/127\.0\.0\.1:(\d+), 1 member, seats 3/);
           if (m) resolve(Number(m[1]));
         });
         child.on('exit', () => reject(new Error(`office serve exited: ${out}`)));
       });
       expect(port).toBe(free);
       server = { port, close: async () => {} };
-      expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ limit: 3, members: [{ name: 'Mara', online: true }] });
+      expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ limit: 3, office: 'Ember & Co', members: [{ name: 'Mara', online: true }] });
+      // The name is kept in the member file, so the next start has it without the flag.
+      expect(JSON.parse(readFileSync(join(env.AGENT007_CONFIG_DIR, 'office-server.json'), 'utf8')).name).toBe('Ember & Co');
+      expect(cli('list')).toMatch(/1 member of "Ember & Co" \(ws:/);
     } finally {
       child.removeAllListeners('exit');
       child.kill();
@@ -530,10 +533,10 @@ describe('office: nothing changes for the app', () => {
     const dir = mkdtempSync(join(tmpdir(), 'a007-office-'));
     try {
       const path = join(dir, 'nested', 'office-server.json');
-      expect(updateOffice(path, () => false).office).toEqual({ url: null, members: [], missing: true });
+      expect(updateOffice(path, () => false).office).toEqual({ url: null, name: '', members: [], missing: true });
       expect(() => readFileSync(path)).toThrow();
       updateOffice(path, (o) => { o.url = 'wss://office.example/'; });
-      expect(readOffice(path)).toEqual({ url: 'wss://office.example/', members: [] });
+      expect(readOffice(path)).toEqual({ url: 'wss://office.example/', name: '', members: [] });
     // A hand edit that leaves junk in the list is read without it.
     writeFileSync(path, JSON.stringify({ members: [null, 7, { id: 'm_00000000', name: 'Mara' }] }));
     expect(readOffice(path).members).toEqual([{ id: 'm_00000000', name: 'Mara' }]);

@@ -35,8 +35,10 @@ let editing = null;               // { input, problem, refused, saving } while r
 let visiting = null;              // the teammate whose panel is out (office-room.js says)
 let reading = null;               // the teammate whose questions to my agent are open
 
-// The office has no name of its own: it is known by its address's host.
-export function officeTitle(url) {
+// What the office is called: the name whoever runs it gave it (`office serve
+// --name`), else its address's host. Another machine's text either way.
+export function officeTitle(url, name = '') {
+  if (typeof name === 'string' && name.trim()) return name.trim().slice(0, 40);
   try { return new URL(url).hostname || 'Office'; } catch { return 'Office'; }
 }
 
@@ -181,7 +183,7 @@ function row(m) {
       el('span', { className: 'team-name' }),
       el('span', { className: 'team-meta' }),
       el('span', { className: 'team-status' }));
-    go.onclick = () => walkTo(li.dataset.id);
+    go.onclick = () => walkTo(li.dataset.id, go);
     li = el('li', { className: 'team-row' }, go, el('div', { className: 'team-edit' }));
     li.dataset.id = m.id;
   }
@@ -193,6 +195,7 @@ function row(m) {
   const name = li.querySelector('.team-name');
   name.replaceChildren(m.name, ...(mine ? [el('small', { textContent: 'you' })] : []));
   li.classList.toggle('is-active', m.id === visiting);
+  if (m.id === visiting) li.querySelector('.team-go').setAttribute('aria-current', 'true'); else li.querySelector('.team-go').removeAttribute('aria-current');
   li.querySelector('.team-go').title = mine ? 'Your desk' : `Go to ${m.name}’s desk`;
   li.querySelector('.team-meta').textContent = whereText(m) || workersText(m);
   li.querySelector('.team-status').textContent = text;
@@ -257,7 +260,7 @@ function render() {
   // The office line: its name and who is in, or why there is no list.
   const here = state.members.filter(m => m.online).length;
   const line = online
-    ? [el('b', { textContent: officeTitle(state.url) }), el('span', { className: 'team-count', textContent: `${here} of ${state.members.length} in` })]
+    ? [el('b', { textContent: officeTitle(state.url, state.office), title: state.url || '' }), el('span', { className: 'team-count', textContent: `${here} of ${state.members.length} in` })]
     : [el('b', { textContent: {
       out: 'Out of the office',
       connecting: 'Connecting…',

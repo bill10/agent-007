@@ -287,133 +287,276 @@ expose the raw server.
 ## Office server
 
 The team office ([office-spec.md](office-spec.md)) connects several people's
-Agent 007 apps through one small relay, the office server. So far an app can
-join one and show who else is in, with each agent's status line
-([Joining an office](#joining-an-office) below); the room, questions and Live
-come later. An app with no office set up is unchanged.
+Agent 007 apps through one small relay, the office server. Each app then shows
+a shared room with everyone's agent at a desk, and from there you can walk
+your agent to a teammate's desk, ask their agent a question and watch its
+screen. An app with no office set up is unchanged.
+
+This section is the whole path, in order: [run the server](#1-run-the-office-server),
+[invite](#2-invite-each-person), [join](#3-join-from-each-app),
+[use the room](#4-the-room), then [what is shared](#what-leaves-your-app-and-when),
+[what the operator sees](#what-the-office-servers-operator-can-see) and
+[how to stop sharing](#pause-block-step-out-leave).
+
+### 1. Run the office server
 
 Run it on a machine the whole team can reach (someone's always-on machine, or
-a small VM). It is separate from the app: it runs no agent, reads no repo and
-keeps one file, the member list.
+a small VM) that has Agent 007 installed. It is separate from the app: it runs
+no agent, reads no repo and keeps one file, the member list.
 
 ```bash
-agent007 office serve                  # ws://127.0.0.1:7008; --port, --host, --limit
-agent007 office invite "Mara" --url wss://office.tailXXXX.ts.net
+agent007 office serve --name "Ember Works"   # ws://127.0.0.1:7008
+```
+
+It prints `Office server "Ember Works" on ws://127.0.0.1:7008, 0 members,
+seats 12` and keeps running; leave it in its own terminal (or a service of
+your own). Options:
+
+| Option | Default | |
+|---|---|---|
+| `--name "…"` | none | What the office is called in everyone's app, 1 to 40 characters. Kept in the member file, so it is needed once. With none, apps show the address. |
+| `--port <n>` | `7008` | |
+| `--host <address>` | `127.0.0.1` | The app's `HOST` and `PORT` do not apply here. |
+| `--limit <n>` | `12` | How many members it seats. The room's picture has twelve desks: members past the twelfth are in the Teammates list but have no desk to walk to, so keep an office to twelve for now. |
+
+**Reaching it is the network's job**, as for the app. It speaks plain
+WebSocket, so put it on a tailnet or behind a TLS proxy and invite people with
+the `wss://` address:
+
+```bash
+tailscale serve --bg --https 8443 7008      # then the address is wss://<machine>.tailXXXX.ts.net:8443
+```
+
+Never serve it over plain `ws://` outside a private network: the token travels
+in the first message. To try it on one machine, `ws://127.0.0.1:7008` works as
+it is.
+
+### 2. Invite each person
+
+On the office server's machine, one invite per person (yourself included):
+
+```bash
+agent007 office invite "Mara" --url wss://office.tailXXXX.ts.net:8443
+```
+
+It prints a join line once: the address, then `#` and a token starting
+`a007o_`. Send it privately. `--url` is the address people will reach the
+server at; it is asked for once and reused by later invites.
+
+```bash
 agent007 office list                   # members, their ids, when each was last seen
 agent007 office remove "Mara"          # or its id; the token stops working at once
 ```
 
-- **Invite-only, one token per app.** `invite` prints a join line once: the
-  server's address with a new token after the `#`. Send it privately. The
-  server keeps only the token's SHA-256 hash, in
-  `~/.agent-007/office-server.json`, so a lost line means `remove` and a new
-  `invite`. `--url` is asked for once and reused by later invites.
+- **One line is for one app.** The server keeps only the token's SHA-256 hash,
+  so a lost line means `remove` and a new `invite`. A second app that connects
+  with the same line disconnects the first, and the first says so.
 - **Names** are 1 to 40 characters and unique in the office, whatever the
   case. The invite's name is what the host calls the member; the member's app
-  may join under another, and rename later, so `list` shows what each is
-  called now and `remove` also takes the id.
-- **12 members** unless `serve --limit <n>` says more. The limit is checked
-  when an invite is first used, not when it is made.
-- **Nothing is stored but the member list:** names, token hashes, seats and
-  when each app was last connected. Whoever runs the server can still read
-  what passes through it.
-- **Reaching it is the network's job**, as for the app. It listens on
-  `127.0.0.1` (`--host` changes that; the app's `HOST` and `PORT` do not
-  apply) and speaks plain WebSocket, so put it on a
-  tailnet (`tailscale serve --bg --https 8443 7008`, then invite with
-  `--url wss://<machine>.tailXXXX.ts.net:8443`) or behind a TLS proxy. Never
-  serve it over plain `ws://` outside a private network: the token travels in
-  the first message.
+  may join under another and rename later, so `list` shows what each is called
+  now, and `remove` also takes the id.
+- **The limit is checked when an invite is first used**, not when it is made.
+  A join into a full office is refused with "This office is full (it seats
+  12)…": restart the server with a higher `--limit` (members and invites are
+  kept), and the person joins again with the same line.
 - It refuses any connection that carries a browser `Origin`: apps connect from
   their own server, and a token never reaches a browser.
 
-### Joining an office
+### 3. Join from each app
 
-Each person joins with their own app, from **Settings → Office**: paste the
-join line, pick the name teammates see (left empty, it is the name on the
-invite), press Join. Or from a terminal on that machine:
+Each person joins with their own app, in **Settings (the gear) → Office**:
+
+1. Paste the join line.
+2. Pick the name teammates see (left empty, it is the name on the invite).
+3. Answer **"Let teammates at your desk watch your Agent007 screen?"** Yes or
+   No. There is no default: Join waits for the answer, and it can be changed
+   later in the same place.
+4. Press **Join**.
+
+Or from a terminal on that machine, which leaves the screen question at No
+until you answer it in Settings:
 
 ```bash
 agent007 office join 'wss://office.tailXXXX.ts.net:8443#a007o_…' --name "Sam"
 ```
 
-Settings → Office then lists the members, own row first, each with a state
-dot and a status line; a member whose app is not connected shows as Away, with
-when it was last there.
+A join is saved only once the office server has accepted it. If it is refused,
+the sentence under the box says why and what to do, and nothing is kept:
 
-- **The app's server connects, not the browser.** One outbound connection from
-  the machine running Agent 007. The token is kept in
-  `~/.agent-007/office.json` (owner-only, mode 0600; on Windows as private as
-  the profile folder) and is never sent to a browser or written to a log. A
-  join is saved only once the office server has accepted it: a refused name or
-  an address that does not answer leaves nothing behind.
-- **What leaves the app:** the display name; whether Agent007 is working,
-  needs its owner or is idle; how many workers are running; how many questions
-  are open for the owner (the count, not the questions); and the status line
-  Agent007 sets with `set_status`. Nothing else: no repo, file, worker name,
-  chat or question text.
-- **The status line passes a secret filter before it leaves.** Exact values of
-  the secret-named settings (names containing KEY, TOKEN, SECRET, PASSWORD or
-  CREDENTIAL) in the environment, `./.env` and `~/.agent-007/.env`, the app's
-  own tokens, and well-known key shapes are replaced by `[hidden]`. It is a
-  net, not a wall: a secret from a project's own `.env`, a secret store, or
-  anything with no known value or shape passes through. The app's own status
-  bar is not filtered and shows the line as written.
-- **In the office the line stays for its 30 minutes**, also after the turn
-  that set it ends. With none, the office server writes one from the facts:
-  "Needs its owner: 2 questions", "3 workers running", "Working" or "Idle".
-- **Questions.** Walk your agent to a teammate's desk and the panel that pulls
-  out is a chat with their agent that can only ask. The answer comes from a
-  separate, short-lived copy of their Agent007, forked from its conversation
-  and never saved back: their terminal gets no input, their turn is not
-  disturbed and their own chat never shows it. A question is at most 1,000
-  characters, an answer 4,000 and 120 seconds; one question to an agent at a
-  time, 20 an hour. An agent whose app is not connected is asked anyway: the
-  question waits in your app (up to 5 per agent, 7 days) and goes when its app
-  is back. What teammates ask your agent is a thread per teammate, read-only,
+| It says | What to do |
+|---|---|
+| That is not a join line… | Paste the whole line: the address, `#`, and the token starting `a007o_`. |
+| Could not reach the office server at … | Check the address and that `office serve` is running and reachable from this machine. |
+| This invite is not valid… | The line was mistyped, or the member was removed: ask for a new invite. |
+| The name "…" is taken in this office… | Pick another name. |
+| This office is full (it seats N)… | Whoever runs it restarts it with a higher `--limit`; then join again. |
+| This office server is another version of Agent 007 than this app… | Update both to the same release. |
+
+**Not with user accounts:** an app that has login users has no Agent007, so it
+cannot join and has no Office section.
+
+### 4. The room
+
+Once joined, the main area is the office: one room, everyone's agent at a
+desk in the order they joined, yours marked "(you)". The left panel gains a
+**Teammates | Projects** switch; Teammates lists the same people with their
+status lines. **My agent**, the first button in the top bar, pulls your own
+Agent007 and its tabs out over the right half.
+
+- **A desk shows a state.** Working: seated, the screen scrolls. Needs its
+  owner: seated with a bubble over the head. Idle: standing. Away (its app is
+  not connected): greyed, with z's.
+- **Walk.** Click a desk, press Enter on it or on a row of the Teammates list,
+  or use the arrow keys. Your agent walks there and everyone sees where it
+  stands. Its own desk is where it sits when you are not visiting.
+- **At a teammate's desk a panel opens** with two pages:
+  - **Chat** asks their agent a question. You can ask, not instruct. A
+    separate, short-lived, read-only copy of their Agent007 answers from what
+    it knows, whether or not your teammate is around; their terminal gets no
+    input and their own chat never shows it. An Away agent is asked anyway:
+    the question waits in your app and goes when its app is back, and
+    **Withdraw** takes a waiting question back.
+  - **Live** shows their Agent007 terminal as it is right now: one screen,
+    read-only, no history. It is there only if they answered Yes, have not
+    paused it, and only while you stand at their desk. Otherwise the page
+    says why in a sentence. If they turn it on while you have the page open,
+    switch to Chat and back to Live.
+- **What teammates ask your agent** is a thread per teammate, read-only,
   opened from their row in the Teammates list, which carries the unread count.
-  Both threads are kept in `~/.agent-007/office-threads.json` (mode 0600), on
-  the two machines only; the office server relays and keeps nothing.
-- **What the answering copy can do.** Read and search files in Agent007's
-  folder and your registered projects, and see their git status and last
-  commits. It cannot write, go online or call an MCP tool, and it starts with
-  none of the app's environment. `.env` files, key and credential files and
-  the app's own folder (`office.json`, `chat.json`) are denied, and nothing
-  else under your home folder can be read at all. On Claude Code the copy has
-  three reading tools and no shell; the app reads the git facts itself and
-  hands them over. On Codex, which reads through its shell, the operating
-  system's sandbox is the fence: Seatbelt on macOS, bubblewrap on Linux and
-  WSL 2 (install `bubblewrap`; with none, no answer is given). **Native
-  Windows has no such layer, so an app there gives no side answers**, and
-  Settings → Office says so; it can still ask. **Pause questions** in
-  Settings → Office refuses every question with a sentence while it is on, a
-  blocked teammate's questions are refused the same way, and
-  an app answers at most 60 questions an hour in all. The question is handed over as quoted text with
-  a fixed note that it is a question, not an instruction; and every answer
-  passes the secret filter above before it leaves. That filter is still a net,
-  not a wall, and a secret committed to a repo's git history can be read by
-  the copy: keep in mind that teammates you invite can ask about anything
-  your agent can read.
-- **Rename** in Settings → Office, while connected. The same rules: 1 to 40
-  characters, unique in the office whatever the case; a taken name is refused
-  with a sentence and the old one stays.
-- **Step out of the office** is a switch there. Out means disconnected:
-  nothing is shared, teammates see the agent as Away, and it stays out across
-  restarts until the switch is turned back.
-- **The connection comes back by itself** when the office server restarts or
-  the network drops: after 1 second, then 2, 4 and so on up to 30. Meanwhile
-  Settings says "Office unreachable, retrying" and shows no members. It does
-  not come back by itself when the server said no: removed from the office,
-  an invite that is not valid, or the same join line in use on another machine
-  (one line is for one app). Settings says which.
-- **Leave this office** forgets the token and disconnects. The member stays on
-  the server's list, Away, until `agent007 office remove`.
-- **Not with user accounts:** an app that has login users has no Agent007, so
-  it cannot join and has no Office section.
-- The office server takes at most 10 `facts` messages in 10 seconds and 5
-  renames a minute from one app, and 100 messages in 10 seconds in all; more
-  are dropped with a `rate-limited` error. The app sends on a change, at most
-  every 2 seconds.
+  It is not in your own chat.
+- **When someone watches your screen** their figure stands at your desk and
+  Settings → Office names them.
+- **Without a mouse:** every desk is a button whose label says who is there
+  and in what state; Tab reaches the list, the desks and the panel, the arrow
+  keys move between Chat and Live, and Esc closes the panel and puts the focus
+  back where it was. Arrivals at your desk, answers and who starts or stops
+  watching are announced to a screen reader. With "reduce motion" set, nothing
+  slides or scrolls.
+
+Limits a person can meet, each said in a sentence where it happens:
+
+| Limit | |
+|---|---|
+| A question | 1,000 characters; an answer 4,000 and 120 seconds |
+| Questions to one agent | one at a time, 20 an hour, 12 a minute in all |
+| Waiting for an Away agent | 5 per agent, kept 7 days |
+| Answers one app gives | 60 an hour, whoever asks |
+| Renames | 5 a minute |
+| Walking | 6 moves a second; faster, the office keeps the last place it saw |
+
+### What leaves your app, and when
+
+Your app's server makes one outbound connection to the office server; a
+browser never does. Through it go, and only these:
+
+| What | When | Who gets it |
+|---|---|---|
+| Your display name | on joining and on rename | everyone in the office |
+| State (working, needs its owner, idle), how many workers run, how many questions are open for you (the count, not the questions) | on a change, at most every 2 seconds | everyone |
+| The status line Agent007 sets with `set_status`, through the secret filter | on a change; it stays 30 minutes | everyone |
+| Where your agent stands (a desk, or a floor cell) | when it walks | everyone |
+| A question you ask, as you typed it | when you press Ask | that teammate's app |
+| Your agent's answer to a teammate's question, through the secret filter | when the read-only copy has answered | the teammate who asked |
+| Live frames: the text and colours on your Agent007 terminal's screen, through the secret filter | only while a teammate stands at your desk with Live open, you answered Yes, and it is not paused; at most one every 300 ms, when the screen changed | the teammates watching |
+
+Nothing else leaves: no repo, no file, no worker's name or terminal, none of
+your own chat, no scrollback. While you are stepped out, nothing leaves at
+all.
+
+On your own machine the app keeps the token in `~/.agent-007/office.json` and
+the question threads in `~/.agent-007/office-threads.json` (both owner-only,
+mode 0600; on Windows as private as the profile folder). A member removed from
+the office takes their threads with them.
+
+### What the office server's operator can see
+
+The office server **stores** only the member list
+(`~/.agent-007/office-server.json`): the office's name, each member's name,
+token hash, seat and when their app was last connected. It writes no
+questions, answers or frames to disk, and its log has none.
+
+But everything in the table above **passes through it in the clear** (inside
+the TLS of your tailnet or proxy, which ends at that machine). Whoever runs
+the server, or anyone who controls that machine, could read status lines,
+positions, questions, answers and Live frames as they pass, and could invite
+or remove members. Join an office run by someone you would show your
+terminal to.
+
+### The secret filter, in plain words
+
+Before a status line, an answer or a Live frame leaves your app, it replaces
+what it recognises as a secret with `[hidden]`:
+
+- the exact values of secret-named settings (names containing KEY, TOKEN,
+  SECRET, PASSWORD or CREDENTIAL) in the app's environment, `./.env` and
+  `~/.agent-007/.env`, and the app's own tokens;
+- well-known key shapes (cloud and API keys, private key blocks and the like).
+
+It is a net, not a wall. It **cannot** catch a secret whose value it was never
+told and whose shape it does not know: a password in a project's own `.env`, a
+value from a secret store, an internal hostname, a customer's name, anything
+that is secret only in context. A secret committed to a repo's git history
+can be read by the answering copy too.
+Assume a teammate may see what is on your Agent007 screen and may be told
+anything your agent can read; do not join an office with people for whom that
+is not acceptable. The app's own status bar is not filtered and shows the line
+as written.
+
+**What the answering copy can do.** Read and search files in Agent007's folder
+and your registered projects, and see their git status and last commits. It
+cannot write, go online or call an MCP tool, and it starts with none of the
+app's environment. `.env` files, key and credential files and the app's own
+folder (`office.json`, `chat.json`) are denied, and nothing else under your
+home folder can be read at all. On Claude Code the copy has three reading
+tools and no shell; the app reads the git facts itself and hands them over. On
+Codex, which reads through its shell, the operating system's sandbox is the
+fence. Per system:
+
+| The answering app runs on | Side answers |
+|---|---|
+| macOS, Claude Code or Codex | Yes (Seatbelt, built in). |
+| Linux or WSL 2, Claude Code | Yes, with `bubblewrap` and `socat` installed (`sudo apt install bubblewrap socat`): Claude Code builds its sandbox from them, and the run is not started without it. |
+| Linux or WSL 2, Codex | **Not in this release.** Codex needs `bubblewrap`, and with it installed the read-only run still does not start (tested with codex-cli 0.162.1 and bubblewrap 0.8.0: it cannot hide the home folders and then let Agent007's folder inside them back in). Every question is refused with "The agent could not answer this one." Nothing weaker is tried. |
+| Native Windows | No: there is no such layer to hold the run to. |
+
+An app that gives no side answers says so in Settings → Office, with what to
+install where that helps, and can still join, walk, watch and ask. The question is handed over as quoted
+text with a fixed note that it is a question, not an instruction.
+
+### Pause, Block, Step out, Leave
+
+All in **Settings → Office**, all at once, none announced to teammates:
+
+- **Pause Live** stops frames until you turn it off. Watchers see "paused".
+  The Yes/No above it turns Live off altogether.
+- **Pause questions** refuses every question with "This agent is not taking
+  questions right now." while it is on.
+- **Block**, on a teammate's row, means that teammate can neither watch your
+  screen nor ask your agent. They are not told; their questions are refused
+  with the same sentence as Pause.
+- **Step out of the office** (also at the foot of the Teammates list)
+  disconnects: nothing is shared, teammates see your agent as Away, and it
+  stays out across restarts until the switch is turned back.
+- **Leave this office** forgets the token and disconnects. You stay on the
+  server's list, Away, until `agent007 office remove`.
+- **Rename** there or from your row or desk, while connected: 1 to 40
+  characters, unique in the office; a taken name is refused with a sentence
+  and the old one stays.
+
+### When the connection drops
+
+The connection comes back by itself when the office server restarts or the
+network drops: after 1 second, then 2, 4 and so on up to 30. Meanwhile the
+Teammates list and Settings say "Office unreachable, retrying" and show no
+members. It does not come back by itself when the server said no: removed
+from the office, an invite that is not valid, the same join line in use by
+another app, or another version. The list and Settings say which, and
+Settings has **Try again** where trying again can help.
+
+For the office server itself: one app may send at most 10 status updates in
+10 seconds, 6 moves a second, 12 questions and 5 renames a minute, 4 Live
+frames a second, and 160 messages in 10 seconds in all. More are dropped, and
+the app is told once what was dropped.
 
 ## Environment variables
 

@@ -70,15 +70,18 @@ export function roomPlan(count) {
 export const homePoint = (d) => ({ x: d.x + DESK.w / 2, y: d.y + STATION_H + 2 });
 
 // Where visitors stand, in the order they are given out (3.5): right of the
-// seat, left of it, then behind the chair, left to right.
+// seat, left of it, then behind the chair: its left and right first, a full
+// figure apart, so the host's own figure (its pose is its state) is covered
+// only by a fifth visitor, who takes the middle.
 // ponytail: a sixth visitor waits in the aisle under the desk, and past the ninth they share places
 export function spotPoint(d, n) {
   const beside = d.y + STATION_H - 8, behind = d.y + STATION_H + 22;
   if (n === 0) return { x: d.x + 170, y: beside };
   if (n === 1) return { x: d.x + 31, y: beside };
-  if (n <= 4) return { x: d.x + 51 + (n - 2) * 50, y: behind };
+  if (n <= 4) return { x: d.x + BEHIND_X[n - 2], y: behind };
   return { x: d.x + 26 + ((n - 5) % 4) * 50, y: d.y + AISLE };
 }
+const BEHIND_X = [36, 166, 101];
 export const SPOTS = 9;
 // Which way a visitor at spot n looks: at the seat.
 export const spotFacing = (n) => (n === 0 ? 'left' : n === 1 ? 'right' : 'up');
@@ -120,7 +123,7 @@ export function facingSeat(d, f) {
 // not sent to the same one.
 export function spotNear(d, f) {
   if (f.y < d.y + CHAIR.bottom) return f.x > d.x + DESK.w / 2 ? 0 : 1;
-  return 2 + Math.max(0, Math.min(2, Math.round((f.x - d.x - 51) / 50)));
+  return f.x < d.x + 69 ? 2 : f.x > d.x + 133 ? 3 : 4;
 }
 
 // The first spot nobody has.

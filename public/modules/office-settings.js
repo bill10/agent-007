@@ -85,13 +85,15 @@ export async function call(path = '', body) {
 async function act(button, label, path, body) {
   if (busy) return null;
   busy = true;
-  const was = button.textContent;
+  const was = button.textContent, had = document.activeElement === button;
   button.disabled = true;
   button.textContent = label;
   const result = await call(path, body);
   busy = false;
   if (button.isConnected) { button.disabled = false; button.textContent = was; }
   render();
+  // Disabled, the button dropped the keyboard's focus: it gets it back.
+  if (had && button.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true });
   return result;
 }
 
@@ -190,16 +192,16 @@ function joinedView() {
   live.node.id = 'office-live';
   for (const input of live.inputs) input.onchange = async () => { await call('/live', { live: live.value }); render(); };
   const pause = el('input', { type: 'checkbox', id: 'office-live-pause' });
-  pause.onchange = async () => { pause.disabled = true; await call('/live', { paused: pause.checked }); pause.disabled = false; render(); };
+  pause.onchange = () => hold(pause, '/live', () => ({ paused: pause.checked }));
   const liveNow = el('p', { className: 'office-note', id: 'office-live-now' });
   liveNow.setAttribute('role', 'status');
   live.node.querySelector('.office-choices').after(el('label', { className: 'rotation-toggle' }, pause, el('span', { textContent: 'Pause Live' })), liveNow);
 
   const stopped = el('div', { className: 'office-stopped', id: 'office-stopped', hidden: true });
   const out = el('input', { type: 'checkbox', id: 'office-out' });
-  out.onchange = async () => { out.disabled = true; await call('/out', { out: out.checked }); out.disabled = false; render(); };
+  out.onchange = () => hold(out, '/out', () => ({ out: out.checked }));
   const pauseAsks = el('input', { type: 'checkbox', id: 'office-pause-asks' });
-  pauseAsks.onchange = async () => { pauseAsks.disabled = true; await call('/pause-asks', { on: pauseAsks.checked }); pauseAsks.disabled = false; render(); };
+  pauseAsks.onchange = () => hold(pauseAsks, '/pause-asks', () => ({ on: pauseAsks.checked }));
   const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', textContent: 'Leave this office' });
   leave.onclick = () => {
     if (confirm('Leave this office?\n\nThis app forgets its invite and disconnects. To come back you need a join line again.')) act(leave, 'Leaving…', '/leave', {});
@@ -238,7 +240,9 @@ function memberRow(m) {
     // The block list (section 8.5), enforced by this app.
     const block = el('button', { type: 'button', className: 'settings-refresh office-block', textContent: blocked ? 'Unblock' : 'Block' });
     block.setAttribute('aria-label', `${blocked ? 'Unblock' : 'Block'} ${m.name}`);
-    block.onclick = () => act(block, '…', '/block', { id: m.id, blocked: !blocked });
+    block.dataset.member = m.id;
+    // The list is drawn again with the answer: the keyboard stays on this teammate's button.
+    block.onclick = async () => { await act(block, '…', '/block', { id: m.id, blocked: !blocked }); box?.querySelector(`.office-block[data-member="${CSS.escape(m.id)}"]`)?.focus(); };
     row.append(block);
   }
   row.dataset.state = kind;
@@ -252,7 +256,8 @@ function update() {
   const conn = get('office-conn');
   if (conn.textContent !== connectionLine(state)) conn.textContent = connectionLine(state);
   conn.dataset.kind = state.connection;
-  get('office-url').textContent = state.url || '';
+  // What the office is called, if whoever runs it named it, and where it is.
+  get('office-url').replaceChildren(...(state.office ? [el('b', { textContent: state.office }), ' · '] : []), state.url || '');
 
   const name = get('office-name');
   // Only while the owner has not typed in it: a status arriving must not undo a half-typed name.
@@ -309,6 +314,18 @@ function update() {
     : side.ok
     ? 'Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.'
     : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
+}
+
+// A switch waiting for its answer takes no second change, and keeps the keyboard's
+// focus: a disabled control would drop it to the page.
+async function hold(input, path, body) {
+  if (input.dataset.busy) { input.checked = !input.checked; return; }
+  input.dataset.busy = '1';
+  input.setAttribute('aria-busy', 'true');
+  await call(path, body());
+  delete input.dataset.busy;
+  input.removeAttribute('aria-busy');
+  render();
 }
 
 function render() {

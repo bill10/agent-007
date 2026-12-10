@@ -1,6 +1,10 @@
 # The team office: design spec
 
-Status: design only. Nothing here is built. The mockup is
+Status: built, cards 1 to 9 of section 9. This document is the design as it
+was approved, brought in line with what shipped: where the two differ, a
+paragraph marked **As built** says how. How to run and use an office is in
+[REMOTE.md](REMOTE.md#office-server); the look is in
+[DESIGN.md](../DESIGN.md#the-team-office). The mockup is
 [`docs/office-mockup/index.html`](office-mockup/index.html) (open the file in a
 browser, no server needed); screenshots are in
 [`docs/screenshots/office-mockup/`](screenshots/office-mockup/).
@@ -272,10 +276,22 @@ showing, where each row carries its own count.
   keeps it until leaving:
   1. to the right of the seat;
   2. to the left of the seat;
-  3. then in the aisle behind the chair, left to right (three per desk).
+  3. then in the aisle behind the chair: left, then right, then the middle
+     (three per desk).
 
   A sixth visitor waits in the aisle of the next row. In practice the limit
   is the team's size.
+
+  **As built.** There is one shared room, the same for everyone: desks are in
+  seat order (the order members joined), not with my own desk first, so "the
+  desk left of Mara's" means the same in every app. Behind the chair the
+  spots stand a full figure apart, and the middle one, where a visitor covers
+  the host's figure, is given out last: the host stays in view until a fifth
+  visitor arrives. Names are drawn as a layer over every figure, never under one: a
+  visitor beside the seat carries its name over its head, a visitor behind the
+  chair carries it under the host's name plate (middle) or beside it (left and
+  right), so the host's plate and every visitor's name stay readable with
+  five at one desk.
 - **Closing the panel** (×, Esc) shows the full room. My agent stays at their
   desk: I am still visiting, and they still see me.
 - **Walking away closes it.** Clicking another desk, or my own, closes the panel
@@ -632,6 +648,15 @@ read the owner's office threads, exactly as they can read the owner's chat.
   once. `agent007 office list` shows members and when each was last seen.
 - A limit of 12 members per office, raised by a flag. The room picture seats
   twelve; a bigger office needs a bigger picture (section 3.1a).
+- **As built: the office has a name.** `agent007 office serve --name "…"`
+  keeps it in the member file (1 to 40 characters, cleaned like any name) and
+  `welcome` carries it as `office`. Apps treat it as untrusted text, clean it
+  again and show it at the top of the Teammates list and in Settings → Office,
+  with the address beside or behind it; an office with no name shows its
+  address. A join into a full office is refused with a sentence that says how
+  many it seats and that the host can restart with a higher `--limit`; the
+  app does not retry it, since nothing was saved and only the host can change
+  the answer.
 
 ### 6.4 Protocol outline
 
@@ -642,7 +667,7 @@ keeps the connection alive; two missed pings mean Away.
 |---|---|---|
 | app → server | `hello` | token, protocol version, display name |
 | app → server | `rename` | the new display name |
-| server → app | `welcome` | own member id, every member with seat, character, presence, position, status |
+| server → app | `welcome` | protocol version, own member id, the office's name (`office`), the member limit, every member with seat, character, presence, position, status |
 | server → all | `member` | a member joined, changed name, connected, went Away, or was removed |
 | app → server | `facts` | state (working, waiting, idle), worker count, open question count, the agent's status line and when it was set |
 | server → all | `status` | member id, the line to show, whether the agent or the server wrote it, state, worker count |
@@ -652,8 +677,8 @@ keeps the connection alive; two missed pings mean Away.
 | app → server → app | `answer` | question id, text (4,000 at most), or a refusal reason |
 | server → app | `undelivered` | question or answer id: the other app is not connected |
 | app → server → app | `view-open`, `view-close` | the visitor started or stopped watching |
-| app → server → app | `view-frame` | the host's screen: rows of text with colour runs, column and row count |
-| server → app | `error` | a code and a sentence |
+| app → server → app | `view-frame` | the host's screen: rows of text with colour runs, column and row count. From the host it carries `to`, the member ids the host allows to see this frame; the server sends it to those of them that have Live open at that desk, and to nobody else |
+| server → app | `error` | a code and a sentence; `about` when it is a rate limit (the kind of message there were too many of), and the question's `id` when it refuses a question |
 
 Rules the server enforces, whatever an app sends:
 
@@ -674,6 +699,18 @@ Rules the server enforces, whatever an app sends:
   forgets it. A `view-open` makes the host send a fresh frame, so a new viewer
   never gets a screen from before they opened the page.
 - Sizes are checked; an unknown `type` is dropped.
+
+**As built: the limits and what is said.** Per connection: 10 `facts` in 10
+seconds, 5 `rename` a minute, 6 `move` a second, 12 `ask` a minute, 30
+`answer` a minute, 4 `view-frame` a second and never two closer than 200 ms,
+160 messages in 10 seconds in all. What is over is dropped and the app is told
+once per window with `rate-limited` and `about`; a question is refused by its
+`id` every time, so its thread says "That is too many questions in a minute."
+The app turns each into a sentence where the person is looking: a rename under
+the name box, a move as a line over the room, a question in its thread. Frames
+are paced by the host app (one every 300 ms at most), so that limit is never
+met by a person. A `welcome` or `hello` of another protocol version is refused
+with a sentence that says to update both, and is not retried.
 
 ### 6.5 Questions to an Away agent: the queue
 
@@ -763,6 +800,16 @@ model's own endpoint (Codex's read-only sandbox; the CLI's or the system's
 sandbox for Claude Code). Card 7 ships with tests that a side run cannot write
 a file, read `.env` or reach the network, and a CLI that cannot be held to that
 gets no side answers.
+
+**As built, per CLI and operating system** (`server/side-answer.js`). Both
+CLIs can fork a session, so the context pack was not needed.
+
+| | How the run is held |
+|---|---|
+| Claude Code, macOS, Linux and WSL 2 | `claude -p --resume <id> --fork-session --no-session-persistence`, three tools only (Read, Grep, Glob) inside Agent007's folder and the owner's projects, Read deny rules for the deny-list, no shell at all, no MCP server, hook, skill or settings file of the owner's. Read-only git is not a tool: the app reads status and the last commits itself and hands them over, because the CLI lets "read-only" shell commands through without a rule. The CLI's own sandbox is required as a backstop (`failIfUnavailable`), which on Linux means `bubblewrap` and `socat` must be installed; with either missing the run does not start, and Settings → Office says what to install |
+| Codex, macOS | `codex exec --ephemeral … fork <id>` under a permission profile extending `:read-only` (Seatbelt): no write anywhere, no network, every home folder unreadable but Agent007's folder and the owner's projects, the deny-list by name inside those, no user config, web search off |
+| Codex, Linux and WSL 2 | The same profile, held by bubblewrap. **Found in card 9's Linux run: it does not start.** With codex-cli 0.162.1 and bubblewrap 0.8.0, `bwrap` cannot build a profile that hides a home folder and lets a folder inside it back in ("Can't mkdir parents … Read-only file system"), so every question to a Codex app on Linux is refused. It fails closed: nothing falls back to a weaker run. Making it work means a differently shaped profile for Linux, which wants its own security review (left open) |
+| Either CLI, native Windows | No side answers. There is no sandbox the run can be held to, so the app refuses every question with a sentence and Settings → Office says so. It can still join, walk, watch and ask |
 
 Read-only is enforced by what the run is allowed to call, not by asking it
 nicely. The worst a hostile question can do is get something read out. It
@@ -929,7 +976,14 @@ All names and work in it are made up.
 
 ## 11. Open questions for the owner
 
-Each with a recommended answer.
+Each with a recommended answer. **As built, every recommendation below is the
+default that shipped**, with these notes: (2) Live is the terminal, and the
+join question has no answer pre-picked; joining from the command line leaves
+it at No. (6) and (7) "ask me first" and the phone ping were not built: an
+answer never waits for approval and nothing pings; Pause questions and Block
+are the controls. (8) the server gives each new member the least-used
+character sheet. (9) no end-to-end encryption: REMOTE.md says plainly what the
+operator can read. (13) waiting questions are held at the two ends.
 
 1. **What is the read-only page called?** The mockup uses **Live** as a
    working name. Alternatives: View, Peek, Watch, Screen. *Recommend: Live.*

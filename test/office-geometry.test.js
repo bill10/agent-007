@@ -138,15 +138,19 @@ describe('what blocks a step', () => {
 });
 
 describe('where a click walks', () => {
-  it('the spots are given out right of the seat, then left, then behind the chair, left to right', () => {
+  it('the spots are given out right of the seat, then left, then behind the chair: left, right, middle', () => {
     const d = roomPlan(6).desks[1];
     const pts = [0, 1, 2, 3, 4].map(n => spotPoint(d, n));
     expect(pts[0].x).toBeGreaterThan(d.x + 134);
     expect(pts[1].x).toBeLessThan(d.x + 67);
     expect(pts[0].y).toBe(pts[1].y);
     expect(pts.slice(2).map(p => p.y)).toEqual(Array(3).fill(pts[0].y + 30));
-    expect(pts[2].x).toBeLessThan(pts[3].x);
-    expect(pts[3].x).toBeLessThan(pts[4].x);
+    // The middle, where a visitor covers the seated host, is the last of the three; they stand a figure apart.
+    expect(pts[4].x).toBe(d.x + 101);
+    expect(pts[2].x).toBeLessThan(d.x + 67);
+    expect(pts[3].x).toBeGreaterThan(d.x + 134);
+    expect(pts[4].x - pts[2].x).toBeGreaterThanOrEqual(65);
+    expect(pts[3].x - pts[4].x).toBeGreaterThanOrEqual(65);
     expect([0, 1, 2, 3, 4].map(spotFacing)).toEqual(['left', 'right', 'up', 'up', 'up']);
     expect([0, 1, 2, 3, 4].map(n => spotNear(d, pts[n]))).toEqual([0, 1, 2, 3, 4]);
     expect(freeSpot(new Set())).toBe(0);

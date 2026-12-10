@@ -25,7 +25,7 @@ const HELP = `Usage: agent007 [--port <n>]
        agent007 install [--dry-run | --voice | --remote | --public-url <url> | --all [--yes]]
        agent007 uninstall | status
        agent007 restart [--now] | logs [-f] [-n <lines>] | update [--now]
-       agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
+       agent007 office serve [--name "Office name"] [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <address>] | remove "Name" | list
        agent007 office join '<join line>' [--name "Name"]
 
@@ -53,6 +53,7 @@ Team office (docs/office-spec.md, docs/REMOTE.md):
                    to, on ws://127.0.0.1:7008 (--port, --host). Invite-only: it
                    keeps a member list in ~/.agent-007/office-server.json and
                    nothing else. Seats 12 members unless --limit says more.
+                   --name is what teammates see the office called (kept).
                    Reach it over a tailnet or a TLS proxy; docs/REMOTE.md
   office invite    Add a member and print their join line once: the server's
                    address and a new token, of which only the hash is kept.

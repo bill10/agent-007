@@ -213,9 +213,9 @@ describe('desks and people', () => {
     const d = desk('Mara');
     expect(d.querySelector('.or-bubble-full').textContent).toBe('Rebasing billing-export');
     expect(d.querySelector('.or-bubble').getAttribute('aria-hidden')).toBe('true');
-    expect(d.getAttribute('aria-label')).toBe('Mara: Working. Rebasing billing-export Walk to this desk');
+    expect(d.getAttribute('aria-label')).toBe('Mara: Working. Rebasing billing-export Enter walks your agent to this desk.');
     expect(d.getAttribute('role')).toBe('button');
-    expect(desk('Sam').getAttribute('aria-label')).toBe('Sam (you): Idle. Idle Your desk');
+    expect(desk('Sam').getAttribute('aria-label')).toBe('Sam (you): Idle. Your desk: Enter walks your agent back to it.');
     expect(d.querySelectorAll('.or-pips i')).toHaveLength(5);
     expect(d.querySelector('.or-plate').tagName).toBe('SPAN');           // the desk itself is what is clicked
     expect(desk('Sam').querySelector('.or-plate').tagName).toBe('BUTTON'); // mine renames in place
@@ -252,7 +252,8 @@ describe('walking', () => {
     target.dispatchEvent(e);
     return e;
   };
-  const walker = (tag) => [...document.querySelectorAll('.or-walker')].find(w => w.querySelector('.or-tag').textContent === tag);
+  // A walker's name is its own node, right after the figure: names are a layer over every figure.
+  const walker = (tag) => [...document.querySelectorAll('.or-tag')].find(t => t.textContent === tag)?.previousElementSibling;
   // Feet, in the picture's own units, from where the walker is drawn.
   const feet = (tag) => { const w = walker(tag); return w ? [Number(w.style.getPropertyValue('--x')), Number(w.style.getPropertyValue('--y'))] : null; };
   const sent = () => fetch.mock.calls.filter(c => c[0] === '/api/office/move').map(c => JSON.parse(c[1].body));
@@ -408,7 +409,7 @@ describe('walking', () => {
     expect(desk('Mara').classList.contains('is-empty')).toBe(true);
     expect(walker('Mara').getAttribute('aria-hidden')).toBe('true');
     // The whole notice: no toast, no banner, nothing else added to the page.
-    expect(document.querySelector('[class*="toast"], [role="alert"]:not(:empty), .or-notice')).toBeNull();
+    expect(document.querySelector('[class*="toast"], [role="alert"]:not(:empty), .or-notice:not([hidden])')).toBeNull();
     expect(visiting()).toBe(null);
     // Gone home again.
     setRoomState(office(three()));
@@ -429,7 +430,7 @@ describe('walking', () => {
     const list = three({ b: { desk: 'me', spot: 0 } });
     list[1] = { ...list[1], name: evil, status: { ...list[1].status, line: `<b>${evil}</b>` } };
     setRoomState(office(list));
-    expect(walker(evil).querySelector('.or-tag').textContent).toBe(evil);
+    expect(walker(evil).nextElementSibling.textContent).toBe(evil);
     walkTo('b');
     expect(visiting()).toBe(evil);
     expect(document.querySelector('#office-visit .billion-status-text').textContent).toBe(`<b>${evil}</b>`);
@@ -472,6 +473,11 @@ describe('walking', () => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(visiting()).toBe(null);
     expect(feet('You')).not.toBeNull();
+    // Esc with the focus on the panel's own page switch closes it too (the app's tab row keeps its Esc).
+    walkTo('b');
+    expect(visiting()).toBe('Mara');
+    document.querySelector('.office-visit .ov-tabs').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(visiting()).toBe(null);
   });
 
   it('a second-row desk\'s bubble sits under its own plate, where it covers no name', () => {

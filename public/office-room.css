@@ -43,6 +43,10 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .ov-close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: auto; padding: 0; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
 .ov-close:hover { color: var(--text); border-color: var(--border); }
 .ov-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The panel takes the keyboard when it opens read-only, and from the question box on Esc. */
+.office-visit:focus { outline: none; }
+.office-visit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.office-visit .waiting-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .office-visit .billion-status.is-fallback .billion-status-text { color: var(--text-muted); }
 .office-visit .billion-status[data-mood="gone"] .billion-status-dot { background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
 .office-visit[data-mode="asked"] .ov-name { max-width: none; flex-shrink: 1; }
@@ -109,7 +113,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   body[data-view="files"] .mobile-nav .asked-count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .office-visit, .or-walker.is-keys { transition: none; }
+  .office-visit, body.in-office #terminal-panel, .or-walker.is-keys, .or-tag.is-keys { transition: none; }
   .ask-pending-dot { animation: none; }
 }
 
@@ -158,9 +162,26 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-walker { position: absolute; left: calc((var(--x) - 42) * 1px * var(--z)); top: calc((var(--y) - 110) * 1px * var(--z)); width: calc(84px * var(--z)); height: calc(114px * var(--z)); pointer-events: none; }
 .or-walker::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: calc(-5px * var(--z)); height: calc(18px * var(--z)); background: radial-gradient(closest-side, rgba(84, 52, 20, 0.34), rgba(84, 52, 20, 0)); }
 .or-walker .or-person { inset: 0; }
-.or-walker.is-keys { transition: left 0.09s linear, top 0.09s linear; }
-.or-tag { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); max-width: 150px; padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--sky-ink); background: var(--sky-plate); border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.or-walker.is-me .or-tag { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
+.or-walker.is-keys, .or-tag.is-keys { transition: left 0.09s linear, top 0.09s linear; }
+/* Names are a layer of their own over every figure and desk (under the status
+   bubble), so a visitor's body never covers the host's name or another
+   visitor's. A walker's name is over its head. */
+.or-desk > .or-plate { z-index: 4000; }
+.or-tag { position: absolute; z-index: 4100; left: calc(var(--x) * 1px * var(--z)); top: calc((var(--y) - 110) * 1px * var(--z) - 1px); transform: translate(-50%, -100%); max-width: 150px; padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--sky-ink); background: var(--sky-plate); border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.or-tag.is-me { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
+/* Standing at a desk (3.5). Beside the seat: over the head, and kept to that
+   side of the desk, clear of the host's head and of the next desk's visitor.
+   Behind the chair: on the floor under the host's name plate (--plate is the
+   plate's line), the middle one centred and the outer two kept to their sides,
+   so three names sit side by side inside the desk's width. */
+.or-tag[data-at="right"] { transform: translate(calc(-42px * var(--z)), -100%); max-width: calc(74px * var(--z)); }
+.or-tag[data-at="left"] { transform: translate(calc(-100% + 42px * var(--z)), -100%); max-width: calc(74px * var(--z)); }
+.or-tag[data-at^="behind"] { top: calc(var(--plate) * 1px * var(--z) + 20px); transform: translateX(-50%); max-width: calc(86px * var(--z)); }
+.or-tag[data-at="behind-l"] { transform: translateX(calc(-100% + 20px * var(--z))); max-width: calc(56px * var(--z)); }
+.or-tag[data-at="behind-r"] { transform: translateX(calc(-20px * var(--z))); max-width: calc(56px * var(--z)); }
+/* A refusal with nowhere else to be said, written at the foot of the room for a few seconds. */
+.or-notice { position: absolute; left: 50%; bottom: 14px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; max-width: min(46ch, calc(100% - 24px)); margin: 0; padding: 7px 12px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; line-height: 1.45; text-align: center; text-wrap: balance; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.or-notice[hidden] { display: none; }
 .or-desk.is-empty > .or-person, .or-desk.is-empty > .or-dots { display: none; }
 /* The screen's state, drawn in code over the desk sprite's monitor: the one thing that keeps hard pixels. */
 .or-screen { position: absolute; image-rendering: pixelated; pointer-events: none; }

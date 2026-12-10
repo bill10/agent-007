@@ -116,7 +116,11 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-pause-asks').checked).toBe(true);
     expect(note()).toMatch(/^Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs\./);
     box.querySelector('#office-pause-asks').click();
+    // Not disabled while it saves: a disabled switch would drop the keyboard's focus.
+    expect(box.querySelector('#office-pause-asks').disabled).toBe(false);
+    expect(box.querySelector('#office-pause-asks').getAttribute('aria-busy')).toBe('true');
     await flush();
+    expect(box.querySelector('#office-pause-asks').hasAttribute('aria-busy')).toBe(false);
     expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/pause-asks');
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ on: false });
   });
