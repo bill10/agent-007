@@ -293,6 +293,104 @@ starts at Jobs.
   fixed (`--sky*` in `:root`) and the art uses the dark theme's gold
   `#d4a847` in light theme too
 
+## The team office
+
+Only while the app is connected to an office ([docs/REMOTE.md](docs/REMOTE.md#office-server),
+[docs/office-spec.md](docs/office-spec.md)); every rule waits for
+`body.in-office`, and with no office joined nothing here exists. Code:
+`public/modules/office-room.js`, `office-geometry.js` (shared with the
+server), `office-panel.js`, `office-chat.js`, `office-live.js`,
+`office-settings.js`, `office-say.js`; styles in `public/office-room.css`.
+
+### The room: one picture, its own colours
+
+- **One generated picture**, `public/assets/office/room.jpg`, 1536×1024 "u".
+  Desks, chairs, planters, the rug and six people are sprites over it
+  (`desk.png`, `chair.png`, `plant.png`, `rug.png`, `person_0..5.png`), from
+  the same generation, with the prompts and build script in
+  `public/assets/office/src/`. The sky behind the window frame changes with
+  the time of day (`sky_dawn`, `sky_day`, `sky_evening`, `sky_night`).
+- **Scale.** Everything is placed in u and drawn at `--z` CSS px per u, one
+  number for the whole room, chosen so the picture covers the room area;
+  the room scrolls and follows my agent when it does not fit. A desk is
+  202×139 u, a person's cell 84×114 u, a planter 78×165 u; desk rows start at
+  y 228 and 452; three desks across up to six members, six across up to
+  twelve, in seat order. Art is drawn with `image-rendering: pixelated`.
+- **The room keeps its own colours in both themes** (owner-approved): it is a
+  picture, not chrome. What is drawn over it uses the sky tokens, not the
+  theme's: name plates and tags are `--sky-ink` on `--sky-plate` (near-black
+  at 82%), so they read over wood, rug and wall alike in light and dark.
+  Everything around the room (the Teammates list, the panel, Settings) uses
+  the theme tokens and nothing else.
+- **Depth.** Sprites sort by the y of their feet (`--row`). Names are a layer
+  above every figure (plates 4000, tags 4100; the hover bubble and the rename
+  box 5000), so no figure ever covers a name.
+
+### Desk states
+
+One look per state, never colour alone:
+
+| State | Figure | Screen | Also |
+|---|---|---|---|
+| Working | seated, still | lines of code scroll | amber dot on the plate |
+| Needs its owner | seated, still | two lines and a prompt | a "…" bubble over the head, orange dot |
+| Idle | standing, facing the viewer, chair pushed in | dark, one drifting dot | |
+| Away | seated, greyed with its desk | off | z's rise from the monitor |
+
+- The name plate sits under the desk: the name, "(you)" and a pencil on my
+  own. A hover or focus opens a bubble with the full status line.
+- **Visitors** stand beside the seat (right, then left) turned to the agent,
+  then behind the chair (left, right, and the middle last, since it covers the host), a full figure apart. A visitor
+  beside the seat carries its name over its head; behind the chair, under the
+  host's plate or beside it. My own agent's tag says "You".
+- **Motion.** Walk frames every 150 ms, 300 u a second; screens scroll on one
+  clock. Under `prefers-reduced-motion` nothing slides, scrolls or blinks:
+  figures move in one step, screens hold still, the panel appears in place.
+- **A notice over the room** (`.or-notice`, `role="status"`) is one sentence
+  on a sky plate at the room's foot, gone after a few seconds. It is used for
+  what the office refused about walking, and for nothing else: there is no
+  toast for arrivals.
+
+### The panel
+
+- Half the window (50vw) from the right edge, as tall as the room, on
+  `--bg-panel` with a `--border` left edge; full width on a phone. The room
+  slides only as far as needed to keep the visited desk clear of it.
+- Its bar is the Agent007 tab's (`.billion-bar`): the name, the page switch
+  (`.billion-subtabs`: **Chat | Live**), the state dot and status line, ×.
+  A teammate's panel has no tab row; my own panel is the terminal panel with
+  its tab row, pulled out by **My agent**, the first top-bar button.
+- **Chat**: my questions right-aligned on `--bg-hover`, the agent's answers
+  left on `--bg-panel` with a border; `[hidden]` reads "hidden by Mara's app"
+  in a dim chip; a waiting question carries "waiting for … · Withdraw". The
+  box is the chat's own (`.chat-control`), focus shown by the accent border.
+- **Live**: the terminal's screen as text in the terminal's own palette for
+  the theme, a red dot and "Live" while frames arrive, a sentence when
+  paused, off or blocked. Read-only: it takes no focus and no keys.
+- **Teammates list**: a row per member in seat order, mine first marked
+  "you": state dot, name, where they stand ("at your desk"), worker count,
+  the full status line, the unread count of what they asked my agent. The
+  visited row carries the accent edge and `aria-current`.
+
+### Keyboard and screen reader
+
+- Order: top bar, Teammates | Projects, rows, Step out, then the desks in
+  seat order, then the panel. Every desk is a button (my own a group with its
+  rename button) whose label is the room's text equivalent: name, state,
+  status line, who stands there, where my agent is, what Enter does.
+- Enter on a row or a desk walks there; the panel opens with the focus in the
+  question box. Esc closes the panel and returns the focus to what opened it.
+  The page switch is a tablist: arrows move, Tab leaves. No trap anywhere.
+- Focus is the app's ring (2px `--accent` outline); on the room's art, a dark
+  outline with a light halo so it shows on any part of the picture.
+- One polite live region (`office-say.js`) says, batched and at most once
+  each: my agent arriving at a desk, a teammate arriving at mine, who starts
+  or stops watching my screen, an answer or a refusal, a new question to my
+  agent. Status lines and walking past are not announced. The chat log itself
+  is `aria-live="off"` so nothing is read twice.
+- Switches in Settings stay enabled while they save (`aria-busy`), since a
+  disabled control drops the focus.
+
 ## Job Board
 
 Three columns in the terminal panel: To do, In progress, Review. Card state is

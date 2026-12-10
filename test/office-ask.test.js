@@ -33,7 +33,7 @@ describe('questions between two apps', () => {
   function app(name, answer = async ({ from, text }) => ({ text: `${from.name} asked: ${text}` }), options = {}) {
     const file = join(dir, `${name}-office.json`), threads = join(dir, `${name}-threads.json`);
     const pushed = [];
-    const client = createOfficeClient({ file, threads, answer, onThread: t => pushed.push(t), retryMs: 20, maxRetryMs: 80, tickMs: 20, answerMs: 1500, ...options });
+    const client = createOfficeClient({ file, threads, threadSaveMs: 0, answer, onThread: t => pushed.push(t), retryMs: 20, maxRetryMs: 80, tickMs: 20, answerMs: 1500, ...options });
     clients.push(client);
     return { client, file, threads, pushed, view: () => client.view(), out: (id) => client.thread('out', id), in: (id) => client.thread('in', id) };
   }
@@ -378,6 +378,34 @@ describe('the app\'s own check of a question', () => {
     asks.ask('sam', 'Here');
     asks.setOffice('ws://elsewhere.example/');
     expect(asks.thread('out', 'sam')).toEqual([]);
+  });
+
+  it('a member who is no longer in the office takes its threads with it', () => {
+    const { asks, members } = make();
+    members.get('me').position = { desk: 'sam', spot: 0 };
+    asks.ask('sam', 'Here');
+    asks.received(q(1));
+    asks.prune(new Set(['me', 'sam']));
+    expect(asks.thread('out', 'sam')).toHaveLength(1);
+    asks.prune(new Set(['me']));
+    expect(asks.thread('out', 'sam')).toEqual([]);
+    expect(asks.thread('in', 'sam')).toEqual([]);
+    expect(readFileSync(join(dir, 'threads.json'), 'utf8')).not.toContain('Here');
+  });
+
+  it('writes close together are one write, and stopping writes what waits', async () => {
+    const sent = [], file = join(dir, 'slow.json');
+    const members = new Map([['me', { id: 'me', online: true, position: { desk: 'sam', spot: 0 } }], ['sam', { id: 'sam', name: 'Sam', online: true, position: { desk: 'sam' } }]]);
+    const asks = createAsks({ file, saveMs: 40, link: { send: m => sent.push(m), you: () => 'me', member: id => members.get(id), online: () => true } });
+    asks.setOffice('ws://office.example/');
+    asks.ask('sam', 'One');
+    expect(existsSync(file)).toBe(false);
+    await new Promise(r => setTimeout(r, 120));
+    expect(readFileSync(file, 'utf8')).toContain('One');
+    asks.prune(new Set(['me']));
+    expect(readFileSync(file, 'utf8')).toContain('One');
+    asks.flush();
+    expect(readFileSync(file, 'utf8')).not.toContain('One');
   });
 });
 

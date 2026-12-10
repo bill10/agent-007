@@ -160,6 +160,9 @@ export function createOfficeClient({
   // Live, as visitor: onLive(message, pages) with what to show the pages
   // that have Live open (the keys given to watch()).
   onLive = () => {},
+  // A sentence for the owner's pages, shown where the room is: a refusal that has no other place.
+  onNotice = () => {},
+  threadSaveMs = 300,           // the thread store's writes within this long are one write
   retryMs = 1000, maxRetryMs = 30_000,      // the backoff, as the browser's own socket has it
   stableMs = 30_000,            // a connection that held this long starts the backoff over
   changeMs = 100,               // onChange at most this often, however fast the office talks
@@ -173,6 +176,7 @@ export function createOfficeClient({
   let error = null;             // { code, message }
   let you = null;
   let limit = null;
+  let officeName = '';          // what the office server says it is called; another machine's text
   let members = new Map();
   let delay = retryMs;
   let retryTimer = null;
@@ -206,6 +210,7 @@ export function createOfficeClient({
     onChange: () => changed(),
     // 8.5: Pause questions, and the block list (a blocked member may neither watch nor ask).
     paused: (asker) => !!config?.pauseAsks || !!config?.blocked?.includes(asker),
+    saveMs: threadSaveMs,
   });
   asks.setOffice(config?.url || null);
 
@@ -216,6 +221,8 @@ export function createOfficeClient({
       joined: !!config,
       // Never the token. The address has none: it travels as the join line's fragment.
       url: config?.url || null,
+      // What the office is called, if whoever runs it named it.
+      office: config ? officeName : '',
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
       pauseAsks: !!config?.pauseAsks,
@@ -351,6 +358,9 @@ export function createOfficeClient({
         // A refused rename: the old name stays, and so does the connection.
         if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
         else if (said.code !== 'rate-limited') refused = said;
+        // Too many of something: said where the owner is looking, the connection stays.
+        else if (msg.about === 'rename') settle(renaming, { error: said.message });
+        else if (msg.about === 'move') { try { onNotice(said.message); } catch (err) { console.error(`office: ${err.message}`); } }
         // A frame may have been dropped on the way: the next one goes out whatever the screen shows.
         else liveHost?.refresh();
         return;
@@ -371,11 +381,22 @@ export function createOfficeClient({
 
   function onMessage(msg, cfg) {
     if (msg.type === 'welcome') {
-      if (msg.version !== OFFICE_PROTOCOL || typeof msg.you !== 'string') return;
+      // Another version's office: said, and not retried, like the server's own refusal of ours.
+      if (msg.version !== OFFICE_PROTOCOL) {
+        const said = { code: 'version', message: 'This office server is another version of Agent 007 than this app: update both, then try again.' };
+        const waiting = joining;
+        drop();
+        connection = waiting ? 'off' : 'stopped';
+        error = waiting ? null : said;
+        if (waiting) settle(waiting, { error: said.message, code: said.code });
+        return changed();
+      }
+      if (typeof msg.you !== 'string') return;
       members = new Map((Array.isArray(msg.members) ? msg.members : []).slice(0, MAX_MEMBERS).map(cleanMember).filter(Boolean).map(m => [m.id, m]));
       if (!members.has(msg.you)) return;
       you = msg.you;
       limit = Number.isInteger(msg.limit) ? msg.limit : null;
+      officeName = cleanLine(msg.office, NAME_MAX);
       welcomedAt = Date.now();
       // Saved only now: a refused join leaves no token behind. The file first:
       // an app is in an office only once office.json says so.
@@ -398,6 +419,7 @@ export function createOfficeClient({
       sendFacts();
       // What waited for an app that is there now goes: my questions, and answers I held (6.5).
       asks.setOffice(config.url);
+      asks.prune(new Set(members.keys()));      // whoever was removed while this app was away
       asks.connected([you, ...[...members.values()].filter(m => m.online && m.id !== you).map(m => m.id)]);
       return changed();
     }
@@ -405,7 +427,7 @@ export function createOfficeClient({
     if (msg.type === 'member') {
       const member = cleanMember(msg.member);
       if (!member) return;
-      if (msg.event === 'removed') members.delete(member.id);
+      if (msg.event === 'removed') { members.delete(member.id); asks.prune(new Set(members.keys())); }
       else if (members.has(member.id) || members.size < MAX_MEMBERS) members.set(member.id, member);
       if (member.id !== you && ['connected', 'joined'].includes(msg.event) && member.online) asks.connected([member.id]);
       if (msg.event === 'away') asks.away(member.id);
@@ -516,7 +538,7 @@ export function createOfficeClient({
       if (config && !config.out) open();
       changed();
     },
-    stop() { settle(joining, { error: 'Stopped.' }); drop(); clearTimeout(changeTimer); changeTimer = null; },
+    stop() { settle(joining, { error: 'Stopped.' }); drop(); asks.flush(); clearTimeout(changeTimer); changeTimer = null; },
 
     // { ok } once the office server has welcomed this app, else { error }: the
     // sentence to show. Nothing is saved unless it worked.
@@ -678,6 +700,7 @@ export function createOfficeClient({
       try { rmSync(threads, { force: true }); } catch {}
       error = null;
       limit = null;
+      officeName = '';
       connection = 'off';
       changed();
       return { ok: true };

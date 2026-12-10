@@ -14,6 +14,7 @@
 // its type and size are checked again here.
 
 import { call } from './office-settings.js';
+import { say } from './office-say.js';
 
 const ASK_MAX = 1000, ANSWER_MAX = 4000, SHOWN_MAX = 200;
 const HIDDEN = '[hidden]';      // the secret filter's mark (server/secret-filter.js)
@@ -61,7 +62,11 @@ let asking = false;
 function build() {
   const dir = el('div', 'ask-dir');
   const list = el('div', 'waiting-list');
+  // A log that is not read out by itself: it is drawn whole each time, which a
+  // screen reader would read whole each time. What arrives is said once (heard()).
   list.setAttribute('role', 'log');
+  list.setAttribute('aria-live', 'off');
+  list.tabIndex = 0;      // it scrolls, so the keyboard reaches it
   const body = el('div', 'chat-body');
   body.append(list);
 
@@ -81,7 +86,8 @@ function build() {
   input.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
     // Out of the box, so the arrow keys walk again and the next Esc closes the panel.
-    else if (e.key === 'Escape') { e.preventDefault(); input.blur(); }
+    // To the panel itself, not to nowhere: Tab still goes on from here.
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); (input.closest('.office-visit') || input).focus?.({ preventScroll: true }); if (document.activeElement === input) input.blur(); }
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -147,7 +153,9 @@ function render({ toBottom = false } = {}) {
       meta.push(` · waiting for ${name}’s app · `);
       const back = el('button', 'ask-withdraw', 'Withdraw');
       back.type = 'button';
-      back.onclick = async () => { back.disabled = true; await call('/withdraw', { member: member.id, id: it.id }); load(); };
+      back.setAttribute('aria-label', `Withdraw this question: ${it.q.slice(0, 80)}`);
+      // The button goes with its question: the keyboard moves to the box.
+      back.onclick = async () => { back.disabled = true; await call('/withdraw', { member: member.id, id: it.id }); await load(); if (view?.mode === 'ask') { dom.input.focus({ preventScroll: true }); say('Question withdrawn.'); } };
       meta.push(back);
     }
     rows.push(bubble(asked ? 'theirs' : 'mine', it.q, meta, asked ? name : ''));
@@ -215,11 +223,25 @@ export function hideThread() { view = null; }
 // `office-thread` from the app's socket: a thread changed.
 export function setOfficeThread(msg) {
   if (!view || !msg || msg.member !== view.member.id || (msg.dir === 'in') !== (view.mode === 'asked') || !Array.isArray(msg.items)) return;
+  const before = view.items;
   view.items = msg.items.slice(-SHOWN_MAX).map(cleanItem).filter(Boolean);
+  if (view.loaded) heard(before, view.items);
   view.loaded = true;
   render();
   // Read as it arrives, while its thread is the one on screen.
   if (view.mode === 'asked' && !document.hidden) call('/read', { member: view.member.id });
+}
+
+// What arrived in the thread on screen, said once for a screen reader: an
+// answer or a refusal to my question, or a teammate's new question to my agent.
+function heard(before, items) {
+  const name = view.member.name, was = new Map(before.map(it => [it.id, it.state]));
+  for (const it of items) {
+    const old = was.get(it.id);
+    if (view.mode === 'asked') { if (!old) say(`${name} asked your agent: ${it.q.slice(0, 300)}`); continue; }
+    if (old === it.state || !['answered', 'refused'].includes(it.state)) continue;
+    say(it.state === 'answered' ? `${name}’s agent answered: ${it.a.split(HIDDEN).join(' hidden ').slice(0, 400)}` : `${name}’s agent did not answer: ${it.message || 'it was not answered.'}`);
+  }
 }
 
 export function focusAsk() { if (view?.mode === 'ask') dom.input.focus({ preventScroll: true }); }

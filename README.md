@@ -398,6 +398,19 @@ distinct color and shows up in the presence indicator.
 > once auth is on anyone can still control them. Spawn agents after enabling auth
 > (or restart them) if you want them owned.
 
+### Team office
+
+A small team that each runs Agent 007 can connect their apps through a
+self-hosted, invite-only office server: `agent007 office serve --name "…"` on
+a machine everyone can reach, `agent007 office invite "Mara"` per person, and
+each pastes their join line into Settings → Office. The main area becomes one
+shared room with every teammate's agent at a desk; walk yours to a desk to ask
+that agent a question (a separate read-only copy answers) or to watch its
+Agent007 screen live, if its owner allowed that. A secret filter runs on
+everything that leaves your app, and Pause, Block and Step out are one click.
+With no office joined, nothing changes. Setup, what is shared and what the
+server's operator can see: [docs/REMOTE.md](docs/REMOTE.md#office-server).
+
 ### Job board HTTP API
 
 A script that cannot run an MCP client (a poller, a cron job) posts and follows
@@ -524,6 +537,7 @@ public/
     auth.js        Login tokens, presence, HTML escaping
     office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, step out, leave
     office-chat.js  Questions in the team office: the Chat page at a teammate's desk (ask only) and the read-only thread of what a teammate asked my agent
+    office-say.js   The team office's one polite live region: what a screen reader is told (arrivals, answers, who is watching)
     office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and "My agent", which pulls the tab row and its pages out over the right half
     settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)

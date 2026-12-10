@@ -4,10 +4,10 @@
 // joins an office, as Settings → Office does.
 
 import {
-  MEMBER_LIMIT, OfficeError, findMember, invite, joinLine, joined, officePath, officeUrl, readOffice, updateOffice,
+  MEMBER_LIMIT, NAME_MAX, OfficeError, cleanLine, findMember, invite, joinLine, joined, officePath, officeUrl, readOffice, updateOffice,
 } from '../server/office-members.js';
 
-const USAGE = `Usage: agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
+const USAGE = `Usage: agent007 office serve [--name "Office name"] [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <wss://address>]
        agent007 office remove "Name" (or the id list shows)
        agent007 office list
@@ -28,9 +28,15 @@ export async function runOffice([command, ...rest], values = {}, { env = process
       // run both, and a HOST opened up for the app must not open this up too.
       const { startOfficeServer, OFFICE_PORT } = await import('../server/office.js');
       const host = values.host || '127.0.0.1';
-      const count = readOffice(path).members.length;      // before listening: a member list that cannot be read stops here
+      // What the office is called, kept in its file: said once, it stays until said again.
+      if (values.name !== undefined) {
+        const called = cleanLine(values.name, NAME_MAX);
+        if (!called) { error('--name is what teammates see the office called: 1 to 40 characters.'); return 2; }
+        updateOffice(path, (o) => { o.name = called; });
+      }
+      const { members: { length: count }, name: called } = readOffice(path);      // before listening: a member list that cannot be read stops here
       const server = await startOfficeServer({ port: values.port === undefined ? OFFICE_PORT : Number(values.port), host, path, limit });
-      log(`Office server on ws://${host.includes(':') ? `[${host}]` : host}:${server.port}, ${count} members, seats ${limit}`);
+      log(`Office server${called ? ` "${called}"` : ''} on ws://${host.includes(':') ? `[${host}]` : host}:${server.port}, ${count} ${count === 1 ? 'member' : 'members'}, seats ${limit}`);
       log(`Members: ${path}`);
       log('Keep it inside a private network (a tailnet) or behind a TLS proxy: see docs/REMOTE.md, "Office server".');
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close().then(() => process.exit(0)));
@@ -79,13 +85,13 @@ export async function runOffice([command, ...rest], values = {}, { env = process
       const { callServer, readServerFile, serverFile } = await import('../server/control.js');
       const client = createOfficeClient({ file: officeFile(env), allowed: () => !authEnabled() });
       const result = await client.join(rest[0], values.name);
-      const { url, name: as, members } = client.view();
+      const { url, office: called, name: as, members } = client.view();
       client.stop();
       if (result.error) {
         error(result.error);
         return 1;
       }
-      log(`Joined ${url} as "${as}", with ${members.length - 1} other ${members.length === 2 ? 'member' : 'members'}.`);
+      log(`Joined ${called ? `"${called}" (${url})` : url} as "${as}", with ${members.length - 1} other ${members.length === 2 ? 'member' : 'members'}.`);
       // A running app is told to read the file; one that is not reads it when it starts.
       const told = await callServer('/control/office-reload', { method: 'POST', info: readServerFile(serverFile(env)) });
       log(told ? 'Agent 007 on this machine is connecting now. Settings → Office shows who is in.'
@@ -98,7 +104,8 @@ export async function runOffice([command, ...rest], values = {}, { env = process
         log('No members yet. Invite one: agent007 office invite "Name" --url wss://<this server>');
         return 0;
       }
-      log(`${members.length} ${members.length === 1 ? 'member' : 'members'}${url ? ` of ${url}` : ''}`);
+      const { name: called } = readOffice(path);
+      log(`${members.length} ${members.length === 1 ? 'member' : 'members'}${called ? ` of "${called}"${url ? ` (${url})` : ''}` : url ? ` of ${url}` : ''}`);
       const width = Math.max(...members.map(m => m.name.length));
       // Last seen is when its app last connected or disconnected.
       for (const m of [...joined(members), ...members.filter(m => !m.joinedAt)]) {

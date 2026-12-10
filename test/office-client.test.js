@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import WebSocket from 'ws';
+import WebSocket, { WebSocketServer } from 'ws';
 import { removeTempDir } from './temp-dir.js';
 import { buildFacts, cleanMember, cleanPosition, createOfficeClient, knownSecrets, officeFile, readOfficeFile } from '../server/office-client.js';
 import { OFFICE_PROTOCOL, officePath, parseJoinLine } from '../server/office-members.js';
@@ -288,7 +288,7 @@ describe('an app in an office', () => {
     writeFileSync(twin.file, readFileSync(sam.file));
     twin.client.start();
     await until(() => sam.view().connection === 'stopped', 'Sam replaced');
-    expect(sam.view().error).toEqual({ code: 'replaced', message: 'This member connected from somewhere else.' });
+    expect(sam.view().error).toEqual({ code: 'replaced', message: 'Another Agent 007 connected with this join line, so this one was disconnected: one join line is for one app.' });
     await new Promise(r => setTimeout(r, 150));
     expect(sam.view().connection).toBe('stopped');
     expect(twin.view().connection).toBe('online');
@@ -314,6 +314,38 @@ describe('an app in an office', () => {
     const sam = app('sam');
     expect(await sam.client.join(line)).toEqual({ error: `Could not reach the office server at ws://127.0.0.1:${port}/. Check the address, and that it is running.`, code: 'unreachable' });
     expect(existsSync(sam.file)).toBe(false);
+  });
+
+  // A stand-in office server: whatever it says in welcome is another machine's text.
+  const standIn = async (welcome) => {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise(r => wss.on('listening', r));
+    wss.on('connection', ws => ws.on('message', () => ws.send(JSON.stringify(welcome(ws)))));
+    return { url: `ws://127.0.0.1:${wss.address().port}#a007o_${'a'.repeat(43)}`, close: () => new Promise(r => { for (const c of wss.clients) c.terminate(); wss.close(r); }) };
+  };
+
+  it('shows the office\'s name as plain text of a known size', async () => {
+    const me = { id: 'm_00000001', name: 'Sam', online: true };
+    const office = await standIn(() => ({ type: 'welcome', version: OFFICE_PROTOCOL, you: me.id, limit: 12, office: `Ember\u0000\u001b[31m\u202e Works ${'x'.repeat(200)}`, members: [me] }));
+    try {
+      const sam = app('sam');
+      expect(await sam.client.join(office.url)).toMatchObject({ ok: true });
+      expect(sam.view().office).toMatch(/^Ember.*Works x+$/);
+      expect(sam.view().office).not.toMatch(/[\u0000-\u001f\u202e]/);
+      expect([...sam.view().office].length).toBeLessThanOrEqual(40);
+      await sam.client.leave();
+      expect(sam.view().office).toBe('');
+    } finally { await office.close(); }
+  });
+
+  it('an office server of another version is said so, and nothing is saved', async () => {
+    const office = await standIn(() => ({ type: 'welcome', version: OFFICE_PROTOCOL + 1, you: 'm_00000001', members: [{ id: 'm_00000001', name: 'Sam', online: true }] }));
+    try {
+      const sam = app('sam');
+      expect(await sam.client.join(office.url)).toEqual({ error: 'This office server is another version of Agent 007 than this app: update both, then try again.', code: 'version' });
+      expect(existsSync(sam.file)).toBe(false);
+      expect(sam.view()).toMatchObject({ joined: false, connection: 'off' });
+    } finally { await office.close(); }
   });
 
   it('with user accounts on, is in no office', async () => {
@@ -363,9 +395,30 @@ describe('an app in an office', () => {
     // Told once, not once per dropped message, and the connection stays.
     for (let i = 0; i < 6; i++) ws.send(JSON.stringify({ type: 'ping' }));
     await new Promise(r => setTimeout(r, 100));
-    expect(got.filter(m => m.type === 'error')).toEqual([{ type: 'error', code: 'rate-limited', message: 'Too many messages. Slow down.' }]);
+    expect(got.filter(m => m.type === 'error')).toEqual([{ type: 'error', code: 'rate-limited', message: 'Too many messages. Slow down.', about: 'facts' }]);
     expect(got.filter(m => m.type === 'pong')).toHaveLength(0);      // 3 odd types + 5 facts = 8 in all, so every ping is over the limit
     expect(ws.readyState).toBe(1);
+    ws.terminate();
+  });
+
+  it('a question over the limit is refused by its id, so its thread can say so', async () => {
+    await server.close();
+    await serve({ limits: { ask: [1, 60_000], move: [1, 60_000], all: [50, 60_000] } });
+    const line = parseJoinLine(await invite('Sam'));
+    const ws = new WebSocket(line.url);
+    const got = [];
+    ws.on('message', d => got.push(JSON.parse(d)));
+    await new Promise(r => ws.on('open', r));
+    ws.send(JSON.stringify({ type: 'hello', version: OFFICE_PROTOCOL, token: line.token }));
+    await until(() => got.some(m => m.type === 'welcome'), 'welcome');
+    const you = got[0].you;
+    for (const id of ['question-1', 'question-2', 'question-3']) ws.send(JSON.stringify({ type: 'ask', to: you, id, text: 'Hello?' }));
+    for (let i = 0; i < 3; i++) ws.send(JSON.stringify({ type: 'move', desk: you }));
+    await until(() => got.some(m => m.about === 'move'), 'the move limit');
+    const limited = got.filter(m => m.code === 'rate-limited');
+    const ask = { type: 'error', code: 'rate-limited', message: 'That is too many questions in a minute. Ask again in a minute.', about: 'ask' };
+    expect(limited).toEqual([{ ...ask, id: 'question-2' }, { ...ask, id: 'question-3' },
+      { type: 'error', code: 'rate-limited', message: 'Your agent walked faster than the office follows, so it is where the office last saw it: walk on from there.', about: 'move' }]);
     ws.terminate();
   });
 });
