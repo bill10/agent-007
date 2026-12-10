@@ -2,6 +2,7 @@
 // this app is in an office, the Projects panel's header becomes a switch,
 // Teammates | Projects, and the Teammates side lists every member with its
 // state, worker count and full status line. Own row first, with Rename.
+// Clicking a row walks my agent to that desk, as clicking the desk does (4).
 // At the bottom, on both sides, the step-out switch.
 //
 // Not in an office, none of this exists: everything here is added to the
@@ -14,6 +15,7 @@
 
 import { call, memberLine, onOfficeState, STATE_WORDS } from './office-settings.js';
 import { setExplorerVisible } from './explorer.js';
+import { walkTo } from './office-room.js';
 import { repos } from './state.js';
 
 const SIDE_KEY = 'agent007-left-panel';
@@ -29,6 +31,7 @@ let state = null;
 let side = loadSide();
 let parts = null;                 // the nodes added to the panel while in an office
 let editing = null;               // { input, problem, refused, saving } while renaming in place
+let visiting = null;              // the teammate whose panel is out (office-room.js says)
 
 // The office has no name of its own: it is known by its address's host.
 export function officeTitle(url) {
@@ -38,6 +41,15 @@ export function officeTitle(url) {
 const workersText = (m) => {
   const n = m.online && m.status?.state !== 'away' ? Number(m.status?.workers) || 0 : 0;
   return n ? `${n} worker${n === 1 ? '' : 's'}` : '';
+};
+// Whose desk a member's agent is standing at, when not its own (3.4, 3.7).
+// This line is the whole notice of a visitor: no toast, no sound.
+const whereText = (m) => {
+  const desk = m.online ? m.position?.desk : null;
+  if (!desk || desk === m.id) return '';
+  if (desk === state.you) return 'at your desk';
+  const host = state.members.find(x => x.id === desk);
+  return host ? `at ${host.name}’s desk` : '';
 };
 
 function build(panel) {
@@ -155,12 +167,13 @@ function row(m) {
   if (!li) {
     const dot = el('span', { className: 'office-dot' });
     dot.setAttribute('role', 'img');
-    li = el('li', { className: 'team-row' },
+    const go = el('button', { type: 'button', className: 'team-go' },
       dot,
       el('span', { className: 'team-name' }),
       el('span', { className: 'team-meta' }),
-      el('span', { className: 'team-status' }),
-      el('div', { className: 'team-edit' }));
+      el('span', { className: 'team-status' }));
+    go.onclick = () => walkTo(li.dataset.id);
+    li = el('li', { className: 'team-row' }, go, el('div', { className: 'team-edit' }));
     li.dataset.id = m.id;
   }
   const mine = m.id === state.you;
@@ -170,7 +183,9 @@ function row(m) {
   li.querySelector('.office-dot').setAttribute('aria-label', STATE_WORDS[kind]);
   const name = li.querySelector('.team-name');
   name.replaceChildren(m.name, ...(mine ? [el('small', { textContent: 'you' })] : []));
-  li.querySelector('.team-meta').textContent = workersText(m);
+  li.classList.toggle('is-active', m.id === visiting);
+  li.querySelector('.team-go').title = mine ? 'Your desk' : `Go to ${m.name}’s desk`;
+  li.querySelector('.team-meta').textContent = whereText(m) || workersText(m);
   li.querySelector('.team-status').textContent = text;
 
   const edit = li.querySelector('.team-edit');
@@ -243,4 +258,5 @@ function render() {
 
 export function setupOfficePanel() {
   onOfficeState((next) => { state = next; render(); });
+  document.addEventListener('office-visit', (e) => { visiting = e.detail || null; if (state?.joined) render(); });
 }

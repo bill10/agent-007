@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import WebSocket from 'ws';
 import { removeTempDir } from './temp-dir.js';
-import { buildFacts, cleanMember, createOfficeClient, knownSecrets, officeFile, readOfficeFile } from '../server/office-client.js';
+import { buildFacts, cleanMember, cleanPosition, createOfficeClient, knownSecrets, officeFile, readOfficeFile } from '../server/office-client.js';
 import { OFFICE_PROTOCOL, officePath, parseJoinLine } from '../server/office-members.js';
 import { cleanFacts, startOfficeServer, statusOf } from '../server/office.js';
 import { HIDDEN } from '../server/secret-filter.js';
@@ -91,8 +91,19 @@ describe('the line the office server shows', () => {
 describe('what a browser is given of a member', () => {
   it('is plain text of a known size, whatever the office sent', () => {
     expect(cleanMember({ id: 'm_1', name: `${'n'.repeat(60)}`, seat: -1, character: 'x', online: 1, lastSeen: 'soon', token: 'a007o_x', status: { line: 'z'.repeat(500), by: 'me', state: 'evil', workers: {}, at: 9 } }))
-      .toEqual({ id: 'm_1', name: 'n'.repeat(40), seat: 0, character: 0, online: false, lastSeen: null, status: { line: 'z'.repeat(140), by: 'server', state: 'idle', workers: 0, at: null } });
+      .toEqual({ id: 'm_1', name: 'n'.repeat(40), seat: 0, character: 0, online: false, lastSeen: null, position: { desk: 'm_1' }, status: { line: 'z'.repeat(140), by: 'server', state: 'idle', workers: 0, at: null } });
     for (const bad of [null, {}, { id: 7 }, { id: '<img src=x>' }, { id: 'x'.repeat(41) }]) expect(cleanMember(bad)).toBe(null);
+  });
+
+  it('where it stands is a desk and a spot, or a floor cell inside the picture; anything else is its own desk', () => {
+    expect(cleanPosition({ desk: 'm_2', spot: 1, extra: '<b>' }, 'm_1')).toEqual({ desk: 'm_2', spot: 1 });
+    expect(cleanPosition({ desk: 'm_2', spot: 99 }, 'm_1')).toEqual({ desk: 'm_2', spot: 8 });
+    expect(cleanPosition({ desk: 'm_2' }, 'm_1')).toEqual({ desk: 'm_2', spot: 0 });
+    expect(cleanPosition({ cell: [700, 450] }, 'm_1')).toEqual({ cell: [700, 450] });
+    expect(cleanPosition({ cell: [700, 450], desk: 'm_2', spot: 3 }, 'm_1')).toEqual({ cell: [700, 450], desk: 'm_2' });
+    for (const bad of [null, 7, {}, { desk: '<img src=x>' }, { desk: 'm_1' }, { cell: [1e9, 2] }, { cell: [1.5, 2] }, { cell: ['7', 2] }, { cell: 'here' }, { desk: ['m_2'] }]) {
+      expect(cleanPosition(bad, 'm_1')).toEqual({ desk: 'm_1' });
+    }
   });
 });
 
@@ -215,6 +226,38 @@ describe('an app in an office', () => {
     expect(existsSync(mara.file)).toBe(false);
     expect(mara.view()).toMatchObject({ joined: false, connection: 'off', members: [] });
     await until(() => sam.view().members[1].online === false, 'Mara gone at Sam');
+  });
+
+  it('walks: a move goes to the office, and everyone hears where the agent stands', async () => {
+    const sam = app('sam'), mara = app('mara');
+    expect(sam.client.move({ desk: 'm_x' })).toEqual({ error: 'The office is not connected.' });
+    expect(await sam.client.join(await invite('Sam'))).toEqual({ ok: true });
+    expect(await mara.client.join(await invite('Mara'))).toEqual({ ok: true });
+    await until(() => sam.view().members.length === 2, 'Mara at Sam');
+    const [samId, maraId] = [sam.view().you, mara.view().you];
+    const where = (a, id) => a.view().members.find(m => m.id === id)?.position;
+    expect(where(mara, samId)).toEqual({ desk: samId });
+
+    // To a teammate's desk: the office gives the spot.
+    expect(sam.client.move({ desk: maraId })).toEqual({ ok: true });
+    await until(() => where(mara, samId)?.desk === maraId, 'Sam at Mara\'s desk, as Mara sees it');
+    expect(where(mara, samId)).toEqual({ desk: maraId, spot: 0 });
+    expect(where(sam, samId)).toEqual({ desk: maraId, spot: 0 });
+    // A floor cell, then home.
+    expect(sam.client.move({ cell: [700, 700], desk: maraId })).toEqual({ ok: true });
+    await until(() => where(mara, samId)?.cell, 'Sam on the floor');
+    expect(where(mara, samId)).toEqual({ cell: [700, 700] });
+    sam.client.move({ desk: samId });
+    await until(() => where(mara, samId)?.desk === samId, 'Sam home');
+    // Not a position, or a desk nobody has: not sent.
+    for (const bad of [null, {}, { desk: 'm_nobody' }, { cell: [1.5, 2] }, { desk: 7 }]) expect(sam.client.move(bad).error).toMatch(/^Send/);
+
+    // Visiting when its app stops: back at its own desk, Away.
+    sam.client.move({ desk: maraId });
+    await until(() => where(mara, samId)?.desk === maraId, 'Sam visiting again');
+    sam.client.stop();
+    await until(() => mara.view().members.find(m => m.id === samId)?.online === false, 'Sam Away');
+    expect(where(mara, samId)).toEqual({ desk: samId });
   });
 
   it('reconnects with backoff when the office server restarts, and shows no stale members meanwhile', async () => {
