@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.94.0.0] - 2026-12-10
+
+### Added
+
+- **The office server, the first piece of the team office.** `agent007 office serve` runs a small relay that a team's Agent 007 apps will connect to, with `agent007 office invite "Name"`, `office remove "Name"` and `office list` to manage who may. It is invite-only with one token per app, keeps only token hashes, seats 12 members unless `--limit` says more, and stores nothing but the member list. Apps cannot join it yet, and the app itself is unchanged. See "Office server" in `docs/REMOTE.md` and `docs/office-spec.md`.
+
 ## [0.93.5.2] - 2026-12-10
 
 ### Added
