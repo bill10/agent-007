@@ -33,10 +33,11 @@ export function setupShortcuts() {
       return;
     }
 
-    // Cmd+E: toggle explorer (disabled below 900px)
+    // Cmd+E: toggle explorer (disabled below 900px; in the office, where the
+    // panel can be reopened down to phone width, below 700px)
     if (e.key === 'e') {
       e.preventDefault();
-      if (window.innerWidth > 900) toggleExplorer();
+      if (window.innerWidth > (document.body.classList.contains('in-office') ? 700 : 900)) toggleExplorer();
       return;
     }
 

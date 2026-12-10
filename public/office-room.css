@@ -1,0 +1,120 @@
+/* The team office's room (public/modules/office-room.js, docs/office-spec.md
+   3.1 to 3.5). Everything here hangs off body.in-office or #office-room, which
+   exist only while the app is connected to an office: with no office this file
+   styles nothing.
+
+   The room is a scene, like the tab row: the same in both themes, so its
+   colours are fixed and not theme tokens. Only the sky in its windows changes
+   (skyline.js sets :root[data-sky]). */
+
+/* ---- Layout: the room is the main area; my own pages are a pull-out panel ---- */
+body.in-office .main { position: relative; }
+.office-room { position: relative; flex: 1; min-width: 0; overflow: hidden; isolation: isolate; background: #e9c8a2; user-select: none; -webkit-user-select: none; }
+/* A diff from the Projects panel covers the room until it is closed. */
+body.in-office.diff-open .office-room { display: none; }
+
+@media (min-width: 701px) {
+  body.in-office #terminal-panel {
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 5;
+    width: 50vw; max-width: 100%;
+    border-left: 1px solid var(--border);
+    box-shadow: -18px 0 36px rgba(0, 0, 0, 0.42);
+    transform: translateX(102%); visibility: hidden;
+    transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 0.34s;
+  }
+  body.in-office.office-panel-open #terminal-panel { transform: none; visibility: visible; transition-delay: 0s; }
+  body.in-office.office-panel-open.diff-open #diff-viewer { margin-right: 50vw; }
+}
+/* A narrow window: the left panel starts hidden but its reopen strip stays, and
+   the pull-out panel takes the whole room. */
+@media (min-width: 701px) and (max-width: 900px) {
+  body.in-office .explorer:not(.collapsed) { width: 220px !important; min-width: 180px; }
+  body.in-office:has(#explorer-panel.collapsed) #btn-reopen-explorer { display: block !important; }
+  body.in-office #terminal-panel { left: var(--office-left, 0px); width: auto; border-left: 0; }
+  body.in-office.diff-open #terminal-panel { display: none; }
+  body.in-office.office-panel-open.diff-open #diff-viewer { margin-right: 0; }
+}
+/* A phone: one view at a time from the bottom bar, Team | Office | Agents. */
+@media (max-width: 700px) {
+  .office-room { display: none; }
+  body.in-office[data-view="office"] .office-room { display: block; }
+  body.in-office[data-view="office"] #diff-viewer { display: none !important; }
+  #btn-my-agent, #office-panel-close { display: none !important; }
+}
+
+/* "My agent": first in the top bar, pressed while my own panel is out. */
+#btn-my-agent { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+#btn-my-agent:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#btn-my-agent[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* Puts the panel away: on the tab row's sky, at its top right corner. */
+.or-close { position: absolute; top: 6px; right: 6px; z-index: 3; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--sky-ink-dim); background: var(--sky-plate); border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.or-close:hover { color: var(--sky-ink); border-color: color-mix(in srgb, var(--sky-gold) 60%, transparent); }
+.or-close:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 1px; }
+
+/* ---- The room: one picture, sprites over it, all at --z CSS px per picture px ---- */
+.or-scroller { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; cursor: grab; }
+.or-scroller:active { cursor: grabbing; }
+.or-scroller::-webkit-scrollbar { display: none; }
+.or-floor { position: relative; background: url(assets/office/room.jpg) 0 0 / 100% 100% no-repeat; }
+.or-spacer { position: absolute; top: 0; height: 1px; }
+.or-sky { position: absolute; background: url(assets/office/sky_night.jpg) center bottom / auto 108% repeat-x; pointer-events: none; }
+:root[data-sky="morning"] .or-sky { background-image: url(assets/office/sky_dawn.jpg); }
+:root[data-sky="day"] .or-sky { background-image: url(assets/office/sky_day.jpg); }
+:root[data-sky="evening"] .or-sky { background-image: url(assets/office/sky_evening.jpg); }
+.or-furn { position: absolute; pointer-events: none; }
+.or-flip { transform: scaleX(-1); }
+.or-shade { position: absolute; pointer-events: none; background: radial-gradient(closest-side, rgba(84, 52, 20, 0.34), rgba(84, 52, 20, 0)); }
+
+.or-desk { position: absolute; font-size: 12px; color: var(--sky-ink-dim); cursor: default; -webkit-tap-highlight-color: transparent; }
+.or-desk:hover, .or-desk:focus-visible, .or-desk:focus-within { z-index: 2000 !important; }
+/* Keyboard focus: a dark ring with a light one inside it, so it reads on the floor and on the wall. */
+.or-desk:focus-visible { outline: 2px solid #06080e; outline-offset: 3px; border-radius: 4px; box-shadow: 0 0 0 3px #fffdf5; }
+.or-desk:hover .or-d { filter: brightness(1.05) drop-shadow(0 0 calc(3px * var(--z)) rgba(255, 255, 255, 0.9)); }
+/* My desk: a small rug under my chair and a thin gold line round the desk. */
+.or-desk.is-you .or-d { filter: drop-shadow(1.5px 0 0 #b07d12) drop-shadow(-1.5px 0 0 #b07d12) drop-shadow(0 1.5px 0 #b07d12) drop-shadow(0 -1.5px 0 #b07d12); }
+.or-desk.is-you:hover .or-d { filter: brightness(1.05) drop-shadow(1.5px 0 0 #b07d12) drop-shadow(-1.5px 0 0 #b07d12) drop-shadow(0 1.5px 0 #b07d12) drop-shadow(0 -1.5px 0 #b07d12); }
+/* The room's people: generated sheets, 3 by 5 cells of 84 by 114. */
+.or-person { position: absolute; background-repeat: no-repeat; background-size: calc(252px * var(--z)) calc(570px * var(--z)); pointer-events: none; }
+/* The screen's state, drawn in code over the desk sprite's monitor: the one thing that keeps hard pixels. */
+.or-screen { position: absolute; image-rendering: pixelated; pointer-events: none; }
+/* Away: the app is not connected. The agent is still at its desk, greyed and asleep. */
+.or-desk.is-away .or-furn, .or-desk.is-away .or-person { filter: grayscale(0.9) brightness(0.78); }
+/* Waiting on its owner: a "…" bubble over the agent's head, under the monitor, so the prompt on the screen stays clear. */
+.or-dots { position: absolute; left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); z-index: 2; display: flex; gap: 3px; padding: 6px 7px; border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); pointer-events: none; }
+.or-dots i { width: 4px; height: 4px; border-radius: 50%; background: #b8862a; }
+/* Away: z's at the monitor's top right corner. */
+.or-zz { position: absolute; left: calc(150px * var(--z)); top: calc(2px * var(--z)); font: 700 13px/1 'SF Mono', 'Consolas', monospace; color: #3c301e; text-shadow: 1px 1px 0 #fffdf5, -1px -1px 0 #fffdf5, 1px -1px 0 #fffdf5, -1px 1px 0 #fffdf5; pointer-events: none; }
+.or-zz b:last-child { position: relative; top: -9px; left: 2px; font-size: 17px; }
+
+/* Labels are text, not art: dark plates with light text, never scaled. */
+.or-plate { position: absolute; left: 50%; top: calc(180px * var(--z)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(190px * var(--z)); margin: 0; padding: 0 6px; font: inherit; line-height: 18px; color: var(--sky-ink); background: var(--sky-plate); border: 0; border-radius: 3px; white-space: nowrap; }
+.or-plate[hidden] { display: none; }
+.or-plate-name { overflow: hidden; text-overflow: ellipsis; }
+.or-desk.is-you .or-plate { color: #f1e3b8; font-weight: 600; cursor: text; }
+.or-desk.is-you .or-plate:hover { box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.6); }
+.or-desk.is-you .or-plate:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 1px; }
+.or-pen { flex-shrink: 0; opacity: 0.7; }
+.or-pips { display: inline-flex; flex-shrink: 0; gap: 2px; }
+.or-pips i { width: 4px; height: 4px; background: var(--sky-gold); opacity: 0.85; }
+.or-rename { position: absolute; left: 50%; top: calc(180px * var(--z) - 2px); transform: translateX(-50%); box-sizing: border-box; width: 150px; height: 22px; padding: 0 6px; font: inherit; font-size: 12px; text-align: center; color: #f1e3b8; background: #06080e; border: 1px solid var(--sky-gold); border-radius: 3px; outline: none; caret-color: var(--sky-gold); user-select: text; -webkit-user-select: text; }
+.or-rename-err { position: absolute; left: 50%; top: calc(180px * var(--z) + 24px); transform: translateX(-50%); width: 190px; padding: 2px 4px; border-radius: 3px; background: #06080e; font-size: 10px; line-height: 14px; color: #f0a39a; text-align: center; }
+.or-rename-err:empty { display: none; }
+
+/* Nothing is written over a head at rest: the pose and the screen say the
+   state. The full status line is a bubble on hover or keyboard focus. */
+.or-bubble { display: none; position: absolute; z-index: 6; left: 50%; top: -7px; transform: translate(-50%, -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.or-bubble::after { content: ''; position: absolute; left: calc(50% - 2px); top: 100%; width: 4px; height: 4px; background: #06080e; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%); }
+.or-bubble.is-fallback { color: var(--sky-ink-dim); }
+.or-bubble-full { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.or-bubble-meta { grid-column: 2; margin-top: 2px; color: var(--sky-ink-dim); font-size: 10px; }
+.or-desk:hover .or-bubble, .or-desk:focus-visible .or-bubble { display: grid; }
+/* The state's colour, in the tab row's fixed scene colours; Away is a hollow ring. */
+.or-dot { align-self: center; width: 6px; height: 6px; border-radius: 50%; background: #8b93a7; }
+.or-desk.is-working .or-dot { background: #f0c040; }
+.or-desk.is-waiting .or-dot { background: #e0853a; }
+.or-desk.is-away .or-dot { background: none; box-shadow: inset 0 0 0 1px var(--sky-ink-dim); }
+.office-room ::selection { background: rgba(212, 168, 71, 0.45); color: #fff; }
+
+@media (max-width: 700px) {
+  .or-bubble { width: 150px; }
+}

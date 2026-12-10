@@ -525,9 +525,9 @@ How it was made, so it can be redone or extended:
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
 | `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
 
-Sixteen files, about 1.5 MB. In the mockup they are in
-`docs/office-mockup/art/`; the build puts them in `public/assets/office/`. The
-prompts and the cutting script are in `docs/office-mockup/art-src/`. The
+Sixteen files, about 1.5 MB, in `public/assets/office/`, where the app and the
+mockup both load them. The prompts and the cutting script are in
+`public/assets/office/src/`. The
 generated source images (1.4 to 2 MB each) are not in the repo; the prompts
 make new ones.
 
@@ -900,7 +900,7 @@ restricts tools; if one cannot, that CLI gets the context-pack path.
 
 `docs/office-mockup/index.html` is one static file. It loads the app's own
 `public/style.css` by relative path, so the top bar, the panels and the tab row
-are the real ones; the room's art is in `docs/office-mockup/art/`. Desks, names and the panel are clickable: click a desk and
+are the real ones; the room's art is the app's, in `public/assets/office/`. Desks, names and the panel are clickable: click a desk and
 the agent walks there, or walk it with the arrow keys. States can also be opened by hash:
 
 | Hash | Shows |

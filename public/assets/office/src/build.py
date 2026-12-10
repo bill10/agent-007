@@ -1,4 +1,4 @@
-"""Builds docs/office-mockup/art/ from the generated images.
+"""Builds public/assets/office/ from the generated images.
 
 The images come from the prompts here, one Codex image-generation run each
 (run.sh <name> [second reference image]); prompts.py writes the first set:

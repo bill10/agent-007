@@ -176,6 +176,8 @@ export function applySkyline(root = document.documentElement) {
       root.style.setProperty('--skyline', cssUrl(skylineSvg(phase)));
       root.style.setProperty('--moon', cssUrl(discSvg(disc)));
       root.style.setProperty('--sky', p.sky);
+      // The team office's windows show the same phase (office-room.css).
+      if (root.dataset) root.dataset.sky = phase;
     }
     // The sun climbs from 52px over the horizon to 8px at solar noon: a tile's
     // art starts 8px down, so the sun never shows above a tile (or its frame).

@@ -25,11 +25,11 @@
     &hover=mara                keep one status bubble open, &sky=day|morning|evening
     &n=12                      twelve members instead of six
 
-  Art: everything in the room (art/) was made for this office with an image
+  Art: everything in the room (public/assets/office/) was made for this office with an image
   model, from the approved concept (docs/screenshots/office-mockup/concepts/
   concept-c.jpg), and is used at the size it was drawn: the room picture, the
   window frame, four skies, the desk, chair, planter and rug, and six people.
-  Nothing third-party. Prompts and the cutting script are in art-src/. The tab
+  Nothing third-party. Prompts and the cutting script are in public/assets/office/src/. The tab
   row in my panel is today's app, with today's desk and character sprites.
 -->
 <link rel="stylesheet" href="../../public/style.css">
@@ -87,7 +87,7 @@
    changes, with the time. It covers the room area; what does not fit scrolls. */
 .scroller { position: absolute; inset: 0; z-index: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; }
 .scroller::-webkit-scrollbar { display: none; }
-.floor { position: relative; background: url(art/room.jpg) 0 0 / 100% 100% no-repeat; }
+.floor { position: relative; background: url(../../public/assets/office/room.jpg) 0 0 / 100% 100% no-repeat; }
 #spacer { position: absolute; top: 0; height: 1px; }
 .sky { position: absolute; background: var(--sky-img) center bottom / auto 108% repeat-x; pointer-events: none; }
 .furn { position: absolute; pointer-events: none; }
@@ -351,7 +351,7 @@ const cssUrl = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   r.setProperty('--moon', cssUrl(discSvg(p.disc)));
   r.setProperty('--sky', p.sky);
   // The room's windows: one generated skyline per phase of the day (dawn, day, evening, night), the phases skyline.js keeps.
-  r.setProperty('--sky-img', `url(art/sky_${{ morning: 'dawn', day: 'day', evening: 'evening' }[q.get('sky')] || 'night'}.jpg)`);
+  r.setProperty('--sky-img', `url(../../public/assets/office/sky_${{ morning: 'dawn', day: 'day', evening: 'evening' }[q.get('sky')] || 'night'}.jpg)`);
   r.setProperty('--sky-grad', `linear-gradient(${p.bands[0]} 0 34%, ${p.bands[1]} 34% 67%, ${p.bands[2]} 67%)`);
   if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
 }
@@ -461,7 +461,7 @@ function buildTabs() {
 }
 
 // ---- The room ----
-// The room is one generated picture (art/room.jpg) with the desks, chairs and
+// The room is one generated picture (room.jpg) with the desks, chairs and
 // people as separate sprites over it. Everything is placed in the picture's own
 // pixels ("u") and the whole room is drawn at one scale, ZM CSS px per u, chosen
 // so the picture covers the room area.
@@ -487,7 +487,7 @@ let ZM = 1;
 const U = (v) => v * ZM + 'px';
 const box = (el, x, y, w, h) => Object.assign(el.style, { left: `calc(${x}px * var(--z))`, top: `calc(${y}px * var(--z))`, width: `calc(${w}px * var(--z))`, height: `calc(${h}px * var(--z))` });
 function art(name, cls, x, y, size) {
-  const im = document.createElement('img'); im.src = `art/${name}.png`; im.alt = ''; im.className = 'furn ' + (cls || '');
+  const im = document.createElement('img'); im.src = `../../public/assets/office/${name}.png`; im.alt = ''; im.className = 'furn ' + (cls || '');
   if (size) box(im, x, y, size.w, size.h);
   return im;
 }
@@ -497,7 +497,7 @@ const pose = (sp, col, row) => { sp.style.backgroundPosition = `calc(${-col * CE
 function person(ch, col, row) {
   const sp = document.createElement('span');
   sp.className = 'ch';
-  sp.style.backgroundImage = `url(art/person_${ch}.png)`;
+  sp.style.backgroundImage = `url(../../public/assets/office/person_${ch}.png)`;
   pose(sp, col, row);
   return sp;
 }

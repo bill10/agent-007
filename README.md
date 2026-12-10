@@ -501,6 +501,8 @@ bin/
 public/
   index.html       Two-panel layout, plus the phone's bottom nav
   style.css        Dark/light themes via CSS custom properties
+  office-room.css  The room and the pull-out panel; every rule waits for body.in-office
+  assets/office/   The room's generated art (1.5 MB), with the prompts and build script in src/
   app.js           Main entry point
   assets/          Pixel art sprites (characters/ MIT with vendored LICENSE; furniture/ the two Antea CC-BY 4.0 desks, see Acknowledgements)
   modules/
@@ -519,6 +521,7 @@ public/
     voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Agent007 tab's text box)
     auth.js        Login tokens, presence, HTML escaping
     office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, step out, leave
+    office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and "My agent", which pulls the tab row and its pages out over the right half
     settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)
 lib/
