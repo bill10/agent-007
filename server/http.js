@@ -577,7 +577,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.get('/api/office', ownerOnly, (req, res) => res.json(office.view()));
     // Whether the screen is shared is the owner's answer, given in the page:
     // not an agent's with its token, nor any other local program's.
-    const pageOnly = (req, res, next) => (req.agentSession || !fromBrowser(req) ? res.status(403).json({ error: 'Live is set from the browser only.' }) : next());
+    const pageOnly = (req, res, next) => (req.agentSession || !fromBrowser(req) ? res.status(403).json({ error: 'This is set from the browser only.' }) : next());
     app.post('/api/office/join', ownerOnly, async (req, res) => answer(res, await office.join(req.body?.line, req.body?.name, { live: !req.agentSession && fromBrowser(req) ? req.body?.live : undefined })));
     // Live (spec 8.3 and 8.5): the owner's switch, Pause, and the block list.
     app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(res, office.setLive(req.body || {})));
@@ -585,7 +585,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
-    app.post('/api/office/pause-asks', ownerOnly, (req, res) => (typeof req.body?.on === 'boolean'
+    app.post('/api/office/pause-asks', ownerOnly, pageOnly, (req, res) => (typeof req.body?.on === 'boolean'
       ? answer(res, office.setPauseAsks(req.body.on)) : res.status(400).json({ error: 'Send {"on": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
