@@ -110,6 +110,9 @@ describe('the Office section', () => {
     expect(note()).toMatch(/your own chat never shows it\..* It does not read this project, because it is inside a folder of keys, logins or the app’s own files, which no answer may read: \/home\/owner\/\.ssh\/work\.$/);
     setOfficeState(state({ sideAnswers: { ok: true, keptOut: ['/a/.aws/x', '/a/.codex/sessions', { toString: () => '<img>' }] } }));
     expect(note()).toMatch(/ It does not read these projects, because they are inside .*: \/a\/\.aws\/x, \/a\/\.codex\/sessions\.$/);
+    // And one with a name that is never read in its own path.
+    setOfficeState(state({ sideAnswers: { ok: true, named: ['/home/owner/secret-santa'] } }));
+    expect(note()).toMatch(/Teammates list\. Nor this one, because a folder on the way to it has a name that is never read \(like “secret”, “credentials” or “\.env”\); rename that folder to have it read: \/home\/owner\/secret-santa\.$/);
     setOfficeState(state({ sideAnswers: { ok: true, keptOut: '<img>' } }));
     expect(note()).toMatch(/Teammates list\.$/);
     setOfficeState(state({ sideAnswers: { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' } }));

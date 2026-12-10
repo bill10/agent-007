@@ -548,6 +548,17 @@ out. A project that only *contains* such a folder (your whole home) is let in,
 with that folder denied. If Agent007's own folder is inside one of them, no
 question is answered, and Settings → Office says so.
 
+**A project with a deny-list name in its own path** (`~/secret-santa`,
+`~/code/credentials-service/api`, `~/code/.envs/app`, and `~/code/secretary`
+too) is itself a folder of that name, so every file in it is denied. With
+Claude Code, and with Codex on Linux, a name is matched anywhere in a path:
+the project is not read, and Settings → Office names it and says to rename the
+folder. (With Claude Code this was so before; it is now said.) With Codex on
+macOS the patterns start at each project, so such a project is read like any
+other, unless it lies inside another registered project under a folder of
+such a name. If Agent007's own folder has such a name in its path, Claude
+Code and Codex on Linux answer no question, and Settings says so.
+
 Per system:
 
 | The answering app runs on | Side answers |
@@ -583,8 +594,9 @@ Codex on Linux, where it differs from macOS:
 - **Each deny-listed file is hidden one by one,** every file under a
   `secrets/` folder included, and bubblewrap takes about 1,750 of them in all
   (measured with bubblewrap 0.8.0). A project with more (a vendored SDK in a
-  folder named `…secrets…` with thousands of files) cannot be laid out, and
-  questions are refused. About 60 registered projects fit; over that the
+  folder named `…secrets…` with thousands of files, or several copies of
+  `node_modules/@aws-sdk/client-secrets-manager`, about 160 files each: ignored
+  and dependency folders count) cannot be laid out, and questions are refused. About 60 registered projects fit; over that the
   commands cannot start.
 - **A project that holds deny-listed folders with deny-listed files in them**
   (your whole home registered as a project, with `~/.aws/credentials` in it)

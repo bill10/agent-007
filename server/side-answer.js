@@ -40,9 +40,9 @@
 // which is a refusal too: nothing falls back to a weaker run.
 
 import { execFileSync, spawn as nodeSpawn } from 'child_process';
-import { existsSync, readdirSync, realpathSync, statSync } from 'fs';
+import { existsSync, readdirSync, realpathSync } from 'fs';
 import { homedir } from 'os';
-import { delimiter, dirname, join, resolve, sep } from 'path';
+import { delimiter, dirname, join, relative, resolve, sep } from 'path';
 import { ANSWER_MAX, ASK_MAX } from './office-members.js';
 import { cleanText } from './office-ask.js';
 import { commandExists } from './command-path.js';
@@ -95,15 +95,9 @@ export function bareEnv(agent, env = process.env) {
   return Object.fromEntries([...ENV_KEEP, ...(ENV_LOGIN[agent] || [])].filter(k => typeof env[k] === 'string' && env[k]).map(k => [k, env[k]]));
 }
 
-// A path as the file it really is.
-const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
-
-// Whether the disk a folder is on takes "A" and "a" for one name: the folder
-// is found again with its letters in the other case. Unknown counts as no.
-function ignoresCase(dir) {
-  const other = dir.replace(/[a-z]/gi, c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
-  try { const a = statSync(dir), b = statSync(other); return other !== dir && a.ino === b.ino && a.dev === b.dev; } catch { return false; }
-}
+// A path as the file it really is, links followed and, on a disk that ignores
+// letter case, in the case it is stored in ("~/.SSH/work" is in ~/.ssh).
+const real = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
 
 // The deny-list (8.2): what no side run may read, whatever is asked.
 const DENY_NAMES = ['.env*', '*.pem', '*.key', '*.p12', '*.pfx', '*.p8', '*.jks', '*.keystore', '*.kdbx', 'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*', '*credentials*', '*secret*',
@@ -113,8 +107,10 @@ const DENY_NAMES = ['.env*', '*.pem', '*.key', '*.p12', '*.pfx', '*.p8', '*.jks'
 // as a folder with everything under it ("secrets/db.txt"). Both CLIs take a
 // closed character class and a trailing "/**" in these patterns.
 const anyCase = (name) => name.replace(/[a-z]/gi, c => `[${c.toLowerCase()}${c.toUpperCase()}]`);
-const DENY_MORE = DENY_NAMES.flatMap(n => [anyCase(n), `${anyCase(n)}/**`]);
-const DENY_GLOBS = [...DENY_NAMES, ...DENY_MORE];
+const DENY_GLOBS = [...DENY_NAMES, ...DENY_NAMES.flatMap(n => [anyCase(n), `${anyCase(n)}/**`])];
+// Whether a path has a folder of such a name on the way.
+const NAME_RES = DENY_NAMES.map(n => new RegExp(`^${n.replace(/[.+^$()|\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i'));
+const namedIn = (path) => path.split(sep).filter(Boolean).some(part => NAME_RES.some(re => re.test(part)));
 // The same in two patterns: every name in any case, as a file and as a folder
 // with everything under it. (".env*" and "*.pem" stay spelled out beside them.)
 const ANY_NAME = `{${DENY_NAMES.map(anyCase).join(',')}}`;
@@ -151,16 +147,27 @@ function deniedPaths({ cwd, configDir, home, env }) {
 // folder no name tells a secret from a plain file. Agent007's own folder in
 // the app's is the one exception, as it always was. A project that merely
 // holds such a folder (the home itself) is let in, with that folder denied.
+//
+// And `named`: a project with a deny-list name in its own path
+// ("~/secret-santa") is a folder of that name, so every file in it is denied.
+// Claude Code's rules and Codex's Linux patterns match a name anywhere in the
+// path; Codex on macOS is anchored at each folder, so there only a name between
+// one registered folder and another inside it counts. Not let in either, so
+// that Settings can say why nothing of it is read.
 const within = (p, dir) => p === dir || p.startsWith(dir + sep);
-export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
+export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env = process.env, agent = 'claude', platform = process.platform }) {
   const logins = [...DENY_HOME.map(p => join(home, p)), ...['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].filter(k => env[k]).map(k => resolve(env[k]))].map(real);
   const work = real(cwd), app = real(configDir);
-  const out = (d) => { const p = real(d); return !within(p, work) && [...logins, app].some(k => within(p, k)); };
-  return { dirs: dirs.filter(d => !out(d)), keptOut: dirs.filter(out), cwdOut: logins.some(k => within(work, k)) };
+  const out = (d) => { const p = real(d); return logins.some(k => within(p, k)) || (within(p, app) && !within(p, work)); };
+  const anywhere = agent === 'claude' || platform === 'linux';
+  const all = [work, ...dirs.map(real)];
+  const hidden = (d) => { const p = real(d); return anywhere ? namedIn(p) : all.some(a => a !== p && within(p, a) && namedIn(relative(a, p))); };
+  const named = dirs.filter(d => !out(d) && hidden(d));
+  return { dirs: dirs.filter(d => !out(d) && !hidden(d)), keptOut: dirs.filter(out), named, cwdOut: logins.some(k => within(work, k)), cwdNamed: anywhere && namedIn(work) };
 }
 
 export function claudeSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
-  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
+  dirs = sideFolders({ cwd, dirs, configDir, home, env, agent: 'claude' }).dirs;
   const denied = deniedPaths({ cwd, configDir, home, env });
   const abs = (p) => `/${resolve(p)}`;      // "//path" is an absolute path in a permission rule
   const settings = {
@@ -255,7 +262,7 @@ function linuxFilesystem({ folders, folder, denied, codexHomes, program, home })
 }
 
 export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env, platform = process.platform }) {
-  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
+  dirs = sideFolders({ cwd, dirs, configDir, home, env, agent: 'codex', platform }).dirs;
   const globs = (list) => Object.fromEntries(list.map(n => [`**/${n}`, 'none']));
   const linux = platform === 'linux';
   // Linux names them in each folder: bubblewrap cannot take a pattern, so Codex
@@ -289,23 +296,23 @@ export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home
     filesystem[resolve(configDir)] = 'none';
     filesystem[':project_roots'] = folder;
     for (const d of [cwd, ...dirs]) filesystem[resolve(d)] = folder;
-    // The other two ways of each name, once for every folder under the same
-    // home root rather than again in each: Seatbelt takes the whole profile on
-    // one command line, which a few dozen projects fill. Everything else under
-    // a home root is unreadable already, so a pattern there denies nothing new.
-    // Letter case is spelled out only for a folder on a disk that tells case
-    // apart: on one that does not (macOS's default), Seatbelt matches a name
-    // in any case already (run: ".ENV" and "Server.PEM" are denied by ".env*"
-    // and "*.pem"), and the longer patterns would halve the room.
+    // A folder of each name with everything under it, once for every folder
+    // under the same home root rather than again in each: Seatbelt takes the
+    // whole profile on one command line, which a few dozen projects fill.
+    // Everything else under a home root is unreadable already, so a pattern
+    // there denies nothing new. Unless a folder has such a name in its own path
+    // below the root ("~/secret-santa"): then each folder of that root gets
+    // its own, or the pattern would hide that project whole.
+    // Letter case needs no pattern: Seatbelt matches these names in any case,
+    // on a disk that tells case apart too (run: ".ENV" and "Server.PEM" are
+    // denied by ".env*" and "*.pem").
     const roots = [...(HOMES[platform] || []), resolve(home)].map(real);
-    const bases = new Map();
-    for (const d of [cwd, ...dirs].map(real)) {
-      const base = roots.find(r => within(d, r)) || d;
-      bases.set(base, (bases.get(base) ?? true) && ignoresCase(d));
-    }
-    for (const [base, blind] of bases) {
+    const folders = [cwd, ...dirs].map(real);
+    const root = (d) => roots.find(r => within(d, r)) || d;
+    const split = new Set(folders.filter(d => namedIn(relative(root(d), d))).map(root));
+    for (const base of new Set(folders.map(d => (split.has(root(d)) ? d : root(d))))) {
       // (A folder with a pattern's own characters in its path, "[" or "*", is refused whole by Codex: the run does not start.)
-      for (const n of blind ? DENY_NAMES.map(n => `${n}/**`) : DENY_MORE) filesystem[`${base}/**/${n}`] = 'none';
+      for (const n of DENY_NAMES) filesystem[`${base}/**/${n}/**`] = 'none';
     }
   }
   const config = [
@@ -375,8 +382,8 @@ export function sideAnswer({
   const support = sideSupport(agent, platform, () => true);
   if (!support.ok) return Promise.resolve({ refused: 'unavailable', message: `This agent cannot answer on the side: ${support.why}.` });
   // Agent007's own folder inside a folder of logins (AGENT007_DIR=~/.ssh/x): nothing to hold the run to.
-  const folders = sideFolders({ cwd, dirs, configDir, env });
-  if (folders.cwdOut) return Promise.resolve({ refused: 'unavailable', message: 'This agent cannot answer on the side: its folder is inside one that is never read.' });
+  const folders = sideFolders({ cwd, dirs, configDir, env, agent, platform });
+  if (folders.cwdOut || folders.cwdNamed) return Promise.resolve({ refused: 'unavailable', message: 'This agent cannot answer on the side: its folder is inside one that is never read.' });
   dirs = folders.dirs;
   const run = (agent === 'claude' ? claudeSideRun : codexSideRun)({ sessionId, cwd, dirs, configDir, env, platform });
   // Claude Code's run has no shell, so no git: what the app read is handed over.

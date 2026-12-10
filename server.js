@@ -120,8 +120,10 @@ const sideProjects = () => config.repos.map(r => r.path).filter(p => typeof p ==
 // The ones it is not let into, for Settings → Office to say so: a project that
 // is, or lies inside, a folder of keys, logins or the app's own files (server/side-answer.js sideFolders).
 function sideKeptOut() {
-  const { keptOut, cwdOut } = sideFolders({ cwd: liveBillion()?.cwd || billionDir(), dirs: sideProjects(), configDir: CONFIG_DIR });
-  return cwdOut ? { ok: false, why: 'Agent007\'s own folder is inside a folder of keys or logins, which is never read' } : keptOut.length ? { keptOut } : {};
+  const { keptOut, named, cwdOut, cwdNamed } = sideFolders({ cwd: liveBillion()?.cwd || billionDir(), dirs: sideProjects(), configDir: CONFIG_DIR, agent: liveBillion()?.agent || billionAgent() });
+  if (cwdOut) return { ok: false, why: 'Agent007\'s own folder is inside a folder of keys or logins, which is never read' };
+  if (cwdNamed) return { ok: false, why: 'Agent007\'s own folder has a name in its path that is never read (like "secret", "credentials" or ".env")' };
+  return { ...(keptOut.length ? { keptOut } : {}), ...(named.length ? { named } : {}) };
 }
 // A teammate's question (docs/office-spec.md 8.2): answered by a separate
 // read-only run forked from Agent007's conversation (server/side-answer.js).
