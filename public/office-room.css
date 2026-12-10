@@ -23,16 +23,47 @@ body.in-office.diff-open .office-room { display: none; }
     transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 0.34s;
   }
   body.in-office.office-panel-open #terminal-panel { transform: none; visibility: visible; transition-delay: 0s; }
-  body.in-office.office-panel-open.diff-open #diff-viewer { margin-right: 50vw; }
+  body.in-office.office-panel-open.diff-open #diff-viewer, body.in-office.office-visit-open.diff-open #diff-viewer { margin-right: 50vw; }
 }
+
+/* A teammate's panel, out while my agent stands at their desk (3.5): the same
+   half of the window my own panel takes, never both at once. Its name and
+   status line, in the Agent007 bar's own parts. */
+.office-visit {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; flex-direction: column;
+  width: 50vw; max-width: 100%;
+  background: var(--bg-panel); border-left: 1px solid var(--border);
+  box-shadow: -18px 0 36px rgba(0, 0, 0, 0.42);
+  transform: translateX(102%); visibility: hidden;
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 0.34s;
+}
+body.office-visit-open .office-visit { transform: none; visibility: visible; transition-delay: 0s; }
+.ov-name { flex-shrink: 0; max-width: 40%; font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: auto; padding: 0; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.ov-close:hover { color: var(--text); border-color: var(--border); }
+.ov-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.office-visit .billion-status.is-fallback .billion-status-text { color: var(--text-muted); }
+.office-visit .billion-status[data-mood="gone"] .billion-status-dot { background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
+.ov-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; }
+/* The teammate's agent, facing us: the sheet's standing frame, at the size it was drawn. */
+.ov-face { width: 84px; height: 114px; margin-bottom: 6px; background-repeat: no-repeat; background-size: 252px 570px; background-position: -84px 0; }
+.office-visit[data-state="away"] .ov-face { filter: grayscale(0.9) brightness(0.78); }
+.ov-state { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); }
+.ov-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--state-idle); }
+.office-visit[data-state="working"] .ov-dot { background: var(--state-working); }
+.office-visit[data-state="waiting"] .ov-dot { background: var(--state-message); }
+.office-visit[data-state="away"] .ov-dot { background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
+.ov-line { max-width: 46ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; text-wrap: balance; }
+.ov-meta { margin: 0; font-size: 11px; color: var(--text-dim); }
 /* A narrow window: the left panel starts hidden but its reopen strip stays, and
    the pull-out panel takes the whole room. */
 @media (min-width: 701px) and (max-width: 900px) {
   body.in-office .explorer:not(.collapsed) { width: 220px !important; min-width: 180px; }
   body.in-office:has(#explorer-panel.collapsed) #btn-reopen-explorer { display: block !important; }
-  body.in-office #terminal-panel { left: var(--office-left, 0px); width: auto; border-left: 0; }
-  body.in-office.diff-open #terminal-panel { display: none; }
-  body.in-office.office-panel-open.diff-open #diff-viewer { margin-right: 0; }
+  body.in-office #terminal-panel, .office-visit { left: var(--office-left, 0px); width: auto; border-left: 0; }
+  body.in-office.diff-open #terminal-panel, body.in-office.diff-open .office-visit { display: none; }
+  body.in-office.office-panel-open.diff-open #diff-viewer, body.in-office.office-visit-open.diff-open #diff-viewer { margin-right: 0; }
 }
 /* A phone: one view at a time from the bottom bar, Team | Office | Agents. */
 @media (max-width: 700px) {
@@ -40,6 +71,14 @@ body.in-office.diff-open .office-room { display: none; }
   body.in-office[data-view="office"] .office-room { display: block; }
   body.in-office[data-view="office"] #diff-viewer { display: none !important; }
   #btn-my-agent, #office-panel-close { display: none !important; }
+  /* A teammate's panel takes the whole area under the top bar; its × goes back to the room. */
+  .office-visit { display: none; left: 0; width: auto; border-left: 0; box-shadow: none; transition: none; }
+  body.in-office[data-view="office"].office-visit-open .office-visit { display: flex; }
+  .ov-close { width: 40px; height: 40px; }
+  .ov-line { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-visit, .or-walker.is-keys { transition: none; }
 }
 
 /* "My agent": first in the top bar, pressed while my own panel is out. */
@@ -65,22 +104,38 @@ body.in-office.diff-open .office-room { display: none; }
 .or-flip { transform: scaleX(-1); }
 .or-shade { position: absolute; pointer-events: none; background: radial-gradient(closest-side, rgba(84, 52, 20, 0.34), rgba(84, 52, 20, 0)); }
 
-.or-desk { position: absolute; font-size: 12px; color: var(--sky-ink-dim); cursor: default; -webkit-tap-highlight-color: transparent; }
-.or-desk:hover, .or-desk:focus-visible, .or-desk:focus-within { z-index: 2000 !important; }
+.or-desk { position: absolute; font-size: 12px; color: var(--sky-ink-dim); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* A desk is no layer of its own: its parts sit on the floor at the desk row's
+   depth (--row), so someone standing beside the seat is drawn in front of the
+   desk and behind whatever stands lower. What is read, not drawn, is over
+   everything: the status bubble and the rename box. */
+.or-desk > * { z-index: var(--row); }
+.or-desk > .or-bubble, .or-desk > .or-rename, .or-desk > .or-rename-err { z-index: 5000; }
 /* Keyboard focus: a dark ring with a light one inside it, so it reads on the floor and on the wall. */
 .or-desk:focus-visible { outline: 2px solid #06080e; outline-offset: 3px; border-radius: 4px; box-shadow: 0 0 0 3px #fffdf5; }
-.or-desk:hover .or-d { filter: brightness(1.05) drop-shadow(0 0 calc(3px * var(--z)) rgba(255, 255, 255, 0.9)); }
+/* A hovered desk, and the desk I am visiting, glow lightly. */
+.or-desk:hover .or-d, .or-desk.is-target .or-d { filter: brightness(1.05) drop-shadow(0 0 calc(3px * var(--z)) rgba(255, 255, 255, 0.9)); }
+.or-desk.is-target .or-plate { color: #f1e3b8; font-weight: 600; }
 /* My desk: a small rug under my chair and a thin gold line round the desk. */
 .or-desk.is-you .or-d { filter: drop-shadow(1.5px 0 0 #b07d12) drop-shadow(-1.5px 0 0 #b07d12) drop-shadow(0 1.5px 0 #b07d12) drop-shadow(0 -1.5px 0 #b07d12); }
 .or-desk.is-you:hover .or-d { filter: brightness(1.05) drop-shadow(1.5px 0 0 #b07d12) drop-shadow(-1.5px 0 0 #b07d12) drop-shadow(0 1.5px 0 #b07d12) drop-shadow(0 -1.5px 0 #b07d12); }
 /* The room's people: generated sheets, 3 by 5 cells of 84 by 114. */
 .or-person { position: absolute; background-repeat: no-repeat; background-size: calc(252px * var(--z)) calc(570px * var(--z)); pointer-events: none; }
+/* An agent away from its desk: on its feet, its name over its head. Its chair is empty meanwhile. */
+/* --x, --y: the feet, in the picture's units. The cell is 84 by 114 with the feet 4 above its bottom edge. */
+.or-walker { position: absolute; left: calc((var(--x) - 42) * 1px * var(--z)); top: calc((var(--y) - 110) * 1px * var(--z)); width: calc(84px * var(--z)); height: calc(114px * var(--z)); pointer-events: none; }
+.or-walker::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: calc(-5px * var(--z)); height: calc(18px * var(--z)); background: radial-gradient(closest-side, rgba(84, 52, 20, 0.34), rgba(84, 52, 20, 0)); }
+.or-walker .or-person { inset: 0; }
+.or-walker.is-keys { transition: left 0.09s linear, top 0.09s linear; }
+.or-tag { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); max-width: 150px; padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--sky-ink); background: var(--sky-plate); border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.or-walker.is-me .or-tag { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
+.or-desk.is-empty > .or-person, .or-desk.is-empty > .or-dots { display: none; }
 /* The screen's state, drawn in code over the desk sprite's monitor: the one thing that keeps hard pixels. */
 .or-screen { position: absolute; image-rendering: pixelated; pointer-events: none; }
 /* Away: the app is not connected. The agent is still at its desk, greyed and asleep. */
 .or-desk.is-away .or-furn, .or-desk.is-away .or-person { filter: grayscale(0.9) brightness(0.78); }
 /* Waiting on its owner: a "…" bubble over the agent's head, under the monitor, so the prompt on the screen stays clear. */
-.or-dots { position: absolute; left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); z-index: 2; display: flex; gap: 3px; padding: 6px 7px; border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); pointer-events: none; }
+.or-dots { position: absolute; left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); display: flex; gap: 3px; padding: 6px 7px; border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); pointer-events: none; }
 .or-dots i { width: 4px; height: 4px; border-radius: 50%; background: #b8862a; }
 /* Away: z's at the monitor's top right corner. */
 .or-zz { position: absolute; left: calc(150px * var(--z)); top: calc(2px * var(--z)); font: 700 13px/1 'SF Mono', 'Consolas', monospace; color: #3c301e; text-shadow: 1px 1px 0 #fffdf5, -1px -1px 0 #fffdf5, 1px -1px 0 #fffdf5, -1px 1px 0 #fffdf5; pointer-events: none; }
@@ -102,8 +157,11 @@ body.in-office.diff-open .office-room { display: none; }
 
 /* Nothing is written over a head at rest: the pose and the screen say the
    state. The full status line is a bubble on hover or keyboard focus. */
-.or-bubble { display: none; position: absolute; z-index: 6; left: 50%; top: -7px; transform: translate(-50%, -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
-.or-bubble::after { content: ''; position: absolute; left: calc(50% - 2px); top: 100%; width: 4px; height: 4px; background: #06080e; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%); }
+.or-bubble { display: none; position: absolute; left: 50%; top: -7px; transform: translate(calc(-50% + var(--shift, 0px)), -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.or-bubble::after { content: ''; position: absolute; left: calc(50% - 2px - var(--shift, 0px)); top: 100%; width: 4px; height: 4px; background: #06080e; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%); }
+/* Under the desk's own name plate, pointing up: a second-row desk, whose bubble above it would cover the first row's plates. */
+.or-desk.is-low .or-bubble { top: calc(180px * var(--z) + 26px); transform: translate(calc(-50% + var(--shift, 0px)), 0); }
+.or-desk.is-low .or-bubble::after { top: auto; bottom: 100%; transform: scaleY(-1); }
 .or-bubble.is-fallback { color: var(--sky-ink-dim); }
 .or-bubble-full { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .or-bubble-meta { grid-column: 2; margin-top: 2px; color: var(--sky-ink-dim); font-size: 10px; }
@@ -118,3 +176,4 @@ body.in-office.diff-open .office-room { display: none; }
 @media (max-width: 700px) {
   .or-bubble { width: 150px; }
 }
+.or-bubble-meta:empty, .ov-meta:empty { display: none; }

@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { WW, DESK, SEATS, deskLayout, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost } from '../public/modules/office-room.js';
+import { WW, DESK, SEATS, deskLayout, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo } from '../public/modules/office-room.js';
+import { homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
 // index.html; these are the ones the room module touches.
@@ -80,7 +81,9 @@ describe('what a desk shows', () => {
     const now = Date.parse('2026-01-05T12:10:00Z');
     expect(bubbleMeta(member('a', 'A', 'working', { by: 'agent', at: '2026-01-05T12:06:00Z', workers: 3 }), now)).toBe('Set by the agent 4 min ago · 3 workers running');
     expect(bubbleMeta(member('a', 'A', 'working', { by: 'agent', at: '2026-01-05T12:09:50Z', workers: 1 }), now)).toBe('Set by the agent just now · 1 worker running');
-    expect(bubbleMeta(member('a', 'A', 'idle'), now)).toBe('From the office server');
+    expect(bubbleMeta(member('a', 'A', 'idle'), now)).toBe('');           // a line the server filled in: nothing under it
+    expect(bubbleMeta(member('a', 'A', 'working', { workers: 2 }), now)).toBe('2 workers running');
+    expect(bubbleMeta(member('a', 'A', 'working', { line: '2 workers running', workers: 2 }), now)).toBe('');
     expect(bubbleMeta(member('a', 'A', 'away', { workers: 2 }), now)).toBe('Its app is not connected');
   });
 
@@ -167,7 +170,7 @@ describe('when the room is the main area', () => {
 });
 
 describe('desks and people', () => {
-  it('my desk comes first with the rug and "(you)"; each state has its pose', () => {
+  it('my desk has the rug and "(you)"; each state has its pose', () => {
     setRoomState(office([
       member('me', 'Sam', 'working'), member('b', 'Mara', 'waiting'), member('c', 'Aiko', 'idle'), member('d', 'Jonas', 'away'),
     ]));
@@ -210,9 +213,11 @@ describe('desks and people', () => {
     const d = desk('Mara');
     expect(d.querySelector('.or-bubble-full').textContent).toBe('Rebasing billing-export');
     expect(d.querySelector('.or-bubble').getAttribute('aria-hidden')).toBe('true');
-    expect(d.getAttribute('aria-label')).toBe('Mara: Working. Rebasing billing-export');
+    expect(d.getAttribute('aria-label')).toBe('Mara: Working. Rebasing billing-export Walk to this desk');
+    expect(d.getAttribute('role')).toBe('button');
+    expect(desk('Sam').getAttribute('aria-label')).toBe('Sam (you): Idle. Idle Your desk');
     expect(d.querySelectorAll('.or-pips i')).toHaveLength(5);
-    expect(d.querySelector('.or-plate').tagName).toBe('SPAN');           // a teammate's desk has no control yet
+    expect(d.querySelector('.or-plate').tagName).toBe('SPAN');           // the desk itself is what is clicked
     expect(desk('Sam').querySelector('.or-plate').tagName).toBe('BUTTON'); // mine renames in place
   });
 
@@ -228,6 +233,273 @@ describe('desks and people', () => {
     expect(document.querySelectorAll('.or-desk')).toHaveLength(2);
     setRoomState(office([me]));
     expect(document.querySelectorAll('.or-desk')).toHaveLength(1);
+  });
+});
+
+// Walking and visiting (build card 5, spec 3.5 and 4). Reduced motion, so a
+// walk is over at once; the walk itself runs on real servers in the PR.
+describe('walking', () => {
+  const seated = (m, seat, position) => ({ ...m, seat, position: position || { desk: m.id } });
+  const three = (over = {}) => [
+    seated(member('me', 'Sam', 'idle'), 0, over.me), seated(member('b', 'Mara', 'working', { by: 'agent', line: 'Rebasing billing-export' }), 1, over.b),
+    seated(member('c', 'Aiko', 'idle'), 2, over.c),
+  ];
+  const plan = roomPlan(3), home = homePoint(plan.desks[0]);
+  let clock = Date.now();
+  const press = (key, target = document.body, init = {}) => {
+    vi.advanceTimersByTime(130);       // a held key steps at most 8 times a second
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(e);
+    return e;
+  };
+  const walker = (tag) => [...document.querySelectorAll('.or-walker')].find(w => w.querySelector('.or-tag').textContent === tag);
+  // Feet, in the picture's own units, from where the walker is drawn.
+  const feet = (tag) => { const w = walker(tag); return w ? [Number(w.style.getPropertyValue('--x')), Number(w.style.getPropertyValue('--y'))] : null; };
+  const sent = () => fetch.mock.calls.filter(c => c[0] === '/api/office/move').map(c => JSON.parse(c[1].body));
+  const visiting = () => (document.body.classList.contains('office-visit-open') ? document.querySelector('#office-visit .ov-name').textContent : null);
+  const mineOut = () => document.body.classList.contains('office-panel-open');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(clock += 60000);      // the module remembers when it last stepped and sent
+    window.matchMedia = () => ({ matches: true, addEventListener() {} });
+    globalThis.fetch = vi.fn(async () => ({ json: async () => ({ ok: true }) }));
+  });
+  afterEach(() => { delete window.matchMedia; });
+
+  it('every member sees the same room: desks in seat order, whoever is looking', () => {
+    const [sam, mara, aiko] = three();
+    setRoomState(office([mara, sam, aiko], { you: 'b' }));      // the app sends its own member first
+    expect([...document.querySelectorAll('.or-desk')].map(d => d.querySelector('.or-plate-name').textContent)).toEqual(['Sam', 'Mara (you)', 'Aiko']);
+  });
+
+  it('the arrow keys walk my agent a cell at a time and tell the office; my chair is empty meanwhile', () => {
+    setRoomState(office(three()));
+    expect(document.querySelector('.or-walker')).toBeNull();
+    const e = press('ArrowDown');
+    expect(e.defaultPrevented).toBe(true);                       // the page does not scroll with them
+    expect(feet('You')).toEqual([home.x, home.y + 32]);
+    expect(walker('You').classList.contains('is-me')).toBe(true);
+    expect(desk('Sam').classList.contains('is-empty')).toBe(true);
+    press('ArrowLeft');
+    expect(feet('You')).toEqual([home.x - 32, home.y + 32]);
+    vi.advanceTimersByTime(250);
+    expect(sent().at(-1)).toEqual({ cell: [home.x - 32, home.y + 32] });
+    // A held key: at most 8 steps a second.
+    for (let i = 0; i < 5; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    expect(feet('You')).toEqual([home.x - 64, home.y + 32]);      // one step for the five
+  });
+
+  it('desks block: the agent turns to face that way and stays', () => {
+    setRoomState(office(three()));
+    for (const k of ['ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp']) press(k);
+    const beside = feet('You');
+    expect(beside).toEqual([home.x - 96, home.y - 32]);         // beside my own seat: at nobody's desk
+    expect(visiting()).toBe(null);
+    expect(mineOut()).toBe(false);
+    press('ArrowUp');                                            // my desk
+    expect(feet('You')).toEqual(beside);
+  });
+
+  it('are ignored in a text field, in a terminal, with Cmd, Ctrl or Alt, on a phone and while the office is not answering', () => {
+    setRoomState(office(three()));
+    const input = document.body.appendChild(document.createElement('input'));
+    const term = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'xterm' }));
+    expect(press('ArrowDown', input).defaultPrevented).toBe(false);
+    press('ArrowDown', term);
+    for (const mod of ['metaKey', 'ctrlKey', 'altKey']) press('ArrowDown', document.body, { [mod]: true });
+    window.innerWidth = 390;
+    press('ArrowDown');
+    window.innerWidth = 1440;
+    setRoomState(office(three(), { connection: 'retrying' }));
+    press('ArrowDown');
+    expect(document.querySelector('.or-walker')).toBeNull();
+    expect(sent()).toEqual([]);
+  });
+
+  it('stepping into a teammate\'s standing area opens that teammate\'s panel; the first step out closes it', () => {
+    setRoomState(office(three()));
+    press('ArrowDown');
+    for (let i = 0; i < 8; i++) press('ArrowRight');
+    expect(visiting()).toBe(null);                               // the aisle runs under the areas
+    press('ArrowUp');                                            // behind Mara's chair
+    expect(visiting()).toBe('Mara');
+    expect(desk('Mara').classList.contains('is-target')).toBe(true);
+    const panel = document.getElementById('office-visit');
+    // Name, state and status line. Nothing that does not work yet.
+    expect(panel.querySelector('.billion-status').dataset.mood).toBe('busy');
+    expect(panel.querySelector('.billion-status-text').textContent).toBe('Rebasing billing-export');
+    expect(panel.querySelector('.ov-state').textContent).toBe('Working');
+    expect(panel.querySelector('input, textarea, select, [role="tab"], [role="tablist"], form')).toBeNull();
+    expect(panel.getAttribute('aria-label')).toBe('Mara’s agent');
+    const stood = feet('You');
+    press('ArrowUp');                                            // her chair blocks
+    expect(feet('You')).toEqual(stood);
+    // Closing it leaves me standing there, and a step inside the area leaves it closed.
+    panel.querySelector('.ov-close').click();
+    expect(visiting()).toBe(null);
+    expect(feet('You')).toEqual(stood);
+    press('ArrowRight');
+    expect(visiting()).toBe(null);
+    press('ArrowDown');                                          // out, and back in: it opens again
+    press('ArrowUp');
+    expect(visiting()).toBe('Mara');
+    press('ArrowDown');
+    expect(visiting()).toBe(null);
+    expect(desk('Mara').classList.contains('is-target')).toBe(false);
+  });
+
+  it('my own chair does not block me: stepping into it sits me down and opens my panel, getting up closes it', () => {
+    setRoomState(office(three()));
+    for (const k of ['ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp']) press(k);
+    expect(feet('You')).toEqual([home.x - 64, home.y - 32]);     // left of my seat
+    press('ArrowRight');
+    expect(document.querySelector('.or-walker')).toBeNull();
+    expect(desk('Sam').classList.contains('is-empty')).toBe(false);
+    expect(mineOut()).toBe(true);
+    expect(localStorage.getItem('agent007-office-panel')).toBe(null);      // arriving is not the remembered choice
+    vi.advanceTimersByTime(250);
+    expect(sent().at(-1)).toEqual({ desk: 'me' });
+    press('ArrowDown');
+    expect(mineOut()).toBe(false);
+    // Pulled out with "My agent", it stays while I walk.
+    document.getElementById('btn-my-agent').click();
+    press('ArrowDown');
+    press('ArrowUp');
+    expect(mineOut()).toBe(true);
+  });
+
+  it('a click walks to the spot right of the seat, then left if that is taken, then behind; my desk takes me home', () => {
+    const mara = plan.desks[1];
+    setRoomState(office(three()));
+    desk('Mara').click();
+    vi.advanceTimersByTime(250);
+    expect(sent()).toEqual([{ desk: 'b' }]);
+    expect(feet('You')).toEqual([spotPoint(mara, 0).x, spotPoint(mara, 0).y]);
+    expect(visiting()).toBe('Mara');
+    // The office gave that spot to someone else in the meantime: its answer is where I stand.
+    setRoomState(office(three({ me: { desk: 'b', spot: 1 }, c: { desk: 'b', spot: 0 } })));
+    expect(feet('You')).toEqual([spotPoint(mara, 1).x, spotPoint(mara, 1).y]);
+    expect(feet('Aiko')).toEqual([spotPoint(mara, 0).x, spotPoint(mara, 0).y]);
+    expect(visiting()).toBe('Mara');
+    // Home: seated, their panel away, mine out.
+    desk('Sam').click();
+    expect(document.querySelector('.or-walker.is-me')).toBeNull();
+    expect(visiting()).toBe(null);
+    expect(mineOut()).toBe(true);
+    // With both sides of the seat taken, a click goes behind the chair.
+    setRoomState(office(three({ c: { desk: 'b', spot: 0 } })));
+    vi.advanceTimersByTime(2000);
+    setRoomState(office([...three({ c: { desk: 'b', spot: 0 } }), seated(member('d', 'Deniz', 'idle'), 3, { cell: [spotPoint(roomPlan(4).desks[1], 1).x, spotPoint(roomPlan(4).desks[1], 1).y] })]));
+    walkTo('b');
+    const behind = spotPoint(roomPlan(4).desks[1], 2);
+    expect(feet('You')).toEqual([behind.x, behind.y]);
+  });
+
+  it('a visitor is drawn at my desk with its name, its own chair empty; an Away or misplaced agent is at its own desk', () => {
+    setRoomState(office(three({ b: { desk: 'me', spot: 0 }, c: { desk: 'me', spot: 1 } })));
+    const mine = plan.desks[0];
+    expect(feet('Mara')).toEqual([spotPoint(mine, 0).x, spotPoint(mine, 0).y]);
+    expect(feet('Aiko')).toEqual([spotPoint(mine, 1).x, spotPoint(mine, 1).y]);
+    expect(desk('Mara').classList.contains('is-empty')).toBe(true);
+    expect(walker('Mara').getAttribute('aria-hidden')).toBe('true');
+    // The whole notice: no toast, no banner, nothing else added to the page.
+    expect(document.querySelector('[class*="toast"], [role="alert"]:not(:empty), .or-notice')).toBeNull();
+    expect(visiting()).toBe(null);
+    // Gone home again.
+    setRoomState(office(three()));
+    expect(document.querySelector('.or-walker')).toBeNull();
+    expect(desk('Mara').classList.contains('is-empty')).toBe(false);
+    // What the office may not say: a desk nobody has, a cell inside a desk or a wall or off the picture, an Away visitor.
+    for (const bad of [{ desk: 'nobody', spot: 0 }, { cell: [mine.x + 100, mine.y + 100] }, { cell: [4, 500] }, { cell: [9999, 9999] }, { cell: 'x' }, null, { desk: 'me', spot: -4 }]) {
+      setRoomState(office(three({ b: bad })));
+      if (bad?.spot === -4) expect(feet('Mara')).toEqual([spotPoint(mine, 0).x, spotPoint(mine, 0).y]);
+      else expect(walker('Mara'), JSON.stringify(bad)).toBeUndefined();
+    }
+    setRoomState(office([three()[0], { ...seated(member('b', 'Mara', 'away'), 1, { desk: 'me', spot: 0 }) }]));
+    expect(document.querySelector('.or-walker')).toBeNull();
+  });
+
+  it('a visitor\'s name with markup in it stays text, on the floor and in the panel', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const list = three({ b: { desk: 'me', spot: 0 } });
+    list[1] = { ...list[1], name: evil, status: { ...list[1].status, line: `<b>${evil}</b>` } };
+    setRoomState(office(list));
+    expect(walker(evil).querySelector('.or-tag').textContent).toBe(evil);
+    walkTo('b');
+    expect(visiting()).toBe(evil);
+    expect(document.querySelector('#office-visit .ov-line').textContent).toBe(`<b>${evil}</b>`);
+    expect(document.querySelector('.or-walker img, #office-visit img, #office-visit b')).toBeNull();
+  });
+
+  it('what the office says about my own agent: taken up on loading and from another page, not while my own steps come back', () => {
+    const mara = plan.desks[1];
+    // Loading the page mid-visit: standing there, the panel out.
+    setRoomState(office(three({ me: { desk: 'b', spot: 0 } })));
+    expect(feet('You')).toEqual([spotPoint(mara, 0).x, spotPoint(mara, 0).y]);
+    expect(visiting()).toBe('Mara');
+    // I walk off; the office still says the desk for a moment.
+    press('ArrowDown'); press('ArrowDown');
+    const stood = feet('You');
+    setRoomState(office(three({ me: { desk: 'b', spot: 0 } })));
+    expect(feet('You')).toEqual(stood);
+    // Later, another page of mine walks it home.
+    vi.advanceTimersByTime(2000);
+    setRoomState(office(three()));
+    expect(document.querySelector('.or-walker')).toBeNull();
+    // And to a teammate's desk: drawn there, without pulling a panel out on this page.
+    setRoomState(office(three({ me: { desk: 'c', spot: 0 } })));
+    expect(feet('You')).toEqual([spotPoint(plan.desks[2], 0).x, spotPoint(plan.desks[2], 0).y]);
+    expect(visiting()).toBe(null);
+  });
+
+  it('"My agent" and a teammate\'s panel are never out together, and Esc puts either away', () => {
+    setRoomState(office(three()));
+    walkTo('b');
+    expect(visiting()).toBe('Mara');
+    document.getElementById('btn-my-agent').click();
+    expect(visiting()).toBe(null);
+    expect(mineOut()).toBe(true);
+    expect(feet('You')).not.toBeNull();                          // my agent stays where it is
+    walkTo('b');                                                 // already there: the panel again
+    expect(visiting()).toBe('Mara');
+    expect(mineOut()).toBe(false);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(visiting()).toBe(null);
+    expect(feet('You')).not.toBeNull();
+  });
+
+  it('a second-row desk\'s bubble sits under its own plate, where it covers no name', () => {
+    const six = Array.from({ length: 6 }, (_, i) => seated(member(i ? `m${i}` : 'me', `Member ${i}`, 'idle'), i));
+    setRoomState(office(six));
+    expect([...document.querySelectorAll('.or-desk')].map(d => d.classList.contains('is-low'))).toEqual([false, false, false, true, true, true]);
+    setRoomState(office(six.slice(0, 3)));
+    expect(document.querySelector('.or-desk.is-low')).toBeNull();
+  });
+
+  it('on a phone a tap opens the panel straight away, and my own desk is the Agents view', () => {
+    window.innerWidth = 390;
+    setRoomState(office(three()));
+    walkTo('b');
+    expect(visiting()).toBe('Mara');
+    expect(document.body.dataset.view).toBe('office');
+    vi.advanceTimersByTime(250);
+    expect(sent()).toEqual([{ desk: 'b' }]);
+    walkTo('me');
+    expect(visiting()).toBe(null);
+    expect(document.body.dataset.view).toBe('terminal');
+  });
+
+  it('leaving the office takes the walkers and the panel with it', () => {
+    const before = document.body.innerHTML;
+    setRoomState(office(three({ c: { desk: 'me', spot: 0 } })));
+    walkTo('b');
+    setRoomState(office([], { connection: 'out' }));
+    expect(document.body.innerHTML).toBe(before);
+    expect(document.body.className).toBe('');
+    setRoomState(office(three()));
+    expect(document.querySelector('.or-walker')).toBeNull();     // back in: at my own desk, as the office says
+    expect(visiting()).toBe(null);
   });
 });
 

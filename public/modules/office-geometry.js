@@ -1,0 +1,190 @@
+// The team office's floor plan (docs/office-spec.md 3.1a, 3.5, 4): where the
+// desks stand, what blocks a step, where "at a desk" is, where visitors stand
+// and how a click walks there. No page and no server in it: the room draws
+// from it (office-room.js) and the office server checks a `move` against it
+// (server/office.js), so both ends agree.
+//
+// Everything is in the room picture's own pixels ("u"). A person's place is
+// its feet: the bottom centre of its 84 by 114 cell.
+//
+// Desks are in seat order, the same for every member. A floor cell means one
+// place only if every screen draws the same room.
+
+export const WW = 1536, WH = 1024;
+export const DESK = { w: 202, h: 139 };
+export const CELL = { w: 84, h: 114 }, PLANT = { w: 78, h: 165 };
+export const ROW_Y = [228, 452];                  // the top of each desk row (its monitors)
+export const STATION_H = 184;                     // monitor top to the chair's castors
+export const GAP = 66;                            // a planter's width between desks, while there is room for it
+// ponytail: the picture seats twelve; a bigger office needs a bigger picture (spec 6.3), so later members are not drawn
+export const SEATS = 12;
+export const STEP = 32;                           // one arrow press: a floor cell
+const FLOOR_Y = 262;                              // where the wall ends and the floor begins
+const AISLE = STATION_H + 30;                     // where feet walk under a row, from the desk's top
+// The standing area at a desk, from its top: y 145 down to the aisle. The
+// spec's 206 left 24u behind the chair, which a 32u step can pass over; up to
+// the aisle the strip is 32u, so any walk up to a chair's back lands in it.
+const AREA = { top: DESK.h + 6, bottom: AISLE };
+const CHAIR = { x0: 67, x1: 134, bottom: STATION_H - 2 };   // the chair's footprint inside that area
+// What stands on the floor in the picture: [x0, y0, x1, y1]. Feet cannot enter.
+const SOLID = [
+  [130, 150, 395, 280], [1145, 150, 1405, 280], [30, 225, 100, 300], [1436, 225, 1506, 300],        // bookshelves, corner plants
+  [95, 690, 340, 800], [15, 710, 135, 880], [145, 790, 295, 880], [60, 870, 180, 955],              // the left lounge
+  [1196, 690, 1441, 800], [1401, 710, 1521, 880], [1241, 790, 1391, 880], [1356, 870, 1476, 955],   // the right lounge
+  [395, 850, 470, 950], [1066, 850, 1141, 950], [480, 745, 1055, 1018],                             // planters, the meeting room
+];
+
+// Where n desks stand: two rows on the open floor, every desk facing the wall.
+// One to three members are one row; up to four across there is a planter
+// between desks; five and six across are one bench, desks touching.
+export function deskLayout(count) {
+  const n = Math.max(0, Math.min(SEATS, count));
+  const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols <= 4 ? GAP : 0;
+  const x0 = Math.round((WW - (cols * DESK.w + (cols - 1) * gap)) / 2);
+  const desks = Array.from({ length: n }, (_, i) => ({ x: x0 + (i % cols) * (DESK.w + gap), y: ROW_Y[Math.floor(i / cols)] }));
+  const planters = [];
+  if (gap) for (let r = 0; r * cols < n; r++) for (let c = 1; c < cols; c++) {
+    planters.push({ x: x0 + c * (DESK.w + gap) - gap + (gap - PLANT.w) / 2, y: ROW_Y[r], flip: (c + r) % 2 === 1 });
+  }
+  return { cols, gap, desks, planters };
+}
+
+// The layout with what walking needs: the blocks, the aisle under each row and
+// the lane between the rows, left of the desks.
+const plans = new Map();
+export function roomPlan(count) {
+  const n = Math.max(0, Math.min(SEATS, count));
+  if (plans.has(n)) return plans.get(n);
+  const lay = deskLayout(n);
+  const plan = {
+    ...lay,
+    blocks: [...SOLID, ...lay.planters.map(p => [p.x + 8, p.y + DESK.h - 44, p.x + PLANT.w - 8, p.y + DESK.h + 10])],
+    aisles: [...new Set(lay.desks.map(d => d.y + AISLE))],
+    laneX: (lay.desks[0]?.x ?? WW / 2) - 70,
+  };
+  plans.set(n, plan);
+  return plan;
+}
+
+// On its feet just behind its own chair: where an agent gets up to.
+export const homePoint = (d) => ({ x: d.x + DESK.w / 2, y: d.y + STATION_H + 2 });
+
+// Where visitors stand, in the order they are given out (3.5): right of the
+// seat, left of it, then behind the chair, left to right.
+// ponytail: a sixth visitor waits in the aisle under the desk, and past the ninth they share places
+export function spotPoint(d, n) {
+  const beside = d.y + STATION_H - 8, behind = d.y + STATION_H + 22;
+  if (n === 0) return { x: d.x + 170, y: beside };
+  if (n === 1) return { x: d.x + 31, y: beside };
+  if (n <= 4) return { x: d.x + 51 + (n - 2) * 50, y: behind };
+  return { x: d.x + 26 + ((n - 5) % 4) * 50, y: d.y + AISLE };
+}
+export const SPOTS = 9;
+// Which way a visitor at spot n looks: at the seat.
+export const spotFacing = (n) => (n === 0 ? 'left' : n === 1 ? 'right' : 'up');
+
+// Whether feet may stand here. Walls, desks, chairs, planters and the
+// picture's furniture block; `own` is the walker's own desk, whose chair does
+// not (that is where it sits down).
+export function feetBlocked(plan, f, own = -1) {
+  if (!(f.x >= 24 && f.x <= WW - 24 && f.y >= FLOOR_Y + 8 && f.y <= WH - 6)) return true;
+  for (let i = 0; i < plan.desks.length; i++) {
+    const d = plan.desks[i];
+    if (f.x > d.x && f.x < d.x + DESK.w && f.y > d.y + 50 && f.y < d.y + AREA.top) return true;
+    if (i !== own && f.x > d.x + CHAIR.x0 && f.x < d.x + CHAIR.x1 && f.y >= d.y + AREA.top && f.y < d.y + CHAIR.bottom) return true;
+  }
+  return plan.blocks.some(([x0, y0, x1, y1]) => f.x > x0 && f.x < x1 && f.y > y0 && f.y < y1);
+}
+
+// Which desk feet are "at": a teammate's while beside its seat on either side
+// or just behind its chair (the desk's width plus half the gap to each
+// neighbour, from y 145 to just short of the aisle); my own only in my chair. -1 for none.
+export function deskAt(plan, f, own = -1) {
+  const half = (DESK.w + plan.gap) / 2;
+  for (let i = 0; i < plan.desks.length; i++) {
+    const d = plan.desks[i], cx = d.x + DESK.w / 2;
+    if (f.y < d.y + AREA.top) continue;
+    if (i === own ? f.x > d.x + 60 && f.x < d.x + 141 && f.y < d.y + CHAIR.bottom
+      : f.x >= cx - half && f.x < cx + half && f.y < d.y + AREA.bottom) return i;
+  }
+  return -1;
+}
+
+// Which way someone standing at a desk looks: left when right of the seat,
+// right when left of it, up when behind the chair.
+export function facingSeat(d, f) {
+  return f.y >= d.y + CHAIR.bottom ? 'up' : f.x > d.x + DESK.w / 2 ? 'left' : 'right';
+}
+
+// The spot a key-walker in a desk's area is standing on, so a click-walker is
+// not sent to the same one.
+export function spotNear(d, f) {
+  if (f.y < d.y + CHAIR.bottom) return f.x > d.x + DESK.w / 2 ? 0 : 1;
+  return 2 + Math.max(0, Math.min(2, Math.round((f.x - d.x - 51) / 50)));
+}
+
+// The first spot nobody has.
+export function freeSpot(taken) {
+  for (let n = 0; n < SPOTS; n++) if (!taken.has(n)) return n;
+  return SPOTS - 1;
+}
+
+// One arrow press from `from`: where the feet end up, whether the step was
+// blocked (the agent only turns), and whose desk they are now at.
+export function keyStep(plan, from, dx, dy, own = -1) {
+  const to = { x: from.x + dx * STEP, y: from.y + dy * STEP };
+  if (feetBlocked(plan, to, own)) return { pos: from, blocked: true, at: deskAt(plan, from, own) };
+  return { pos: to, blocked: false, at: deskAt(plan, to, own) };
+}
+
+const clear = (plan, a, b, own) => {
+  const n = Math.max(1, Math.ceil((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / 8));
+  for (let i = 0; i <= n; i++) if (feetBlocked(plan, { x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n }, own)) return false;
+  return true;
+};
+const nearestAisle = (plan, y) => plan.aisles.reduce((best, a) => (Math.abs(a - y) < Math.abs(best - y) ? a : best), plan.aisles[0]);
+
+// A click's walk, as straight legs: down to the aisle behind the desk row,
+// along it, by the lane left of the desks when the other row is the target,
+// then up onto `to` (a spot, or a home point). `own` is the walker's desk.
+// From somewhere the arrow keys reached that has furniture between it and the
+// aisle, it first steps round that furniture, cell by cell.
+export function route(plan, from, to, own = -1) {
+  if (!plan.aisles.length) return [from, to];
+  const down = (p) => ({ x: p.x, y: nearestAisle(plan, p.y) });
+  let lead = [from];
+  if (!clear(plan, from, down(from), own)) {
+    // Breadth first over floor cells, to the nearest one with a clear way down (or up) to an aisle.
+    const key = (p) => `${p.x},${p.y}`, seen = new Map([[key(from), null]]), queue = [from];
+    let found = null;
+    while (queue.length && !found) {
+      const p = queue.shift();
+      for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) {
+        const q = { x: p.x + dx * STEP, y: p.y + dy * STEP };
+        if (seen.has(key(q)) || feetBlocked(plan, q, own)) continue;
+        seen.set(key(q), p);
+        if (clear(plan, q, down(q), own)) { found = q; break; }
+        queue.push(q);
+      }
+    }
+    if (found) { lead = []; for (let p = found; p; p = seen.get(key(p))) lead.unshift(p); }
+  }
+  const last = lead[lead.length - 1], a0 = down(last).y, a1 = nearestAisle(plan, to.y);
+  const pts = [...lead, { x: last.x, y: a0 }];
+  if (a0 !== a1) pts.push({ x: plan.laneX, y: a0 }, { x: plan.laneX, y: a1 });
+  pts.push({ x: to.x, y: a1 }, to);
+  // Drop a point that only repeats the one before it, or lies on a straight line between its neighbours.
+  return pts.filter((p, i) => {
+    const a = pts[i - 1], b = pts[i + 1];
+    if (!a) return true;
+    if (a.x === p.x && a.y === p.y) return false;
+    return !(b && ((a.x === p.x && p.x === b.x && (p.y - a.y) * (b.y - p.y) > 0) || (a.y === p.y && p.y === b.y && (p.x - a.x) * (b.x - p.x) > 0)));
+  });
+}
+
+// A floor cell as it travels: whole numbers, inside the picture.
+export function cleanCell(cell) {
+  if (!Array.isArray(cell) || cell.length !== 2 || !cell.every(Number.isInteger)) return null;
+  const [x, y] = cell;
+  return x >= 0 && x <= WW && y >= 0 && y <= WH ? { x, y } : null;
+}

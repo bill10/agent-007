@@ -135,8 +135,11 @@ added.
 
 ### 3.2 Desks
 
-One desk per member: own desk first, then members in the order they joined, row
-by row. **Every agent faces up, away from us, so its monitor faces the room.**
+One desk per member, in the order they joined, row by row, the same on every
+member's screen: a position is a place in the picture, so the picture has to
+be one room for everyone (as built in card 5; the mockup put the viewer's own
+desk first). My desk is the one with the rug and "(you)", the view opens on
+it, and my row stays first in the Teammates list. **Every agent faces up, away from us, so its monitor faces the room.**
 Nobody sits behind a desk facing the viewer. The screen is the status display.
 
 A station is 202u wide and 184u deep, back to front: the desk (oak top, a low
@@ -449,7 +452,8 @@ keys.
   while its feet are anywhere in that desk's standing area: beside the seat
   on either side, or just behind the chair. In u from the desk's top-left
   corner that is the desk's width plus half the gap to each neighbour, from
-  y 145 (the desk's front edge) to y 206. Entering it from any side opens
+  y 145 (the desk's front edge) down to the aisle at y 214 (as built: the
+  mockup stopped at 206, which left a strip a 32u step could jump). Entering it from any side opens
   the panel, exactly as a click does. The agent stays where it stepped, with
   no snap, and turns to the seat: facing left when right of it, right when
   left of it, up when behind the chair. Areas of neighbouring desks touch
@@ -474,8 +478,9 @@ keys.
 Mara's desk" is a fact the protocol carries as such, and each browser draws
 that walk itself, so a slow connection cannot make it stutter. A key-walk is
 sent as floor cells, at most 6 a second, and other browsers slide the agent
-from cell to cell. Cells are in the room picture's own units, so
-windows of different sizes and scales agree on where an agent is.
+from cell to cell. A cell is where the agent's feet are, `[x, y]` in the room
+picture's own units (whole numbers), so windows of different sizes and
+scales agree on where an agent is.
 
 ## 5. Art and reuse
 
@@ -641,7 +646,7 @@ keeps the connection alive; two missed pings mean Away.
 | server → all | `member` | a member joined, changed name, connected, went Away, or was removed |
 | app → server | `facts` | state (working, waiting, idle), worker count, open question count, the agent's status line and when it was set |
 | server → all | `status` | member id, the line to show, whether the agent or the server wrote it, state, worker count |
-| app → server | `move` | the member id whose desk to walk to (own id to go home), or a floor cell (column, row) for a key-walk |
+| app → server | `move` | the member id whose desk to walk to (own id to go home), or a floor cell `[x, y]` (the feet, in u) for a key-walk |
 | server → all | `moved` | who, to whose desk and which spot there, or to which floor cell |
 | app → server → app | `ask` | question id, text (1,000 characters at most) |
 | app → server → app | `answer` | question id, text (4,000 at most), or a refusal reason |

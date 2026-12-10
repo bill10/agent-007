@@ -5,9 +5,10 @@
 //
 // With no office.json nothing here runs: no socket, no timer (rule 1).
 //
-// What leaves the app in this card: the display name, and `facts` (state,
-// worker count, open question count, and Agent007's set_status line after the
-// secret filter). Stepped out, nothing leaves: the connection is closed.
+// What leaves the app so far: the display name, `facts` (state, worker count,
+// open question count, and Agent007's set_status line after the secret
+// filter), and `move` (whose desk my agent walks to, or which floor cell).
+// Stepped out, nothing leaves: the connection is closed.
 //
 // Nothing the office sends is trusted: every member and status is cut down to
 // plain text of a known size (cleanMember) before a browser sees it, and no
@@ -21,6 +22,7 @@ import { WS_UNAUTHORIZED } from './auth.js';
 // Not server/office.js: the app never loads the office server.
 import { NAME_MAX, OFFICE_PROTOCOL, WS_REFUSED, WS_REPLACED, cleanLine, cleanName, officeUrl, parseJoinLine } from './office-members.js';
 import { filterSecrets, secretEnvValues } from './secret-filter.js';
+import { SPOTS, cleanCell } from '../public/modules/office-geometry.js';
 import { configDir } from './settings.js';
 
 // { url, token, name, out }. The token is the app's key to the office: the
@@ -85,8 +87,18 @@ export function cleanStatus(s) {
     at: isoOrNull(s?.at),
   };
 }
+// Where an agent stands (section 4): at a desk, with the spot the office gave
+// it, or on a floor cell inside the picture. Anything else is its own desk.
+// Whether the desk is a member's is checked in view(), where the members are.
+const MEMBER_ID = /^[\w-]{1,40}$/;
+export function cleanPosition(p, own) {
+  const desk = typeof p?.desk === 'string' && MEMBER_ID.test(p.desk) && p.desk !== own ? p.desk : null;
+  const cell = cleanCell(p?.cell);
+  if (cell) return { cell: [cell.x, cell.y], ...(desk ? { desk } : {}) };
+  return desk ? { desk, spot: smallInt(p.spot, SPOTS - 1) } : { desk: own };
+}
 export function cleanMember(m) {
-  if (!m || typeof m.id !== 'string' || !/^[\w-]{1,40}$/.test(m.id)) return null;
+  if (!m || typeof m.id !== 'string' || !MEMBER_ID.test(m.id)) return null;
   return {
     id: m.id,
     // As the server keeps it (cleanName): inner spaces stay, so the name saved and sent back is the same name.
@@ -95,6 +107,7 @@ export function cleanMember(m) {
     character: smallInt(m.character, 99),
     online: m.online === true,
     lastSeen: isoOrNull(m.lastSeen),
+    position: cleanPosition(m.position, m.id),
     status: cleanStatus(m.status),
   };
 }
@@ -159,7 +172,9 @@ export function createOfficeClient({
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
       connection, error, you, limit,
-      members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat),
+      members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat)
+        // At a desk nobody has: at its own.
+        .map(m => (m.position.desk && !members.has(m.position.desk) ? { ...m, position: { desk: m.id } } : m)),
     };
   }
 
@@ -292,6 +307,12 @@ export function createOfficeClient({
       member.status = cleanStatus(msg);
       return changed();
     }
+    if (msg.type === 'moved') {
+      const member = members.get(msg.id);
+      if (!member) return;
+      member.position = cleanPosition(msg.position, member.id);
+      return changed();
+    }
     // Anything else is for a later card, and is dropped.
   }
 
@@ -383,6 +404,18 @@ export function createOfficeClient({
         renaming.timer = setTimeout(() => settle(renaming, { error: 'The office server did not answer. Try again.' }), answerMs);
         send({ type: 'rename', name });
       });
+    },
+
+    // Walk my agent (section 4): to a member's desk (my own id to go home), or
+    // to a floor cell for an arrow key. The office server decides whether it
+    // may stand there and tells everyone, this app included, with `moved`.
+    move(target) {
+      if (connection !== 'online') return { error: 'The office is not connected.' };
+      const cell = cleanCell(target?.cell);
+      const desk = typeof target?.desk === 'string' && members.has(target.desk) ? target.desk : null;
+      if (!cell && !desk) return { error: 'Send {"desk": "<member id>"} or {"cell": [x, y]}.' };
+      send({ type: 'move', ...(cell ? { cell: [cell.x, cell.y] } : { desk }) });
+      return { ok: true };
     },
 
     // Step out (section 3.8): out means disconnected, and it survives a restart.

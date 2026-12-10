@@ -14,7 +14,8 @@ import {
   MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, admit, cleanName, findByToken, invite, joinLine, mintOfficeToken,
   officePath, officeUrl, parseJoinLine, readOffice, rename, updateOffice,
 } from '../server/office-members.js';
-import { startOfficeServer } from '../server/office.js';
+import { RATE_LIMITS, startOfficeServer } from '../server/office.js';
+import { roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 import { runOffice } from '../bin/office.js';
 
 const code = (fn) => { try { fn(); } catch (err) { return err instanceof OfficeError ? err.code : err; } return null; };
@@ -203,7 +204,7 @@ describe('office server', () => {
     }
 
     // Not built yet, or not a message at all: dropped, and the connection lives.
-    jonas.say({ type: 'move', to: hers.you });
+    jonas.say({ type: 'ask', to: hers.you });
     jonas.say({ type: 'nonsense' });
     jonas.ws.send('not json');
     jonas.say({ type: 'ping' });
@@ -327,6 +328,89 @@ describe('office server', () => {
     twin.say({ type: 'rename', name: 'Jonas II' });
     expect(await mara.next({ type: 'member', event: 'renamed' })).toMatchObject({ member: { name: 'Jonas II', online: true } });
   });
+
+  // Walking (card 5, sections 3.5, 4 and 6.4).
+  it('move and moved: a desk and its spots in order, a floor cell, and home again', async () => {
+    const tokens = [];
+    for (const name of ['Mara', 'Jonas', 'Priya', 'Aiko']) tokens.push((await inviteLine(name)).token);
+    // This test walks faster than anyone may; the limit has its own test below.
+    server = await startOfficeServer({ port: 0, path, watchMs: 25, limits: { ...RATE_LIMITS, move: [1000, 1000] } });
+    const apps = [], ids = [];
+    for (const token of tokens) { const c = await enter(token); ids.push((await c.next({ type: 'welcome' })).you); apps.push(c); }
+    const [mara, jonas, priya, aiko] = apps;
+    const plan = roomPlan(4), at = (i, n) => { const p = spotPoint(plan.desks[i], n); return [p.x, p.y]; };
+
+    // A click: the spot right of the seat, and everyone is told, the walker too.
+    jonas.say({ type: 'move', desk: ids[0] });
+    for (const c of apps) expect(await c.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { desk: ids[0], spot: 0 } });
+    // The next visitor gets the left of the seat, the third the first place behind the chair.
+    priya.say({ type: 'move', desk: ids[0] });
+    expect(await mara.next({ type: 'moved' })).toMatchObject({ id: ids[2], position: { desk: ids[0], spot: 1 } });
+    aiko.say({ type: 'move', desk: ids[0] });
+    expect(await mara.next({ type: 'moved' })).toMatchObject({ id: ids[3], position: { desk: ids[0], spot: 2 } });
+    // Asking again keeps the spot: it is held until leaving.
+    priya.say({ type: 'move', desk: ids[0] });
+    expect(await mara.next({ type: 'moved' })).toMatchObject({ id: ids[2], position: { desk: ids[0], spot: 1 } });
+
+    // Home: my own id.
+    jonas.say({ type: 'move', desk: ids[1] });
+    expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { desk: ids[1] } });
+    // An arrow-key walk: a floor cell, as sent. Inside a desk's standing area it is "at" that desk.
+    jonas.say({ type: 'move', cell: [700, 450] });
+    expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { cell: [700, 450] } });
+    jonas.say({ type: 'move', cell: at(0, 0) });
+    expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { cell: at(0, 0), desk: ids[0] } });
+    // A key-walker standing right of the seat holds that spot against a click.
+    priya.say({ type: 'move', desk: ids[2] });
+    await mara.next({ type: 'moved', id: ids[2] });
+    priya.say({ type: 'move', desk: ids[0] });
+    expect(await mara.next({ type: 'moved', id: ids[2] })).toMatchObject({ position: { desk: ids[0], spot: 1 } });
+    // Into its own chair by the arrow keys is home.
+    const chair = [plan.desks[1].x + 101, plan.desks[1].y + 160];
+    jonas.say({ type: 'move', cell: chair });
+    expect(await mara.next({ type: 'moved', id: ids[1] })).toEqual({ type: 'moved', id: ids[1], position: { desk: ids[1] } });
+
+    // Refused, and nobody is told: inside a desk, a wall, another's chair, off the picture, or no position at all.
+    const mine = plan.desks[0];
+    for (const bad of [
+      { cell: [mine.x + 100, mine.y + 100] }, { cell: [5, 500] }, { cell: [mine.x + 101, mine.y + 160] }, { cell: [700, 5000] }, { cell: [700.5, 450] },
+      { cell: ['700', 450] }, { cell: null }, { desk: 'm_nobody' }, { desk: { toString: () => ids[0] } }, { desk: ['constructor'] }, {},
+    ]) jonas.say({ type: 'move', ...bad });
+    jonas.say({ type: 'move', cell: [704, 450] });
+    expect(await mara.next({ type: 'moved', id: ids[1] })).toEqual({ type: 'moved', id: ids[1], position: { cell: [704, 450] } });
+
+    // A new connection is told where everyone stands.
+    aiko.ws.close();
+    // Away is at its own desk: its visit ended with its connection.
+    expect(await mara.next({ type: 'member', event: 'away' })).toMatchObject({ member: { id: ids[3], position: { desk: ids[3] } } });
+    const again = await enter(tokens[3]);
+    const seen = (await again.next({ type: 'welcome' })).members.map(m => m.position);
+    expect(seen).toEqual([{ desk: ids[0] }, { cell: [704, 450] }, { desk: ids[0], spot: 1 }, { desk: ids[3] }]);
+
+    // The host is removed: its visitor goes home. With a desk fewer the room is
+    // another room, so whoever stood on the floor goes home too.
+    expect((await office('remove', 'Mara')).out).toMatch(/Removed "Mara"/);
+    const home = [await again.next({ type: 'moved' }), await again.next({ type: 'moved' })].map(m => [m.id, m.position.desk]);
+    expect(home.sort()).toEqual([[ids[1], ids[1]], [ids[2], ids[2]]].sort());
+  });
+
+  it('move: at most 6 a second per member, the rest dropped', async () => {
+    const tokens = [(await inviteLine('Mara')).token, (await inviteLine('Jonas')).token];
+    server = await startOfficeServer({ port: 0, path, limits: { ...RATE_LIMITS, move: [6, 60_000] } });
+    const mara = await enter(tokens[0]);
+    await mara.next({ type: 'welcome' });
+    const jonas = await enter(tokens[1]);
+    await jonas.next({ type: 'welcome' });
+    expect(RATE_LIMITS.move).toEqual([6, 1000]);
+    for (let i = 0; i < 20; i++) jonas.say({ type: 'move', cell: [600 + i, 450] });
+    jonas.say({ type: 'ping' });
+    await jonas.next({ type: 'pong' });
+    const got = [];
+    for (let i = 0; i < 6; i++) got.push((await mara.next({ type: 'moved' })).position.cell[0]);
+    expect(got).toEqual([600, 601, 602, 603, 604, 605]);
+    await expect(mara.next({ type: 'moved' })).rejects.toThrow(/no message matched/);
+    expect(await jonas.next({ type: 'error' })).toMatchObject({ code: 'rate-limited' });
+  }, 10_000);
 
   it('drops a removed member even when the server wrote the file before it looked', async () => {
     const tokens = [];

@@ -153,6 +153,29 @@ describe('the Teammates list', () => {
     expect($('.team-switch')).toBeNull();
   });
 
+  it('a row is a button that walks to that desk, and says who is at whose desk', () => {
+    const at = (position) => ({ position });
+    setOfficeState(state({ members: [
+      me(at({ desk: 'm_2', spot: 0 })), member({ ...at({ desk: 'm_0', spot: 0 }), status: { line: 'Working', by: 'server', state: 'working', workers: 3, at: null } }),
+      member({ id: 'm_2', name: 'Aiko', ...at({ cell: [700, 400], desk: 'm_0' }) }), member({ id: 'm_3', name: 'Deniz', ...at({ cell: [700, 700] }), status: { line: 'Working', by: 'server', state: 'working', workers: 2, at: null } }),
+      member({ id: 'm_4', name: 'Jonas', online: false, ...at({ desk: 'm_0', spot: 1 }) }), member({ id: 'm_5', name: '<b>Eve</b>', ...at({ desk: 'm_9' }) }),
+    ] }));
+    const metas = rows().map(r => r.querySelector('.team-meta').textContent);
+    // "at your desk" is the whole notice of a visitor; elsewhere the worker count shows as before.
+    expect(metas).toEqual(['at Aiko’s desk', 'at your desk', 'at your desk', '2 workers', '', '']);
+    for (const r of rows()) expect(r.querySelector('.team-go').tagName).toBe('BUTTON');
+    expect(rows()[1].querySelector('.team-go').title).toBe('Go to Mara’s desk');
+    expect(rows()[0].querySelector('.team-go').title).toBe('Your desk');
+    expect(rows()[0].querySelector('.team-go .team-rename')).toBeNull();      // Rename is its own button, beside it
+    expect(() => rows()[1].querySelector('.team-go').click()).not.toThrow();
+    expect(document.querySelector('[class*="toast"]')).toBeNull();
+    // The teammate whose panel is out is marked.
+    document.dispatchEvent(new CustomEvent('office-visit', { detail: 'm_1' }));
+    expect(rows().map(r => r.classList.contains('is-active'))).toEqual([false, true, false, false, false, false]);
+    document.dispatchEvent(new CustomEvent('office-visit', { detail: null }));
+    expect(document.querySelector('.team-row.is-active')).toBeNull();
+  });
+
   it('names the office by its host', () => {
     expect(officeTitle('ws://127.0.0.1:7108')).toBe('127.0.0.1');
     expect(officeTitle(null)).toBe('Office');

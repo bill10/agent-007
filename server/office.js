@@ -5,10 +5,10 @@
 // (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
-// Built so far (cards 1 and 2): hello, welcome, member, rename, facts, status,
-// error, ping. Everything else in section 6.4 has a marked place below and is dropped until
+// Built so far (cards 1, 2 and 5): hello, welcome, member, rename, facts,
+// status, move, moved, error, ping. Everything else in section 6.4 has a marked place below and is dropped until
 // its card. Nothing an app sends is stored: the only file is the member list
-// (server/office-members.js).
+// (server/office-members.js). Where each agent stands is kept in memory only.
 
 import { unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
@@ -17,6 +17,8 @@ import {
   MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, STATUS_MAX, WS_REFUSED, WS_REPLACED, admit, cleanLine, findByToken, joined,
   officePath, readOffice, rename, updateOffice,
 } from './office-members.js';
+// The room's floor plan, the same module the page draws from, so the two agree on what blocks a step.
+import { SEATS, cleanCell, deskAt, feetBlocked, freeSpot, roomPlan, spotNear } from '../public/modules/office-geometry.js';
 
 const STATES = ['working', 'waiting', 'idle'];
 const count = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 999) : 0);
@@ -54,7 +56,8 @@ export function statusOf(facts, { online = true, since = null } = {}) {
 // Rate limits per connection (section 6.4), as [messages, per milliseconds].
 // The app sends facts on a change, at most every 2 seconds, and renames by
 // hand, so nothing honest comes near these. `all` counts everything.
-export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], all: [100, 10_000] };
+// `move` is section 6.4's own number: at most 6 a second per member.
+export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], move: [6, 1000], all: [100, 10_000] };
 
 export const OFFICE_PORT = 7008;
 export { WS_REFUSED, WS_REPLACED, STATUS_MAX, cleanLine };
@@ -74,13 +77,17 @@ export function startOfficeServer({
 } = {}) {
   const online = new Map();     // member id -> its one connection
   const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
-  let known = new Map();        // joined members as last read, to tell who was removed
+  let known = new Map();        // joined members as last read, in seat order, to tell who was removed
+  // member id -> where its agent stands when not at its own desk (section 4):
+  // { desk, spot } after a click, { cell: [x, y], desk? } after an arrow key.
+  // In memory only: a member that disconnects is back at its own desk.
+  const positions = new Map();
 
   // What every member may know of a member. Never the token hash.
   const view = (m) => ({
     id: m.id, name: m.name, seat: m.seat, character: m.character,
     online: online.has(m.id), lastSeen: m.lastSeen,
-    position: { desk: m.id },   // card 5 (move, moved): everyone is at their own desk until then
+    position: positions.get(m.id) || { desk: m.id },
     status: statusOf(facts.get(m.id), { online: online.has(m.id), since: m.lastSeen }),
   });
   // False when this connection has sent too many of `type` (or of anything)
@@ -111,6 +118,41 @@ export function startOfficeServer({
     // hold the connection open by never answering.
     setTimeout(() => ws.terminate(), CLOSE_MS).unref();
   };
+  // Where a `move` puts its sender, or null when it is refused: a desk that
+  // is not there, a cell that is no cell, or one inside a wall, a desk or
+  // furniture. The room is the one every member draws: desks in seat order.
+  const place = (id, msg) => {
+    const ids = [...known.keys()], plan = roomPlan(ids.length), own = ids.indexOf(id);
+    if (own < 0 || own >= SEATS) return null;
+    let host = typeof msg.desk === 'string' ? ids.indexOf(msg.desk) : -1;
+    let cell = null;
+    if (host < 0) {
+      cell = cleanCell(msg.cell);
+      if (!cell || feetBlocked(plan, cell, own)) return null;
+      host = deskAt(plan, cell, own);
+    }
+    if (host >= SEATS) return null;
+    if (host === own) return { desk: id };      // home, or the arrow keys sat it down in its own chair
+    // A key-walk stays where it stepped; standing in a desk's area is being at that desk.
+    if (cell) return { cell: [cell.x, cell.y], ...(host < 0 ? {} : { desk: ids[host] }) };
+    // A click: the first free spot, kept until leaving (section 3.5), so two visitors never get the same one.
+    const now = positions.get(id);
+    if (now?.desk === ids[host] && Number.isInteger(now.spot)) return now;
+    const taken = new Set();
+    for (const [other, p] of positions) {
+      if (other !== id && p.desk === ids[host]) taken.add(p.cell ? spotNear(plan.desks[host], { x: p.cell[0], y: p.cell[1] }) : p.spot);
+    }
+    return { desk: ids[host], spot: freeSpot(taken) };
+  };
+  // Back to their own desks, and everyone is told.
+  const sendHome = (which) => {
+    for (const [id, p] of positions) {
+      if (!which(id, p)) continue;
+      positions.delete(id);
+      if (known.has(id)) broadcast({ type: 'moved', id, position: { desk: id } });
+    }
+  };
+
   // Every read of the file ends here, the server's own writes included: who
   // is gone from it since the last read was removed (`office remove` runs in
   // another process and only rewrites the file). They are dropped and
@@ -126,9 +168,13 @@ export function startOfficeServer({
       const ws = online.get(id);
       online.delete(id);
       facts.delete(id);
+      positions.delete(id);
       if (ws) refuse(ws, new OfficeError('removed'));
       broadcast({ type: 'member', event: 'removed', member: view(member) });
     }
+    // A desk that is gone has no visitors, and with a member more or fewer
+    // the desks stand elsewhere: a floor cell no longer means the same place.
+    sendHome((id, p) => !known.has(p.desk ?? id) || (p.cell && known.size !== before.size));
   };
   const change = (fn) => {
     const { office, result } = updateOffice(path, fn);
@@ -155,6 +201,7 @@ export function startOfficeServer({
     const old = online.get(member.id);
     online.set(member.id, ws);
     facts.delete(member.id);      // the new connection says its own
+    positions.delete(member.id);  // and starts at its own desk
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
     send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, members: [...known.values()].map(view) });
@@ -197,7 +244,15 @@ export function startOfficeServer({
         if (member) broadcast({ type: 'status', id: member.id, ...view(member).status });
         break;
       }
-      // Card 5: move (answered with moved).
+      case 'move': {
+        // A refused move is dropped: the agent stays where everyone last saw it.
+        const position = place(ws.memberId, msg);
+        if (!position) break;
+        if (position.desk === ws.memberId) positions.delete(ws.memberId);
+        else positions.set(ws.memberId, position);
+        broadcast({ type: 'moved', id: ws.memberId, position });
+        break;
+      }
       // Card 7: ask, answer (relayed; undelivered when the other app is away).
       // Card 8: view-open, view-close, view-frame (relayed, never kept).
       default:
@@ -211,6 +266,7 @@ export function startOfficeServer({
     if (!ws.memberId || online.get(ws.memberId) !== ws) return;
     online.delete(ws.memberId);
     facts.delete(ws.memberId);
+    positions.delete(ws.memberId);      // Away is at its own desk (section 3.2)
     try {
       const member = change(office => {
         const m = office.members.find(x => x.id === ws.memberId);

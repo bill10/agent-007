@@ -578,6 +578,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
+    // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
+    app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
     app.post('/api/office/reconnect', ownerOnly, (req, res) => answer(res, office.reconnect()));
     app.post('/api/office/leave', ownerOnly, (req, res) => answer(res, office.leave()));
   }
