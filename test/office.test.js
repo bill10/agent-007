@@ -182,7 +182,7 @@ describe('office server', () => {
     expect(hers).toMatchObject({ version: 1, limit: 12 });
     expect(hers.members).toEqual([{
       id: hers.you, name: 'Mara', seat: 0, character: 0, online: true, lastSeen: expect.any(String),
-      position: { desk: hers.you }, status: null,
+      position: { desk: hers.you }, status: { line: 'Idle', by: 'server', state: 'idle', workers: 0, at: null },
     }]);
 
     // Jonas picks his own display name as he joins.
@@ -397,7 +397,7 @@ describe('office server', () => {
     expect(readOffice(path).members.map(m => m.name)).toEqual(['Jonas']);
     // By the id list shows, for a name that cannot be typed.
     expect(await office('remove', readOffice(path).members[0].id)).toMatchObject({ exit: 0, out: expect.stringMatching(/Removed "Jonas"/) });
-    for (const args of [[], ['serve', 'extra'], ['invite'], ['remove'], ['list', 'extra'], ['join', 'x']]) {
+    for (const args of [[], ['serve', 'extra'], ['invite'], ['remove'], ['list', 'extra'], ['join'], ['join', 'a', 'b']]) {
       expect(await office(...args)).toMatchObject({ exit: 2, out: expect.stringMatching(/^Usage: agent007 office serve/) });
     }
     expect(await office('serve', '--limit', '0')).toMatchObject({ exit: 2 });
@@ -435,9 +435,10 @@ describe('office server', () => {
 
 describe('office: nothing changes for the app', () => {
   it('no app module imports the office server', () => {
-    // Rule 1 of the spec: with no office set up, no office code runs.
-    for (const file of ['server.js', 'server/ws.js', 'server/http.js', 'server/state.js']) {
-      expect(readFileSync(file, 'utf8')).not.toMatch(/office/i);
+    // The app has its own side (server/office-client.js, test/office-client.test.js);
+    // the relay itself is only ever loaded by `agent007 office serve`.
+    for (const file of ['server.js', 'server/ws.js', 'server/http.js', 'server/state.js', 'server/office-client.js']) {
+      expect(readFileSync(file, 'utf8')).not.toMatch(/from '\.\/(server\/)?office\.js'/);
     }
   });
 

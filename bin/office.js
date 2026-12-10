@@ -1,6 +1,7 @@
 // agent007 office serve | invite | remove | list: the office server and its
-// member list (docs/office-spec.md, sections 6.1 to 6.3). Run on the machine
-// that hosts the office; the app itself is not involved and does not change.
+// member list (docs/office-spec.md, sections 6.1 to 6.3), run on the machine
+// that hosts the office. And agent007 office join: this machine's own app
+// joins an office, as Settings → Office does.
 
 import {
   MEMBER_LIMIT, OfficeError, findMember, invite, joinLine, joined, officePath, officeUrl, readOffice, updateOffice,
@@ -9,7 +10,8 @@ import {
 const USAGE = `Usage: agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <wss://address>]
        agent007 office remove "Name" (or the id list shows)
-       agent007 office list`;
+       agent007 office list
+       agent007 office join '<join line>' [--name "Name"]`;
 
 // Returns the exit code. `serve` returns once it is listening and stays up.
 export async function runOffice([command, ...rest], values = {}, { env = process.env, log = console.log, error = console.error } = {}) {
@@ -67,6 +69,27 @@ export async function runOffice([command, ...rest], values = {}, { env = process
         return 1;
       }
       log(`Removed "${result.name}". Their token no longer works; a running office server drops them now.`);
+      return 0;
+    }
+    if (command === 'join' && rest.length === 1) {
+      // The same join Settings → Office makes (server/office-client.js): say
+      // hello to the office server, and save office.json only once welcomed.
+      const { createOfficeClient, officeFile } = await import('../server/office-client.js');
+      const { authEnabled } = await import('../server/auth.js');
+      const { callServer, readServerFile, serverFile } = await import('../server/control.js');
+      const client = createOfficeClient({ file: officeFile(env), allowed: () => !authEnabled() });
+      const result = await client.join(rest[0], values.name);
+      const { url, name: as, members } = client.view();
+      client.stop();
+      if (result.error) {
+        error(result.error);
+        return 1;
+      }
+      log(`Joined ${url} as "${as}", with ${members.length - 1} other ${members.length === 2 ? 'member' : 'members'}.`);
+      // A running app is told to read the file; one that is not reads it when it starts.
+      const told = await callServer('/control/office-reload', { method: 'POST', info: readServerFile(serverFile(env)) });
+      log(told ? 'Agent 007 on this machine is connecting now. Settings → Office shows who is in.'
+        : 'Agent 007 connects when it next starts. Settings → Office shows who is in.');
       return 0;
     }
     if (command === 'list' && !name) {

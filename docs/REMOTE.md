@@ -287,9 +287,10 @@ expose the raw server.
 ## Office server
 
 The team office ([office-spec.md](office-spec.md)) connects several people's
-Agent 007 apps through one small relay, the office server. **Only the server
-exists so far**: an app cannot join one yet, and an app with no office set up
-is unchanged.
+Agent 007 apps through one small relay, the office server. So far an app can
+join one and show who else is in, with each agent's status line
+([Joining an office](#joining-an-office) below); the room, questions and Live
+come later. An app with no office set up is unchanged.
 
 Run it on a machine the whole team can reach (someone's always-on machine, or
 a small VM). It is separate from the app: it runs no agent, reads no repo and
@@ -325,6 +326,62 @@ agent007 office remove "Mara"          # or its id; the token stops working at o
   the first message.
 - It refuses any connection that carries a browser `Origin`: apps connect from
   their own server, and a token never reaches a browser.
+
+### Joining an office
+
+Each person joins with their own app, from **Settings → Office**: paste the
+join line, pick the name teammates see (left empty, it is the name on the
+invite), press Join. Or from a terminal on that machine:
+
+```bash
+agent007 office join 'wss://office.tailXXXX.ts.net:8443#a007o_…' --name "Sam"
+```
+
+Settings → Office then lists the members, own row first, each with a state
+dot and a status line; a member whose app is not connected shows as Away, with
+when it was last there.
+
+- **The app's server connects, not the browser.** One outbound connection from
+  the machine running Agent 007. The token is kept in
+  `~/.agent-007/office.json` (owner-only, mode 0600; on Windows as private as
+  the profile folder) and is never sent to a browser or written to a log. A
+  join is saved only once the office server has accepted it: a refused name or
+  an address that does not answer leaves nothing behind.
+- **What leaves the app:** the display name; whether Agent007 is working,
+  needs its owner or is idle; how many workers are running; how many questions
+  are open for the owner (the count, not the questions); and the status line
+  Agent007 sets with `set_status`. Nothing else: no repo, file, worker name,
+  chat or question text.
+- **The status line passes a secret filter before it leaves.** Exact values of
+  the secret-named settings (names containing KEY, TOKEN, SECRET, PASSWORD or
+  CREDENTIAL) in the environment, `./.env` and `~/.agent-007/.env`, the app's
+  own tokens, and well-known key shapes are replaced by `[hidden]`. It is a
+  net, not a wall: a secret from a project's own `.env`, a secret store, or
+  anything with no known value or shape passes through. The app's own status
+  bar is not filtered and shows the line as written.
+- **In the office the line stays for its 30 minutes**, also after the turn
+  that set it ends. With none, the office server writes one from the facts:
+  "Needs its owner: 2 questions", "3 workers running", "Working" or "Idle".
+- **Rename** in Settings → Office, while connected. The same rules: 1 to 40
+  characters, unique in the office whatever the case; a taken name is refused
+  with a sentence and the old one stays.
+- **Step out of the office** is a switch there. Out means disconnected:
+  nothing is shared, teammates see the agent as Away, and it stays out across
+  restarts until the switch is turned back.
+- **The connection comes back by itself** when the office server restarts or
+  the network drops: after 1 second, then 2, 4 and so on up to 30. Meanwhile
+  Settings says "Office unreachable, retrying" and shows no members. It does
+  not come back by itself when the server said no: removed from the office,
+  an invite that is not valid, or the same join line in use on another machine
+  (one line is for one app). Settings says which.
+- **Leave this office** forgets the token and disconnects. The member stays on
+  the server's list, Away, until `agent007 office remove`.
+- **Not with user accounts:** an app that has login users has no Agent007, so
+  it cannot join and has no Office section.
+- The office server takes at most 10 `facts` messages in 10 seconds and 5
+  renames a minute from one app, and 100 messages in 10 seconds in all; more
+  are dropped with a `rate-limited` error. The app sends on a change, at most
+  every 2 seconds.
 
 ## Environment variables
 

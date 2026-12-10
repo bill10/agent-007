@@ -13,6 +13,7 @@ import { send } from './ws.js';
 import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
 import { setScan, homeOf, tilde } from './account.js';
 import { agents } from './state.js';
+import { loadOffice } from './office-settings.js';
 
 // The two Agent007 and the board run on: named even when missing, with where
 // to get them (server/command-path.js has the same hints).
@@ -316,7 +317,7 @@ export function setupSettings() {
   const open = (show) => {
     panel.hidden = !show;
     btn.setAttribute('aria-expanded', String(show));
-    if (show) { renderVoiceSettings(); place(); load(); loadStore(); loadVoiceState(true); }
+    if (show) { renderVoiceSettings(); place(); load(); loadStore(); loadOffice(); loadVoiceState(true); }
   };
   onReadAloudChange(() => renderVoiceSettings());
   loadVoiceState();

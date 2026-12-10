@@ -120,7 +120,7 @@ const VENDOR = [
 ];
 
 // --- Routes ---
-export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent } = {}) {
+export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent, office } = {}) {
   // The tab's "N waiting" follows the queue.
   const withView = (result) => { if (result.ok) broadcast?.(roundView()); return result; };
   app.use(noteProxy);
@@ -567,6 +567,20 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       res.json(storeView(state));
     } catch (err) { storeError(res, err); }
   });
+
+  // Settings → Office (server/office-client.js, docs/office-spec.md 6.3). The
+  // join line carries the token in; no answer ever carries it out. With user
+  // accounts on an app is in no office, so these are the owner's alone.
+  if (office) {
+    const answer = (res, result) => res.status(result.error ? 409 : 200).json({ ...result, state: office.view() });
+    app.get('/api/office', ownerOnly, (req, res) => res.json(office.view()));
+    app.post('/api/office/join', ownerOnly, async (req, res) => answer(res, await office.join(req.body?.line, req.body?.name)));
+    app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
+    app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
+      ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
+    app.post('/api/office/reconnect', ownerOnly, (req, res) => answer(res, office.reconnect()));
+    app.post('/api/office/leave', ownerOnly, (req, res) => answer(res, office.leave()));
+  }
 
   app.get('/api/browse', async (req, res) => {
     try {

@@ -758,6 +758,47 @@ body {
 .skill-store-settings .settings-dim { color: var(--text-muted); }
 .skill-store-actions { display: flex; gap: 8px; }
 @media (max-width: 700px) { .skill-store-settings .rotation-toggle, .skill-store-actions .settings-refresh { min-height: 44px; } }
+/* Settings → Office (office-settings.js): the join form, or the name, the members and the step-out switch. */
+.office-settings { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; color: var(--text-muted); }
+.office-settings[hidden], .office-settings [hidden] { display: none; }
+.office-form { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+.office-field { display: flex; flex-direction: column; gap: 4px; }
+.office-input {
+  flex: 1 1 auto; min-width: 0; min-height: 28px; padding: 3px 8px;
+  font: inherit; color: var(--text); background: var(--bg-dark);
+  border: 1px solid var(--border); border-radius: 4px;
+}
+.office-input::placeholder { color: var(--text-dim); }
+.office-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.office-input[aria-invalid="true"] { border-color: var(--state-disconnected); }
+.office-input:disabled { color: var(--text-muted); background: none; }
+.office-name-row { display: flex; gap: 8px; }
+.office-actions { display: flex; gap: 8px; }
+.office-problem { color: var(--state-disconnected); line-height: 1.4; overflow-wrap: anywhere; }
+.office-problem:empty { display: none; }
+.office-conn { color: var(--text-muted); text-align: right; }
+.office-conn[data-kind="online"] { color: var(--state-waiting); }
+.office-conn[data-kind="stopped"] { color: var(--state-disconnected); }
+.office-url { margin: -6px 0 10px; }
+.office-stopped { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
+.office-members { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 10px 0; border-block: 1px solid var(--border); }
+.office-member { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; align-items: baseline; line-height: 1.4; }
+.office-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state-idle); align-self: center; }
+.office-member[data-state="working"] .office-dot { background: var(--state-working); }
+.office-member[data-state="waiting"] .office-dot { background: var(--state-message); }
+/* Away is a hollow ring (office-spec 3.3), not a colour of its own. */
+.office-member[data-state="away"] .office-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-dim); }
+.office-member-name { color: var(--text); font-weight: bold; overflow-wrap: anywhere; }
+.office-you { color: var(--text-muted); font-weight: normal; }
+.office-member-line { grid-column: 2; color: var(--text); overflow-wrap: anywhere; }
+.office-member-line.is-fallback { color: var(--text-muted); }
+.office-member[data-state="away"] .office-member-name { color: var(--text-muted); }
+.office-note { margin: -4px 0 10px; line-height: 1.4; }
+@media (max-width: 700px) {
+  /* 16px, or iOS zooms the page when a box is tapped. */
+  .office-input { font-size: 16px; min-height: 44px; }
+  .office-settings .settings-refresh, .office-settings .rotation-toggle, .office-leave { min-height: 44px; }
+}
 /* Whether hearing and speaking are set up; a missing half is one line with the setup command. */
 .settings-voice-line { margin: 0 0 10px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .settings-voice-line:empty { display: none; }

@@ -5,8 +5,8 @@
 // (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
-// Built so far (card 1): hello, welcome, member, rename, error, ping.
-// Everything else in section 6.4 has a marked place below and is dropped until
+// Built so far (cards 1 and 2): hello, welcome, member, rename, facts, status,
+// error, ping. Everything else in section 6.4 has a marked place below and is dropped until
 // its card. Nothing an app sends is stored: the only file is the member list
 // (server/office-members.js).
 
@@ -14,16 +14,50 @@ import { unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
 import {
-  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, admit, findByToken, joined, officePath, readOffice, rename, updateOffice,
+  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, STATUS_MAX, WS_REFUSED, WS_REPLACED, admit, cleanLine, findByToken, joined,
+  officePath, readOffice, rename, updateOffice,
 } from './office-members.js';
 
+const STATES = ['working', 'waiting', 'idle'];
+const count = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 999) : 0);
+
+// A `facts` message as the server keeps it (in memory, never on disk):
+// whatever an app sends, only these five fields, each checked.
+export function cleanFacts(msg) {
+  const status = cleanLine(msg?.status);
+  const at = new Date(msg?.statusAt);
+  return {
+    state: STATES.includes(msg?.state) ? msg.state : 'idle',
+    workers: count(msg?.workers),
+    questions: count(msg?.questions),
+    status: status || null,
+    statusAt: status && !Number.isNaN(at.getTime()) ? at.toISOString() : null,
+  };
+}
+
+// What everyone is shown for a member (sections 3.3 and 6.4): the agent's own
+// line, else one the server writes from the facts, first match wins. `since`
+// is when an Away member's app was last connected; each app writes the clock
+// time into the Away line itself, in its own time zone.
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export function statusOf(facts, { online = true, since = null } = {}) {
+  if (!online) return { line: 'Away. Questions wait until its app is back.', by: 'server', state: 'away', workers: 0, at: since };
+  const f = facts || cleanFacts();
+  const line = f.status ? null
+    : f.questions ? `Needs its owner: ${plural(f.questions, 'question')}`
+    : f.state === 'waiting' ? 'Needs its owner'
+    : f.workers ? `${plural(f.workers, 'worker')} running`
+    : f.state === 'working' ? 'Working' : 'Idle';
+  return { line: f.status || line, by: f.status ? 'agent' : 'server', state: f.state, workers: f.workers, at: f.statusAt };
+}
+
+// Rate limits per connection (section 6.4), as [messages, per milliseconds].
+// The app sends facts on a change, at most every 2 seconds, and renames by
+// hand, so nothing honest comes near these. `all` counts everything.
+export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], all: [100, 10_000] };
+
 export const OFFICE_PORT = 7008;
-// Close codes, so an app knows whether to come back: 4401 (WS_UNAUTHORIZED)
-// means its token is gone for good, WS_REPLACED that another connection holds
-// its place (reconnecting would only throw that one out in turn), WS_REFUSED
-// a reason the app can fix (a name, the limit, the version).
-export const WS_REFUSED = 4400;
-export const WS_REPLACED = 4409;
+export { WS_REFUSED, WS_REPLACED, STATUS_MAX, cleanLine };
 // The largest message any card needs is a 64 KB screen frame (section 6.4).
 const MAX_MESSAGE = 128 * 1024;
 // Connections that have not said hello yet. Anyone who can reach the port can
@@ -36,8 +70,10 @@ export function startOfficeServer({
   pingMs = 30_000,      // two missed pings mean Away
   helloMs = 10_000,     // a connection that has not said hello by then is closed
   watchMs = 500,        // how soon `office remove` drops a connection
+  limits = RATE_LIMITS,
 } = {}) {
   const online = new Map();     // member id -> its one connection
+  const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
   let known = new Map();        // joined members as last read, to tell who was removed
 
   // What every member may know of a member. Never the token hash.
@@ -45,8 +81,22 @@ export function startOfficeServer({
     id: m.id, name: m.name, seat: m.seat, character: m.character,
     online: online.has(m.id), lastSeen: m.lastSeen,
     position: { desk: m.id },   // card 5 (move, moved): everyone is at their own desk until then
-    status: null,               // card 2 (facts, status)
+    status: statusOf(facts.get(m.id), { online: online.has(m.id), since: m.lastSeen }),
   });
+  // False when this connection has sent too many of `type` (or of anything)
+  // in the window. A fixed window: counts start over when it ends.
+  const within = (ws, type, now = Date.now()) => {
+    let ok = true;
+    for (const key of [type, 'all']) {
+      // hasOwn: the type is the sender's word, and "constructor" must not find Object's.
+      const [max, ms] = Object.hasOwn(limits, key) ? limits[key] : [];
+      if (!max) continue;
+      const w = (ws.rates ||= {})[key];
+      if (!w || now - w.start >= ms) ws.rates[key] = { start: now, n: 1 };
+      else if (++w.n > max) ok = false;
+    }
+    return ok;
+  };
   const send = (ws, message) => { if (ws.readyState === 1) ws.send(JSON.stringify(message)); };
   const broadcast = (message, except) => { for (const ws of online.values()) if (ws !== except) send(ws, message); };
   const refuse = (ws, err, close = true) => {
@@ -75,6 +125,7 @@ export function startOfficeServer({
       if (known.has(id)) continue;
       const ws = online.get(id);
       online.delete(id);
+      facts.delete(id);
       if (ws) refuse(ws, new OfficeError('removed'));
       broadcast({ type: 'member', event: 'removed', member: view(member) });
     }
@@ -103,6 +154,7 @@ export function startOfficeServer({
     // over the half-dead socket it left behind.
     const old = online.get(member.id);
     online.set(member.id, ws);
+    facts.delete(member.id);      // the new connection says its own
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
     send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, members: [...known.values()].map(view) });
@@ -120,6 +172,12 @@ export function startOfficeServer({
       else refuse(ws, new OfficeError('hello-first'));
       return;
     }
+    if (!within(ws, msg.type)) {
+      // Dropped, and said once per window, so the answers cannot flood either.
+      const w = ws.rates?.all;
+      if (w && w.told !== w.start) { w.told = w.start; refuse(ws, new OfficeError('rate-limited'), false); }
+      return;
+    }
     switch (msg.type) {
       case 'ping':
         ws.send('{"type":"pong"}');
@@ -132,7 +190,13 @@ export function startOfficeServer({
           refuse(ws, err, false);      // the old name stays, and so does the connection
         }
         break;
-      // Card 2: facts (the server answers everyone with status).
+      case 'facts': {
+        // Kept in memory only, and everyone (the sender too) is told the line to show.
+        facts.set(ws.memberId, cleanFacts(msg));
+        const member = known.get(ws.memberId);
+        if (member) broadcast({ type: 'status', id: member.id, ...view(member).status });
+        break;
+      }
       // Card 5: move (answered with moved).
       // Card 7: ask, answer (relayed; undelivered when the other app is away).
       // Card 8: view-open, view-close, view-frame (relayed, never kept).
@@ -146,6 +210,7 @@ export function startOfficeServer({
     // Not for a connection that was replaced or removed: its member is not away.
     if (!ws.memberId || online.get(ws.memberId) !== ws) return;
     online.delete(ws.memberId);
+    facts.delete(ws.memberId);
     try {
       const member = change(office => {
         const m = office.members.find(x => x.id === ws.memberId);
@@ -189,7 +254,8 @@ export function startOfficeServer({
       ws.missed = 0;
       ws.helloTimer = setTimeout(() => ws.terminate(), helloMs);
       ws.on('pong', () => { ws.missed = 0; });
-      ws.on('message', (data) => onMessage(ws, data));
+      // Whatever a member sends, the relay stays up for the others.
+      ws.on('message', (data) => { try { onMessage(ws, data); } catch (err) { console.error(`office: ${err.message}`); } });
       ws.on('close', () => onClose(ws));
     });
     wss.on('listening', () => {

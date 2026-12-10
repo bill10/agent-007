@@ -27,6 +27,7 @@ const HELP = `Usage: agent007 [--port <n>]
        agent007 restart [--now] | logs [-f] [-n <lines>] | update [--now]
        agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <address>] | remove "Name" | list
+       agent007 office join '<join line>' [--name "Name"]
 
 Starts Agent 007 at http://localhost:7007 (or --port). agent-007 is the same
 command under its older name; in a clone, npm start -- <command>.
@@ -47,7 +48,7 @@ Commands:
                    copies of one name are left alone. --dry-run only says
                    what it would do. Settings can run it by itself
 
-Team office (docs/office-spec.md; the server only, apps cannot join it yet):
+Team office (docs/office-spec.md, docs/REMOTE.md):
   office serve     Run the office server, the relay a team's apps will connect
                    to, on ws://127.0.0.1:7008 (--port, --host). Invite-only: it
                    keeps a member list in ~/.agent-007/office-server.json and
@@ -59,6 +60,10 @@ Team office (docs/office-spec.md; the server only, apps cannot join it yet):
   office remove    Delete a member, by name or by the id list shows; a
                    running server drops them at once
   office list      Members, their ids, and when each was last seen
+  office join      Join an office with this machine's Agent 007: the join line
+                   you were sent, in quotes, and --name for the name teammates
+                   see (else the one on the invite). The same as Settings →
+                   Office. The token is kept in ~/.agent-007/office.json
 
 Run it as a service (macOS and Linux):
   install          Start Agent 007 at login and bring it back if it stops
@@ -175,6 +180,7 @@ async function main() {
         limit: { type: 'string' },
         host: { type: 'string' },
         url: { type: 'string' },
+        name: { type: 'string' },
       },
     });
   } catch (err) {

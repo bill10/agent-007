@@ -41,7 +41,7 @@ export function pidAlive(pid) {
 export const busyWorkers = (sessions) => [...sessions.values()].filter(s => s.spawnedBy === 'board' && !s.exited && s.state === 'WORKING').length;
 
 // Registered before the /api routes; `status()` and `restart()` come from server.js.
-export function controlRoutes(app, { token, checkOrigin, status, restart }) {
+export function controlRoutes(app, { token, checkOrigin, status, restart, officeReload }) {
   const want = Buffer.from(token);
   const allowed = (req, res, next) => {
     const got = Buffer.from(String(req.headers[CONTROL_HEADER] || ''));
@@ -53,6 +53,11 @@ export function controlRoutes(app, { token, checkOrigin, status, restart }) {
     res.json({ ok: true });
     // After the reply is out.
     res.on('finish', () => setImmediate(restart));
+  });
+  // `agent007 office join` saved office.json; the running server reads it now.
+  app.post('/control/office-reload', checkOrigin, allowed, (req, res) => {
+    officeReload?.();
+    res.json({ ok: true });
   });
 }
 

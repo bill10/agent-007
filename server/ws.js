@@ -525,7 +525,7 @@ export function broadcastToBrowsers(payload) {
   }
 }
 
-export function setupWebSocket(wss, { createSession, killSession, startBillion, switchBillion, accountAction, accountState, heartbeatMs = HEARTBEAT_MS }) {
+export function setupWebSocket(wss, { createSession, killSession, startBillion, switchBillion, accountAction, accountState, officeState, heartbeatMs = HEARTBEAT_MS }) {
   // A socket left half-dead by a network change stays open on both ends until
   // something is sent and goes unanswered: one missed pong and it is cut.
   const heartbeat = setInterval(() => {
@@ -597,6 +597,9 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(telegramPayload()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(roundView()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(statusPayload()));
+    // The team office, only when this app is in one (server/office-client.js). Never its token.
+    const office = mayAnswerOwner() && ws.fromBrowser && officeState?.();
+    if (office) ws.send(JSON.stringify(office));
 
     broadcastPresence();
 
