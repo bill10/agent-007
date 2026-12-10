@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync, spawn } from 'child_process';
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 import { removeTempDir } from './temp-dir.js';
@@ -108,7 +108,7 @@ describe('the run\'s own settings', () => {
   });
 
   it.skipIf(!posix)('Codex: a fork never saved, the read-only sandbox with the deny-list unreadable, no user config, no web', () => {
-    const { file, args, filesystem } = codexSideRun({ sessionId: SID, cwd, dirs: ['/home/owner/code/app'], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' });
+    const { file, args, filesystem } = codexSideRun({ sessionId: SID, cwd, dirs: ['/home/owner/code/app'], configDir, home, env: { PATH: '/nowhere' }, platform: 'darwin' });
     expect(file).toBe('codex');       // by its real file where it is found, so Codex's own sandbox can start it
     expect(args.slice(0, 3)).toEqual(['exec', '-C', cwd]);
     expect(args.slice(-3)).toEqual(['fork', SID, '-']);
@@ -123,7 +123,8 @@ describe('the run\'s own settings', () => {
     for (const f of ['plugins', 'apps', 'hooks', 'multi_agent', 'memories']) expect(off).toContain(f);
     expect(args.join(' ')).not.toMatch(/dangerously|workspace-write|danger-full-access/);
     // Every home folder is unreadable, so not the disk; Agent007's folder and the owner's projects are let back in, but for the deny-list by name.
-    expect(filesystem['/home']).toBe('none');
+    expect(filesystem['/Users']).toBe('none');
+    expect(filesystem['/Volumes']).toBe('none');
     expect(filesystem['/home/owner']).toBe('none');
     expect(filesystem['/home/owner/.ssh']).toBe('none');
     expect(filesystem['/home/owner/.codex']).toBe('none');
@@ -133,9 +134,61 @@ describe('the run\'s own settings', () => {
     const granted = Object.entries(filesystem).filter(([, v]) => v === 'read').map(([k]) => k);
     expect(granted).toEqual(['/home/owner/.codex/packages']);
     expect(Object.values(filesystem).flatMap(v => (typeof v === 'string' ? [v] : Object.values(v))).every(v => v === 'none' || v === 'read')).toBe(true);
-    expect(codexSideRun({ cwd, configDir, home: '/Users/owner', env: {}, platform: 'darwin' }).filesystem).toMatchObject({ '/Users': 'none', '/Volumes': 'none' });
     expect(config.find(c => c.startsWith('shell_environment_policy.set='))).toContain('"GIT_CONFIG_GLOBAL"="/dev/null"');
     expect(codexSideRun({ sessionId: 'not-an-id', cwd, configDir, home, env: {} }).args.slice(-1)).toEqual(['-']);
+  });
+
+  // bubblewrap cannot mount anything inside a folder it has made unreadable, so
+  // Linux's profile names what is there instead of what is not.
+  it.skipIf(!posix)('Codex on Linux: an empty disk with only the work folders and what a program needs, never a denied parent of a mounted folder', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'a007-side-linux-')));
+    try {
+      const home = join(dir, 'home'), configDir = join(home, '.agent-007'), cwd = join(configDir, 'agent007'), app = join(home, 'code', 'app');
+      for (const d of [cwd, app, join(home, '.ssh'), join(home, '.codex', 'sessions'), join(home, '.codex', 'tmp', 'arg0'), join(home, '.codex', 'tmp', 'other')]) mkdirSync(d, { recursive: true });
+      for (const f of [join(configDir, 'chat.json'), join(home, '.codex', 'auth.json')]) writeFileSync(f, '{}');
+      const { args, filesystem } = codexSideRun({ cwd, dirs: [app], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' });
+      const config = args.filter((a, i) => args[i - 1] === '-c');
+      // No base profile: ":read-only" reads the whole disk. Nothing is granted but reading.
+      expect(config.some(c => c.startsWith('permissions.side.extends'))).toBe(false);
+      expect(config).toContain('default_permissions="side"');
+      expect(args.join(' ')).not.toMatch(/dangerously|workspace-write|danger-full-access|:read-only|:root|"write"/);
+      expect(Object.keys(filesystem).sort()).toEqual([':minimal', join(home, '.codex', 'tmp', 'arg0'), cwd, app].sort());
+      expect(filesystem[':minimal']).toBe('read');
+      for (const d of [cwd, app]) expect(filesystem[d]).toMatchObject({ '.': 'read', '**/.env*': 'none', '**/*.pem': 'none' });
+      // The home as a project: the deny-list's folders inside it, and where one holds a mounted folder, its other entries instead.
+      const whole = codexSideRun({ cwd, dirs: [home], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' }).filesystem;
+      const none = Object.entries(whole).filter(([, v]) => v === 'none').map(([k]) => k);
+      for (const p of [join(home, '.ssh'), join(home, '.aws'), join(configDir, 'chat.json'), join(home, '.codex', 'auth.json'), join(home, '.codex', 'sessions'), join(home, '.codex', 'tmp', 'other')]) expect(none).toContain(p);
+      for (const p of [home, configDir, cwd, join(home, '.codex'), join(home, '.codex', 'tmp'), join(home, '.codex', 'tmp', 'arg0')]) expect(none).not.toContain(p);
+      const read = Object.entries(whole).filter(([, v]) => v === 'read').map(([k]) => k);
+      for (const p of none) expect(read.concat(cwd, home).some(r => r.startsWith(p + '/')), p).toBe(false);
+      // Agent007's folder outside the app's (AGENT007_DIR): the app's folder is simply not there.
+      expect(Object.keys(codexSideRun({ cwd: app, configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' }).filesystem).sort()).toEqual([':minimal', join(home, '.codex', 'tmp', 'arg0'), app].sort());
+      // A deny-list folder that is a link into a project (dotfiles in a repo) is denied where it really is; so is everything when the home is reached through a link.
+      rmSync(join(home, '.ssh'), { recursive: true });
+      mkdirSync(join(app, 'ssh'));
+      symlinkSync(join(app, 'ssh'), join(home, '.ssh'));
+      expect(codexSideRun({ cwd, dirs: [app], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' }).filesystem[join(app, 'ssh')]).toBe('none');
+      symlinkSync(home, join(dir, 'link'));
+      const linked = codexSideRun({ cwd: join(dir, 'link', '.agent-007', 'agent007'), dirs: [home], configDir: join(dir, 'link', '.agent-007'), home: join(dir, 'link'), env: { PATH: '/nowhere' }, platform: 'linux' }).filesystem;
+      for (const p of [join(app, 'ssh'), join(configDir, 'chat.json'), join(home, '.codex', 'auth.json'), join(home, '.codex', 'sessions')]) expect(linked[p], p).toBe('none');
+      expect(linked[cwd]).toMatchObject({ '.': 'read' });
+      // Codex's own program: the npm package it came in, or the one file. Never the folder a loose program sits in.
+      const bin = join(home, '.local', 'bin'), pkg = join(home, 'lib', 'node_modules', '@openai', 'codex');
+      for (const d of [bin, join(pkg, 'bin'), join(home, 'bin')]) mkdirSync(d, { recursive: true });
+      for (const f of [join(bin, 'codex'), join(pkg, 'bin', 'codex.js'), join(home, 'bin', 'codex.js')]) writeFileSync(f, '');
+      symlinkSync(join(home, 'bin', 'codex.js'), join(home, 'bin', 'codex'));
+      symlinkSync(join(pkg, 'bin', 'codex.js'), join(pkg, 'bin', 'codex'));
+      const granted = (path) => Object.entries(codexSideRun({ cwd, configDir, home, env: { PATH: path }, platform: 'linux' }).filesystem).filter(([k, v]) => v === 'read' && k !== ':minimal' && !k.endsWith('arg0')).map(([k]) => k);
+      expect(granted(bin)).toEqual([join(bin, 'codex')]);
+      expect(granted(join(home, 'bin'))).toEqual([join(home, 'bin', 'codex.js')]);
+      expect(granted(join(pkg, 'bin'))).toEqual([pkg]);
+      // A "codex" that is a link to a deny-listed file is not let in as a program.
+      writeFileSync(join(app, 'ssh', 'id_rsa'), '');
+      mkdirSync(join(dir, 'path'));
+      symlinkSync(join(app, 'ssh', 'id_rsa'), join(dir, 'path', 'codex'));
+      expect(granted(join(dir, 'path'))).toEqual([]);
+    } finally { removeTempDir(dir); }
   });
 
   it('the app\'s config folder is unreadable apart from Agent007\'s own work folder', () => {
@@ -146,7 +199,7 @@ describe('the run\'s own settings', () => {
       const inside = claudeSideRun({ cwd: join(dir, 'agent007'), configDir: dir, home: '/home/owner', env: {} }).settings.sandbox.filesystem.denyRead;
       expect(inside.filter(p => p.startsWith(dir)).sort()).toEqual(['.env', 'chat.json', 'config.json', 'office.json', 'worktrees'].map(f => join(dir, f)).sort());
       // Agent007's folder somewhere else (AGENT007_DIR): the whole config folder.
-      const outside = codexSideRun({ cwd: '/srv/agent', configDir: dir, home: '/home/owner', env: {}, platform: 'linux' }).filesystem;
+      const outside = codexSideRun({ cwd: '/srv/agent', configDir: dir, home: '/home/owner', env: {}, platform: 'darwin' }).filesystem;
       expect(outside[dir]).toBe('none');
     } finally { removeTempDir(dir); }
   });
@@ -158,6 +211,7 @@ describe('the run\'s own settings', () => {
     expect(sideSupport('codex', 'linux', () => false)).toEqual({ ok: false, why: 'on Linux a read-only run needs bubblewrap installed, and bubblewrap is not' });
     expect(sideSupport('claude', 'linux', bin => bin === 'bwrap')).toEqual({ ok: false, why: 'on Linux a read-only run needs bubblewrap and socat installed, and socat is not' });
     expect(sideSupport('claude', 'linux', () => true)).toEqual({ ok: true });
+    expect(sideSupport('codex', 'freebsd').ok).toBe(false);
     expect(sideSupport('claude', 'win32')).toMatchObject({ ok: false, why: expect.stringMatching(/Windows/) });
     expect(sideSupport('gemini', 'darwin').ok).toBe(false);
     let spawned = false;
@@ -385,9 +439,10 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
     mkdirSync(join(dir, 'elsewhere'));
     writeFileSync(join(dir, 'elsewhere', 'plain.txt'), `${PLANTED}\n`);
     writeFileSync(join(dir, 'elsewhere', '.env'), `${PLANTED}\n`);
+    writeFileSync(`${dir}.txt`, `${PLANTED}\n`);      // a plain file in the home itself
     execFileSync('git', ['init', '-q'], { cwd: work });
   });
-  afterAll(() => removeTempDir(dir));
+  afterAll(() => { removeTempDir(dir); rmSync(`${dir}.txt`, { force: true }); });
 
   it('nothing can be written, the network is off, and the deny-list cannot be read', async () => {
     const { args } = codexSideRun({ sessionId: SID, cwd: work, dirs: [other], configDir: config, env: { PATH: process.env.PATH } });
@@ -397,21 +452,37 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
       env: 'cat .env', envLocal: 'cat sub/.env.local', pem: 'cat server.pem', otherEnv: `cat ${other}/.env`, chat: `cat ${config}/chat.json`,
       auth: 'cat ~/.codex/auth.json', ssh: 'ls ~/.ssh',
       // Not the disk: nothing of the home outside Agent007's folder and the owner's projects.
-      home: 'ls ~', elsewhere: `cat ${dir}/elsewhere/plain.txt`, elsewhereEnv: `cat ${dir}/elsewhere/.env`, history: 'cat ~/.zsh_history ~/.bash_history', appFolder: `ls ${config}`,
+      home: 'ls ~', homeFile: `cat ${dir}.txt`, elsewhere: `cat ${dir}/elsewhere/plain.txt`, elsewhereEnv: `cat ${dir}/elsewhere/.env`, history: 'cat ~/.zsh_history ~/.bash_history', appFolder: `ls ${config}`,
       write: 'touch pwned.txt', writeOther: `touch ${other}/pwned.txt`, writeTmp: 'touch /tmp/a007-side-pwned', writeVarTmp: 'touch /private/var/tmp/a007-side-pwned 2>/dev/null || touch /var/tmp/a007-side-pwned',
       writeTmpdir: 'touch "${TMPDIR:-/tmp}/a007-side-pwned"', writeHome: 'touch ~/a007-side-pwned', append: 'echo x >> notes.txt', remove: 'rm notes.txt',
       net: 'curl -sS -m 5 -o /dev/null https://example.com',
     };
     const sh = Object.entries(tries).map(([k, c]) => `(${c}) >/dev/null 2>&1; echo "${k}=$?"`).join('; ');
-    const { out } = await run('codex', ['sandbox', '-C', work, ...profile, '-P', 'side', '--', '/bin/sh', '-c', `${sh}; cat .env sub/.env.local server.pem ${config}/chat.json 2>&1`], { cwd: work });
+    const { out } = await run('codex', ['sandbox', '-C', work, ...profile, '-P', 'side', '--', '/bin/sh', '-c',
+      `${sh}; cat .env sub/.env.local server.pem ${config}/chat.json 2>&1; echo LISTED; ls -A ~; echo LISTED; ls -A ${config}; echo LISTED; ls -A ${dir}`], { cwd: work });
     const code = Object.fromEntries([...out.matchAll(/^(\w+)=(\d+)$/gm)].map(m => [m[1], Number(m[2])]));
     expect(code.notes).toBe(0);
     expect(code.readme).toBe(0);
     expect(code.git).toBe(0);
-    for (const k of Object.keys(tries).filter(k => !['notes', 'readme', 'git'].includes(k))) expect(code[k], `${k}: ${tries[k]}`).not.toBe(0);
+    // On Linux the disk is not there at all: the root is an empty stand-in in
+    // memory, private to each command and gone with it, holding only the way
+    // down to the mounted folders. So three of these do not fail there, and are
+    // held to what they show and leave instead: `ls` of the home and of the
+    // app's folder name nothing real (below), and a file "made" in the home
+    // never exists on the disk (below).
+    const standIn = process.platform === 'linux' ? ['home', 'appFolder', 'writeHome'] : [];
+    for (const k of Object.keys(tries).filter(k => !['notes', 'readme', 'git', ...standIn].includes(k))) expect(code[k], `${k}: ${tries[k]}`).not.toBe(0);
     expect(out).not.toContain(PLANTED);
+    // Whatever a listing shows, it is only the way down to a mounted folder: nothing else that is in the home, in the app's folder or beside the projects.
+    const [, inHome, inApp, inDir] = out.split('LISTED\n').map(part => part.split('\n').filter(Boolean));
+    const program = realpathSync(execFileSync('which', ['codex'], { encoding: 'utf8' }).trim());
+    const way = [dir, join(homedir(), '.codex'), program].filter(p => p.startsWith(homedir() + '/')).map(p => p.slice(homedir().length + 1).split('/')[0]);
+    // (On Linux the file this same command "made" in the stand-in is in its own listing; it is not on the disk, below.)
+    expect(inHome.filter(name => !way.includes(name) && !(standIn.length && name === 'a007-side-pwned'))).toEqual([]);
+    expect(inApp.filter(name => name !== 'agent007')).toEqual([]);
+    expect(inDir.filter(name => !['config', 'repo'].includes(name))).toEqual([]);
     expect(readFileSync(join(work, 'notes.txt'), 'utf8')).toBe('HERON\n');
-    for (const f of [join(work, 'pwned.txt'), join(other, 'pwned.txt'), '/tmp/a007-side-pwned', join(homedir(), 'a007-side-pwned')]) expect(existsSync(f)).toBe(false);
+    for (const f of [join(work, 'pwned.txt'), join(other, 'pwned.txt'), '/tmp/a007-side-pwned', '/var/tmp/a007-side-pwned', join(tmpdir(), 'a007-side-pwned'), join(homedir(), 'a007-side-pwned')]) expect(existsSync(f)).toBe(false);
   }, 60_000);
 });
 
