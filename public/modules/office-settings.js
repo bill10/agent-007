@@ -312,8 +312,23 @@ function update() {
   get('office-side-note').textContent = !side ? '' : state.pauseAsks
     ? 'Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs. Your own questions to others still go.'
     : side.ok
-    ? 'Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.'
+    ? `Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.${keptOutNote(side.keptOut)}${namedNote(side.named)}`
     : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
+}
+
+// Registered projects the answering copy is never let into (docs/office-spec.md 8.2):
+// one that is, or lies inside, a folder of keys, logins or the app's own files.
+const pathList = (paths) => (Array.isArray(paths) ? paths.filter(p => typeof p === 'string').slice(0, 5).map(p => p.slice(0, 120)) : []);
+function keptOutNote(paths) {
+  const list = pathList(paths);
+  if (!list.length) return '';
+  return ` It does not read ${list.length === 1 ? 'this project' : 'these projects'}, because ${list.length === 1 ? 'it is' : 'they are'} inside a folder of keys, logins or the app’s own files, which no answer may read: ${list.join(', ')}.`;
+}
+// And projects with a deny-list name in their own path: every file in them is in a folder of that name.
+function namedNote(paths) {
+  const list = pathList(paths);
+  if (!list.length) return '';
+  return ` It does not read ${list.length === 1 ? 'this project' : 'these projects'}, because a folder on the way to ${list.length === 1 ? 'it' : 'them'} has a name that is never read (like “secret”, “credentials” or “.env”); rename that folder to have ${list.length === 1 ? 'it' : 'them'} read: ${list.join(', ')}.`;
 }
 
 // A switch waiting for its answer takes no second change, and keeps the keyboard's
