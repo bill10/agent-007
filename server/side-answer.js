@@ -162,7 +162,9 @@ export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env =
   // Agent007's folder inside the app's is the exception, and only then: a work folder that is the home lets nothing of the app's in.
   const out = (d) => { const p = real(d); return logins.some(k => within(p, k)) || (within(p, app) && !(within(work, app) && within(p, work))); };
   const hidden = (d) => !out(d) && namedIn(real(d));
-  return { dirs: dirs.filter(d => !out(d) && !hidden(d)), keptOut: dirs.filter(out), named: dirs.filter(hidden), cwdOut: logins.some(k => within(work, k)), cwdNamed: namedIn(work) };
+  return { dirs: dirs.filter(d => !out(d) && !hidden(d)), keptOut: dirs.filter(out), named: dirs.filter(hidden), cwdOut: logins.some(k => within(work, k)), cwdNamed: namedIn(work),
+    // The work folder being the app's own folder itself (AGENT007_DIR set to it): the app's files would be the readable folder. The app refuses (server.js).
+    cwdApp: work === app };
 }
 
 export function claudeSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env }) {

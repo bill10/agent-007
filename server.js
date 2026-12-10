@@ -120,8 +120,8 @@ const sideProjects = () => config.repos.map(r => r.path).filter(p => typeof p ==
 // The ones it is not let into, for Settings → Office to say so: a project that
 // is, or lies inside, a folder of keys, logins or the app's own files (server/side-answer.js sideFolders).
 function sideKeptOut() {
-  const { keptOut, named, cwdOut, cwdNamed } = sideFolders({ cwd: liveBillion()?.cwd || billionDir(), dirs: sideProjects(), configDir: CONFIG_DIR });
-  if (cwdOut) return { ok: false, why: 'Agent007\'s own folder is inside a folder of keys or logins, which is never read' };
+  const { keptOut, named, cwdOut, cwdNamed, cwdApp } = sideFolders({ cwd: liveBillion()?.cwd || billionDir(), dirs: sideProjects(), configDir: CONFIG_DIR });
+  if (cwdOut || cwdApp) return { ok: false, why: 'Agent007\'s own folder is the app\'s folder or inside a folder of keys or logins, which is never read' };
   if (cwdNamed) return { ok: false, why: 'Agent007\'s own folder has a name in its path that is never read (like "secret", "credentials" or ".env")' };
   return { ...(keptOut.length ? { keptOut } : {}), ...(named.length ? { named } : {}) };
 }
@@ -132,6 +132,8 @@ function officeAnswer({ from, text }) {
   const billion = liveBillion();
   if (!billion || !billionRuns()) return { refused: 'unavailable', message: 'This agent is not running, so it cannot answer.' };
   const agent = billion.agent || billionAgent();
+  const held = sideKeptOut();
+  if (held.ok === false) return { refused: 'unavailable', message: `This agent cannot answer on the side: ${held.why}.` };
   const sessionId = agent === 'codex' ? codexIdFor(billion) : billion.claudeSessionId;
   // No conversation to fork (Agent007 has only just started): the run starts
   // fresh in its folder, told so, with the status line teammates already see.

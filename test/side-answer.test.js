@@ -263,7 +263,7 @@ describe('the run\'s own settings', () => {
       symlinkSync(join(home, '.ssh'), join(app, 'keys'));      // a project path that is really a deny-list folder
       const env = { PATH: '/nowhere', CLAUDE_CONFIG_DIR: claudeDir };
       const out = [...inside, join(app, 'keys')], ok = [app, home, join(cwd, 'sub'), cwd];
-      expect(sideFolders({ cwd, dirs: [...ok, ...out], configDir, home, env })).toEqual({ dirs: ok, keptOut: out, named: [], cwdOut: false, cwdNamed: false });
+      expect(sideFolders({ cwd, dirs: [...ok, ...out], configDir, home, env })).toEqual({ dirs: ok, keptOut: out, named: [], cwdOut: false, cwdNamed: false, cwdApp: false });
       // Agent007's folder being the home (AGENT007_DIR) lets no login folder in as a project.
       expect(sideFolders({ cwd: home, dirs: [join(home, '.ssh'), join(home, '.ssh', 'work'), configDir, join(configDir, 'worktrees', 'x'), app], configDir, home, env }).dirs).toEqual([app]);
       const claude = claudeSideRun({ cwd, dirs: [...ok, ...out], configDir, home, env });
@@ -280,6 +280,9 @@ describe('the run\'s own settings', () => {
       // Agent007's own folder inside a folder of logins: no run at all.
       expect(sideFolders({ cwd: join(home, '.ssh', 'work'), configDir, home, env }).cwdOut).toBe(true);
       expect(sideFolders({ cwd: join(home, 'elsewhere'), configDir, home, env }).cwdOut).toBe(false);
+      // Or being the app's own folder itself: the work folder is always readable, and that one never is. The app refuses then.
+      expect(sideFolders({ cwd: configDir, configDir, home, env }).cwdApp).toBe(true);
+      expect(sideFolders({ cwd, configDir, home, env }).cwdApp).toBe(false);
     } finally { removeTempDir(dir); }
   });
 
