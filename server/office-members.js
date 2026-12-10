@@ -63,6 +63,9 @@ export function cleanName(raw) {
 const nameKey = (name) => name.normalize('NFKC').toLowerCase();
 
 export const findByName = (members, name) => members.find(m => nameKey(m.name) === nameKey(String(name).trim()));
+// For `office remove`: by name, or by the id `office list` shows, since a
+// member picks its own name and may pick one that is hard to type.
+export const findMember = (members, word) => members.find(m => m.id === String(word).trim()) || findByName(members, word);
 
 // Unique in the office, counting invites nobody has used yet, so `office
 // remove "Mara"` always means one member.
@@ -130,12 +133,14 @@ export function rename(office, id, rawName) {
 
 // --- The file ---
 
-// A missing file is an empty office. A file that cannot be read throws: the
-// server then refuses everyone rather than let anyone in.
+// A missing file is an empty office. A file that cannot be read, or is not a
+// member list, throws: the server then refuses everyone rather than let
+// anyone in, and removes nobody on the strength of it.
 export function readOffice(path = officePath()) {
   if (!existsSync(path)) return { url: null, members: [] };
   const raw = JSON.parse(readFileSync(path, 'utf8'));
-  return { url: typeof raw?.url === 'string' ? raw.url : null, members: Array.isArray(raw?.members) ? raw.members : [] };
+  if (!Array.isArray(raw?.members)) throw new Error(`${path} is not an office member list`);
+  return { url: typeof raw.url === 'string' ? raw.url : null, members: raw.members };
 }
 
 // Read, change, write. The write is a rename, so a reader sees the old file or
@@ -150,8 +155,11 @@ export function updateOffice(path, change) {
     try { closeSync(openSync(lock, 'wx')); break; } catch (err) {
       if (err.code !== 'EEXIST' && err.code !== 'EPERM') throw err;      // EPERM: Windows, while the holder deletes it
       // A holder is done in milliseconds. One older than that died holding it.
+      // ponytail: two waiters that both find a dead holder's lock can both take
+      // it, and one of their changes is lost. A lock that names its owner if a
+      // crashed command with two more racing behind it ever happens.
       try { if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true }); } catch {}
-      if (tries >= 200) throw new Error(`${lock} is held by another agent007 office command`);
+      if (tries >= 400) throw new Error(`${lock} is held by another agent007 office command`);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);      // a 10 ms sleep
     }
   }
@@ -167,7 +175,7 @@ export function updateOffice(path, change) {
     rmSync(lock, { force: true });
   }
 }
-const LOCK_STALE_MS = 5000;
+const LOCK_STALE_MS = 2000;      // waiters try for 4 seconds, so they outlast a dead holder
 
 // --- The join line: the server's address with the token as its fragment ---
 // (a fragment is never sent in a request, so it stays out of proxy logs).

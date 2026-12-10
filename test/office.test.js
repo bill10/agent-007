@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync, spawn } from 'child_process';
-import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs';
 import { createServer } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -223,7 +223,7 @@ describe('office server', () => {
     const file = readFileSync(path, 'utf8');
     expect(file).not.toContain(maraToken);
     expect(Object.keys(JSON.parse(file).members[0]).sort()).toEqual(['character', 'id', 'invitedAt', 'joinedAt', 'lastSeen', 'name', 'seat', 'tokenHash']);
-    expect((await office('list')).out).toMatch(/1 member of ws:\/\/127\.0\.0\.1:7008\/\n {2}Mara {2}last seen 20/);
+    expect((await office('list')).out).toMatch(/1 member of ws:\/\/127\.0\.0\.1:7008\/\n {2}Mara {2}m_[0-9a-f]{8} {2}last seen 20/);
   });
 
   it('refuses a wrong token, another protocol version and anything before hello', async () => {
@@ -257,6 +257,14 @@ describe('office server', () => {
     const browser = connect(server.port, { origin: 'http://localhost:7007' });
     clients.push(browser);
     await expect(browser.opened).rejects.toThrow(/401/);
+
+    // Anyone can open a connection, so only a few may wait to say hello.
+    await server.close();
+    server = await startOfficeServer({ port: 0, path, helloMs: 60_000 });
+    const waiting = Array.from({ length: 34 }, () => connect(server.port));
+    clients.push(...waiting);
+    const cut = await Promise.race(waiting.map(c => c.closed));
+    expect(cut.code).toBe(1006);
   });
 
   it('refuses the 13th member, and seats them once the limit is raised', async () => {
@@ -335,12 +343,24 @@ describe('office server', () => {
   it('lets nobody in while the member list cannot be read', async () => {
     const { token } = await inviteLine('Mara');
     const good = readFileSync(path, 'utf8');
-    server = await startOfficeServer({ port: 0, path });
-    writeFileSync(path, '{ torn');
-    const c = await enter(token);
-    expect(await c.next({ type: 'error' })).toMatchObject({ code: 'server' });
+    server = await startOfficeServer({ port: 0, path, watchMs: 25 });
+    const mara = await enter(token);
+    await mara.next({ type: 'welcome' });
+    // Torn, not a member list, or gone: nobody new gets in, and nobody is removed for it.
+    for (const broken of ['{ torn', '{}', null]) {
+      if (broken === null) rmSync(path); else writeFileSync(path, broken);
+      const c = await enter(token);
+      expect(await c.next({ type: 'error' })).toMatchObject({ code: broken === null ? 'bad-token' : 'server' });
+      await new Promise(r => setTimeout(r, 80));      // the watcher has looked
+      mara.say({ type: 'ping' });
+      expect(await mara.next({ type: 'pong' })).toEqual({ type: 'pong' });
+    }
     writeFileSync(path, good);
     expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ members: [{ name: 'Mara' }] });
+    expect(await mara.next({ type: 'error' })).toMatchObject({ code: 'replaced' });
+    // And serve does not start on a list it cannot read.
+    writeFileSync(path, '{ torn');
+    expect(await office('serve', '--port', '1')).toMatchObject({ exit: 1, out: expect.stringMatching(/^office serve: /) });
   });
 
   it('invite, remove and list say what is wrong', async () => {
@@ -355,10 +375,12 @@ describe('office server', () => {
     expect((await office('invite', 'Jonas')).out).toMatch(/wss:\/\/office\.example\/#a007o_/);
     expect(await office('invite', 'MARA')).toMatchObject({ exit: 1, out: 'The name "MARA" is taken in this office. Pick another.' });
     expect(await office('invite', 'x'.repeat(41))).toMatchObject({ exit: 1, out: 'A name is 1 to 40 characters.' });
-    expect((await office('list')).out).toMatch(/2 members of wss:\/\/office\.example\/\n {2}Mara {3}invited 20\S+, has not joined\n {2}Jonas {2}invited/);
+    expect((await office('list')).out).toMatch(/2 members of wss:\/\/office\.example\/\n {2}Mara {3}m_\w+ {2}invited 20\S+, has not joined\n {2}Jonas {2}m_\w+ {2}invited/);
     expect(await office('remove', 'Nobody')).toMatchObject({ exit: 1 });
     expect(await office('remove', 'mara')).toMatchObject({ exit: 0 });
     expect(readOffice(path).members.map(m => m.name)).toEqual(['Jonas']);
+    // By the id list shows, for a name that cannot be typed.
+    expect(await office('remove', readOffice(path).members[0].id)).toMatchObject({ exit: 0, out: expect.stringMatching(/Removed "Jonas"/) });
     for (const args of [[], ['serve', 'extra'], ['invite'], ['remove'], ['list', 'extra'], ['join', 'x']]) {
       expect(await office(...args)).toMatchObject({ exit: 2, out: expect.stringMatching(/^Usage: agent007 office serve/) });
     }
@@ -368,7 +390,7 @@ describe('office server', () => {
   it('agent007 office serve starts the server, on its own port and file', async () => {
     const cli = (...args) => execFileSync('node', ['bin/agent-007.js', 'office', ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
     const { token } = parseJoinLine(cli('invite', 'Mara', '--url', 'ws://127.0.0.1:7008').match(/ws:\S+/)[0]);
-    expect(cli('list')).toMatch(/Mara {2}invited/);
+    expect(cli('list')).toMatch(/Mara {2}m_\w+ {2}invited/);
     const free = await new Promise((resolve) => {
       const probe = createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
     });

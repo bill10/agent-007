@@ -56,8 +56,9 @@ Team office (docs/office-spec.md; the server only, apps cannot join it yet):
   office invite    Add a member and print their join line once: the server's
                    address and a new token, of which only the hash is kept.
                    --url is that address (wss://...), asked for once
-  office remove    Delete a member; a running server drops them at once
-  office list      Members, and when each was last seen
+  office remove    Delete a member, by name or by the id list shows; a
+                   running server drops them at once
+  office list      Members, their ids, and when each was last seen
 
 Run it as a service (macOS and Linux):
   install          Start Agent 007 at login and bring it back if it stops

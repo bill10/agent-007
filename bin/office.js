@@ -3,12 +3,12 @@
 // that hosts the office; the app itself is not involved and does not change.
 
 import {
-  MEMBER_LIMIT, OfficeError, findByName, invite, joinLine, joined, officePath, officeUrl, readOffice, updateOffice,
+  MEMBER_LIMIT, OfficeError, findMember, invite, joinLine, joined, officePath, officeUrl, readOffice, updateOffice,
 } from '../server/office-members.js';
 
 const USAGE = `Usage: agent007 office serve [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <wss://address>]
-       agent007 office remove "Name"
+       agent007 office remove "Name" (or the id list shows)
        agent007 office list`;
 
 // Returns the exit code. `serve` returns once it is listening and stays up.
@@ -26,8 +26,9 @@ export async function runOffice([command, ...rest], values = {}, { env = process
       // run both, and a HOST opened up for the app must not open this up too.
       const { startOfficeServer, OFFICE_PORT } = await import('../server/office.js');
       const host = values.host || '127.0.0.1';
+      const count = readOffice(path).members.length;      // before listening: a member list that cannot be read stops here
       const server = await startOfficeServer({ port: values.port === undefined ? OFFICE_PORT : Number(values.port), host, path, limit });
-      log(`Office server on ws://${host.includes(':') ? `[${host}]` : host}:${server.port}, ${readOffice(path).members.length} members, seats ${limit}`);
+      log(`Office server on ws://${host.includes(':') ? `[${host}]` : host}:${server.port}, ${count} members, seats ${limit}`);
       log(`Members: ${path}`);
       log('Keep it inside a private network (a tailnet) or behind a TLS proxy: see docs/REMOTE.md, "Office server".');
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close().then(() => process.exit(0)));
@@ -56,7 +57,7 @@ export async function runOffice([command, ...rest], values = {}, { env = process
     }
     if (command === 'remove' && name) {
       const { result } = updateOffice(path, (o) => {
-        const member = findByName(o.members, name);
+        const member = findMember(o.members, name);
         if (!member) return false;
         o.members.splice(o.members.indexOf(member), 1);
         return member;
@@ -78,7 +79,7 @@ export async function runOffice([command, ...rest], values = {}, { env = process
       const width = Math.max(...members.map(m => m.name.length));
       // Last seen is when its app last connected or disconnected.
       for (const m of [...joined(members), ...members.filter(m => !m.joinedAt)]) {
-        log(`  ${m.name.padEnd(width)}  ${m.joinedAt ? `last seen ${m.lastSeen}` : `invited ${m.invitedAt}, has not joined`}`);
+        log(`  ${m.name.padEnd(width)}  ${m.id}  ${m.joinedAt ? `last seen ${m.lastSeen}` : `invited ${m.invitedAt}, has not joined`}`);
       }
       return 0;
     }

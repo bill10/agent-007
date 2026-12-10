@@ -298,8 +298,8 @@ keeps one file, the member list.
 ```bash
 agent007 office serve                  # ws://127.0.0.1:7008; --port, --host, --limit
 agent007 office invite "Mara" --url wss://office.tailXXXX.ts.net
-agent007 office list                   # members, and when each was last seen
-agent007 office remove "Mara"          # their token stops working at once
+agent007 office list                   # members, their ids, when each was last seen
+agent007 office remove "Mara"          # or its id; the token stops working at once
 ```
 
 - **Invite-only, one token per app.** `invite` prints a join line once: the
@@ -309,7 +309,8 @@ agent007 office remove "Mara"          # their token stops working at once
   `invite`. `--url` is asked for once and reused by later invites.
 - **Names** are 1 to 40 characters and unique in the office, whatever the
   case. The invite's name is what the host calls the member; the member's app
-  may join under another, and rename later.
+  may join under another, and rename later, so `list` shows what each is
+  called now and `remove` also takes the id.
 - **12 members** unless `serve --limit <n>` says more. The limit is checked
   when an invite is first used, not when it is made.
 - **Nothing is stored but the member list:** names, token hashes, seats and

@@ -1,7 +1,8 @@
 // The office server: a relay with a member list (docs/office-spec.md, section 6).
 //
-// `agent007 office serve` runs it, apart from the app: it never runs an agent,
-// reads no repo and imports none of the app's state. One WebSocket per app,
+// `agent007 office serve` runs it, apart from the app: it never runs an agent
+// and reads no repo, and all it shares with the app is the token hash
+// (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
 // Built so far (card 1): hello, welcome, member, rename, error, ping.
@@ -9,11 +10,11 @@
 // its card. Nothing an app sends is stored: the only file is the member list
 // (server/office-members.js).
 
-import { unwatchFile, watchFile } from 'fs';
+import { existsSync, unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
 import {
-  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, admit, joined, officePath, readOffice, rename, updateOffice,
+  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, admit, findByToken, joined, officePath, readOffice, rename, updateOffice,
 } from './office-members.js';
 
 export const OFFICE_PORT = 7008;
@@ -25,6 +26,9 @@ export const WS_REFUSED = 4400;
 export const WS_REPLACED = 4409;
 // The largest message any card needs is a 64 KB screen frame (section 6.4).
 const MAX_MESSAGE = 128 * 1024;
+// Connections that have not said hello yet. Anyone who can reach the port can
+// open one, so they are few and short-lived (helloMs); members are not counted.
+const MAX_PENDING = 32;
 
 export function startOfficeServer({
   port = OFFICE_PORT, host = '127.0.0.1', path = officePath(), limit = MEMBER_LIMIT,
@@ -57,6 +61,9 @@ export function startOfficeServer({
   // another process and only rewrites the file). They are dropped and
   // everyone is told.
   const sync = (office) => {
+    // A file that is gone (a restore, a sync client, an editor mid-save) is
+    // not a list with everyone removed. Members are removed one at a time.
+    if (!existsSync(path)) return;
     const before = known;
     known = new Map(joined(office.members).map(m => [m.id, m]));
     for (const [id, member] of before) {
@@ -77,6 +84,8 @@ export function startOfficeServer({
     if (msg.version !== OFFICE_PROTOCOL) return refuse(ws, new OfficeError('version'));
     let member, first;
     try {
+      // A plain read first: only a real member's hello takes the file's lock and writes.
+      if (!findByToken(readOffice(path).members, msg.token)) throw new OfficeError('bad-token');
       ({ member, first } = change(office => admit(office, msg.token, msg.name, { limit })));
     } catch (err) {
       return refuse(ws, err);
@@ -93,6 +102,7 @@ export function startOfficeServer({
   }
 
   function onMessage(ws, data) {
+    if (ws.readyState !== 1) return;      // refused, replaced or removed, and still closing
     ws.missed = 0;      // anything heard counts as alive, as the app's own socket has it
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
@@ -146,15 +156,25 @@ export function startOfficeServer({
   // across the rename that replaces it).
   function onFileChange() {
     let office;
-    try { office = readOffice(path); } catch { return; }      // unreadable: hello refuses until it is back
+    clearTimeout(reread);
+    try { office = readOffice(path); } catch {
+      // Unreadable: hello refuses until it is back. The watcher only fires on a
+      // change, so look again by ourselves; a removal must not wait behind this.
+      reread = setTimeout(onFileChange, watchMs);
+      return;
+    }
     sync(office);
   }
+  let reread;
 
   return new Promise((resolve, reject) => {
     // A browser sends an Origin and has no business here: tokens never reach one (section 6.2).
     const wss = new WebSocketServer({ port, host, maxPayload: MAX_MESSAGE, verifyClient: ({ origin }) => !origin });
     wss.on('error', reject);
     wss.on('connection', (ws) => {
+      let pending = 0;
+      for (const other of wss.clients) if (!other.memberId) pending++;
+      if (pending > MAX_PENDING) return ws.terminate();
       ws.missed = 0;
       ws.helloTimer = setTimeout(() => ws.close(WS_REFUSED, 'hello-first'), helloMs);
       ws.on('pong', () => { ws.missed = 0; });
@@ -176,6 +196,7 @@ export function startOfficeServer({
         port: wss.address().port,
         close: () => new Promise((done) => {
           clearInterval(pinger);
+          clearTimeout(reread);
           unwatchFile(path, onFileChange);
           for (const ws of wss.clients) ws.terminate();
           wss.close(() => done());
