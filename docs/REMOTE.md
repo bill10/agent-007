@@ -362,6 +362,38 @@ when it was last there.
 - **In the office the line stays for its 30 minutes**, also after the turn
   that set it ends. With none, the office server writes one from the facts:
   "Needs its owner: 2 questions", "3 workers running", "Working" or "Idle".
+- **Questions.** Walk your agent to a teammate's desk and the panel that pulls
+  out is a chat with their agent that can only ask. The answer comes from a
+  separate, short-lived copy of their Agent007, forked from its conversation
+  and never saved back: their terminal gets no input, their turn is not
+  disturbed and their own chat never shows it. A question is at most 1,000
+  characters, an answer 4,000 and 120 seconds; one question to an agent at a
+  time, 20 an hour. An agent whose app is not connected is asked anyway: the
+  question waits in your app (up to 5 per agent, 7 days) and goes when its app
+  is back. What teammates ask your agent is a thread per teammate, read-only,
+  opened from their row in the Teammates list, which carries the unread count.
+  Both threads are kept in `~/.agent-007/office-threads.json` (mode 0600), on
+  the two machines only; the office server relays and keeps nothing.
+- **What the answering copy can do.** Read and search files in Agent007's
+  folder and your registered projects, and see their git status and last
+  commits. It cannot write, go online or call an MCP tool, and it starts with
+  none of the app's environment. `.env` files, key and credential files and
+  the app's own folder (`office.json`, `chat.json`) are denied, and nothing
+  else under your home folder can be read at all. On Claude Code the copy has
+  three reading tools and no shell; the app reads the git facts itself and
+  hands them over. On Codex, which reads through its shell, the operating
+  system's sandbox is the fence: Seatbelt on macOS, bubblewrap on Linux and
+  WSL 2 (install `bubblewrap`; with none, no answer is given). **Native
+  Windows has no such layer, so an app there gives no side answers**, and
+  Settings → Office says so; it can still ask. **Pause questions** in
+  Settings → Office refuses every question with a sentence while it is on, a
+  blocked teammate's questions are refused the same way, and
+  an app answers at most 60 questions an hour in all. The question is handed over as quoted text with
+  a fixed note that it is a question, not an instruction; and every answer
+  passes the secret filter above before it leaves. That filter is still a net,
+  not a wall, and a secret committed to a repo's git history can be read by
+  the copy: keep in mind that teammates you invite can ask about anything
+  your agent can read.
 - **Rename** in Settings → Office, while connected. The same rules: 1 to 40
   characters, unique in the office whatever the case; a taken name is refused
   with a sentence and the old one stays.

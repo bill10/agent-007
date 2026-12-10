@@ -15,7 +15,8 @@
 
 import { call, memberLine, onOfficeState, STATE_WORDS } from './office-settings.js';
 import { setExplorerVisible } from './explorer.js';
-import { walkTo } from './office-room.js';
+import { walkTo, openAsked } from './office-room.js';
+import { countText } from './office-chat.js';
 import { repos } from './state.js';
 
 const SIDE_KEY = 'agent007-left-panel';
@@ -32,6 +33,7 @@ let side = loadSide();
 let parts = null;                 // the nodes added to the panel while in an office
 let editing = null;               // { input, problem, refused, saving } while renaming in place
 let visiting = null;              // the teammate whose panel is out (office-room.js says)
+let reading = null;               // the teammate whose questions to my agent are open
 
 // The office has no name of its own: it is known by its address's host.
 export function officeTitle(url) {
@@ -95,12 +97,18 @@ function build(panel) {
   header.prepend(tabs);
   header.after(office, list, note);
   panel.append(foot);
-  return { panel, tabs, office, list, note, out, foot, opened: false };
+  // Unread questions to my agent, wherever the list itself is out of sight (3.7):
+  // the Teammates tab while Projects shows, the reopen strip, the phone's Team button.
+  const badges = [() => tabs.firstChild, () => document.getElementById('btn-reopen-explorer'),
+    // The phone's button is the room's to relabel (office-room.js): only while it says Team.
+    () => (document.body.classList.contains('in-office') ? document.querySelector('#mobile-nav [data-view="files"]') : null)]
+    .map(host => Object.assign(el('b', { className: 'asked-count', hidden: true }), { host }));
+  return { panel, tabs, office, list, note, out, foot, badges, opened: false };
 }
 
 function teardown() {
   if (!parts) return;
-  for (const node of [parts.tabs, parts.office, parts.list, parts.note, parts.foot]) node.remove();
+  for (const node of [parts.tabs, parts.office, parts.list, parts.note, parts.foot, ...parts.badges]) node.remove();
   delete parts.panel.dataset.office;
   delete parts.panel.dataset.left;
   // Opened only for the list: with still no projects, back to today's hidden panel.
@@ -190,7 +198,21 @@ function row(m) {
   li.querySelector('.team-status').textContent = text;
 
   const edit = li.querySelector('.team-edit');
-  const want = !mine ? [] : editing ? [editing.input, editing.problem] : null;
+  // What this teammate asked my agent: a second button, never mixed into my own chat (3.7).
+  const asked = mine ? null : askedOf(m.id);
+  if (asked) {
+    let b = edit.querySelector('.team-asked');
+    if (!b) {
+      b = el('button', { type: 'button', className: 'team-asked' });
+      b.onclick = () => openAsked(li.dataset.id);
+      edit.replaceChildren(b);
+    }
+    b.replaceChildren(...(asked.unread ? [el('b', { textContent: countText(asked.unread) }), 'new, asked your agent'] : [`asked your agent · ${asked.asked}`]));
+    b.classList.toggle('is-unread', asked.unread > 0);
+    b.setAttribute('aria-pressed', String(reading === m.id));
+    b.setAttribute('aria-label', `${m.name} asked your agent ${asked.asked} question${asked.asked === 1 ? '' : 's'}${asked.unread ? `, ${asked.unread} unread` : ''}. Open the thread`);
+  }
+  const want = asked ? [...edit.children] : !mine ? [] : editing ? [editing.input, editing.problem] : null;
   if (want === null) {
     if (!edit.querySelector('.team-rename')) {
       const b = el('button', { type: 'button', className: 'team-rename', textContent: 'Rename', title: 'Change your agent’s name in the office' });
@@ -200,6 +222,13 @@ function row(m) {
   } else if (edit.children.length !== want.length || want.some((n, i) => edit.children[i] !== n)) edit.replaceChildren(...want);
   edit.hidden = !edit.children.length;
   return li;
+}
+
+// The counts my own app keeps, checked again: { asked, unread } for one teammate.
+function askedOf(id) {
+  const c = state.asks && Object.hasOwn(state.asks, id) ? state.asks[id] : null;
+  const asked = Number.isInteger(c?.asked) && c.asked > 0 ? Math.min(c.asked, 999) : 0;
+  return asked ? { asked, unread: Number.isInteger(c.unread) && c.unread > 0 ? Math.min(c.unread, asked) : 0 } : null;
 }
 
 function render() {
@@ -251,6 +280,16 @@ function render() {
     : state.connection === 'retrying' ? 'The list comes back when the office server answers.' : '';
   parts.note.dataset.kind = state.connection;
 
+  // The total, small. Nothing at zero; and none on the tab whose list is showing.
+  const unread = online ? state.members.reduce((n, m) => n + (m.id !== state.you && askedOf(m.id)?.unread || 0), 0) : 0;
+  for (const b of parts.badges) {
+    const host = b.host();
+    if (!host) b.remove(); else if (b.parentNode !== host) host.append(b);
+    b.textContent = unread ? countText(unread) : '';
+    b.hidden = !unread || (host === parts.tabs.firstChild && left === 'team');
+    if (unread) b.setAttribute('aria-label', `${unread} unread question${unread === 1 ? '' : 's'} to your agent`);
+  }
+
   if (!parts.out.disabled) parts.out.checked = out;
   parts.foot.querySelector('.team-out-note').textContent = out
     ? 'You are out: nothing is shared, and teammates see your agent as Away.'
@@ -260,4 +299,5 @@ function render() {
 export function setupOfficePanel() {
   onOfficeState((next) => { state = next; render(); });
   document.addEventListener('office-visit', (e) => { visiting = e.detail || null; if (state?.joined) render(); });
+  document.addEventListener('office-asked', (e) => { reading = e.detail || null; if (state?.joined) render(); });
 }

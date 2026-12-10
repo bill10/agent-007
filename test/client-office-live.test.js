@@ -87,8 +87,8 @@ describe('a row of a frame', () => {
 
 describe('the Live page', () => {
   it('is a tab in the teammate panel; the panel opens on the first page and asks for nothing', () => {
-    expect([...panel().querySelectorAll('.ov-tabs [role="tab"]')].map(b => b.textContent)).toEqual(['Status', 'Live']);
-    expect(tab('Status').getAttribute('aria-selected')).toBe('true');
+    expect([...panel().querySelectorAll('.ov-tabs [role="tab"]')].map(b => b.textContent)).toEqual(['Chat', 'Live']);
+    expect(tab('Chat').getAttribute('aria-selected')).toBe('true');
     expect(panel().querySelector('.ol-page').hidden).toBe(true);
     expect(sent).toEqual([]);      // standing at the desk is not watching
   });
@@ -98,7 +98,7 @@ describe('the Live page', () => {
     expect(sent).toEqual([{ type: 'office-live', open: true }]);
     const page = panel().querySelector('.ol-page');
     expect(page.hidden).toBe(false);
-    expect(panel().querySelector('.ov-body').hidden).toBe(true);
+    expect(panel().querySelector('.ask-page').hidden).toBe(true);
     expect(page.querySelector('.ol-bar').textContent).toBe('LiveMara’s Agent007 screen, right now. Read-only, no history.');
     expect(page.querySelector('.ol-note').textContent).toBe('Opening Mara’s screen…');
     // Nothing on the page takes input.
@@ -119,7 +119,7 @@ describe('the Live page', () => {
     expect(page.querySelectorAll('.ol-row')[1].textContent).toBe('done');
     expect(page.querySelector('.ol-legend').hidden).toBe(true);
 
-    tab('Status').click();
+    tab('Chat').click();
     expect(sent.at(-1)).toEqual({ type: 'office-live', open: false });
     expect(page.querySelectorAll('.ol-row')).toHaveLength(0);      // the screen is not kept behind the other page
     // A frame that arrives late is not drawn.

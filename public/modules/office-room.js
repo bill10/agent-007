@@ -20,6 +20,7 @@
 
 import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
+import { askPage, showThread, hideThread } from './office-chat.js';
 import { setView } from './state.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
@@ -134,6 +135,7 @@ const walkers = new Map();   // member id -> { el, sprite, tag, pos, key, run, f
 // My agent: whose desk it is at (my own id when seated, null on the floor) and whose it is walking to.
 const me = { at: null, to: null, arrive: null, via: null, acted: 0, stepped: 0 };
 let visit = null;        // the teammate whose panel is out
+let visitMode = 'ask';   // 'ask': my thread with their agent; 'asked': theirs with mine
 const slotOf = (id) => order.findIndex(m => m.id === id);
 
 function build() {
@@ -159,8 +161,11 @@ function build() {
   navOffice.dataset.view = 'office';
   navOffice.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="2" width="7" height="4.5"/><path d="M1.5 9h11M3 9v3M11 9v3M7 6.5V9"/></svg>Office';
 
-  // A teammate's panel (3.5): its name, state and status line, and a tab row
-  // for its pages (visitPages below).
+  // A teammate's panel (3.5): its name and status line, and a tab row for its
+  // pages (visitPages below). Chat is the first, and is always there.
+  const chat = askPage();
+  chat.classList.add('ov-page');
+  addVisitPage({ id: 'chat', label: 'Chat', first: true, node: chat });
   const visitClose = el('button', { type: 'button', className: 'ov-close', title: 'Close (Esc)' });
   visitClose.setAttribute('aria-label', 'Close panel');
   visitClose.innerHTML = close.innerHTML;
@@ -171,12 +176,7 @@ function build() {
       el('div', { className: 'billion-subtabs ov-tabs', hidden: true }),
       el('div', { className: 'billion-status' }, el('span', { className: 'billion-status-dot' }), el('span', { className: 'billion-status-text' })),
       visitClose),
-    el('div', { className: 'ov-body' },
-      el('span', { className: 'ov-face' }),
-      el('p', { className: 'ov-state' }, el('i', { className: 'ov-dot' }), el('span')),
-      el('p', { className: 'ov-line' }),
-      el('p', { className: 'ov-meta' })));
-  visitEl.querySelector('.ov-face').setAttribute('aria-hidden', 'true');
+    );
 
   // What does not fit scrolls: wheel and touch natively, and a mouse drag.
   // A drag that ends over a desk is not a click on it.
@@ -635,10 +635,9 @@ function step(dx, dy) {
 // Its pages (3.6: "Chat | Live"), one tab each in the panel's bar. This is the
 // one place the tab row lives. A card adds its page with addVisitPage:
 //   { id, label, node, show(member), update(member), hide() }
-// `first: true` puts it before the others. With no page added there is no tab
-// row, and the panel is the name, state and status line it was.
+// `first: true` puts it before the others (Chat). With one page there is no tab row.
 const visitPages = [];
-let visitPage = null;      // the page showing; null is the status page
+let visitPage = null;      // the page showing
 export function addVisitPage(page) {
   if (visitPages.some(p => p.id === page.id)) return;
   if (page.first) visitPages.unshift(page); else visitPages.push(page);
@@ -653,17 +652,15 @@ function mountVisitPages() {
     b.onclick = () => showVisitPage(id);
     return b;
   };
-  // Until Chat (card 7) takes its place, the first tab is what the panel showed before.
-  tabs.replaceChildren(...(!visitPages.length || visitPages.some(p => p.first) ? [] : [tab('', 'Status')]), ...visitPages.map(p => tab(p.id, p.label)));
-  tabs.hidden = !visitPages.length;
-  if (visitPages.length) tabs.setAttribute('role', 'tablist');
+  tabs.replaceChildren(...visitPages.map(p => tab(p.id, p.label)));
+  tabs.hidden = visitPages.length < 2;      // one page needs no row
+  tabs.setAttribute('role', 'tablist');
   for (const p of visitPages) { if (p.node.parentNode !== dom.visit) { p.node.hidden = true; dom.visit.append(p.node); } }
   markVisitPage();
 }
 function markVisitPage() {
   const id = visitPage?.id || '';
   for (const b of dom.visit.querySelectorAll('.ov-tabs button')) b.setAttribute('aria-selected', String(b.dataset.page === id));
-  dom.visit.querySelector('.ov-body').hidden = !!visitPage;
   for (const p of visitPages) p.node.hidden = p !== visitPage;
 }
 // One page at a time. A page is told when it goes, so Live stops the moment it is out of sight.
@@ -680,34 +677,44 @@ function showVisitPage(id) {
 function fillVisit() {
   const m = order.find(x => x.id === visit);
   if (!m) return hideVisit();
-  const line = memberLine(m), v = dom.visit;
-  v.setAttribute('aria-label', `${m.name}’s agent`);
-  v.querySelector('.ov-name').textContent = m.name;
+  const line = memberLine(m), v = dom.visit, asked = visitMode === 'asked';
+  const title = asked ? `${m.name} asked your agent` : m.name;
+  v.setAttribute('aria-label', asked ? title : `${m.name}’s agent`);
+  v.dataset.mode = visitMode;
+  v.querySelector('.ov-name').textContent = title;
+  v.querySelector('.ov-tabs').hidden = asked || visitPages.length < 2;
   const status = v.querySelector('.billion-status');
+  status.hidden = asked;
   status.dataset.mood = MOODS[line.state];
   status.classList.toggle('is-fallback', line.fallback);
   status.querySelector('.billion-status-text').textContent = line.text;
   v.dataset.state = line.state;
-  const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
-  v.querySelector('.ov-face').style.backgroundImage = `url(${ART}person_${sheet}.png)`;
-  v.querySelector('.ov-state span').textContent = STATE_WORDS[line.state];
-  const said = v.querySelector('.ov-line');
-  said.textContent = line.text;
-  said.hidden = line.text === STATE_WORDS[line.state];        // "Idle" under "IDLE" says nothing twice
-  v.querySelector('.ov-meta').textContent = bubbleMeta(m);
+  showThread(asked ? 'asked' : 'ask', m);
   visitPage?.update?.(m);
 }
-function openVisit(id) {
+// Two uses of the one panel: `ask`, my thread with the agent whose desk I am
+// at; `asked`, what that teammate asked my agent (opened from their row).
+function openVisit(id, mode = 'ask') {
   if (panelOpen) setPanel(false, { remember: false, away: true });
-  // Every arrival opens on the first page: a screen is watched only by opening Live.
   const arriving = visit !== id;
   visit = id;
-  if (arriving) showVisitPage(visitPages.find(p => p.first)?.id || '');
+  visitMode = mode;
+  // Every arrival opens on Chat: a screen is watched only by opening Live. The thread of what they asked my agent has no other page.
+  if (arriving || mode === 'asked') showVisitPage('chat');
   fillVisit();
   if (!visit) return;
   document.body.classList.add('office-visit-open');
-  document.dispatchEvent(new CustomEvent('office-visit', { detail: id }));
+  document.dispatchEvent(new CustomEvent('office-visit', { detail: mode === 'ask' ? id : null }));
+  document.dispatchEvent(new CustomEvent('office-asked', { detail: mode === 'asked' ? id : null }));
   follow();
+}
+// The read-only thread of what a teammate asked my agent (3.7). No walking:
+// it is about my own agent. Its row's button again puts it away.
+export function openAsked(id) {
+  if (!shown || !order.some(m => m.id === id) || id === state.you) return;
+  if (visit === id && visitMode === 'asked') return closeVisit();
+  if (!wide()) setView('office');
+  openVisit(id, 'asked');
 }
 // Out of sight. I am still standing there, and they still see me.
 function hideVisit() {
@@ -715,8 +722,10 @@ function hideVisit() {
   const had = dom.visit.contains(document.activeElement);
   showVisitPage('');
   visit = null;
+  hideThread();
   document.body.classList.remove('office-visit-open');
   document.dispatchEvent(new CustomEvent('office-visit', { detail: null }));
+  document.dispatchEvent(new CustomEvent('office-asked', { detail: null }));
   if (had) desks.get(me.at)?.el.focus({ preventScroll: true });
 }
 function closeVisit() {

@@ -99,6 +99,28 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-stopped button')).toBeNull();
   });
 
+  it('says whether this app answers teammates\' questions, and why not', async () => {
+    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => state({ sideAnswers: { ok: true } }) }));
+    loadOffice();
+    await flush();
+    const note = () => box.querySelector('#office-side-note').textContent;
+    expect(note()).toMatch(/^Teammates can ask your Agent007 questions\. A separate copy answers, and it can only read/);
+    setOfficeState(state({ sideAnswers: { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' } }));
+    expect(note()).toBe('Teammates’ questions are not answered here: on Windows there is no sandbox to hold a read-only run to (WSL has one).');
+    setOfficeState(state({ sideAnswers: { ok: false, why: { toString: () => '<img>' } } }));
+    expect(note()).toBe('Teammates’ questions are not answered here: this app cannot give read-only answers.');
+    setOfficeState(state());
+    expect(note()).toBe('');
+    // Pause questions: the switch, and what it means.
+    setOfficeState(state({ sideAnswers: { ok: true }, pauseAsks: true }));
+    expect(box.querySelector('#office-pause-asks').checked).toBe(true);
+    expect(note()).toMatch(/^Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs\./);
+    box.querySelector('#office-pause-asks').click();
+    await flush();
+    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/pause-asks');
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ on: false });
+  });
+
   it('Live: the question unanswered is off, then the switch, Pause, who is watching, and the block list', async () => {
     const members = [member({ id: 'm_0', name: 'Sam' }), member({ id: 'm_1', name: 'Mara' }), member({ id: 'm_2', name: 'Priya' })];
     await open(state({ members, live: null, livePaused: false, blocked: [], watching: [] }));

@@ -7,7 +7,9 @@
 //
 // What leaves the app so far: the display name, `facts` (state, worker count,
 // open question count, and Agent007's set_status line after the secret
-// filter), `move` (whose desk my agent walks to, or which floor cell), and,
+// filter), `move` (whose desk my agent walks to, or which floor cell), `ask`
+// (my question to a teammate's agent), `answer` (a side answer to a
+// teammate's question, after the secret filter: server/office-ask.js), and,
 // only when the owner turned Live on and only while a teammate at this desk
 // has Live open, `view-frame`: Agent007's screen as it is now, after the
 // secret filter (server/office-live.js; sections 8.3 and 8.4).
@@ -32,6 +34,7 @@ import { filterSecrets, secretEnvValues } from './secret-filter.js';
 import { SPOTS, cleanCell } from '../public/modules/office-geometry.js';
 import { LIVE_REASONS, cleanFrame } from '../public/modules/office-frame.js';
 import { configDir } from './settings.js';
+import { createAsks } from './office-ask.js';
 
 const MEMBER_ID = /^[\w-]{1,40}$/;
 const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
@@ -42,6 +45,7 @@ const MAX_MEMBERS = 200;      // more than any office seats; a wild server canno
 // at your desk watch your Agent007 screen?": true, false, or absent while it
 // has not been answered, which is off. `blocked` is member ids.
 export const officeFile = (env = process.env) => join(configDir(env), 'office.json');
+export const threadsFile = (env = process.env) => join(configDir(env), 'office-threads.json');
 
 export function readOfficeFile(file = officeFile()) {
   try {
@@ -54,6 +58,7 @@ export function readOfficeFile(file = officeFile()) {
       // Only a plain `true` is on: anything else a hand edit left there shares nothing.
       ...(typeof o.live === 'boolean' ? { live: o.live } : {}),
       livePaused: o.livePaused === true,
+      ...(o.pauseAsks === true ? { pauseAsks: true } : {}),
       blocked: Array.isArray(o.blocked) ? [...new Set(o.blocked.filter(id => typeof id === 'string' && MEMBER_ID.test(id)))].slice(0, MAX_MEMBERS) : [],
     };
   } catch { return null; }
@@ -145,6 +150,10 @@ export function createOfficeClient({
   known = () => [],             // exact secret values, for the filter
   allowed = () => true,         // false with user accounts on: such an app is in no office (section 8.6)
   onChange = () => {},
+  threads = join(dirname(file), 'office-threads.json'),      // the office thread store (8.2c)
+  answer = null,                // the side answer to a teammate's question (server/side-answer.js)
+  sideAnswers = () => ({ ok: !!answer }),      // whether this app can give one, and why not
+  onThread = () => {},          // a thread changed: to the owner's pages
   // Live, as host: the screen stream (server/office-live.js createLiveHost).
   // Without one this app has no screen to show and says so.
   liveHost = null,
@@ -190,6 +199,16 @@ export function createOfficeClient({
   const saveError = (err) => ({ error: `Could not save office.json: ${err.message}` });
   const send = (message) => { if (ws?.readyState === 1) ws.send(JSON.stringify(message)); };
 
+  const asks = createAsks({
+    file: threads, answer, onThread,
+    link: { send: (m) => send(m), you: () => you, member: (id) => members.get(id), online: () => connection === 'online' },
+    known: () => [...known(), config?.token].filter(Boolean),
+    onChange: () => changed(),
+    // 8.5: Pause questions, and the block list (a blocked member may neither watch nor ask).
+    paused: (asker) => !!config?.pauseAsks || !!config?.blocked?.includes(asker),
+  });
+  asks.setOffice(config?.url || null);
+
   function view() {
     const own = (m) => (m.id === you ? 0 : 1);
     return {
@@ -199,7 +218,11 @@ export function createOfficeClient({
       url: config?.url || null,
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
+      pauseAsks: !!config?.pauseAsks,
       connection, error, you, limit,
+      // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
+      asks: config ? asks.counts() : {},
+      sideAnswers: config ? sideAnswers() : null,
       // Live (section 8.3): the owner's answer (null: not asked yet, which is
       // off), Pause, the block list, and who is watching right now.
       live: config?.live ?? null,
@@ -323,6 +346,8 @@ export function createOfficeClient({
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'error') {
         const said = { code: cleanLine(msg.code, 40), message: cleanLine(msg.message, 300) };
+        // A question of mine the office refused: said in its thread, and the connection stays.
+        if (typeof msg.id === 'string') { try { asks.received(msg); } catch (err) { console.error(`office: ${err.message}`); } return; }
         // A refused rename: the old name stays, and so does the connection.
         if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
         else if (said.code !== 'rate-limited') refused = said;
@@ -339,6 +364,7 @@ export function createOfficeClient({
       // Half-dead after a network change: nothing heard, not even the server's ping.
       if (ws && Date.now() - lastHeard > deadMs) return ws.terminate();
       sendFacts();
+      asks.tick();
     }, tickMs);
     tick.unref?.();
   }
@@ -370,6 +396,9 @@ export function createOfficeClient({
       settle(joining, { ok: true });
       lastFacts = '';
       sendFacts();
+      // What waited for an app that is there now goes: my questions, and answers I held (6.5).
+      asks.setOffice(config.url);
+      asks.connected([you, ...[...members.values()].filter(m => m.online && m.id !== you).map(m => m.id)]);
       return changed();
     }
     if (connection !== 'online') return;
@@ -378,6 +407,8 @@ export function createOfficeClient({
       if (!member) return;
       if (msg.event === 'removed') members.delete(member.id);
       else if (members.has(member.id) || members.size < MAX_MEMBERS) members.set(member.id, member);
+      if (member.id !== you && ['connected', 'joined'].includes(msg.event) && member.online) asks.connected([member.id]);
+      if (msg.event === 'away') asks.away(member.id);
       // Away or removed: it watches nothing, and has no screen to show.
       if (!atMyDesk(member.id)) unwatch(member.id);
       if (member.id === viewing && !members.get(viewing)?.online) stopViewing('away');
@@ -406,6 +437,7 @@ export function createOfficeClient({
       if (member.id === you && viewing && member.position.desk !== viewing) { viewing = null; pages.clear(); }
       return changed();
     }
+    if (['ask', 'answer', 'undelivered'].includes(msg.type)) return asks.received(msg);
     if (msg.type === 'view-open') {
       // Checked here, whatever the office server let through (section 6.4):
       // a member, standing at my desk by the last `moved` I saw.
@@ -538,6 +570,23 @@ export function createOfficeClient({
       return { ok: true };
     },
 
+    // Ask a teammate's agent (3.6): kept in my thread with it, sent now or
+    // held until its app is there (6.5). The sentence when it cannot be asked.
+    ask(to, text) { return connection === 'online' ? asks.ask(to, text) : { error: 'The office is not connected.' }; },
+    withdraw(to, id) { return config ? asks.withdraw(to, id) : { error: 'This app is in no office.' }; },
+    // 'out': what I asked that member's agent. 'in': what that member asked mine.
+    thread(dir, member) { return config ? asks.thread(dir === 'in' ? 'in' : 'out', member) : []; },
+    readThread(member) { return config ? asks.read(member) : { ok: true }; },
+
+    // Pause questions (8.5): teammates' questions are refused with a sentence, nothing runs; it survives a restart.
+    setPauseAsks(on) {
+      if (!config) return { error: 'This app is in no office.' };
+      const next = { ...config, pauseAsks: !!on };
+      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
+      config = next;
+      changed();
+      return { ok: true };
+    },
     // ---- Live ----
 
     // The owner's switches (section 8.3): { live } answers "Let teammates at
@@ -624,6 +673,9 @@ export function createOfficeClient({
       try { rmSync(file, { force: true }); } catch (err) { return { error: `Could not remove office.json: ${err.message}` }; }
       drop();
       config = null;
+      asks.setOffice(null);
+      // The threads were that office's: its member ids mean nothing anywhere else.
+      try { rmSync(threads, { force: true }); } catch {}
       error = null;
       limit = null;
       connection = 'off';

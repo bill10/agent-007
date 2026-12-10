@@ -45,17 +45,43 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .ov-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-visit .billion-status.is-fallback .billion-status-text { color: var(--text-muted); }
 .office-visit .billion-status[data-mood="gone"] .billion-status-dot { background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
-.ov-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; }
-/* The teammate's agent, facing us: the sheet's standing frame, at the size it was drawn. */
-.ov-face { width: 84px; height: 114px; margin-bottom: 6px; background-repeat: no-repeat; background-size: 252px 570px; background-position: -84px 0; }
-.office-visit[data-state="away"] .ov-face { filter: grayscale(0.9) brightness(0.78); }
-.ov-state { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); }
-.ov-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--state-idle); }
-.office-visit[data-state="working"] .ov-dot { background: var(--state-working); }
-.office-visit[data-state="waiting"] .ov-dot { background: var(--state-message); }
-.office-visit[data-state="away"] .ov-dot { background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
-.ov-line { max-width: 46ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; text-wrap: balance; }
-.ov-meta { margin: 0; font-size: 11px; color: var(--text-dim); }
+.office-visit[data-mode="asked"] .ov-name { max-width: none; flex-shrink: 1; }
+.office-visit .billion-status[hidden], .ov-tabs[hidden], .ov-page[hidden] { display: none; }
+/* The panel's pages. Chat (office-chat.js) is my own chat's list, bubbles and
+   box (style.css), with only these few things of its own. */
+.ov-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ask-dir { flex-shrink: 0; padding: 6px 12px; font-size: 11px; line-height: 1.5; color: var(--text-muted); background: var(--bg-tabs); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.ask-dir b { color: var(--text); font-weight: 600; }
+.ask-note { margin: 0 auto 4px; font-size: 11px; line-height: 1.5; color: var(--text-dim); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.ask-who { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); overflow-wrap: anywhere; }
+.ask-pending { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); }
+.ask-pending-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--state-working); animation: billion-status-pulse 1.4s ease-in-out infinite; }
+.ask-refused .chat-bubble { border-style: dashed; background: transparent; }
+.ask-refused .chat-text { color: var(--text-muted); }
+.ask-hidden { padding: 0 4px; border-radius: 2px; font-size: 11px; color: var(--text-dim); background: var(--hover); }
+.ask-withdraw { padding: 0; font: inherit; color: var(--text-muted); background: none; border: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ask-withdraw:hover { color: var(--text); }
+.ask-withdraw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.ask-compose[hidden] { display: none; }
+.ask-input { flex: 1; min-width: 0; resize: none; padding: 10px 8px; font: inherit; font-size: 12px; line-height: 1.4; color: var(--text); background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; }
+.ask-input:focus { outline: none; border-color: var(--accent); }
+.ask-problem { margin: 0; font-size: 11px; line-height: 1.4; color: var(--state-disconnected); overflow-wrap: anywhere; }
+.ask-problem:empty { display: none; }
+/* What a teammate asked my agent: the second button on their row, and the
+   unread total where the list is out of sight (3.7). */
+.team-asked { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 9px; font: inherit; font-size: 10px; color: var(--text-muted); background: none; border: 1px solid var(--border); border-radius: 11px; cursor: pointer; }
+.team-asked.is-unread { padding-left: 3px; }
+.team-asked:hover { color: var(--text); border-color: var(--text-dim); }
+.team-asked[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.team-asked:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.team-asked b, .asked-count { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #e0853a; color: #1a1206; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.asked-count { min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 9px; line-height: 14px; }
+.asked-count[hidden] { display: none !important; }
+#btn-reopen-explorer:has(.asked-count) { position: relative; }
+#btn-reopen-explorer .asked-count { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); padding: 0 2px; }
+.team-tab .asked-count { display: inline-block; margin-left: 6px; vertical-align: 1px; }
+.mobile-nav button:has(.asked-count) { position: relative; }
+.mobile-nav .asked-count { position: absolute; top: 7px; left: calc(50% + 6px); }
 /* A narrow window: the left panel starts hidden but its reopen strip stays, and
    the pull-out panel takes the whole room. */
 @media (min-width: 701px) and (max-width: 900px) {
@@ -75,10 +101,16 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   .office-visit { display: none; left: 0; width: auto; border-left: 0; box-shadow: none; transition: none; }
   body.in-office[data-view="office"].office-visit-open .office-visit { display: flex; }
   .ov-close { width: 40px; height: 40px; }
-  .ov-line { font-size: 15px; }
+  .ask-input { font-size: 16px; }          /* no zoom on focus */
+  .ask-dir { font-size: 12px; }
+  .team-asked { min-height: 32px; font-size: 12px; }
+  .ask-withdraw { padding: 6px 0; }
+  /* The Team view is the list: no count on its own button. */
+  body[data-view="files"] .mobile-nav .asked-count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .office-visit, .or-walker.is-keys { transition: none; }
+  .ask-pending-dot { animation: none; }
 }
 
 /* "My agent": first in the top bar, pressed while my own panel is out. */
@@ -176,7 +208,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 @media (max-width: 700px) {
   .or-bubble { width: 150px; }
 }
-.or-bubble-meta:empty, .ov-meta:empty { display: none; }
+.or-bubble-meta:empty { display: none; }
 
 /* ---- A teammate's panel: its pages (3.6). The tab row is the Agent007 bar's own segmented control. ---- */
 .ov-tabs[hidden], .office-visit [hidden] { display: none !important; }

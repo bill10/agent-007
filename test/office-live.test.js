@@ -736,6 +736,9 @@ describe('the Live and block routes', () => {
       expect(await post('/api/office/live', { live: true }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
       expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { authorization: `Bearer ${token}` })).toBe(403);
       expect(await post('/api/office/live', { live: true }, { origin: 'https://evil.example' })).toBe(403);
+      // Pause questions is the owner's too: an agent cannot turn teammates' questions back on.
+      expect(await post('/api/office/pause-asks', { on: false }, { authorization: `Bearer ${token}` })).toBe(403);
+      expect(await post('/api/office/pause-asks', { on: false })).toBe(403);
       expect(calls).toEqual([]);
       // Joining without the page cannot answer the question either: it stays unanswered, which is off.
       await post('/api/office/join', { line: 'x', name: 'y', live: true });
