@@ -266,6 +266,15 @@ describe('the app\'s own check of a question', () => {
     expect(runs).toBe(1);
   });
 
+  it('a blocked member is refused the same way: the check is given who asks', async () => {
+    let runs = 0;
+    const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, paused: (asker) => asker === 'sam' });
+    members.get('sam').position = { desk: 'me' };
+    asks.received(q(1));
+    expect(sent).toMatchObject([{ to: 'sam', refused: 'paused' }]);
+    expect(runs).toBe(0);
+  });
+
   it('a hostile office server cannot grow the store or the spending without end', async () => {
     let runs = 0;
     const { asks, sent, clock, members } = make({ answer: async () => { runs++; return { text: 'ok' }; } });

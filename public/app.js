@@ -23,6 +23,7 @@ import { setOfficeState } from './modules/office-settings.js';
 import { setOfficeThread } from './modules/office-chat.js';
 import { setRoomState, officeViewSwitched, roomLost } from './modules/office-room.js';
 import { setupOfficePanel } from './modules/office-panel.js';
+import { setupOfficeLive, onLiveMessage, liveReconnected } from './modules/office-live.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
@@ -492,6 +493,7 @@ function onMessage(msg) {
   if (msg.type === 'billion-status' && msg.disconnected) roomLost();
   switch (msg.type) {
     case 'welcome':
+      if (msg.reconnected) liveReconnected();
       if (msg.reconnected) {
         // Back on the same server after a dropped socket (public/modules/ws.js):
         // tabs closed meanwhile go, and the terminal on screen asks again for
@@ -566,6 +568,8 @@ function onMessage(msg) {
     case 'telegram-state': handleTelegramState(msg); break;
     // The team office, only from an app that is in one (Settings → Office).
     case 'office-state': setOfficeState(msg); break;
+    // A teammate's Live screen, only to a page that has it open (modules/office-live.js).
+    case 'office-live': onLiveMessage(msg); break;
     case 'office-thread': setOfficeThread(msg); break;
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
@@ -684,6 +688,7 @@ async function init() {
   setupTabRow();
   setupExplorer();
   setupOfficePanel();
+  setupOfficeLive();
   setupShortcuts();
   setupResize();
   setupUpload();

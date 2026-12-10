@@ -61,6 +61,7 @@ import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
 import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
 import { createOfficeClient, knownSecrets } from './server/office-client.js';
+import { createLiveHost } from './server/office-live.js';
 import { sideAnswer, sideSupport } from './server/side-answer.js';
 import { waitingOn } from './server/asks.js';
 import { waitingItems } from './server/owner.js';
@@ -96,9 +97,16 @@ const wss = new WebSocketServer({
 // officeFacts below; the status line passes the secret filter first, with
 // these as its known values: the secret-named settings and the app's tokens.
 const envSecrets = knownSecrets();
+const officeKnown = () => [...envSecrets, controlToken, ...[...sessions.values()].map(s => s.agentToken)];
 const office = createOfficeClient({
   facts: officeFacts,
-  known: () => [...envSecrets, controlToken, ...[...sessions.values()].map(s => s.agentToken)],
+  known: officeKnown,
+  // Live (spec 8.3): Agent007's screen, to teammates watching at this desk.
+  // No terminal model, timer or tap exists until one is. Its filter gets the
+  // known values above, and the office token.
+  liveHost: createLiveHost({ session: liveBillion }),
+  // A teammate's screen, to the pages of mine that have it open and no other.
+  onLive: (message, pages) => { const data = JSON.stringify(message); for (const ws of pages) if (ws.readyState === 1) ws.send(data); },
   allowed: () => !authEnabled(),      // an app with user accounts has no agent to seat (section 8.6)
   // To the owner's own pages only, as the Agent007 chat goes.
   onChange: (view) => { if (mayAnswerOwner()) broadcastToBrowsers(view); },
@@ -844,7 +852,12 @@ function startRounds() {
 }
 
 // --- WebSocket ---
-setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload, officeState: () => (office.joined ? office.view() : null) });
+setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload, officeState: () => (office.joined ? office.view() : null),
+  // A page opened or closed a teammate's Live screen; the answer says at once when there is none to wait for.
+  officeLive: (ws, open) => {
+    const result = office.watch(ws, open);
+    if (open && (result.error || result.off)) ws.send(JSON.stringify({ type: 'office-live', from: result.host || null, off: result.off || 'not-there' }));
+  } });
 
 // --- Startup ---
 async function startup() {

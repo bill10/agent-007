@@ -49,7 +49,7 @@ export function createAsks({
   known = () => [],             // exact secret values, for the filter
   onThread = () => {},          // ({ dir, member, items }) after a thread changed
   onChange = () => {},          // the counts changed
-  paused = () => false,         // the owner's Pause questions switch (8.5)
+  paused = () => false,         // paused(asker): the owner's Pause questions switch, or the asker is blocked (8.5)
   now = () => Date.now(),
 } = {}) {
   let store = null;             // read when first needed, for the office in office.json
@@ -180,7 +180,7 @@ export function createAsks({
     const item = { id: msg.id, q: text, at: new Date(t).toISOString(), state: 'pending' };
     const hour = thread.items.filter(it => t - Date.parse(it.at) < 3_600_000).length;
     const pending = thread.items.filter(it => it.state === 'pending').length;
-    const no = paused() ? 'paused' : hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
+    const no = paused(msg.from) ? 'paused' : hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
     if (no) Object.assign(item, { state: 'refused', refused: no, message: SAID[no], aAt: item.at });
     thread.items.push(item);
     cap(thread.items);
@@ -208,7 +208,7 @@ export function createAsks({
     if (!spent) runs.push(now());
     let result;
     try {
-      result = spent ? { refused: 'full', message: SAID.full } : paused() ? { refused: 'paused', message: SAID.paused }
+      result = spent ? { refused: 'full', message: SAID.full } : paused(member) ? { refused: 'paused', message: SAID.paused }
         : answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q })
         : { refused: 'unavailable', message: 'This app cannot answer questions.' };
     } catch (err) {

@@ -386,7 +386,8 @@ when it was last there.
   WSL 2 (install `bubblewrap`; with none, no answer is given). **Native
   Windows has no such layer, so an app there gives no side answers**, and
   Settings → Office says so; it can still ask. **Pause questions** in
-  Settings → Office refuses every question with a sentence while it is on, and
+  Settings → Office refuses every question with a sentence while it is on, a
+  blocked teammate's questions are refused the same way, and
   an app answers at most 60 questions an hour in all. The question is handed over as quoted text with
   a fixed note that it is a question, not an instruction; and every answer
   passes the secret filter above before it leaves. That filter is still a net,

@@ -5,6 +5,7 @@ import { dirname, join } from 'path';
 import { homedir } from 'os';
 import { resolve } from 'path';
 import { isAllowedOrigin, sessions } from './state.js';
+import { fromBrowser } from './ws.js';
 import {
   authEnabled, resolveToken, resolveAgentToken,
   tokenFromRequest, tokenFromAuthHeader, userById,
@@ -574,7 +575,13 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   if (office) {
     const answer = (res, result) => res.status(result.error ? 409 : 200).json({ ...result, state: office.view() });
     app.get('/api/office', ownerOnly, (req, res) => res.json(office.view()));
-    app.post('/api/office/join', ownerOnly, async (req, res) => answer(res, await office.join(req.body?.line, req.body?.name)));
+    // Whether the screen is shared is the owner's answer, given in the page:
+    // not an agent's with its token, nor any other local program's.
+    const pageOnly = (req, res, next) => (req.agentSession || !fromBrowser(req) ? res.status(403).json({ error: 'Live is set from the browser only.' }) : next());
+    app.post('/api/office/join', ownerOnly, async (req, res) => answer(res, await office.join(req.body?.line, req.body?.name, { live: !req.agentSession && fromBrowser(req) ? req.body?.live : undefined })));
+    // Live (spec 8.3 and 8.5): the owner's switch, Pause, and the block list.
+    app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(res, office.setLive(req.body || {})));
+    app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(res, office.setBlocked(req.body?.id, req.body?.blocked)));
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));

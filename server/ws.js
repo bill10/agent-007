@@ -525,7 +525,7 @@ export function broadcastToBrowsers(payload) {
   }
 }
 
-export function setupWebSocket(wss, { createSession, killSession, startBillion, switchBillion, accountAction, accountState, officeState, heartbeatMs = HEARTBEAT_MS }) {
+export function setupWebSocket(wss, { createSession, killSession, startBillion, switchBillion, accountAction, accountState, officeState, officeLive, heartbeatMs = HEARTBEAT_MS }) {
   // A socket left half-dead by a network change stays open on both ends until
   // something is sent and goes unanswered: one missed pong and it is cut.
   const heartbeat = setInterval(() => {
@@ -660,6 +660,12 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
           if (prev && prev !== session && !prev.exited) fitPtyToWatchers(prev);
           if (session && prev !== session) replayTo(ws, session);
           if (session && !session.exited) fitPtyToWatchers(session);
+          break;
+        }
+        // The office's Live page (public/modules/office-live.js): this page
+        // opened or closed a teammate's screen. The owner's own pages only.
+        case 'office-live': {
+          if (officeLive && mayAnswerOwner() && ws.fromBrowser) officeLive(ws, msg.open === true);
           break;
         }
         // The page's own heartbeat (public/modules/ws.js): any answer will do.
@@ -1062,6 +1068,8 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
 
     ws.on('close', () => {
       clients.delete(ws);
+      // A page that had a teammate's Live screen open has closed it.
+      try { officeLive?.(ws, false); } catch (err) { console.error(`office: ${err.message}`); }
       // The terminal it was showing can grow back to the windows still open.
       const watched = ws.watching && sessions.get(ws.watching.sessionId);
       if (watched && !watched.exited) fitPtyToWatchers(watched);

@@ -5,12 +5,14 @@
 // (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
-// Built so far (cards 1, 2, 5 and 7): hello, welcome, member, rename, facts,
-// status, move, moved, ask, answer, undelivered, error, ping. The rest of
-// section 6.4 has a marked place below and is dropped until its card.
-// A question or an answer is passed on and forgotten: only its id is kept, in
-// memory, for the rate limits. Nothing an app sends is stored: the only file is the member list
-// (server/office-members.js). Where each agent stands is kept in memory only.
+// Built so far (cards 1, 2, 5, 7 and 8): hello, welcome, member, rename, facts,
+// status, move, moved, ask, answer, undelivered, view-open, view-close,
+// view-frame, error, ping. Nothing an app sends is stored: the only file is the
+// member list (server/office-members.js). A question or an answer is passed on
+// and forgotten: only its id is kept, in memory, for the rate limits. Where
+// each agent stands, and who has Live open on whom, is kept in memory only. A
+// screen frame is checked, passed on and forgotten: no frame is ever kept, not
+// even the last one.
 
 import { unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
@@ -21,6 +23,7 @@ import {
 } from './office-members.js';
 // The room's floor plan, the same module the page draws from, so the two agree on what blocks a step.
 import { SEATS, cleanCell, deskAt, feetBlocked, freeSpot, roomPlan, spotNear } from '../public/modules/office-geometry.js';
+import { FRAME_MAX_BYTES, LIVE_REASONS, cleanFrame } from '../public/modules/office-frame.js';
 
 const STATES = ['working', 'waiting', 'idle'];
 const count = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 999) : 0);
@@ -59,7 +62,16 @@ export function statusOf(facts, { online = true, since = null } = {}) {
 // The app sends facts on a change, at most every 2 seconds, and renames by
 // hand, so nothing honest comes near these. `all` counts everything.
 // `move` is section 6.4's own number: at most 6 a second per member.
-export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], move: [6, 1000], ask: [12, 60_000], answer: [30, 60_000], all: [100, 10_000] };
+// `view-frame` is section 6.4's too: at most 4 a second. `all` leaves room
+// for a host that is watched (4 frames a second) while it walks (6 moves).
+// The least time between two frames from one host.
+export const FRAME_GAP_MS = 200;
+export const RATE_LIMITS = {
+  facts: [10, 10_000], rename: [5, 60_000], move: [6, 1000],
+  'view-open': [10, 10_000], 'view-close': [30, 10_000], 'view-frame': [4, 1000],
+  ask: [12, 60_000], answer: [30, 60_000],
+  all: [160, 10_000],
+};
 // A question nobody answered stops counting as in flight after this long: the
 // host answers one at a time, two minutes each at most, with others ahead.
 const IN_FLIGHT_MS = 20 * 60_000;
@@ -80,6 +92,7 @@ export function startOfficeServer({
   helloMs = 10_000,     // a connection that has not said hello by then is closed
   watchMs = 500,        // how soon `office remove` drops a connection
   limits = RATE_LIMITS,
+  frameGapMs = FRAME_GAP_MS,
 } = {}) {
   const online = new Map();     // member id -> its one connection
   const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
@@ -94,6 +107,27 @@ export function startOfficeServer({
   const connectedAt = new Map();      // member id -> when its connection said hello
   const forget = (id) => {
     for (const map of [inFlight, asked]) for (const key of map.keys()) if (key.split('>').includes(id)) map.delete(key);
+  };
+  // host id -> the ids of the visitors at its desk with Live open (section
+  // 6.4). Only who, never what: frames go to these and nowhere else.
+  const viewers = new Map();
+  // A visitor stopped watching: it walked away, closed the page or is gone.
+  const unwatch = (visitor) => {
+    for (const [host, set] of viewers) {
+      if (!set.delete(visitor)) continue;
+      if (!set.size) viewers.delete(host);
+      const ws = online.get(host);
+      if (ws) send(ws, { type: 'view-close', from: visitor });
+    }
+  };
+  // A member is gone, as visitor and as host.
+  // Whoever was watching it is told, so no last frame stays up as "now".
+  // With `tell` (the host is still here, on a new connection) whoever was
+  // watching is told, so no last frame stays up as "now".
+  const endViews = (id, tell = false) => {
+    unwatch(id);
+    if (tell) for (const visitor of viewers.get(id) || []) { const ws = online.get(visitor); if (ws) send(ws, { type: 'view-close', from: id, reason: 'off' }); }
+    viewers.delete(id);
   };
 
   // What every member may know of a member. Never the token hash.
@@ -162,6 +196,7 @@ export function startOfficeServer({
     for (const [id, p] of positions) {
       if (!which(id, p)) continue;
       positions.delete(id);
+      unwatch(id);
       if (known.has(id)) broadcast({ type: 'moved', id, position: { desk: id } });
     }
   };
@@ -184,6 +219,7 @@ export function startOfficeServer({
       positions.delete(id);
       forget(id);
       connectedAt.delete(id);
+      endViews(id);
       if (ws) refuse(ws, new OfficeError('removed'));
       broadcast({ type: 'member', event: 'removed', member: view(member) });
     }
@@ -219,6 +255,7 @@ export function startOfficeServer({
     positions.delete(member.id);  // and starts at its own desk
     inFlight.forEach((_, key) => { if (key.split('>').includes(member.id)) inFlight.delete(key); });
     connectedAt.set(member.id, Date.now());
+    endViews(member.id, true);    // with nobody watching, and watching nobody
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
     send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, members: [...known.values()].map(view) });
@@ -267,12 +304,58 @@ export function startOfficeServer({
         if (!position) break;
         if (position.desk === ws.memberId) positions.delete(ws.memberId);
         else positions.set(ws.memberId, position);
+        // Walking away from a desk ends watching it (section 8.3).
+        if (!viewers.get(position.desk)?.has(ws.memberId)) unwatch(ws.memberId);
         broadcast({ type: 'moved', id: ws.memberId, position });
         break;
       }
       case 'ask': ask(ws, msg); break;
       case 'answer': answer(ws, msg); break;
-      // Card 8: view-open, view-close, view-frame (relayed, never kept).
+      case 'view-open': {
+        // Only to the member whose desk the sender is at (section 6.4): the
+        // message names nobody, so it cannot be aimed anywhere else.
+        const host = positions.get(ws.memberId)?.desk;
+        const to = host && host !== ws.memberId ? online.get(host) : null;
+        if (!to) break;
+        if (!viewers.has(host)) viewers.set(host, new Set());
+        viewers.get(host).add(ws.memberId);
+        send(to, { type: 'view-open', from: ws.memberId });
+        break;
+      }
+      case 'view-close': {
+        // A visitor closed the page; or, with `to`, a host shows that viewer
+        // no screen, and says why (Live off or paused, Agent007 not running).
+        if (typeof msg.to !== 'string') { unwatch(ws.memberId); break; }
+        const set = viewers.get(ws.memberId);
+        if (!set?.delete(msg.to)) break;
+        if (!set.size) viewers.delete(ws.memberId);
+        const to = online.get(msg.to);
+        if (to) send(to, { type: 'view-close', from: ws.memberId, reason: LIVE_REASONS.includes(msg.reason) ? msg.reason : 'off' });
+        break;
+      }
+      case 'view-frame': {
+        // Passed on to the members with Live open at this desk, and to nobody
+        // else; checked first, rebuilt from what was checked, and not kept.
+        // `to` is the host's own list of who may see it: a member that asked
+        // and was refused (blocked, say) is in the set here until the host's
+        // answer arrives, and gets nothing meanwhile.
+        const set = viewers.get(ws.memberId);
+        if (!set || data.length > FRAME_MAX_BYTES || !Array.isArray(msg.to)) break;
+        // The window above lets 4 through at its start and 4 more as it turns
+        // over; this keeps any two apart.
+        const now = Date.now();
+        if (now - (ws.lastFrame || 0) < frameGapMs) { refuse(ws, new OfficeError('rate-limited'), false); break; }
+        ws.lastFrame = now;
+        const frame = cleanFrame(msg);
+        if (!frame) break;
+        const out = JSON.stringify({ type: 'view-frame', from: ws.memberId, ...frame });
+        if (Buffer.byteLength(out) > FRAME_MAX_BYTES) break;
+        for (const id of set) {
+          const to = online.get(id);
+          if (to?.readyState === 1 && msg.to.includes(id) && positions.get(id)?.desk === ws.memberId) to.send(out);
+        }
+        break;
+      }
       default:
         // An unknown type is dropped (section 6.4).
     }
@@ -333,6 +416,7 @@ export function startOfficeServer({
     positions.delete(ws.memberId);      // Away is at its own desk (section 3.2)
     // What was on its way to or from it is not any more: the two ends hold it (6.5).
     inFlight.forEach((_, key) => { if (key.split('>').includes(ws.memberId)) inFlight.delete(key); });
+    endViews(ws.memberId);              // and neither watches nor is watched
     try {
       const member = change(office => {
         const m = office.members.find(x => x.id === ws.memberId);

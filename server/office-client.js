@@ -8,9 +8,16 @@
 // What leaves the app so far: the display name, `facts` (state, worker count,
 // open question count, and Agent007's set_status line after the secret
 // filter), `move` (whose desk my agent walks to, or which floor cell), `ask`
-// (my question to a teammate's agent) and `answer` (a side answer to a
-// teammate's question, after the secret filter: server/office-ask.js).
+// (my question to a teammate's agent), `answer` (a side answer to a
+// teammate's question, after the secret filter: server/office-ask.js), and,
+// only when the owner turned Live on and only while a teammate at this desk
+// has Live open, `view-frame`: Agent007's screen as it is now, after the
+// secret filter (server/office-live.js; sections 8.3 and 8.4).
 // Stepped out, nothing leaves: the connection is closed.
+//
+// The host's app decides who watches, not the office server: every
+// `view-open` is checked here against the last `moved` this app saw, the Live
+// switch, Pause and the block list, and what fails gets no frame.
 //
 // Nothing the office sends is trusted: every member and status is cut down to
 // plain text of a known size (cleanMember) before a browser sees it, and no
@@ -25,11 +32,18 @@ import { WS_UNAUTHORIZED } from './auth.js';
 import { NAME_MAX, OFFICE_PROTOCOL, WS_REFUSED, WS_REPLACED, cleanLine, cleanName, officeUrl, parseJoinLine } from './office-members.js';
 import { filterSecrets, secretEnvValues } from './secret-filter.js';
 import { SPOTS, cleanCell } from '../public/modules/office-geometry.js';
+import { LIVE_REASONS, cleanFrame } from '../public/modules/office-frame.js';
 import { configDir } from './settings.js';
 import { createAsks } from './office-ask.js';
 
-// { url, token, name, out }. The token is the app's key to the office: the
-// file is owner-only, and the token is never logged or sent to a browser.
+const MEMBER_ID = /^[\w-]{1,40}$/;
+const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
+
+// { url, token, name, out, live, livePaused, blocked }. The token is the
+// app's key to the office: the file is owner-only, and the token is never
+// logged or sent to a browser. `live` is the owner's answer to "Let teammates
+// at your desk watch your Agent007 screen?": true, false, or absent while it
+// has not been answered, which is off. `blocked` is member ids.
 export const officeFile = (env = process.env) => join(configDir(env), 'office.json');
 export const threadsFile = (env = process.env) => join(configDir(env), 'office-threads.json');
 
@@ -39,7 +53,14 @@ export function readOfficeFile(file = officeFile()) {
     // A hand-edited address that is no address is no office: it must not stop the app at start.
     const url = typeof o?.url === 'string' && officeUrl(o.url);
     if (!url || typeof o?.token !== 'string') return null;
-    return { url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true, ...(o.pauseAsks === true ? { pauseAsks: true } : {}) };
+    return {
+      url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true,
+      // Only a plain `true` is on: anything else a hand edit left there shares nothing.
+      ...(typeof o.live === 'boolean' ? { live: o.live } : {}),
+      livePaused: o.livePaused === true,
+      ...(o.pauseAsks === true ? { pauseAsks: true } : {}),
+      blocked: Array.isArray(o.blocked) ? [...new Set(o.blocked.filter(id => typeof id === 'string' && MEMBER_ID.test(id)))].slice(0, MAX_MEMBERS) : [],
+    };
   } catch { return null; }
 }
 
@@ -94,7 +115,6 @@ export function cleanStatus(s) {
 // Where an agent stands (section 4): at a desk, with the spot the office gave
 // it, or on a floor cell inside the picture. Anything else is its own desk.
 // Whether the desk is a member's is checked in view(), where the members are.
-const MEMBER_ID = /^[\w-]{1,40}$/;
 export function cleanPosition(p, own) {
   const desk = typeof p?.desk === 'string' && MEMBER_ID.test(p.desk) && p.desk !== own ? p.desk : null;
   const cell = cleanCell(p?.cell);
@@ -115,8 +135,6 @@ export function cleanMember(m) {
     status: cleanStatus(m.status),
   };
 }
-const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
-
 const UNREACHABLE = (url) => `Could not reach the office server at ${url}. Check the address, and that it is running.`;
 
 // connection is one of:
@@ -136,6 +154,12 @@ export function createOfficeClient({
   answer = null,                // the side answer to a teammate's question (server/side-answer.js)
   sideAnswers = () => ({ ok: !!answer }),      // whether this app can give one, and why not
   onThread = () => {},          // a thread changed: to the owner's pages
+  // Live, as host: the screen stream (server/office-live.js createLiveHost).
+  // Without one this app has no screen to show and says so.
+  liveHost = null,
+  // Live, as visitor: onLive(message, pages) with what to show the pages
+  // that have Live open (the keys given to watch()).
+  onLive = () => {},
   retryMs = 1000, maxRetryMs = 30_000,      // the backoff, as the browser's own socket has it
   stableMs = 30_000,            // a connection that held this long starts the backoff over
   changeMs = 100,               // onChange at most this often, however fast the office talks
@@ -157,6 +181,11 @@ export function createOfficeClient({
   let lastFacts = '';
   let joining = null;           // { config, done, timer }: a join not saved until the server welcomes it
   let renaming = null;          // { done, timer }
+  // As host: the members at my desk with Live open, each checked by mayWatch.
+  const viewers = new Set();
+  // As visitor: whose screen my pages have open, and which pages (opaque keys).
+  let viewing = null;
+  const pages = new Set();
 
   // One trailing call: a burst of statuses (or a wild server) is one message to the browsers.
   let changeTimer = null;
@@ -175,7 +204,8 @@ export function createOfficeClient({
     link: { send: (m) => send(m), you: () => you, member: (id) => members.get(id), online: () => connection === 'online' },
     known: () => [...known(), config?.token].filter(Boolean),
     onChange: () => changed(),
-    paused: () => !!config?.pauseAsks,
+    // 8.5: Pause questions, and the block list (a blocked member may neither watch nor ask).
+    paused: (asker) => !!config?.pauseAsks || !!config?.blocked?.includes(asker),
   });
   asks.setOffice(config?.url || null);
 
@@ -193,6 +223,12 @@ export function createOfficeClient({
       // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
       asks: config ? asks.counts() : {},
       sideAnswers: config ? sideAnswers() : null,
+      // Live (section 8.3): the owner's answer (null: not asked yet, which is
+      // off), Pause, the block list, and who is watching right now.
+      live: config?.live ?? null,
+      livePaused: !!config?.livePaused,
+      blocked: config?.blocked || [],
+      watching: [...viewers],
       members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat)
         // At a desk nobody has: at its own.
         .map(m => (m.position.desk && !members.has(m.position.desk) ? { ...m, position: { desk: m.id } } : m)),
@@ -221,9 +257,60 @@ export function createOfficeClient({
     ws = null;
     members = new Map();
     you = null;
+    endLive();
     if (old) { try { old.close(1000); } catch {} setTimeout(() => old.terminate(), 2000).unref(); }
     settle(renaming, { error: 'The office connection closed before it answered. Try again.' });
   }
+  // ---- Live (sections 6.4 and 8.3) ----
+
+  // Why `id` gets no screen, or null when it may watch. Nothing here trusts
+  // the office server: it is this app's own switches and its own record of
+  // who stands where.
+  function refusal(id) {
+    if (config?.live !== true || config.blocked.includes(id)) return 'off';      // a blocked member is told no more than that
+    if (config.livePaused) return 'paused';
+    if (!liveHost?.running()) return 'not-running';
+    return null;
+  }
+  const atMyDesk = (id) => id !== you && members.get(id)?.online && members.get(id).position.desk === you;
+  // The stream runs exactly while someone is watching.
+  function syncLive() {
+    if (!liveHost) return;
+    if (!viewers.size) return liveHost.stop();
+    liveHost.start({
+      // Checked again where a frame leaves: only while connected, on, not paused, and watched.
+      send: (frame) => { if (viewers.size && connection === 'online' && config?.live === true && !config.livePaused) send({ type: 'view-frame', to: [...viewers], ...frame }); },
+      gone: (reason) => unwatchAll(reason),
+      // The same known values the status line is filtered with.
+      known: () => [...known(), config?.token],
+    });
+  }
+  // Stop showing `id` the screen, and tell its app why.
+  function unwatch(id, reason) {
+    if (!viewers.delete(id)) return;
+    if (reason) send({ type: 'view-close', to: id, reason });
+    syncLive();
+    changed();
+  }
+  function unwatchAll(reason) { for (const id of [...viewers]) unwatch(id, reason); }
+  // Whoever no longer may watch, after a switch or the block list changed.
+  function recheckViewers() { for (const id of [...viewers]) { const why = atMyDesk(id) ? refusal(id) : 'off'; if (why) unwatch(id, why); } }
+  // As visitor: my pages are told the screen is gone, and why.
+  function stopViewing(reason) {
+    if (!viewing) return;
+    const from = viewing;
+    viewing = null;
+    const keys = [...pages];
+    pages.clear();
+    try { onLive({ type: 'office-live', from, off: reason }, keys); } catch (err) { console.error(`office: ${err.message}`); }
+  }
+  // The connection is gone, or this app stepped out: no stream, no viewers, nothing open.
+  function endLive() {
+    viewers.clear();
+    liveHost?.stop();
+    stopViewing('disconnected');
+  }
+
   const settle = (waiting, result) => {
     if (!waiting) return;
     clearTimeout(waiting.timer);
@@ -237,7 +324,7 @@ export function createOfficeClient({
     const cfg = joining?.config || config;
     if (!cfg || ws) return;
     if (!allowed()) { connection = 'stopped'; error = { code: 'accounts', message: 'With user accounts on, this app is in no office.' }; return changed(); }
-    let refusal = null;
+    let refused = null;
     let sock;
     try { sock = new WebSocket(cfg.url, { handshakeTimeout: 10_000, maxPayload: 256 * 1024 }); } catch {
       connection = 'stopped';
@@ -250,7 +337,7 @@ export function createOfficeClient({
     sock.on('ping', () => { lastHeard = Date.now(); });
     // An address that does not answer, a refused handshake: ws reports it here, then 'close' follows.
     sock.on('error', () => {});
-    sock.on('close', (code) => onClose(sock, code, refusal));
+    sock.on('close', (code) => onClose(sock, code, refused));
     sock.on('message', (data) => {
       if (sock !== ws) return;
       lastHeard = Date.now();
@@ -263,7 +350,9 @@ export function createOfficeClient({
         if (typeof msg.id === 'string') { try { asks.received(msg); } catch (err) { console.error(`office: ${err.message}`); } return; }
         // A refused rename: the old name stays, and so does the connection.
         if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
-        else if (said.code !== 'rate-limited') refusal = said;
+        else if (said.code !== 'rate-limited') refused = said;
+        // A frame may have been dropped on the way: the next one goes out whatever the screen shows.
+        else liveHost?.refresh();
         return;
       }
       // A full disk under office.json must not take the app down with it.
@@ -320,6 +409,9 @@ export function createOfficeClient({
       else if (members.has(member.id) || members.size < MAX_MEMBERS) members.set(member.id, member);
       if (member.id !== you && ['connected', 'joined'].includes(msg.event) && member.online) asks.connected([member.id]);
       if (msg.event === 'away') asks.away(member.id);
+      // Away or removed: it watches nothing, and has no screen to show.
+      if (!atMyDesk(member.id)) unwatch(member.id);
+      if (member.id === viewing && !members.get(viewing)?.online) stopViewing('away');
       if (member.id === you && msg.event === 'renamed') {
         if (member.name !== config.name) {
           const next = { ...config, name: member.name };
@@ -340,9 +432,37 @@ export function createOfficeClient({
       const member = members.get(msg.id);
       if (!member) return;
       member.position = cleanPosition(msg.position, member.id);
+      // Walking away ends it, from either end (section 8.3).
+      if (!atMyDesk(member.id)) unwatch(member.id);
+      if (member.id === you && viewing && member.position.desk !== viewing) { viewing = null; pages.clear(); }
       return changed();
     }
     if (['ask', 'answer', 'undelivered'].includes(msg.type)) return asks.received(msg);
+    if (msg.type === 'view-open') {
+      // Checked here, whatever the office server let through (section 6.4):
+      // a member, standing at my desk by the last `moved` I saw.
+      if (typeof msg.from !== 'string' || !atMyDesk(msg.from)) return;
+      const why = refusal(msg.from);
+      if (why) { viewers.delete(msg.from); syncLive(); send({ type: 'view-close', to: msg.from, reason: why }); return changed(); }
+      viewers.add(msg.from);
+      syncLive();
+      liveHost.refresh();      // a new viewer gets a frame made after it opened the page
+      return changed();
+    }
+    if (msg.type === 'view-close') {
+      // With a reason: the host I am watching shows no screen. Without: a viewer of mine stopped.
+      if (typeof msg.reason === 'string') {
+        if (msg.from === viewing) stopViewing(LIVE_REASONS.includes(msg.reason) ? msg.reason : 'off');
+      } else if (typeof msg.from === 'string') unwatch(msg.from);
+      return;
+    }
+    if (msg.type === 'view-frame') {
+      // Only from the host my pages have open, and only what passes the check.
+      if (!viewing || msg.from !== viewing || !pages.size) return;
+      const frame = cleanFrame(msg);
+      if (frame) onLive({ type: 'office-live', from: viewing, frame }, [...pages]);
+      return;
+    }
     // Anything else is for a later card, and is dropped.
   }
 
@@ -353,6 +473,7 @@ export function createOfficeClient({
     tick = null;
     members = new Map();
     you = null;
+    endLive();
     settle(renaming, { error: 'The office connection closed before it answered. Try again.' });
     if (joining) {
       // Not joined: nothing is saved and nothing retries.
@@ -399,7 +520,7 @@ export function createOfficeClient({
 
     // { ok } once the office server has welcomed this app, else { error }: the
     // sentence to show. Nothing is saved unless it worked.
-    join(line, rawName) {
+    join(line, rawName, { live } = {}) {
       if (config) return Promise.resolve({ error: 'This app is in an office already. Leave it first.' });
       if (joining) return Promise.resolve({ error: 'Already joining. One moment.' });
       if (!allowed()) return Promise.resolve({ error: 'With user accounts on, an app cannot join an office.' });
@@ -409,7 +530,8 @@ export function createOfficeClient({
       const name = wanted ? cleanName(wanted) : '';
       if (wanted && !name) return Promise.resolve({ error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' });
       return new Promise((done) => {
-        joining = { config: { ...parsed, name, out: false }, done };
+        // The join-time answer about Live (open question 2). Left out, it is not answered: off.
+        joining = { config: { ...parsed, name, out: false, ...(typeof live === 'boolean' ? { live } : {}), livePaused: false, blocked: [] }, done };
         joining.timer = setTimeout(() => {
           const waiting = joining;
           drop();
@@ -465,6 +587,57 @@ export function createOfficeClient({
       changed();
       return { ok: true };
     },
+    // ---- Live ----
+
+    // The owner's switches (section 8.3): { live } answers "Let teammates at
+    // your desk watch your Agent007 screen?", { paused } is Pause Live. Saved
+    // first, so a switch that could not be saved is not shown as set; turning
+    // either off stops the stream before this returns.
+    setLive({ live, paused } = {}) {
+      if (!config) return { error: 'This app is in no office.' };
+      if (typeof live !== 'boolean' && typeof paused !== 'boolean') return { error: 'Send {"live": true|false} or {"paused": true|false}.' };
+      const next = { ...config, ...(typeof live === 'boolean' ? { live } : {}), ...(typeof paused === 'boolean' ? { livePaused: paused } : {}) };
+      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
+      config = next;
+      recheckViewers();
+      changed();
+      return { ok: true };
+    },
+    // The block list (section 8.5): a blocked member may neither watch nor ask.
+    setBlocked(id, blocked) {
+      if (!config) return { error: 'This app is in no office.' };
+      if (typeof id !== 'string' || !MEMBER_ID.test(id) || id === you || typeof blocked !== 'boolean') return { error: 'Send {"id": "<member id>", "blocked": true|false}.' };
+      const list = config.blocked.filter(x => x !== id);
+      if (blocked) list.push(id);
+      const next = { ...config, blocked: list.slice(-MAX_MEMBERS) };
+      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
+      config = next;
+      recheckViewers();
+      changed();
+      return { ok: true };
+    },
+    isBlocked: (id) => !!config?.blocked.includes(id),
+    // As visitor: a page opened Live at the desk my agent stands at, or
+    // closed it. `page` is the page's own key (its socket): the screen stays
+    // open while any page has it, and `view-close` goes out when the last one
+    // closes, reloads or disconnects. There is no target to pick: the office
+    // server sends `view-open` to whoever's desk my agent is at.
+    watch(page, open) {
+      if (!open) {
+        if (pages.delete(page) && !pages.size && viewing) { viewing = null; send({ type: 'view-close' }); }
+        return { ok: true };
+      }
+      const host = connection === 'online' ? members.get(you)?.position.desk : null;
+      if (!host || host === you || !members.has(host)) return { error: 'Walk to a teammate’s desk first.' };
+      if (!members.get(host).online) return { ok: true, host, off: 'away' };
+      if (viewing && viewing !== host) pages.clear();
+      viewing = host;
+      pages.add(page);
+      // Each open asks again, so a page that opens later gets a fresh frame too.
+      send({ type: 'view-open' });
+      return { ok: true, host };
+    },
+
     // Step out (section 3.8): out means disconnected, and it survives a restart.
     setOut(out) {
       if (!config) return { error: 'This app is in no office.' };
