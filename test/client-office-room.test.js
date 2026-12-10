@@ -326,11 +326,15 @@ describe('walking', () => {
     expect(visiting()).toBe('Mara');
     expect(desk('Mara').classList.contains('is-target')).toBe(true);
     const panel = document.getElementById('office-visit');
-    // Name, state and status line. Nothing that does not work yet.
+    // Name and status line, and the Chat page: my thread with her agent, and a box to ask in.
     expect(panel.querySelector('.billion-status').dataset.mood).toBe('busy');
     expect(panel.querySelector('.billion-status-text').textContent).toBe('Rebasing billing-export');
-    expect(panel.querySelector('.ov-state').textContent).toBe('Working');
-    expect(panel.querySelector('input, textarea, select, [role="tab"], [role="tablist"], form')).toBeNull();
+    expect(panel.querySelector('.ask-dir').textContent).toBe('You ask Mara’s agent. Your questions, its answers. Mara can read this thread.');
+    expect(panel.querySelector('textarea').placeholder).toBe('Ask Mara’s agent a question');
+    // One page, so no tab row to show: nothing that does not work yet.
+    expect(panel.querySelector('.ov-tabs').hidden).toBe(true);
+    expect([...panel.querySelectorAll('.ov-tabs [role="tab"]')].map(b => b.textContent)).toEqual(['Chat']);
+    expect(document.activeElement).not.toBe(panel.querySelector('textarea'));     // the arrow keys still walk
     expect(panel.getAttribute('aria-label')).toBe('Mara’s agent');
     const stood = feet('You');
     press('ArrowUp');                                            // her chair blocks
@@ -428,8 +432,9 @@ describe('walking', () => {
     expect(walker(evil).querySelector('.or-tag').textContent).toBe(evil);
     walkTo('b');
     expect(visiting()).toBe(evil);
-    expect(document.querySelector('#office-visit .ov-line').textContent).toBe(`<b>${evil}</b>`);
-    expect(document.querySelector('.or-walker img, #office-visit img, #office-visit b')).toBeNull();
+    expect(document.querySelector('#office-visit .billion-status-text').textContent).toBe(`<b>${evil}</b>`);
+    expect(document.querySelector('#office-visit .ask-dir b').textContent).toBe(`You ask ${evil}’s agent.`);
+    expect(document.querySelector('.or-walker img, #office-visit img, #office-visit b b')).toBeNull();
   });
 
   it('what the office says about my own agent: taken up on loading and from another page, not while my own steps come back', () => {

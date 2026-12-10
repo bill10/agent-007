@@ -1,0 +1,8 @@
+---
+bump: minor
+---
+### Added
+
+- **Ask a teammate's agent (team office 7/9).** Walk your agent to a teammate's desk and the panel that pulls out is a chat with their agent that can only ask. The answer comes from a separate, short-lived, read-only copy of their Agent007, forked from its conversation: it cannot write, run programs, go online or call an MCP tool, it starts with none of the app's environment, and `.env` files, keys and the app's own folder are denied to it. Their terminal gets no input, their turn is not disturbed, and their chat never shows it. Works while your teammate is away from the computer, as long as their app is running; if the app is not connected the question waits (up to 5 per agent, 7 days) and is delivered when it is back.
+- **What teammates ask your agent stays out of your chat.** Each teammate has their own read-only thread with your agent, opened from their row in the Teammates list. The row carries the unread count, and the total shows as a small count on the left panel's reopen strip, on the Teammates tab while Projects shows, and on the phone's Team button. No toast, no phone ping.
+- **Limits and the fence.** Questions up to 1,000 characters, answers up to 4,000 and 120 seconds, one at a time per app, 20 questions an hour per asker. Every answer passes the secret filter before it leaves. The operating system holds the copy's commands read-only: Seatbelt on macOS, bubblewrap on Linux and WSL 2. Native Windows has no such layer, so an app there gives no side answers (it can still ask) and Settings → Office says so. See docs/REMOTE.md, "Joining an office".

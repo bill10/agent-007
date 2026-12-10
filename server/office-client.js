@@ -7,7 +7,9 @@
 //
 // What leaves the app so far: the display name, `facts` (state, worker count,
 // open question count, and Agent007's set_status line after the secret
-// filter), and `move` (whose desk my agent walks to, or which floor cell).
+// filter), `move` (whose desk my agent walks to, or which floor cell), `ask`
+// (my question to a teammate's agent) and `answer` (a side answer to a
+// teammate's question, after the secret filter: server/office-ask.js).
 // Stepped out, nothing leaves: the connection is closed.
 //
 // Nothing the office sends is trusted: every member and status is cut down to
@@ -24,10 +26,12 @@ import { NAME_MAX, OFFICE_PROTOCOL, WS_REFUSED, WS_REPLACED, cleanLine, cleanNam
 import { filterSecrets, secretEnvValues } from './secret-filter.js';
 import { SPOTS, cleanCell } from '../public/modules/office-geometry.js';
 import { configDir } from './settings.js';
+import { createAsks } from './office-ask.js';
 
 // { url, token, name, out }. The token is the app's key to the office: the
 // file is owner-only, and the token is never logged or sent to a browser.
 export const officeFile = (env = process.env) => join(configDir(env), 'office.json');
+export const threadsFile = (env = process.env) => join(configDir(env), 'office-threads.json');
 
 export function readOfficeFile(file = officeFile()) {
   try {
@@ -128,6 +132,10 @@ export function createOfficeClient({
   known = () => [],             // exact secret values, for the filter
   allowed = () => true,         // false with user accounts on: such an app is in no office (section 8.6)
   onChange = () => {},
+  threads = join(dirname(file), 'office-threads.json'),      // the office thread store (8.2c)
+  answer = null,                // the side answer to a teammate's question (server/side-answer.js)
+  sideAnswers = () => ({ ok: !!answer }),      // whether this app can give one, and why not
+  onThread = () => {},          // a thread changed: to the owner's pages
   retryMs = 1000, maxRetryMs = 30_000,      // the backoff, as the browser's own socket has it
   stableMs = 30_000,            // a connection that held this long starts the backoff over
   changeMs = 100,               // onChange at most this often, however fast the office talks
@@ -162,6 +170,14 @@ export function createOfficeClient({
   const saveError = (err) => ({ error: `Could not save office.json: ${err.message}` });
   const send = (message) => { if (ws?.readyState === 1) ws.send(JSON.stringify(message)); };
 
+  const asks = createAsks({
+    file: threads, answer, onThread,
+    link: { send: (m) => send(m), you: () => you, member: (id) => members.get(id), online: () => connection === 'online' },
+    known: () => [...known(), config?.token].filter(Boolean),
+    onChange: () => changed(),
+  });
+  asks.setOffice(config?.url || null);
+
   function view() {
     const own = (m) => (m.id === you ? 0 : 1);
     return {
@@ -172,6 +188,9 @@ export function createOfficeClient({
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
       connection, error, you, limit,
+      // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
+      asks: config ? asks.counts() : {},
+      sideAnswers: config ? sideAnswers() : null,
       members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat)
         // At a desk nobody has: at its own.
         .map(m => (m.position.desk && !members.has(m.position.desk) ? { ...m, position: { desk: m.id } } : m)),
@@ -238,6 +257,8 @@ export function createOfficeClient({
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'error') {
         const said = { code: cleanLine(msg.code, 40), message: cleanLine(msg.message, 300) };
+        // A question of mine the office refused: said in its thread, and the connection stays.
+        if (typeof msg.id === 'string') { try { asks.received(msg); } catch (err) { console.error(`office: ${err.message}`); } return; }
         // A refused rename: the old name stays, and so does the connection.
         if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
         else if (said.code !== 'rate-limited') refusal = said;
@@ -252,6 +273,7 @@ export function createOfficeClient({
       // Half-dead after a network change: nothing heard, not even the server's ping.
       if (ws && Date.now() - lastHeard > deadMs) return ws.terminate();
       sendFacts();
+      asks.tick();
     }, tickMs);
     tick.unref?.();
   }
@@ -283,6 +305,9 @@ export function createOfficeClient({
       settle(joining, { ok: true });
       lastFacts = '';
       sendFacts();
+      // What waited for an app that is there now goes: my questions, and answers I held (6.5).
+      asks.setOffice(config.url);
+      asks.connected([you, ...[...members.values()].filter(m => m.online && m.id !== you).map(m => m.id)]);
       return changed();
     }
     if (connection !== 'online') return;
@@ -291,6 +316,8 @@ export function createOfficeClient({
       if (!member) return;
       if (msg.event === 'removed') members.delete(member.id);
       else if (members.has(member.id) || members.size < MAX_MEMBERS) members.set(member.id, member);
+      if (member.id !== you && ['connected', 'joined'].includes(msg.event) && member.online) asks.connected([member.id]);
+      if (msg.event === 'away') asks.away(member.id);
       if (member.id === you && msg.event === 'renamed') {
         if (member.name !== config.name) {
           const next = { ...config, name: member.name };
@@ -313,6 +340,7 @@ export function createOfficeClient({
       member.position = cleanPosition(msg.position, member.id);
       return changed();
     }
+    if (['ask', 'answer', 'undelivered'].includes(msg.type)) return asks.received(msg);
     // Anything else is for a later card, and is dropped.
   }
 
@@ -418,6 +446,14 @@ export function createOfficeClient({
       return { ok: true };
     },
 
+    // Ask a teammate's agent (3.6): kept in my thread with it, sent now or
+    // held until its app is there (6.5). The sentence when it cannot be asked.
+    ask(to, text) { return connection === 'online' ? asks.ask(to, text) : { error: 'The office is not connected.' }; },
+    withdraw(to, id) { return config ? asks.withdraw(to, id) : { error: 'This app is in no office.' }; },
+    // 'out': what I asked that member's agent. 'in': what that member asked mine.
+    thread(dir, member) { return config ? asks.thread(dir === 'in' ? 'in' : 'out', member) : []; },
+    readThread(member) { return config ? asks.read(member) : { ok: true }; },
+
     // Step out (section 3.8): out means disconnected, and it survives a restart.
     setOut(out) {
       if (!config) return { error: 'This app is in no office.' };
@@ -453,6 +489,7 @@ export function createOfficeClient({
       try { rmSync(file, { force: true }); } catch (err) { return { error: `Could not remove office.json: ${err.message}` }; }
       drop();
       config = null;
+      asks.setOffice(null);
       error = null;
       limit = null;
       connection = 'off';

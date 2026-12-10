@@ -20,6 +20,7 @@ import {
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
 import { setOfficeState } from './modules/office-settings.js';
+import { setOfficeThread } from './modules/office-chat.js';
 import { setRoomState, officeViewSwitched, roomLost } from './modules/office-room.js';
 import { setupOfficePanel } from './modules/office-panel.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
@@ -565,6 +566,7 @@ function onMessage(msg) {
     case 'telegram-state': handleTelegramState(msg); break;
     // The team office, only from an app that is in one (Settings → Office).
     case 'office-state': setOfficeState(msg); break;
+    case 'office-thread': setOfficeThread(msg); break;
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
     // The top bar's Job Board button badges the jobs that need the owner.

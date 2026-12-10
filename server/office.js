@@ -5,17 +5,19 @@
 // (server/auth.js). One WebSocket per app,
 // opened by the app's server (never a browser), JSON objects with a `type`.
 //
-// Built so far (cards 1, 2 and 5): hello, welcome, member, rename, facts,
-// status, move, moved, error, ping. Everything else in section 6.4 has a marked place below and is dropped until
-// its card. Nothing an app sends is stored: the only file is the member list
+// Built so far (cards 1, 2, 5 and 7): hello, welcome, member, rename, facts,
+// status, move, moved, ask, answer, undelivered, error, ping. The rest of
+// section 6.4 has a marked place below and is dropped until its card.
+// A question or an answer is passed on and forgotten: only its id is kept, in
+// memory, for the rate limits. Nothing an app sends is stored: the only file is the member list
 // (server/office-members.js). Where each agent stands is kept in memory only.
 
 import { unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
 import {
-  MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, STATUS_MAX, WS_REFUSED, WS_REPLACED, admit, cleanLine, findByToken, joined,
-  officePath, readOffice, rename, updateOffice,
+  ANSWER_MAX, ASKS_PER_HOUR, ASK_ID, ASK_MAX, LATE_MS, MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, STATUS_MAX, WAITING_MAX, WS_REFUSED, WS_REPLACED,
+  admit, cleanLine, findByToken, joined, officePath, readOffice, rename, updateOffice,
 } from './office-members.js';
 // The room's floor plan, the same module the page draws from, so the two agree on what blocks a step.
 import { SEATS, cleanCell, deskAt, feetBlocked, freeSpot, roomPlan, spotNear } from '../public/modules/office-geometry.js';
@@ -57,7 +59,11 @@ export function statusOf(facts, { online = true, since = null } = {}) {
 // The app sends facts on a change, at most every 2 seconds, and renames by
 // hand, so nothing honest comes near these. `all` counts everything.
 // `move` is section 6.4's own number: at most 6 a second per member.
-export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], move: [6, 1000], all: [100, 10_000] };
+export const RATE_LIMITS = { facts: [10, 10_000], rename: [5, 60_000], move: [6, 1000], ask: [12, 60_000], answer: [30, 60_000], all: [100, 10_000] };
+// A question nobody answered stops counting as in flight after this long: the
+// host answers one at a time, two minutes each at most, with others ahead.
+const IN_FLIGHT_MS = 20 * 60_000;
+const chars = (text) => (typeof text === 'string' ? [...text].length : 0);
 
 export const OFFICE_PORT = 7008;
 export { WS_REFUSED, WS_REPLACED, STATUS_MAX, cleanLine };
@@ -82,6 +88,13 @@ export function startOfficeServer({
   // { desk, spot } after a click, { cell: [x, y], desk? } after an arrow key.
   // In memory only: a member that disconnects is back at its own desk.
   const positions = new Map();
+  // Questions (section 6.4): never their text. `${asker}>${host}` -> the ids
+  // on their way and when each was passed on, and the times of the last hour's.
+  const inFlight = new Map(), asked = new Map();
+  const connectedAt = new Map();      // member id -> when its connection said hello
+  const forget = (id) => {
+    for (const map of [inFlight, asked]) for (const key of map.keys()) if (key.split('>').includes(id)) map.delete(key);
+  };
 
   // What every member may know of a member. Never the token hash.
   const view = (m) => ({
@@ -169,6 +182,8 @@ export function startOfficeServer({
       online.delete(id);
       facts.delete(id);
       positions.delete(id);
+      forget(id);
+      connectedAt.delete(id);
       if (ws) refuse(ws, new OfficeError('removed'));
       broadcast({ type: 'member', event: 'removed', member: view(member) });
     }
@@ -202,6 +217,8 @@ export function startOfficeServer({
     online.set(member.id, ws);
     facts.delete(member.id);      // the new connection says its own
     positions.delete(member.id);  // and starts at its own desk
+    inFlight.forEach((_, key) => { if (key.split('>').includes(member.id)) inFlight.delete(key); });
+    connectedAt.set(member.id, Date.now());
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
     send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, members: [...known.values()].map(view) });
@@ -253,11 +270,58 @@ export function startOfficeServer({
         broadcast({ type: 'moved', id: ws.memberId, position });
         break;
       }
-      // Card 7: ask, answer (relayed; undelivered when the other app is away).
+      case 'ask': ask(ws, msg); break;
+      case 'answer': answer(ws, msg); break;
       // Card 8: view-open, view-close, view-frame (relayed, never kept).
       default:
         // An unknown type is dropped (section 6.4).
     }
+  }
+
+  // A question, passed on to the member it is for and forgotten (sections 6.4
+  // and 6.5). Refused with an `error` carrying its id; `undelivered` when the
+  // host's app is not connected, so the asker's app holds it.
+  function ask(ws, msg) {
+    const from = ws.memberId, to = msg.to, id = msg.id;
+    if (typeof id !== 'string' || !ASK_ID.test(id)) return;
+    const no = (code) => { const err = new OfficeError(code); send(ws, { type: 'error', code, message: err.message, id }); };
+    if (typeof to !== 'string' || to === from || !known.has(to)) return no('ask-nobody');
+    const n = chars(msg.text);
+    if (!n || n > ASK_MAX) return no('ask-size');
+    const now = Date.now(), key = `${from}>${to}`;
+    // A question that waited at the asker's end for this app (6.5) was asked
+    // at the desk earlier: it may come just after either app connects, and
+    // only then. Any other is asked standing at the desk, where the host sees it.
+    const waited = msg.waited === true;
+    const late = waited && [from, to].some(m => now - (connectedAt.get(m) || 0) < LATE_MS);
+    if (!late && positions.get(from)?.desk !== to) return no('ask-desk');
+    const host = online.get(to);
+    if (!host) return send(ws, { type: 'undelivered', id, about: 'ask' });
+    const flying = inFlight.get(key) || new Map();
+    for (const [other, at] of flying) if (now - at > IN_FLIGHT_MS) flying.delete(other);
+    // The same id again is the same question (a reconnect): passed on, not counted.
+    if (!flying.has(id)) {
+      if (flying.size >= (waited ? WAITING_MAX : 1)) return no('ask-busy');
+      const hour = (asked.get(key) || []).filter(at => now - at < 3_600_000);
+      if (hour.length >= ASKS_PER_HOUR) return no('ask-limit');
+      asked.set(key, [...hour, now]);
+    }
+    flying.set(id, now);
+    inFlight.set(key, flying);
+    send(host, { type: 'ask', from, id, text: msg.text, ...(waited ? { waited: true } : {}) });
+  }
+
+  // An answer or a refusal, back to the asker. Too big, it is dropped.
+  function answer(ws, msg) {
+    const from = ws.memberId, to = msg.to, id = msg.id;
+    if (typeof id !== 'string' || !ASK_ID.test(id) || typeof to !== 'string' || to === from || !known.has(to)) return;
+    const refused = cleanLine(msg.refused, 40);
+    const body = refused ? { refused, message: cleanLine(msg.message, 300) } : { text: msg.text };
+    if (!refused && (!chars(msg.text) || chars(msg.text) > ANSWER_MAX)) return;
+    inFlight.get(`${to}>${from}`)?.delete(id);
+    const asker = online.get(to);
+    if (!asker) return send(ws, { type: 'undelivered', id, about: 'answer' });
+    send(asker, { type: 'answer', from, id, ...body });
   }
 
   function onClose(ws) {
@@ -267,6 +331,8 @@ export function startOfficeServer({
     online.delete(ws.memberId);
     facts.delete(ws.memberId);
     positions.delete(ws.memberId);      // Away is at its own desk (section 3.2)
+    // What was on its way to or from it is not any more: the two ends hold it (6.5).
+    inFlight.forEach((_, key) => { if (key.split('>').includes(ws.memberId)) inFlight.delete(key); });
     try {
       const member = change(office => {
         const m = office.members.find(x => x.id === ws.memberId);

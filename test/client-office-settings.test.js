@@ -90,6 +90,20 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-stopped button')).toBeNull();
   });
 
+  it('says whether this app answers teammates\' questions, and why not', async () => {
+    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => state({ sideAnswers: { ok: true } }) }));
+    loadOffice();
+    await flush();
+    const note = () => box.querySelector('#office-side-note').textContent;
+    expect(note()).toMatch(/^Teammates can ask your Agent007 questions\. A separate copy answers, and it can only read/);
+    setOfficeState(state({ sideAnswers: { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' } }));
+    expect(note()).toBe('Teammates’ questions are not answered here: on Windows there is no sandbox to hold a read-only run to (WSL has one).');
+    setOfficeState(state({ sideAnswers: { ok: false, why: { toString: () => '<img>' } } }));
+    expect(note()).toBe('Teammates’ questions are not answered here: this app cannot give read-only answers.');
+    setOfficeState(state());
+    expect(note()).toBe('');
+  });
+
   it('is not there at all with user accounts on', async () => {
     globalThis.fetch = vi.fn(async () => ({ status: 403, json: async () => ({ error: 'no' }) }));
     loadOffice();

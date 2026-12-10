@@ -22,6 +22,15 @@ export const NAME_MAX = 40;
 export const CHARACTERS = 6;         // person_0.png to person_5.png (section 5.1)
 export const TOKEN_PREFIX = 'a007o_';
 export const STATUS_MAX = 140;       // the status line, as set_status has it (section 3.3)
+// Questions (sections 6.4 and 6.5), the same numbers at the office server and at both apps.
+export const ASK_MAX = 1000;         // characters in a question
+export const ANSWER_MAX = 4000;      // characters in an answer
+export const ASKS_PER_HOUR = 20;     // per asker and host
+export const WAITING_MAX = 5;        // questions waiting per asker and host
+export const WAITING_DAYS = 7;       // then dropped, "not delivered"
+// A question that waited for an Away app arrives just after one of the two connects.
+export const LATE_MS = 2 * 60_000;
+export const ASK_ID = /^[\w-]{8,40}$/;
 // Close codes, so an app knows whether to come back: 4401 (WS_UNAUTHORIZED in
 // server/auth.js) means its token is gone for good, WS_REPLACED that another
 // connection holds its place (reconnecting would only throw that one out in
@@ -48,6 +57,11 @@ const SENTENCES = {
   'replaced': () => 'This member connected from somewhere else.',
   'hello-first': () => 'Send hello first.',
   'rate-limited': () => 'Too many messages. Slow down.',
+  'ask-nobody': () => 'That member is not in this office.',
+  'ask-size': () => `A question is 1 to ${ASK_MAX} characters.`,
+  'ask-desk': () => 'Walk to that desk first: a question is asked at the desk.',
+  'ask-busy': () => 'One question at a time: wait for the answer to the last one.',
+  'ask-limit': () => `That is ${ASKS_PER_HOUR} questions to this agent in an hour. Ask again later.`,
   'version': () => `This office speaks protocol version ${OFFICE_PROTOCOL}. Update Agent 007 on both ends.`,
   'server': () => 'The office server could not read its member list. Try again later.',
 };

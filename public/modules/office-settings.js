@@ -167,6 +167,7 @@ function joinedView() {
     el('ul', { className: 'office-members', id: 'office-members' }),
     el('label', { className: 'rotation-toggle' }, out, el('span', { textContent: 'Step out of the office' })),
     el('p', { className: 'office-note', id: 'office-out-note' }),
+    el('p', { className: 'office-note', id: 'office-side-note' }),
     el('div', { className: 'office-actions' }, leave),
   ];
 }
@@ -226,6 +227,11 @@ function update() {
   get('office-out-note').textContent = state.out
     ? 'You are out: nothing is shared, and teammates see your agent as Away. Turn this off to go back in.'
     : 'Out means disconnected: nothing is shared, and teammates see your agent as Away.';
+  // Whether teammates' questions get an answer here, and why not (8.2).
+  const side = state.sideAnswers;
+  get('office-side-note').textContent = !side ? '' : side.ok
+    ? 'Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.'
+    : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
 }
 
 function render() {

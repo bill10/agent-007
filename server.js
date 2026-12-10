@@ -18,7 +18,7 @@ import { WebSocketServer } from 'ws';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { isDirectRun } from './server/direct-run.js';
 import { dirname, join, basename } from 'path';
-import { mkdirSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 import {
@@ -61,6 +61,7 @@ import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
 import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
 import { createOfficeClient, knownSecrets } from './server/office-client.js';
+import { sideAnswer, sideSupport } from './server/side-answer.js';
 import { waitingOn } from './server/asks.js';
 import { waitingItems } from './server/owner.js';
 import { authEnabled } from './server/auth.js';
@@ -101,7 +102,29 @@ const office = createOfficeClient({
   allowed: () => !authEnabled(),      // an app with user accounts has no agent to seat (section 8.6)
   // To the owner's own pages only, as the Agent007 chat goes.
   onChange: (view) => { if (mayAnswerOwner()) broadcastToBrowsers(view); },
+  onThread: (thread) => { if (mayAnswerOwner()) broadcastToBrowsers(thread); },
+  answer: officeAnswer,
+  sideAnswers: () => (billionRuns() ? sideSupport(billionAgent()) : { ok: false, why: 'Agent007 is off' }),
 });
+// A teammate's question (docs/office-spec.md 8.2): answered by a separate
+// read-only run forked from Agent007's conversation (server/side-answer.js).
+// Agent007's terminal gets no input and its session is only read.
+function officeAnswer({ from, text }) {
+  const billion = liveBillion();
+  if (!billion || !billionRuns()) return { refused: 'unavailable', message: 'This agent is not running, so it cannot answer.' };
+  const agent = billion.agent || billionAgent();
+  const sessionId = agent === 'codex' ? codexIdFor(billion) : billion.claudeSessionId;
+  // No conversation to fork (Agent007 has only just started): the run starts
+  // fresh in its folder, told so, with the status line teammates already see.
+  // ponytail: not 8.2's whole context pack (briefing, board, last turns). Both CLIs fork, so this is only the first minutes of an agent; add the rest if a CLI that cannot fork is ever supported.
+  const view = office.view(), mine = view.members?.find(m => m.id === view.you);
+  const extra = sessionId ? '' : `[This agent has no conversation yet to answer from; answer from the files in its folder.${mine?.status?.line ? ` Its status line reads: ${JSON.stringify(mine.status.line)}.` : ''}]`;
+  return sideAnswer({
+    agent, cwd: billion.cwd, configDir: CONFIG_DIR, asker: from.name, question: text, sessionId, extra,
+    // The owner's projects, to read from; the deny-list holds in them too.
+    dirs: config.repos.map(r => r.path).filter(p => typeof p === 'string' && existsSync(p)),
+  });
+}
 setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent, office });
 // `agent007 status` and `restart` (server/control.js); server.json carries
 // the token once the server listens.

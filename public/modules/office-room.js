@@ -20,6 +20,7 @@
 
 import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
+import { askPage, showThread, hideThread } from './office-chat.js';
 import { setView } from './state.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
@@ -134,6 +135,7 @@ const walkers = new Map();   // member id -> { el, sprite, tag, pos, key, run, f
 // My agent: whose desk it is at (my own id when seated, null on the floor) and whose it is walking to.
 const me = { at: null, to: null, arrive: null, via: null, acted: 0, stepped: 0 };
 let visit = null;        // the teammate whose panel is out
+let visitMode = 'ask';   // 'ask': my thread with their agent; 'asked': theirs with mine
 const slotOf = (id) => order.findIndex(m => m.id === id);
 
 function build() {
@@ -159,7 +161,24 @@ function build() {
   navOffice.dataset.view = 'office';
   navOffice.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="2" width="7" height="4.5"/><path d="M1.5 9h11M3 9v3M11 9v3M7 6.5V9"/></svg>Office';
 
-  // A teammate's panel (3.5): its name, state and status line. Chat and Live come with their cards.
+  // A teammate's panel (3.5): its name and status line, and its pages.
+  // The one place the tab row is made: a card that brings a page adds a line
+  // to this list. With one page there is no row to show.
+  const pages = [['chat', 'Chat', askPage()]];
+  const tabs = el('div', { className: 'billion-subtabs ov-tabs', hidden: pages.length < 2 });
+  tabs.setAttribute('role', 'tablist');
+  const pick = (key) => {
+    for (const [k, , page] of pages) page.hidden = k !== key;
+    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.page === key));
+  };
+  for (const [key, label, page] of pages) {
+    const b = el('button', { type: 'button', textContent: label, onclick: () => pick(key) });
+    b.setAttribute('role', 'tab');
+    b.dataset.page = key;
+    tabs.append(b);
+    page.classList.add('ov-page');
+  }
+  pick('chat');
   const visitClose = el('button', { type: 'button', className: 'ov-close', title: 'Close (Esc)' });
   visitClose.setAttribute('aria-label', 'Close panel');
   visitClose.innerHTML = close.innerHTML;
@@ -167,14 +186,10 @@ function build() {
   const visitEl = el('section', { className: 'office-visit', id: 'office-visit' },
     el('div', { className: 'billion-bar' },
       el('span', { className: 'ov-name' }),
+      tabs,
       el('div', { className: 'billion-status' }, el('span', { className: 'billion-status-dot' }), el('span', { className: 'billion-status-text' })),
       visitClose),
-    el('div', { className: 'ov-body' },
-      el('span', { className: 'ov-face' }),
-      el('p', { className: 'ov-state' }, el('i', { className: 'ov-dot' }), el('span')),
-      el('p', { className: 'ov-line' }),
-      el('p', { className: 'ov-meta' })));
-  visitEl.querySelector('.ov-face').setAttribute('aria-hidden', 'true');
+    ...pages.map(p => p[2]));
 
   // What does not fit scrolls: wheel and touch natively, and a mouse drag.
   // A drag that ends over a desk is not a click on it.
@@ -631,38 +646,50 @@ function step(dx, dy) {
 function fillVisit() {
   const m = order.find(x => x.id === visit);
   if (!m) return hideVisit();
-  const line = memberLine(m), v = dom.visit;
-  v.setAttribute('aria-label', `${m.name}’s agent`);
-  v.querySelector('.ov-name').textContent = m.name;
+  const line = memberLine(m), v = dom.visit, asked = visitMode === 'asked';
+  const title = asked ? `${m.name} asked your agent` : m.name;
+  v.setAttribute('aria-label', asked ? title : `${m.name}’s agent`);
+  v.dataset.mode = visitMode;
+  v.querySelector('.ov-name').textContent = title;
+  v.querySelector('.ov-tabs').hidden = asked || v.querySelectorAll('.ov-page').length < 2;
   const status = v.querySelector('.billion-status');
+  status.hidden = asked;
   status.dataset.mood = MOODS[line.state];
   status.classList.toggle('is-fallback', line.fallback);
   status.querySelector('.billion-status-text').textContent = line.text;
   v.dataset.state = line.state;
-  const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
-  v.querySelector('.ov-face').style.backgroundImage = `url(${ART}person_${sheet}.png)`;
-  v.querySelector('.ov-state span').textContent = STATE_WORDS[line.state];
-  const said = v.querySelector('.ov-line');
-  said.textContent = line.text;
-  said.hidden = line.text === STATE_WORDS[line.state];        // "Idle" under "IDLE" says nothing twice
-  v.querySelector('.ov-meta').textContent = bubbleMeta(m);
+  showThread(asked ? 'asked' : 'ask', m);
 }
-function openVisit(id) {
+// Two uses of the one panel: `ask`, my thread with the agent whose desk I am
+// at; `asked`, what that teammate asked my agent (opened from their row).
+function openVisit(id, mode = 'ask') {
   if (panelOpen) setPanel(false, { remember: false, away: true });
   visit = id;
+  visitMode = mode;
   fillVisit();
   if (!visit) return;
   document.body.classList.add('office-visit-open');
-  document.dispatchEvent(new CustomEvent('office-visit', { detail: id }));
+  document.dispatchEvent(new CustomEvent('office-visit', { detail: mode === 'ask' ? id : null }));
+  document.dispatchEvent(new CustomEvent('office-asked', { detail: mode === 'asked' ? id : null }));
   follow();
+}
+// The read-only thread of what a teammate asked my agent (3.7). No walking:
+// it is about my own agent. Its row's button again puts it away.
+export function openAsked(id) {
+  if (!shown || !order.some(m => m.id === id) || id === state.you) return;
+  if (visit === id && visitMode === 'asked') return closeVisit();
+  if (!wide()) setView('office');
+  openVisit(id, 'asked');
 }
 // Out of sight. I am still standing there, and they still see me.
 function hideVisit() {
   if (!visit) return;
   const had = dom.visit.contains(document.activeElement);
   visit = null;
+  hideThread();
   document.body.classList.remove('office-visit-open');
   document.dispatchEvent(new CustomEvent('office-visit', { detail: null }));
+  document.dispatchEvent(new CustomEvent('office-asked', { detail: null }));
   if (had) desks.get(me.at)?.el.focus({ preventScroll: true });
 }
 function closeVisit() {

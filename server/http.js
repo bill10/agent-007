@@ -580,6 +580,17 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
+    // Questions (3.6, 3.7): my thread with a teammate's agent, and what a teammate asked mine.
+    const mid = (v) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : null);
+    app.get('/api/office/thread', ownerOnly, (req, res) => {
+      const member = mid(req.query.member), dir = req.query.dir === 'in' ? 'in' : 'out';
+      if (!member) return res.status(400).json({ error: 'Send ?member=<member id>.' });
+      res.json({ dir, member, items: office.thread(dir, member) });
+    });
+    const act = (fn) => (req, res) => { const result = mid(req.body?.member) ? fn(req.body) : { error: 'Send {"member": "<member id>"}.' }; res.status(result.error ? 409 : 200).json(result); };
+    app.post('/api/office/ask', ownerOnly, act(b => office.ask(b.member, b.text)));
+    app.post('/api/office/withdraw', ownerOnly, act(b => office.withdraw(b.member, b.id)));
+    app.post('/api/office/read', ownerOnly, act(b => office.readThread(b.member)));
     app.post('/api/office/reconnect', ownerOnly, (req, res) => answer(res, office.reconnect()));
     app.post('/api/office/leave', ownerOnly, (req, res) => answer(res, office.leave()));
   }

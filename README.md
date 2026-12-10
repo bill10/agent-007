@@ -494,6 +494,8 @@ server/
   office.js        The office server `agent007 office serve` runs: a WebSocket relay with a member list, apart from the app (docs/office-spec.md)
   office-members.js  Its member file (~/.agent-007/office-server.json): invite tokens kept as hashes, names, seats, the member limit
   office-client.js The app's side of the office: ~/.agent-007/office.json (the token, 0600), the one outbound connection with retry, the facts it sends (status line through the secret filter), step out, leave
+  office-ask.js    Questions between teammates' agents: the threads (~/.agent-007/office-threads.json, 0600), what waits for an Away app, the host's own checks and limits, one answer at a time
+  side-answer.js   The read-only side answer: the frame for a visitor's text, and the run of Claude Code or Codex that answers it (forked, never saved, no writes, no network, no MCP, the deny-list, a bare environment)
 bin/
   agent-007.js     The `agent-007` command (`npx @bill10/agent-007`): flags, .env, start
   adduser.js       Create a login user (`npm run adduser`)
@@ -521,6 +523,7 @@ public/
     voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Agent007 tab's text box)
     auth.js        Login tokens, presence, HTML escaping
     office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, step out, leave
+    office-chat.js  Questions in the team office: the Chat page at a teammate's desk (ask only) and the read-only thread of what a teammate asked my agent
     office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and "My agent", which pulls the tab row and its pages out over the right half
     settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)

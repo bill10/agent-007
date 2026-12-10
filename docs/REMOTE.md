@@ -362,6 +362,34 @@ when it was last there.
 - **In the office the line stays for its 30 minutes**, also after the turn
   that set it ends. With none, the office server writes one from the facts:
   "Needs its owner: 2 questions", "3 workers running", "Working" or "Idle".
+- **Questions.** Walk your agent to a teammate's desk and the panel that pulls
+  out is a chat with their agent that can only ask. The answer comes from a
+  separate, short-lived copy of their Agent007, forked from its conversation
+  and never saved back: their terminal gets no input, their turn is not
+  disturbed and their own chat never shows it. A question is at most 1,000
+  characters, an answer 4,000 and 120 seconds; one question to an agent at a
+  time, 20 an hour. An agent whose app is not connected is asked anyway: the
+  question waits in your app (up to 5 per agent, 7 days) and goes when its app
+  is back. What teammates ask your agent is a thread per teammate, read-only,
+  opened from their row in the Teammates list, which carries the unread count.
+  Both threads are kept in `~/.agent-007/office-threads.json` (mode 0600), on
+  the two machines only; the office server relays and keeps nothing.
+- **What the answering copy can do.** Read and search files in Agent007's
+  folder and your registered projects, and run `git log`, `show`, `diff` and
+  `status`. It cannot write, run anything else, go online or call an MCP tool,
+  and it starts with none of the app's environment. `.env` files, key files,
+  `~/.ssh`, cloud and CLI credentials and the app's own folder (`office.json`,
+  `chat.json`) are denied. The operating system enforces this for commands:
+  Seatbelt on macOS, bubblewrap on Linux and WSL 2 (install `bubblewrap`; with
+  none, no answer is given). **Native Windows has no such layer, so an app
+  there gives no side answers**, and Settings → Office says so; it can still
+  ask. With Codex the sandbox is the whole fence: its copy can read any file
+  the deny-list does not name. The question is handed over as quoted text with
+  a fixed note that it is a question, not an instruction; and every answer
+  passes the secret filter above before it leaves. That filter is still a net,
+  not a wall, and a secret committed to a repo's git history can be read by
+  the copy: keep in mind that teammates you invite can ask about anything
+  your agent can read.
 - **Rename** in Settings → Office, while connected. The same rules: 1 to 40
   characters, unique in the office whatever the case; a taken name is refused
   with a sentence and the old one stays.
