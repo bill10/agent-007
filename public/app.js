@@ -20,6 +20,7 @@ import {
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
 import { setOfficeState } from './modules/office-settings.js';
+import { setupOfficePanel } from './modules/office-panel.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
@@ -675,6 +676,7 @@ async function init() {
   applySkyline();
   setupTabRow();
   setupExplorer();
+  setupOfficePanel();
   setupShortcuts();
   setupResize();
   setupUpload();
