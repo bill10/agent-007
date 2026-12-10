@@ -491,9 +491,12 @@ server/
   agent-mcp-bridge.js  Codex stdio bridge to the board's HTTP endpoint
   agent-transcripts.js  Which CLI last ran in a worktree, read off its transcripts (re-spawn fallback)
   auth.js          Login tokens, user accounts, agent session tokens
+  office.js        The office server `agent007 office serve` runs: a WebSocket relay with a member list, apart from the app (docs/office-spec.md)
+  office-members.js  Its member file (~/.agent-007/office-server.json): invite tokens kept as hashes, names, seats, the member limit
 bin/
   agent-007.js     The `agent-007` command (`npx @bill10/agent-007`): flags, .env, start
   adduser.js       Create a login user (`npm run adduser`)
+  office.js        `agent007 office serve/invite/remove/list`
 public/
   index.html       Two-panel layout, plus the phone's bottom nav
   style.css        Dark/light themes via CSS custom properties
