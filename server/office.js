@@ -10,7 +10,7 @@
 // its card. Nothing an app sends is stored: the only file is the member list
 // (server/office-members.js).
 
-import { existsSync, unwatchFile, watchFile } from 'fs';
+import { unwatchFile, watchFile } from 'fs';
 import { WebSocketServer } from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
 import {
@@ -29,6 +29,7 @@ const MAX_MESSAGE = 128 * 1024;
 // Connections that have not said hello yet. Anyone who can reach the port can
 // open one, so they are few and short-lived (helloMs); members are not counted.
 const MAX_PENDING = 32;
+const CLOSE_MS = 2000;      // how long a refused connection has to close by itself
 
 export function startOfficeServer({
   port = OFFICE_PORT, host = '127.0.0.1', path = officePath(), limit = MEMBER_LIMIT,
@@ -54,7 +55,11 @@ export function startOfficeServer({
     const { code, message } = ours ? err : new OfficeError('server');
     send(ws, { type: 'error', code, message });
     // A token that will never work again says so in the close code, so the app stops retrying.
-    if (close) ws.close({ 'bad-token': WS_UNAUTHORIZED, removed: WS_UNAUTHORIZED, replaced: WS_REPLACED }[code] || WS_REFUSED, code);
+    if (!close) return;
+    ws.close({ 'bad-token': WS_UNAUTHORIZED, removed: WS_UNAUTHORIZED, replaced: WS_REPLACED }[code] || WS_REFUSED, code);
+    // The other end has a moment to read why and close; it does not get to
+    // hold the connection open by never answering.
+    setTimeout(() => ws.terminate(), CLOSE_MS).unref();
   };
   // Every read of the file ends here, the server's own writes included: who
   // is gone from it since the last read was removed (`office remove` runs in
@@ -63,7 +68,7 @@ export function startOfficeServer({
   const sync = (office) => {
     // A file that is gone (a restore, a sync client, an editor mid-save) is
     // not a list with everyone removed. Members are removed one at a time.
-    if (!existsSync(path)) return;
+    if (office.missing) return;
     const before = known;
     known = new Map(joined(office.members).map(m => [m.id, m]));
     for (const [id, member] of before) {
@@ -85,7 +90,10 @@ export function startOfficeServer({
     let member, first;
     try {
       // A plain read first: only a real member's hello takes the file's lock and writes.
-      if (!findByToken(readOffice(path).members, msg.token)) throw new OfficeError('bad-token');
+      // And with the file gone, no token is known to be bad: come back later.
+      const office = readOffice(path);
+      if (office.missing && known.size) throw new Error(`${path} is missing`);
+      if (!findByToken(office.members, msg.token)) throw new OfficeError('bad-token');
       ({ member, first } = change(office => admit(office, msg.token, msg.name, { limit })));
     } catch (err) {
       return refuse(ws, err);
@@ -172,15 +180,17 @@ export function startOfficeServer({
     const wss = new WebSocketServer({ port, host, maxPayload: MAX_MESSAGE, verifyClient: ({ origin }) => !origin });
     wss.on('error', reject);
     wss.on('connection', (ws) => {
+      // First, before anything can end this handler: ws reports a broken frame
+      // as an 'error' event, and one with no listener would stop the server.
+      ws.on('error', () => {});
       let pending = 0;
       for (const other of wss.clients) if (!other.memberId) pending++;
       if (pending > MAX_PENDING) return ws.terminate();
       ws.missed = 0;
-      ws.helloTimer = setTimeout(() => ws.close(WS_REFUSED, 'hello-first'), helloMs);
+      ws.helloTimer = setTimeout(() => ws.terminate(), helloMs);
       ws.on('pong', () => { ws.missed = 0; });
       ws.on('message', (data) => onMessage(ws, data));
       ws.on('close', () => onClose(ws));
-      ws.on('error', () => {});      // an oversized or broken frame: ws closes the connection itself
     });
     wss.on('listening', () => {
       try { onFileChange(); } catch {}

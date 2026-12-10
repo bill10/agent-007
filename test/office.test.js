@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync, spawn } from 'child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs';
-import { createServer } from 'net';
+import { connect as netConnect, createServer } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import WebSocket from 'ws';
@@ -56,7 +56,7 @@ describe('office names', () => {
     expect(cleanName('x'.repeat(40))).toBe('x'.repeat(40));
     expect(cleanName(` ${'é'.repeat(40)} `)).toBe('é'.repeat(40));
     // Mara with a zero-width space, or a direction override, would pass for Mara on screen.
-    for (const bad of ['', '   ', 'x'.repeat(41), 'a\nb', 'a\u0007', 'Mara\u200b', '\u202eMara', undefined, null, 7, ['Mara']]) expect(cleanName(bad)).toBe(null);
+    for (const bad of ['', '   ', 'x'.repeat(41), 'a\nb', 'a\u0007', 'Mara\u200b', '\u202eMara', 'm_1a2b3c4d', undefined, null, 7, ['Mara']]) expect(cleanName(bad)).toBe(null);
   });
 
   it('are unique in the office, case ignored, at invite, hello and rename', () => {
@@ -253,7 +253,7 @@ describe('office server', () => {
     server = await startOfficeServer({ port: 0, path, helloMs: 30 });
     const silent = connect(server.port);
     clients.push(silent);
-    expect(await silent.closed).toEqual({ code: 4400, reason: 'hello-first' });
+    expect((await silent.closed).code).toBe(1006);
     const browser = connect(server.port, { origin: 'http://localhost:7007' });
     clients.push(browser);
     await expect(browser.opened).rejects.toThrow(/401/);
@@ -265,6 +265,21 @@ describe('office server', () => {
     clients.push(...waiting);
     const cut = await Promise.race(waiting.map(c => c.closed));
     expect(cut.code).toBe(1006);
+    // A connection over the limit that sends a broken frame with its request
+    // (here, one a client must never send: unmasked) does not stop the server.
+    await new Promise((resolve) => {
+      const raw = netConnect(server.port, '127.0.0.1', () => {
+        raw.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+        raw.write(Buffer.from([0x81, 0x02, 0x68, 0x69]));
+      });
+      raw.on('close', resolve);
+      raw.on('error', resolve);
+      raw.resume();
+    });
+    for (const c of waiting) c.ws.terminate();
+    await Promise.all(waiting.map(c => c.closed));
+    const { token } = await inviteLine('Mara');
+    expect(await (await enter(token)).next({ type: 'welcome' })).toMatchObject({ members: [{ name: 'Mara' }] });
   });
 
   it('refuses the 13th member, and seats them once the limit is raised', async () => {
@@ -342,15 +357,16 @@ describe('office server', () => {
 
   it('lets nobody in while the member list cannot be read', async () => {
     const { token } = await inviteLine('Mara');
-    const good = readFileSync(path, 'utf8');
     server = await startOfficeServer({ port: 0, path, watchMs: 25 });
     const mara = await enter(token);
     await mara.next({ type: 'welcome' });
+    const good = readFileSync(path, 'utf8');
     // Torn, not a member list, or gone: nobody new gets in, and nobody is removed for it.
     for (const broken of ['{ torn', '{}', null]) {
       if (broken === null) rmSync(path); else writeFileSync(path, broken);
       const c = await enter(token);
-      expect(await c.next({ type: 'error' })).toMatchObject({ code: broken === null ? 'bad-token' : 'server' });
+      expect(await c.next({ type: 'error' })).toMatchObject({ code: 'server' });      // never bad-token: the app should come back
+      expect((await c.closed).code).toBe(4400);
       await new Promise(r => setTimeout(r, 80));      // the watcher has looked
       mara.say({ type: 'ping' });
       expect(await mara.next({ type: 'pong' })).toEqual({ type: 'pong' });
@@ -429,10 +445,13 @@ describe('office: nothing changes for the app', () => {
     const dir = mkdtempSync(join(tmpdir(), 'a007-office-'));
     try {
       const path = join(dir, 'nested', 'office-server.json');
-      expect(updateOffice(path, () => false).office).toEqual({ url: null, members: [] });
+      expect(updateOffice(path, () => false).office).toEqual({ url: null, members: [], missing: true });
       expect(() => readFileSync(path)).toThrow();
       updateOffice(path, (o) => { o.url = 'wss://office.example/'; });
       expect(readOffice(path)).toEqual({ url: 'wss://office.example/', members: [] });
+    // A hand edit that leaves junk in the list is read without it.
+    writeFileSync(path, JSON.stringify({ members: [null, 7, { id: 'm_00000000', name: 'Mara' }] }));
+    expect(readOffice(path).members).toEqual([{ id: 'm_00000000', name: 'Mara' }]);
     } finally {
       removeTempDir(dir);
     }

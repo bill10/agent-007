@@ -11,7 +11,7 @@
 // the commands (bin/office.js) both work through it.
 
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { hashToken } from './auth.js';
 import { configDir } from './settings.js';
@@ -52,12 +52,15 @@ const newMemberId = () => 'm_' + randomBytes(4).toString('hex');
 // The name as it is kept, or null when it breaks the rules: 1 to 40 characters
 // after trimming, and no control or invisible format characters (it is drawn in
 // every teammate's app, where "Mara" plus a zero-width space would pass for Mara).
+// Nor may it look like a member id: `office remove` takes either, and a member
+// who took a teammate's id as its name would have the host remove the teammate.
 export function cleanName(raw) {
   if (typeof raw !== 'string') return null;
   const name = raw.trim();
   const length = [...name].length;
-  return length >= 1 && length <= NAME_MAX && !/[\p{Cc}\p{Cf}]/u.test(name) ? name : null;
+  return length >= 1 && length <= NAME_MAX && !/[\p{Cc}\p{Cf}]/u.test(name) && !MEMBER_ID.test(name) ? name : null;
 }
+const MEMBER_ID = /^m_[0-9a-f]{8}$/i;
 
 // Two names are the same name when these match: case is ignored.
 const nameKey = (name) => name.normalize('NFKC').toLowerCase();
@@ -133,14 +136,22 @@ export function rename(office, id, rawName) {
 
 // --- The file ---
 
-// A missing file is an empty office. A file that cannot be read, or is not a
-// member list, throws: the server then refuses everyone rather than let
-// anyone in, and removes nobody on the strength of it.
+// A missing file is an empty office, and says so (`missing`): to the commands
+// that is an office nobody was invited to yet, to a running server a file
+// that is being restored or saved, and no reason to remove anyone. A file
+// that cannot be read, or is not a member list, throws: the server then
+// refuses everyone rather than let anyone in.
 export function readOffice(path = officePath()) {
-  if (!existsSync(path)) return { url: null, members: [] };
-  const raw = JSON.parse(readFileSync(path, 'utf8'));
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (err) {
+    if (err.code === 'ENOENT') return { url: null, members: [], missing: true };
+    throw err;
+  }
+  const raw = JSON.parse(text);
   if (!Array.isArray(raw?.members)) throw new Error(`${path} is not an office member list`);
-  return { url: typeof raw.url === 'string' ? raw.url : null, members: raw.members };
+  // A hand edit may leave anything in the list; only whole member records count.
+  const members = raw.members.filter(m => m && typeof m.id === 'string' && typeof m.name === 'string');
+  return { url: typeof raw.url === 'string' ? raw.url : null, members };
 }
 
 // Read, change, write. The write is a rename, so a reader sees the old file or
@@ -167,6 +178,7 @@ export function updateOffice(path, change) {
     const office = readOffice(path);
     const result = change(office);
     if (result === false) return { office, result };
+    delete office.missing;
     const tmp = `${path}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(office, null, 2), { mode: 0o600 });
     renameSync(tmp, path);
