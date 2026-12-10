@@ -516,8 +516,40 @@ fence. Per system:
 |---|---|
 | macOS, Claude Code or Codex | Yes (Seatbelt, built in). |
 | Linux or WSL 2, Claude Code | Yes, with `bubblewrap` and `socat` installed (`sudo apt install bubblewrap socat`): Claude Code builds its sandbox from them, and the run is not started without it. |
-| Linux or WSL 2, Codex | **Not in this release.** Codex needs `bubblewrap`, and with it installed the read-only run still does not start (tested with codex-cli 0.162.1 and bubblewrap 0.8.0: it cannot hide the home folders and then let Agent007's folder inside them back in). Every question is refused with "The agent could not answer this one." Nothing weaker is tried. |
+| Linux or WSL 2, Codex | Yes, with `bubblewrap` installed (`sudo apt install bubblewrap`). bubblewrap cannot hide a home folder and then let a folder inside it back in, so on Linux the rule is built the other way round: the copy's commands run on an empty disk holding only the system's own programs (`/usr`, `/etc` and the like), Agent007's folder, your registered projects and Codex's own program, all read-only. Nothing of your home, of other users or of `/var`, `/opt`, `/srv`, `/mnt` and `/tmp` is there. Tested with codex-cli 0.162.1 and bubblewrap 0.8.0; see the notes under this table. |
 | Native Windows | No: there is no such layer to hold the run to. |
+
+Codex on Linux, where it differs from macOS:
+
+- **The empty disk is a stand-in in memory.** A command can list the bare
+  folders that lead down to Agent007's folder and your projects (`ls ~` shows
+  those names and nothing else of your home), and can create a file in the
+  stand-in. That file was never on your disk and is gone when the command
+  ends; the folders that are yours are read-only. The stand-in is memory: a
+  command can fill it (by default up to half the machine's memory) until it
+  ends or the run's 120 seconds are up, as any program it runs could use
+  memory.
+- **The system folders are readable as they are.** `/usr` and `/etc` are what
+  a program needs to start, and the deny-list by name is not applied there: a
+  file under `/etc` or `/usr/local` that every user of the machine can read
+  (an `/etc/environment` with a token in it) can be read out. On macOS this is
+  true of the whole disk outside the home folders.
+- **Tools outside the system folders are not there.** A `git` or `rg` installed
+  under your home, `/opt`, `/snap` or `/nix` cannot be run by the copy; it
+  answers from what it can read with the system's own tools.
+- **Deny-listed files are found when each command starts.** A `.env` created
+  inside a project while one command of the copy is already running is
+  readable by that command; the next one starts with it hidden.
+- **A project that holds deny-listed folders with deny-listed files in them**
+  (your whole home registered as a project, with `~/.aws/credentials` in it)
+  cannot be laid out by bubblewrap: questions are refused with "The agent
+  could not answer this one." Register the projects themselves instead. The
+  same refusal follows from a project whose path has `[ ] * ? { }` or a backslash in
+  it, from more than 8,192 deny-listed files in the projects together, and
+  from a deny-listed file whose name is not valid text.
+- **Where bubblewrap cannot make its sandbox** (a system that forbids
+  unprivileged user namespaces), the run does not start and the question is
+  refused the same way. Nothing weaker is tried.
 
 An app that gives no side answers says so in Settings → Office, with what to
 install where that helps, and can still join, walk, watch and ask. The question is handed over as quoted

@@ -26,6 +26,10 @@
 //                 projects, and the deny-list by name inside those. No user
 //                 config, so no MCP server, plugin, hook or rule file; web
 //                 search off.
+//                 On Linux (bubblewrap) the same rule in the other shape,
+//                 because bubblewrap can mount nothing inside a folder it has
+//                 made unreadable: an empty root with only those folders and
+//                 what a program needs mounted read-only (linuxFilesystem).
 //
 // Native Windows has no sandbox either CLI can be held to here, so it gives no
 // side answers (sideSupport). A CLI too old for these flags fails to start,
@@ -47,6 +51,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function sideSupport(agent, platform = process.platform, has = commandExists) {
   if (!['claude', 'codex'].includes(agent)) return { ok: false, why: 'its agent runs on a CLI with no read-only mode' };
   if (platform === 'win32') return { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' };
+  if (!['darwin', 'linux'].includes(platform)) return { ok: false, why: 'a read-only run has only been held to its limits on macOS and Linux' };
   // Linux has no sandbox of its own: each CLI builds one from these programs,
   // and the run does not start without them. Said here, so Settings names what
   // to install instead of every question failing.
@@ -160,7 +165,7 @@ const toml = (v) => (typeof v === 'string' ? JSON.stringify(v)
   : `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}=${toml(x)}`).join(',')}}`);
 
 // Where people's files are, per system: unreadable whole.
-const HOMES = { darwin: ['/Users', '/Volumes'], linux: ['/home', '/root', '/mnt', '/media', '/srv'] };
+const HOMES = { darwin: ['/Users', '/Volumes'] };
 // The codex program itself, as the file it really is: Codex starts itself again
 // inside its own sandbox, and a link in a folder the profile denies cannot be run.
 function codexProgram(env) {
@@ -171,29 +176,73 @@ function codexProgram(env) {
   return null;
 }
 
+// bubblewrap, as Codex drives it, makes a denied folder an empty read-only
+// mount, and then nothing inside it can be mounted: neither a folder let back
+// in nor a second denied one ("Can't mkdir parents ... Read-only file system").
+// So Linux gets the same rule in the other shape: no ":read-only" base, which
+// reads the whole disk; an empty root, and only these mounted into it, all
+// read-only: what a program needs to start (Codex's ":minimal": /usr, /etc and
+// the like), Agent007's folder and the owner's projects, and Codex's own
+// program. Nothing else of the disk is there at all, homes included. The
+// deny-list's folders are named only where one lies inside a mounted folder,
+// and never as a parent of one: its entries are named instead, as they are now.
+// Paths are compared as the files they really are: a deny-list folder that is a
+// link into a project (dotfiles kept in a repo), or a home reached through a
+// link, is still the same folder.
+const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+function linuxFilesystem({ folders, folder, denied, codexHomes, program, home }) {
+  folders = folders.map(real); denied = [...new Set(denied.map(real))];
+  const within = (p, dir) => p === dir || p.startsWith(dir + sep);
+  // Codex starts itself again inside the sandbox by a link it makes under
+  // tmp/arg0, to its real program: the npm package it came in, or else that one
+  // file. Never the folder a loose program sits in, which may be the home, and
+  // never a "program" that is a deny-listed file (the run then does not start).
+  const npm = join('node_modules', '@openai', 'codex', 'bin', 'codex.js');
+  const pkg = program && program.endsWith(sep + npm) && !within(real(home), dirname(dirname(program))) ? dirname(dirname(program)) : program;
+  const own = [...new Set(codexHomes.flatMap(c => [join(c, 'tmp', 'arg0'), join(real(c), 'tmp', 'arg0')])),      // Codex names it by the home as given
+    ...(pkg && !denied.some(d => within(pkg, d)) ? [pkg] : [])];
+  const mounted = [...folders, ...own];
+  const entries = (dir) => { try { return readdirSync(dir).map(name => join(dir, name)); } catch { return []; } };
+  const carve = (p) => (mounted.includes(p) ? [] : mounted.some(m => within(m, p)) ? entries(p).flatMap(carve) : [p]);
+  return {
+    ':minimal': 'read',
+    ...Object.fromEntries(own.map(p => [p, 'read'])),
+    ...Object.fromEntries(denied.filter(p => mounted.some(m => within(p, m))).flatMap(carve).map(p => [p, 'none'])),
+    ...Object.fromEntries(folders.map(p => [p, folder])),
+  };
+}
+
 export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env, platform = process.platform }) {
   const names = Object.fromEntries(DENY_NAMES.map(n => [`**/${n}`, 'none']));
   const folder = { '.': 'read', ...names };
-  // Extending :read-only: nothing is writable and there is no network. On top:
+  const codexHomes = [...new Set([join(home, '.codex'), ...(env.CODEX_HOME ? [resolve(env.CODEX_HOME)] : [])])];
+  const program = codexProgram(env);
+  const linux = platform === 'linux';
+  // macOS, extending :read-only: nothing is writable and there is no network. On top:
   // every home folder unreadable, so not the disk; then Agent007's folder and
   // the owner's projects readable again, but for the deny-list by name; and
   // the deny-list's own folders named too, wherever the home is.
-  const filesystem = {
+  const filesystem = linux ? linuxFilesystem({
+    folders: [cwd, ...dirs].map(d => resolve(d)), folder, program, codexHomes, home,
+    denied: [...deniedPaths({ cwd, configDir, home, env }), ...codexHomes, resolve(configDir)],
+  }) : {
     ...Object.fromEntries([...(HOMES[platform] || []), resolve(home)].map(p => [p, 'none'])),
     ...Object.fromEntries(deniedPaths({ cwd, configDir, home, env }).map(p => [p, 'none'])),
   };
-  for (const codex of new Set([join(home, '.codex'), ...(env.CODEX_HOME ? [resolve(env.CODEX_HOME)] : [])])) {
-    filesystem[codex] = 'none';
-    filesystem[join(codex, 'packages')] = 'read';
+  if (!linux) {
+    for (const codex of codexHomes) {
+      filesystem[codex] = 'none';
+      filesystem[join(codex, 'packages')] = 'read';
+    }
+    if (program) filesystem[dirname(program)] = 'read';
+    filesystem[resolve(configDir)] = 'none';
+    filesystem[':project_roots'] = folder;
+    for (const d of [cwd, ...dirs]) filesystem[resolve(d)] = folder;
   }
-  const program = codexProgram(env);
-  if (program) filesystem[dirname(program)] = 'read';
-  filesystem[resolve(configDir)] = 'none';
-  filesystem[':project_roots'] = folder;
-  for (const d of [cwd, ...dirs]) filesystem[resolve(d)] = folder;
   const config = [
     'default_permissions="side"',
-    'permissions.side.extends=":read-only"',
+    // No network and nothing writable of the owner's either way: Linux's profile starts from nothing.
+    ...(linux ? [] : ['permissions.side.extends=":read-only"']),
     `permissions.side.filesystem=${toml(filesystem)}`,
     'approval_policy="never"',
     'web_search="disabled"',
