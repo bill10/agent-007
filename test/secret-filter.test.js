@@ -20,6 +20,7 @@ const SHAPES = {
   npm: j('np', 'm_', 'FAKEfake0000FAKEfake0000FAKEfake0000'),
   jwt: j('ey', 'JhbGciOiJIUzI1NiJ9', '.', 'ey', 'JzdWIiOiJmYWtlIn0', '.', 'FAKEsignatureFAKE'),
 };
+const PEM_HEAD = (kind = '') => j('-----BEG', 'IN ', kind, 'PRIVATE', ' KEY-----');
 const ESC = '\x1b';
 const red = `${ESC}[31m`, reset = `${ESC}[0m`;
 const splitByColour = (s) => s.slice(0, 6) + red + s.slice(6, 12) + reset + s.slice(12);
@@ -72,7 +73,7 @@ describe('filterSecrets: headers, URLs, PEM, assignments', () => {
     const body = 'MIIFAKEfakeFAKEfake\nFAKEfakeFAKEfake==';
     const pem = `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----`;
     expect(filterSecrets(`before\n${pem}\nafter`)).toBe(`before\n${HIDDEN}\nafter`);
-    expect(filterSecrets(`cat id\n-----BEGIN OPENSSH PRIVATE KEY-----\n${body}`)).toBe(`cat id\n${HIDDEN}`);
+    expect(filterSecrets(`cat id\n${PEM_HEAD('OPENSSH ')}\n${body}`)).toBe(`cat id\n${HIDDEN}`);
   });
   it('hides values of secret-looking names in env, shell, YAML, JSON and query strings', () => {
     const v = j('fake', 'Value', '12345');
@@ -170,7 +171,7 @@ describe('filterSecrets: near-misses stay as they are', () => {
     same('https://github.com/example/repo/pull/308');
     same('git@github.com:example/repo.git');
     same('ssh://git@host.test:22/repo');
-    same('mail someone@example.test');
+    same(j('mail someone', '@', 'example.test'));
   });
   it('keeps newlines, tabs and unicode', () => {
     same('line one\n\tline two ✓ 日本語\r\nline three');
@@ -182,7 +183,7 @@ describe('filterSecrets: hostile and odd input', () => {
     const weird = [
       undefined, null, 0, 1n, NaN, true, {}, [], Symbol('s'), Object.create(null),
       { toString() { throw new Error('boom'); } }, () => 1, '\ud800', '\x1b', '\x1b]0;title',
-      '\x1b[', '-----BEGIN PRIVATE KEY-----', 'a://b:c@', '"key":"', 'Bearer ', '\0'.repeat(1000),
+      '\x1b[', PEM_HEAD(), 'a://b:c@', '"key":"', 'Bearer ', '\0'.repeat(1000),
     ];
     for (const w of weird) {
       expect(() => filterSecrets(w)).not.toThrow();
@@ -211,7 +212,7 @@ describe('filterSecrets: long input stays fast', () => {
     'equals signs': fill('a='),
     'unterminated URLs': fill('a://b:c'),
     'secret-named assignments': fill('token='),
-    'repeated BEGIN with no END': fill('-----BEGIN PRIVATE KEY-----'),
+    'repeated BEGIN with no END': fill(PEM_HEAD()),
     'Bearer words': fill('Bearer '),
     'JWT heads': fill('eyJaaaa.'),
     'escape starts': fill('\x1b]\x1b['),
