@@ -20,6 +20,7 @@ import {
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
 import { setOfficeState } from './modules/office-settings.js';
+import { setRoomState, officeViewSwitched, roomLost } from './modules/office-room.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
@@ -31,7 +32,7 @@ import { captureTokenFromUrl, authHeaders, showLogin, renderPresence, escapeHtml
 // Cross-module coordination: when sessions change, re-render the explorer
 // (the tab row re-renders itself). An open diff covers the viewport until it
 // is closed or the open view changes (an agent, Agent007 or Jobs, by any path).
-setOnViewSwitch(() => closeDiffViewer({ back: false }));
+setOnViewSwitch(() => { closeDiffViewer({ back: false }); officeViewSwitched(); });
 setOnSessionChanged(() => {
   renderExplorer();
   // Agent state drives the board's "needs you" badges, so they refresh on the
@@ -467,6 +468,7 @@ function setupResize() {
   });
   // Phone bottom nav: Projects or Agents (the tab row and what it shows).
   // The shown panel changes size from 0, so refit after reflow.
+  document.addEventListener('office-panel-away', () => { stopVoice({ only: 'terminal', notice: 'Voice input stopped — the panel was closed' }); leftChat(); });
   document.getElementById('mobile-nav').onclick = (e) => {
     const view = e.target.closest('button')?.dataset.view;
     if (!view) return;
@@ -483,6 +485,9 @@ function setupResize() {
 
 // --- WS Message Router ---
 function onMessage(msg) {
+  // The office's room in the main area (modules/office-room.js); Settings → Office takes the same message below.
+  if (msg.type === 'office-state') setRoomState(msg);
+  if (msg.type === 'billion-status' && msg.disconnected) roomLost();
   switch (msg.type) {
     case 'welcome':
       if (msg.reconnected) {
