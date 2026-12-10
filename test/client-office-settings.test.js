@@ -102,6 +102,14 @@ describe('the Office section', () => {
     expect(note()).toBe('Teammates’ questions are not answered here: this app cannot give read-only answers.');
     setOfficeState(state());
     expect(note()).toBe('');
+    // Pause questions: the switch, and what it means.
+    setOfficeState(state({ sideAnswers: { ok: true }, pauseAsks: true }));
+    expect(box.querySelector('#office-pause-asks').checked).toBe(true);
+    expect(note()).toMatch(/^Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs\./);
+    box.querySelector('#office-pause-asks').click();
+    await flush();
+    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/pause-asks');
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ on: false });
   });
 
   it('is not there at all with user accounts on', async () => {

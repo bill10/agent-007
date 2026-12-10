@@ -495,7 +495,7 @@ server/
   office-members.js  Its member file (~/.agent-007/office-server.json): invite tokens kept as hashes, names, seats, the member limit
   office-client.js The app's side of the office: ~/.agent-007/office.json (the token, 0600), the one outbound connection with retry, the facts it sends (status line through the secret filter), step out, leave
   office-ask.js    Questions between teammates' agents: the threads (~/.agent-007/office-threads.json, 0600), what waits for an Away app, the host's own checks and limits, one answer at a time
-  side-answer.js   The read-only side answer: the frame for a visitor's text, and the run of Claude Code or Codex that answers it (forked, never saved, no writes, no network, no MCP, the deny-list, a bare environment)
+  side-answer.js   The read-only side answer: the frame for a visitor's text, and the run of Claude Code or Codex that answers it (forked, never saved, no writes, no network, no MCP, no shell on Claude Code and a sandbox confined to the work folders on Codex, the deny-list, a bare environment)
 bin/
   agent-007.js     The `agent-007` command (`npx @bill10/agent-007`): flags, .env, start
   adduser.js       Create a login user (`npm run adduser`)

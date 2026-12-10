@@ -578,6 +578,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
+    app.post('/api/office/pause-asks', ownerOnly, (req, res) => (typeof req.body?.on === 'boolean'
+      ? answer(res, office.setPauseAsks(req.body.on)) : res.status(400).json({ error: 'Send {"on": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
     // Questions (3.6, 3.7): my thread with a teammate's agent, and what a teammate asked mine.

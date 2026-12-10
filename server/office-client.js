@@ -39,7 +39,7 @@ export function readOfficeFile(file = officeFile()) {
     // A hand-edited address that is no address is no office: it must not stop the app at start.
     const url = typeof o?.url === 'string' && officeUrl(o.url);
     if (!url || typeof o?.token !== 'string') return null;
-    return { url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true };
+    return { url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true, ...(o.pauseAsks === true ? { pauseAsks: true } : {}) };
   } catch { return null; }
 }
 
@@ -175,6 +175,7 @@ export function createOfficeClient({
     link: { send: (m) => send(m), you: () => you, member: (id) => members.get(id), online: () => connection === 'online' },
     known: () => [...known(), config?.token].filter(Boolean),
     onChange: () => changed(),
+    paused: () => !!config?.pauseAsks,
   });
   asks.setOffice(config?.url || null);
 
@@ -187,6 +188,7 @@ export function createOfficeClient({
       url: config?.url || null,
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
+      pauseAsks: !!config?.pauseAsks,
       connection, error, you, limit,
       // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
       asks: config ? asks.counts() : {},
@@ -454,6 +456,15 @@ export function createOfficeClient({
     thread(dir, member) { return config ? asks.thread(dir === 'in' ? 'in' : 'out', member) : []; },
     readThread(member) { return config ? asks.read(member) : { ok: true }; },
 
+    // Pause questions (8.5): teammates' questions are refused with a sentence, nothing runs; it survives a restart.
+    setPauseAsks(on) {
+      if (!config) return { error: 'This app is in no office.' };
+      const next = { ...config, pauseAsks: !!on };
+      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
+      config = next;
+      changed();
+      return { ok: true };
+    },
     // Step out (section 3.8): out means disconnected, and it survives a restart.
     setOut(out) {
       if (!config) return { error: 'This app is in no office.' };
@@ -490,6 +501,8 @@ export function createOfficeClient({
       drop();
       config = null;
       asks.setOffice(null);
+      // The threads were that office's: its member ids mean nothing anywhere else.
+      try { rmSync(threads, { force: true }); } catch {}
       error = null;
       limit = null;
       connection = 'off';

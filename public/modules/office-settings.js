@@ -155,6 +155,8 @@ function joinedView() {
   const stopped = el('div', { className: 'office-stopped', id: 'office-stopped', hidden: true });
   const out = el('input', { type: 'checkbox', id: 'office-out' });
   out.onchange = async () => { out.disabled = true; await call('/out', { out: out.checked }); out.disabled = false; render(); };
+  const pause = el('input', { type: 'checkbox', id: 'office-pause-asks' });
+  pause.onchange = async () => { pause.disabled = true; await call('/pause-asks', { on: pause.checked }); pause.disabled = false; render(); };
   const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', textContent: 'Leave this office' });
   leave.onclick = () => {
     if (confirm('Leave this office?\n\nThis app forgets its invite and disconnects. To come back you need a join line again.')) act(leave, 'Leaving…', '/leave', {});
@@ -167,6 +169,7 @@ function joinedView() {
     el('ul', { className: 'office-members', id: 'office-members' }),
     el('label', { className: 'rotation-toggle' }, out, el('span', { textContent: 'Step out of the office' })),
     el('p', { className: 'office-note', id: 'office-out-note' }),
+    el('label', { className: 'rotation-toggle' }, pause, el('span', { textContent: 'Pause questions' })),
     el('p', { className: 'office-note', id: 'office-side-note' }),
     el('div', { className: 'office-actions' }, leave),
   ];
@@ -229,7 +232,11 @@ function update() {
     : 'Out means disconnected: nothing is shared, and teammates see your agent as Away.';
   // Whether teammates' questions get an answer here, and why not (8.2).
   const side = state.sideAnswers;
-  get('office-side-note').textContent = !side ? '' : side.ok
+  const pause = get('office-pause-asks');
+  if (!pause.disabled) pause.checked = !!state.pauseAsks;
+  get('office-side-note').textContent = !side ? '' : state.pauseAsks
+    ? 'Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs. Your own questions to others still go.'
+    : side.ok
     ? 'Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.'
     : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
 }

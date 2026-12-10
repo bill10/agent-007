@@ -20,12 +20,16 @@ import { ANSWER_MAX, ASKS_PER_HOUR, ASK_ID, ASK_MAX, LATE_MS, WAITING_DAYS, WAIT
 import { filterSecrets } from './secret-filter.js';
 
 export const THREAD_CAP = 200;            // items kept per thread; the oldest go first
+export const ASKERS_MAX = 24;             // threads kept of what others asked: twice the usual office
+export const RUNS_PER_HOUR = 60;          // side answers this app gives in an hour, whoever asks
+// A member id that is safe as a key of the store, whatever the office server sent.
+const safeId = (id) => typeof id === 'string' && id.length <= 64 && !(id in Object.prototype);
 const ANSWER_WAIT_MS = 20 * 60_000;       // a sent question nobody answered: "no answer", and the next may be asked
 
 // Several lines of text from another machine (or the owner's own box): no
 // control or invisible characters but the line break, cut to size.
 export const cleanText = (text, max) => (typeof text === 'string'
-  ? [...text.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]|\p{Cf}/gu, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()].slice(0, max).join('') : '');
+  ? [...text.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]|\p{Cf}|[\u2028\u2029]/gu, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()].slice(0, max).join('') : '');
 
 // Sentences for a refusal this app writes itself. One the host's app sent
 // carries its own sentence, cut to a line.
@@ -34,6 +38,8 @@ const SAID = {
   dropped: `Not delivered: it waited ${WAITING_DAYS} days.`,
   busy: 'This agent has too many questions waiting. Ask again later.',
   limit: `That is ${ASKS_PER_HOUR} questions in an hour. Ask again later.`,
+  paused: 'This agent is not taking questions right now.',
+  full: 'This agent has answered as many questions as it does in an hour. Ask again later.',
 };
 
 export function createAsks({
@@ -43,20 +49,24 @@ export function createAsks({
   known = () => [],             // exact secret values, for the filter
   onThread = () => {},          // ({ dir, member, items }) after a thread changed
   onChange = () => {},          // the counts changed
+  paused = () => false,         // the owner's Pause questions switch (8.5)
   now = () => Date.now(),
 } = {}) {
   let store = null;             // read when first needed, for the office in office.json
   let url = null;
   let running = false;          // one side answer at a time per app (8.2)
   const helloAt = new Map();    // member id -> when it (or I) last connected, for the late-delivery rule
+  let runs = [];                // when each side answer of the last hour started
 
-  const empty = () => ({ url, out: {}, in: {} });
+  // Keyed by member id, which another machine chose: objects with no prototype, so no id is special.
+  const bare = (o) => Object.assign(Object.create(null), o);
+  const empty = () => ({ url, out: bare({}), in: bare({}) });
   function load() {
     if (store) return store;
     try {
       const o = JSON.parse(readFileSync(file, 'utf8'));
       // Another office's threads are not this one's: member ids mean nothing across offices.
-      store = o && o.url === url && o.out && o.in ? o : empty();
+      store = o && o.url === url && o.out && o.in ? { url, out: bare(o.out), in: bare(o.in) } : empty();
     } catch { store = empty(); }
     // Nothing is on its way after a restart: the host's app answers a repeated id once.
     for (const items of Object.values(store.out)) for (const it of items) delete it.sentAt;
@@ -153,7 +163,7 @@ export function createAsks({
 
   function gotAsk(msg) {
     const from = link.member(msg.from), me = link.you();
-    if (!from || msg.from === me || typeof msg.id !== 'string' || !ASK_ID.test(msg.id)) return;
+    if (!from || !safeId(msg.from) || msg.from === me || typeof msg.id !== 'string' || !ASK_ID.test(msg.id)) return;
     const text = cleanText(msg.text, ASK_MAX);
     if (!text) return;
     // This app's own check, whatever the office server let through (6.4): at
@@ -162,13 +172,15 @@ export function createAsks({
     const t = now();
     const late = msg.waited === true && [msg.from, me].some(id => t - (helloAt.get(id) || 0) < LATE_MS);
     if (from.position?.desk !== me && !late) return;
+    // No more threads than an office has members, whatever the office server says its members are.
+    if (!Object.hasOwn(load().in, msg.from) && Object.keys(store.in).length >= ASKERS_MAX) return;
     const thread = inOf(msg.from);
     const seen = thread.items.find(it => it.id === msg.id);
     if (seen) { if (seen.state !== 'pending') reply(msg.from, seen); return; }      // asked again after a reconnect
     const item = { id: msg.id, q: text, at: new Date(t).toISOString(), state: 'pending' };
     const hour = thread.items.filter(it => t - Date.parse(it.at) < 3_600_000).length;
     const pending = thread.items.filter(it => it.state === 'pending').length;
-    const no = hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
+    const no = paused() ? 'paused' : hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
     if (no) Object.assign(item, { state: 'refused', refused: no, message: SAID[no], aAt: item.at });
     thread.items.push(item);
     cap(thread.items);
@@ -189,18 +201,25 @@ export function createAsks({
     }
     if (!next) return;
     running = true;
-    const { member, it } = next;
+    const { member, it } = next, mine = store;
+    // A spending cap of its own (8.2 b): so many runs an hour, whoever asks and whatever the office server lets through.
+    runs = runs.filter(t => now() - t < 3_600_000);
+    const spent = runs.length >= RUNS_PER_HOUR;
+    if (!spent) runs.push(now());
     let result;
     try {
-      result = answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q })
+      result = spent ? { refused: 'full', message: SAID.full } : paused() ? { refused: 'paused', message: SAID.paused }
+        : answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q })
         : { refused: 'unavailable', message: 'This app cannot answer questions.' };
     } catch (err) {
       console.error(`office: a side answer failed: ${err.message}`);
       result = { refused: 'failed', message: 'The agent could not answer this one.' };
     }
     running = false;
+    if (store !== mine) return;       // left the office, or joined another, meanwhile: that answer goes nowhere
     // Before it leaves the app, and before it is kept: the secret filter (8.2, 8.4).
-    const text = result?.refused ? '' : cleanText(filterSecrets(String(result?.text ?? ''), known()), ANSWER_MAX);
+    // Invisible characters go first, so one inside a secret does not hide it.
+    const text = result?.refused ? '' : cleanText(filterSecrets(String(result?.text ?? '').replace(/\p{Cf}/gu, ''), known()), ANSWER_MAX);
     Object.assign(it, text ? { state: 'answered', a: text }
       : { state: 'refused', refused: cleanLine(result?.refused, 40) || 'failed', message: cleanLine(filterSecrets(String(result?.message ?? ''), known()), 300) || 'The agent could not answer this one.' },
     { aAt: new Date(now()).toISOString(), held: true });

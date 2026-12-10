@@ -9,7 +9,7 @@ import { join } from 'path';
 import WebSocket from 'ws';
 import { removeTempDir } from './temp-dir.js';
 import { createOfficeClient } from '../server/office-client.js';
-import { cleanText, createAsks } from '../server/office-ask.js';
+import { ASKERS_MAX, RUNS_PER_HOUR, cleanText, createAsks } from '../server/office-ask.js';
 import { OFFICE_PROTOCOL, officePath, parseJoinLine } from '../server/office-members.js';
 import { startOfficeServer } from '../server/office.js';
 import { HIDDEN } from '../server/secret-filter.js';
@@ -242,15 +242,65 @@ describe('the app\'s own check of a question', () => {
   let dir;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'a007-office-asks-')); });
   afterEach(() => removeTempDir(dir));
-  function make({ answer = async () => ({ text: 'ok' }) } = {}) {
+  function make({ answer = async () => ({ text: 'ok' }), paused = () => false } = {}) {
     const sent = [], clock = { t: Date.parse('2026-01-05T10:00:00Z') };
     const members = new Map([['me', { id: 'me', name: 'Me', online: true, position: { desk: 'me' } }], ['sam', { id: 'sam', name: 'Sam', online: true, position: { desk: 'sam' } }]]);
-    const asks = createAsks({ file: join(dir, 'threads.json'), answer, now: () => clock.t,
+    const asks = createAsks({ file: join(dir, 'threads.json'), answer, paused, now: () => clock.t,
       link: { send: m => sent.push(m), you: () => 'me', member: id => members.get(id), online: () => true } });
     asks.setOffice('ws://office.example/');
     return { asks, sent, clock, members };
   }
   const q = (n, extra = {}) => ({ type: 'ask', from: 'sam', id: `question-${n}`, text: `Question ${n}`, ...extra });
+
+  it('paused, a question is refused with a sentence and nothing runs', async () => {
+    let on = true, runs = 0;
+    const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, paused: () => on });
+    members.get('sam').position = { desk: 'me' };
+    asks.received(q(1));
+    expect(sent).toEqual([{ type: 'answer', to: 'sam', id: 'question-1', refused: 'paused', message: 'This agent is not taking questions right now.' }]);
+    expect(asks.thread('in', 'sam')).toMatchObject([{ state: 'refused', refused: 'paused' }]);      // the owner still sees it was asked
+    on = false;
+    asks.received(q(2));
+    await until(() => sent.length === 2);
+    expect(sent[1]).toMatchObject({ id: 'question-2', text: 'ok' });
+    expect(runs).toBe(1);
+  });
+
+  it('a hostile office server cannot grow the store or the spending without end', async () => {
+    let runs = 0;
+    const { asks, sent, clock, members } = make({ answer: async () => { runs++; return { text: 'ok' }; } });
+    // Members it makes up, each "at my desk" with questions: threads for so many askers and no more.
+    for (let m = 0; m < ASKERS_MAX + 30; m++) {
+      members.set(`fake${m}`, { id: `fake${m}`, name: `F${m}`, online: true, position: { desk: 'me' } });
+      for (let n = 0; n < 5; n++) asks.received({ type: 'ask', from: `fake${m}`, id: `question-${m}-${n}`, text: 'x' });
+    }
+    expect(Object.keys(asks.counts())).toHaveLength(ASKERS_MAX);
+    // And so many side runs an hour in all, whoever asks: the rest are refused with a sentence.
+    await until(() => sent.length === ASKERS_MAX * 5, 'every question settled');
+    expect(runs).toBe(RUNS_PER_HOUR);
+    expect(sent.filter(m => m.refused === 'full')).toHaveLength(ASKERS_MAX * 5 - RUNS_PER_HOUR);
+    clock.t += 3_600_001;
+    asks.received({ type: 'ask', from: 'fake0', id: 'question-later', text: 'x' });
+    await until(() => sent.at(-1).id === 'question-later');
+    expect(sent.at(-1).text).toBe('ok');
+  });
+
+  it('a member id that names something of every object is an id like any other', async () => {
+    const { asks, sent, members } = make();
+    for (const id of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      members.set(id, { id, name: 'Eve', online: true, position: { desk: 'me' } });
+      expect(() => asks.received({ type: 'ask', from: id, id: 'question-odd', text: 'x' })).not.toThrow();
+      expect(() => asks.connected([id])).not.toThrow();
+      expect(() => asks.away(id)).not.toThrow();
+      expect(asks.thread('out', id)).toEqual([]);
+      expect(() => asks.ask(id, 'hello')).not.toThrow();
+      expect(() => asks.received({ type: 'answer', from: id, id: 'question-none', text: 'x' })).not.toThrow();
+      expect(asks.read(id)).toEqual({ ok: true });
+    }
+    expect({}.polluted).toBeUndefined();
+    expect(Object.keys(asks.counts())).not.toContain('__proto__');
+    expect(sent.every(m => typeof m.to === 'string')).toBe(true);
+  });
 
   it('takes a question from its desk, or a late one just after a connect; anything else is dropped', async () => {
     const { asks, sent, clock, members } = make();

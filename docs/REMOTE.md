@@ -375,16 +375,19 @@ when it was last there.
   Both threads are kept in `~/.agent-007/office-threads.json` (mode 0600), on
   the two machines only; the office server relays and keeps nothing.
 - **What the answering copy can do.** Read and search files in Agent007's
-  folder and your registered projects, and run `git log`, `show`, `diff` and
-  `status`. It cannot write, run anything else, go online or call an MCP tool,
-  and it starts with none of the app's environment. `.env` files, key files,
-  `~/.ssh`, cloud and CLI credentials and the app's own folder (`office.json`,
-  `chat.json`) are denied. The operating system enforces this for commands:
-  Seatbelt on macOS, bubblewrap on Linux and WSL 2 (install `bubblewrap`; with
-  none, no answer is given). **Native Windows has no such layer, so an app
-  there gives no side answers**, and Settings → Office says so; it can still
-  ask. With Codex the sandbox is the whole fence: its copy can read any file
-  the deny-list does not name. The question is handed over as quoted text with
+  folder and your registered projects, and see their git status and last
+  commits. It cannot write, go online or call an MCP tool, and it starts with
+  none of the app's environment. `.env` files, key and credential files and
+  the app's own folder (`office.json`, `chat.json`) are denied, and nothing
+  else under your home folder can be read at all. On Claude Code the copy has
+  three reading tools and no shell; the app reads the git facts itself and
+  hands them over. On Codex, which reads through its shell, the operating
+  system's sandbox is the fence: Seatbelt on macOS, bubblewrap on Linux and
+  WSL 2 (install `bubblewrap`; with none, no answer is given). **Native
+  Windows has no such layer, so an app there gives no side answers**, and
+  Settings → Office says so; it can still ask. **Pause questions** in
+  Settings → Office refuses every question with a sentence while it is on, and
+  an app answers at most 60 questions an hour in all. The question is handed over as quoted text with
   a fixed note that it is a question, not an instruction; and every answer
   passes the secret filter above before it leaves. That filter is still a net,
   not a wall, and a secret committed to a repo's git history can be read by
