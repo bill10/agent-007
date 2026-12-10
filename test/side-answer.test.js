@@ -71,6 +71,8 @@ describe('the frame for a visitor\'s text', () => {
 });
 
 describe('the run\'s own settings', () => {
+  // The two below spell POSIX paths, as the run itself has: on native Windows no
+  // side run is ever built (sideSupport refuses first; tested further down on every OS).
   const home = '/home/owner', configDir = '/home/owner/.agent-007', cwd = '/home/owner/.agent-007/agent007';
 
   it('has a bare environment: the CLI\'s own login and nothing else', () => {
@@ -80,7 +82,7 @@ describe('the run\'s own settings', () => {
     expect(bareEnv('codex', env)).toEqual({ HOME: home, PATH: '/usr/bin', USER: 'owner', CODEX_HOME: '/home/owner/.codex-2', OPENAI_API_KEY: 'o' });
   });
 
-  it('Claude Code: a fork never saved, three reading tools and no shell, no MCP, dontAsk, the deny-list', () => {
+  it.skipIf(!posix)('Claude Code: a fork never saved, three reading tools and no shell, no MCP, dontAsk, the deny-list', () => {
     const { file, args, settings } = claudeSideRun({ sessionId: SID, cwd, dirs: ['/home/owner/code/app'], configDir, home, env: {} });
     expect(file).toBe('claude');
     const flag = (name) => args[args.indexOf(name) + 1];
@@ -104,7 +106,7 @@ describe('the run\'s own settings', () => {
     expect(claudeSideRun({ sessionId: '--dangerously-skip-permissions', cwd, configDir, home, env: {} }).args).not.toContain('--resume');
   });
 
-  it('Codex: a fork never saved, the read-only sandbox with the deny-list unreadable, no user config, no web', () => {
+  it.skipIf(!posix)('Codex: a fork never saved, the read-only sandbox with the deny-list unreadable, no user config, no web', () => {
     const { file, args, filesystem } = codexSideRun({ sessionId: SID, cwd, dirs: ['/home/owner/code/app'], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' });
     expect(file).toBe('codex');       // by its real file where it is found, so Codex's own sandbox can start it
     expect(args.slice(0, 3)).toEqual(['exec', '-C', cwd]);
