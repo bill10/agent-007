@@ -107,6 +107,8 @@
 .fx { position: absolute; image-rendering: pixelated; pointer-events: none; }
 /* Waiting on its owner: a "…" bubble by the monitor. Away: z's there instead. */
 .dots, .zz { position: absolute; left: calc(150px * var(--z)); top: calc(2px * var(--z)); pointer-events: none; }
+/* Waiting on its owner: the bubble is over the agent's head, under the monitor, so the prompt on the screen stays clear. */
+.dots { left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); z-index: 2; }
 .dots { display: flex; gap: 3px; padding: 6px 7px; border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); }
 .dots i { width: 4px; height: 4px; border-radius: 50%; background: #b8862a; }
 .zz { font: 700 13px/1 'SF Mono', 'Consolas', monospace; color: #3c301e; text-shadow: 1px 1px 0 #fffdf5, -1px -1px 0 #fffdf5, 1px -1px 0 #fffdf5, -1px 1px 0 #fffdf5; }
@@ -143,8 +145,6 @@
 @keyframes typing { from { background-position-x: calc(-48px * var(--z)); } to { background-position-x: calc(-80px * var(--z)); } }
 /* The room's people: generated sheets, 3 by 5 cells of 84 by 114. */
 .ch { position: absolute; width: calc(84px * var(--z)); height: calc(114px * var(--z)); background-repeat: no-repeat; background-size: calc(252px * var(--z)) calc(570px * var(--z)); pointer-events: none; }
-.ch.typing { animation: keys 0.7s steps(2) infinite; }
-@keyframes keys { from { background-position-x: 0; } to { background-position-x: calc(-336px * var(--z)); } }
 .av { position: absolute; width: calc(84px * var(--z)); height: calc(114px * var(--z)); pointer-events: none; }
 .av::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: calc(-5px * var(--z)); height: calc(18px * var(--z)); }
 .av.keys { transition: left 0.09s linear, top 0.09s linear; }
@@ -223,7 +223,7 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
 }
 @media (prefers-reduced-motion: reduce) {
   .visit-panel, .switch::after, .av.keys { transition: none; }
-  .sp.typing, .ch.typing, .chat-pending .dot, .vp-view-bar .dot { animation: none; }
+  .sp.typing, .chat-pending .dot, .vp-view-bar .dot { animation: none; }
 }
 </style>
 </head>
@@ -494,9 +494,9 @@ function art(name, cls, x, y, size) {
 
 // A character frame: col 0-2 stride / stand / stride; row 0 facing you, 1 back, 2 right, 3 left, 4 seated from behind.
 const pose = (sp, col, row) => { sp.style.backgroundPosition = `calc(${-col * CELL.w}px * var(--z)) calc(${-row * CELL.h}px * var(--z))`; };
-function person(ch, col, row, typing) {
+function person(ch, col, row) {
   const sp = document.createElement('span');
-  sp.className = 'ch' + (typing && !reduced ? ' typing' : '');
+  sp.className = 'ch';
   sp.style.backgroundImage = `url(art/person_${ch}.png)`;
   pose(sp, col, row);
   return sp;
@@ -526,8 +526,8 @@ function drawFx(ctx, t, now) {
 const fxs = [];
 const paintAll = () => { const now = Date.now(); for (const [ctx, m] of canvases) drawDesk(ctx, m, now); for (const [ctx, t] of fxs) drawFx(ctx, t, now); };
 
-// Every agent faces up. Working: seated, typing. Waiting on its owner: seated,
-// still, a "…" bubble by the monitor. Idle: on its feet, turned to face the room.
+// Working: seated and still; only the code on its screen moves. Waiting on its owner: seated,
+// still, a "…" bubble over its head. Idle: on its feet, turned to face the room.
 // Away: seated, greyed, z's by the monitor.
 function buildRoom() {
   const sky = document.createElement('div'); sky.className = 'sky'; box(sky, WIN.x, WIN.y, WIN.w, WIN.h);

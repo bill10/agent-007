@@ -145,7 +145,8 @@ drawer unit under the right side), the agent seen from behind, and the chair's
 back over the agent. One desk sprite serves every state; the screen's content
 is drawn in code on its monitor, as `public/modules/stations.js` draws the tab
 row's monitor today. The screen is 81u by 39u: 67×32px at 1440×900. The "…"
-bubble and the z's sit at the monitor's top right corner. The name label is
+bubble sits over the waiting agent's head, just under the monitor; the z's sit
+at the monitor's top right corner. The name label is
 under the chair. The two rows are 224u apart, so a label never reaches the
 monitors of the row below.
 
@@ -162,8 +163,8 @@ over a head.
 
 | Member is | Pose | Screen |
 |---|---|---|
-| Working | Seated with its back to us, typing | Code lines, scrolling |
-| Waiting on its owner | Seated with its back to us, still, a "…" bubble at the monitor's corner | Two lines and a prompt with a blinking cursor |
+| Working | Seated, facing its computer, still. The agent does not move; the only motion is on the screen | Code lines, scrolling |
+| Waiting on its owner | Seated, facing its computer, still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
 | Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in under the desk behind it | Dark, one drifting dot |
 | **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
@@ -388,7 +389,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 | Left panel hidden | The room takes the full width; a reopen strip at the left edge, with the unread count on it |
 | Window 700 to 900px | Left panel starts hidden. Unlike today, the reopen strip stays at this width, since it is where the unread count shows and the way to the list. The panel takes the whole room |
 | Phone, under 700px | Section 3.10 |
-| Reduced motion | No walking: an agent appears at the desk. No typing or screen animation. The panel appears without sliding |
+| Reduced motion | No walking: an agent appears at the desk. No screen animation. The panel appears without sliding |
 | Light theme | The room and the tab row are scenes and keep their colours. The left panel and the pull-out panel follow the theme |
 
 ### 3.10 Phone
@@ -502,7 +503,7 @@ How it was made, so it can be redone or extended:
 5. **The people:** six sheets, one each. The first was made from the concept;
    the other five were made with the first as a second reference, so all six
    share one layout and size: 3 columns by 5 rows (walking towards us, away,
-   right, left, each as stride, stand, stride; and seated from behind, typing).
+   right, left, each as stride, stand, stride; and seated from behind).
 6. A script (`cut.py`) removes the magenta, cuts each item or frame out, and
    scales it once to the room picture's scale (the kit to 0.34, the people to
    0.377) on premultiplied colour, so no pink fringe is left; alpha is on or
