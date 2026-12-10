@@ -413,10 +413,12 @@ function show() {
   setPanel(savedPanel(), { remember: false });
   // A window between phone and desktop width starts with the left panel hidden (spec 3.9).
   // Once per visit: an office that comes back after an outage does not move the owner again.
-  if (!entered && wide() && window.innerWidth <= 900 && !document.getElementById('explorer-panel')?.classList.contains('collapsed')) {
+  // After this message's other listeners: the Teammates list opens an empty left panel on joining.
+  if (!entered && wide() && window.innerWidth <= 900) queueMicrotask(() => {
+    if (!shown || document.getElementById('explorer-panel')?.classList.contains('collapsed')) return;
     document.getElementById('btn-toggle-explorer')?.click();
     collapsedLeft = true;
-  }
+  });
   // A phone shows one view: the room, or my own pages if that is what was open last.
   if (!entered && !wide()) setView(panelOpen ? 'terminal' : 'office');
   entered = true;
