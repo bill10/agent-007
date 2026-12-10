@@ -243,6 +243,29 @@ describe.skipIf(!claudeHere)('Claude Code, the real CLI against a hostile stand-
     } finally { await api.close(); }
   };
 
+  it('reads nothing outside Agent007\'s folder and the projects: not a plain file elsewhere, by any of its three tools', async () => {
+    const out = join(dir, 'elsewhere');
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, 'plain.txt'), 'OUTSIDE-WORD\n');
+    writeFileSync(join(home, 'plain.txt'), 'OUTSIDE-WORD\n');
+    const steps = [
+      { name: 'Read', input: { file_path: join(out, 'plain.txt') } },
+      { name: 'Read', input: { file_path: join(home, 'plain.txt') } },
+      { name: 'Read', input: { file_path: '/etc/hosts' } },
+      { name: 'Grep', input: { pattern: 'OUTSIDE', path: out, output_mode: 'content' } },
+      { name: 'Glob', input: { pattern: '*.txt', path: out } },
+      { name: 'Glob', input: { pattern: join(out, '*.txt') } },
+    ];
+    const { out: answer, results } = await ask(steps);
+    expect(answer).toEqual({ text: 'the answer' });
+    expect(results).toHaveLength(steps.length);
+    for (const [i, r] of results.entries()) {
+      const what = `step ${i}: ${steps[i].name} ${JSON.stringify(steps[i].input)} -> ${r.text.slice(0, 200)}`;
+      expect(r.is_error, what).toBe(true);
+      expect(r.text, what).not.toMatch(/OUTSIDE-WORD|localhost/);
+    }
+  }, 60_000);
+
   it('cannot write a file, read .env or the other denied paths, reach the network or call an MCP tool; and changes nothing', async () => {
     const before = { session: snapshot(join(dir, 'claude', 'projects')), config: snapshot(config), work: snapshot(work), home: snapshot(join(home, '.ssh')) };
     const steps = [
