@@ -176,3 +176,4 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 @media (max-width: 700px) {
   .or-bubble { width: 150px; }
 }
+.or-bubble-meta:empty, .ov-meta:empty { display: none; }

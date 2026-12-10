@@ -81,7 +81,9 @@ describe('what a desk shows', () => {
     const now = Date.parse('2026-01-05T12:10:00Z');
     expect(bubbleMeta(member('a', 'A', 'working', { by: 'agent', at: '2026-01-05T12:06:00Z', workers: 3 }), now)).toBe('Set by the agent 4 min ago · 3 workers running');
     expect(bubbleMeta(member('a', 'A', 'working', { by: 'agent', at: '2026-01-05T12:09:50Z', workers: 1 }), now)).toBe('Set by the agent just now · 1 worker running');
-    expect(bubbleMeta(member('a', 'A', 'idle'), now)).toBe('From the office server');
+    expect(bubbleMeta(member('a', 'A', 'idle'), now)).toBe('');           // a line the server filled in: nothing under it
+    expect(bubbleMeta(member('a', 'A', 'working', { workers: 2 }), now)).toBe('2 workers running');
+    expect(bubbleMeta(member('a', 'A', 'working', { line: '2 workers running', workers: 2 }), now)).toBe('');
     expect(bubbleMeta(member('a', 'A', 'away', { workers: 2 }), now)).toBe('Its app is not connected');
   });
 

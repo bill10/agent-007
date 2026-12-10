@@ -66,9 +66,10 @@ const ago = (at, now) => {
 export function bubbleMeta(m, now = Date.now()) {
   const line = memberLine(m);
   if (line.state === 'away') return 'Its app is not connected';
-  const workers = Number(m.status?.workers) || 0;
-  return (line.fallback ? 'From the office server' : `Set by the agent ${ago(m.status?.at, now)}`)
-    + (workers ? ` · ${workers} worker${workers === 1 ? '' : 's'} running` : '');
+  const n = Number(m.status?.workers) || 0, workers = n ? `${n} worker${n === 1 ? '' : 's'} running` : '';
+  // A line the office server filled in has nothing under it but the workers, and not those twice.
+  if (line.fallback) return line.text.includes(workers) ? '' : workers;
+  return `Set by the agent ${ago(m.status?.at, now)}` + (workers && ` · ${workers}`);
 }
 
 // The screen is the status display: every agent sits with its back to the
