@@ -66,7 +66,14 @@ function build(panel) {
 
   const out = el('input', { type: 'checkbox', className: 'team-out' });
   out.setAttribute('role', 'switch');
-  out.onchange = async () => { out.disabled = true; await call('/out', { out: out.checked }); out.disabled = false; render(); };
+  out.onchange = async () => {
+    out.disabled = true;
+    const result = await call('/out', { out: out.checked });
+    out.disabled = false;
+    render();
+    // It did not take: the switch is back where it was, and this says why.
+    if (result?.error && parts) parts.foot.querySelector('.team-out-note').textContent = result.error;
+  };
   const foot = el('div', { className: 'team-foot' },
     el('label', { className: 'team-stepout' }, out, el('span', { className: 'team-switch-track' }), el('span', { textContent: 'Step out of the office' })),
     el('p', { className: 'team-out-note' }));
@@ -75,7 +82,7 @@ function build(panel) {
   header.prepend(tabs);
   header.after(office, list, note);
   panel.append(foot);
-  return { panel, tabs, office, list, note, out, foot };
+  return { panel, tabs, office, list, note, out, foot, opened: false };
 }
 
 function teardown() {
@@ -83,6 +90,8 @@ function teardown() {
   for (const node of [parts.tabs, parts.office, parts.list, parts.note, parts.foot]) node.remove();
   delete parts.panel.dataset.office;
   delete parts.panel.dataset.left;
+  // Opened only for the list: with still no projects, back to today's hidden panel.
+  if (parts.opened && !repos.size && !parts.panel.classList.contains('collapsed')) setExplorerVisible(false);
   parts = null;
   editing = null;
 }
@@ -95,12 +104,16 @@ function startRename() {
   problem.setAttribute('role', 'alert');
   editing = { input, problem, refused: null, saving: false };
   input.onkeydown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); save(); }
+    if (e.key === 'Enter') { e.preventDefault(); save(true); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopRename(); }
   };
   input.oninput = () => { problem.textContent = ''; input.removeAttribute('aria-invalid'); };
   // Clicking away saves; away again from a refused name, unchanged, lets it go.
-  input.onblur = () => { if (editing?.input === input && !editing.saving) (input.value === editing.refused ? stopRename() : save()); };
+  // Leaving the window (Cmd+Tab to copy a name) is not clicking away: keep the box.
+  input.onblur = () => {
+    if (editing?.input !== input || editing.saving || !document.hasFocus()) return;
+    if (input.value === editing.refused) stopRename(); else save(false);
+  };
   render();
   input.focus();
   input.select();
@@ -114,8 +127,9 @@ function stopRename() {
   if (had) parts?.list.querySelector('.team-rename')?.focus();
 }
 
-async function save() {
+async function save(fromKey) {
   const e = editing;
+  if (!e || e.saving) return;        // a second Enter while the first is on its way
   const name = e.input.value.trim();
   if (!name || name === state.name) return stopRename();
   e.saving = true;
@@ -130,7 +144,8 @@ async function save() {
   e.problem.textContent = result?.error || 'Could not rename.';
   e.input.setAttribute('aria-invalid', 'true');
   e.input.setAttribute('aria-describedby', e.problem.id);
-  if (document.activeElement !== e.input) e.input.focus();
+  // Back into the box only for Enter: a click away has put the owner somewhere else.
+  if (fromKey && document.activeElement !== e.input) e.input.focus();
 }
 
 // ---- Rows: kept by member id and updated in place, so a status arriving
@@ -179,7 +194,7 @@ function render() {
     parts = build(panel);
     // Today the panel starts hidden when there are no projects. In an office it
     // holds the Teammates list too, so that reason no longer applies.
-    if (!repos.size && panel.classList.contains('collapsed')) setExplorerVisible(true);
+    if (!repos.size && panel.classList.contains('collapsed')) { setExplorerVisible(true); parts.opened = true; }
   }
 
   const out = state.connection === 'out';

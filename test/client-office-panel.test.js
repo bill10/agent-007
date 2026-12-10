@@ -117,6 +117,42 @@ describe('the Teammates list', () => {
     expect($('.team-note').textContent).toMatch(/^You were removed from this office\. Leave this office in Settings/);
   });
 
+  it('sends one rename for two quick Enters', async () => {
+    setOfficeState(state());
+    rows()[0].querySelector('.team-rename').click();
+    $('.team-rename-input').value = 'Samwise';
+    let answer;
+    globalThis.fetch = vi.fn(() => new Promise(r => { answer = r; }));
+    $('.team-rename-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    $('.team-rename-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    answer({ status: 200, json: async () => ({ ok: true, state: state({ name: 'Samwise', members: [me({ name: 'Samwise' })] }) }) });
+    await flush(); await flush();
+    expect($('.team-rename-input')).toBeNull();
+  });
+
+  it('says why when stepping out did not take', async () => {
+    setOfficeState(state());
+    globalThis.fetch = vi.fn(async () => ({ status: 409, json: async () => ({ error: 'Could not save office.json: disk full', state: state() }) }));
+    $('.team-out').checked = true;
+    $('.team-out').dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    expect($('.team-out').checked).toBe(false);
+    expect($('.team-out-note').textContent).toBe('Could not save office.json: disk full');
+  });
+
+  it('opens a panel hidden only for having no projects, and hides it again on leaving', () => {
+    const extra = '<div class="divider" id="divider-explorer" style="display: none;"></div><button id="btn-reopen-explorer" style=""></button>';
+    document.body.innerHTML = PANEL.replace('class="explorer"', 'class="explorer collapsed"') + extra;
+    setOfficeState(state());
+    expect($('#explorer-panel').classList.contains('collapsed')).toBe(false);
+    setOfficeState(state({ joined: false, connection: 'off', members: [] }));
+    expect($('#explorer-panel').classList.contains('collapsed')).toBe(true);
+    expect($('#btn-reopen-explorer').style.display).toBe('');
+    expect($('#divider-explorer').style.display).toBe('none');
+    expect($('.team-switch')).toBeNull();
+  });
+
   it('names the office by its host', () => {
     expect(officeTitle('ws://127.0.0.1:7108')).toBe('127.0.0.1');
     expect(officeTitle(null)).toBe('Office');
