@@ -1,0 +1,979 @@
+# The team office: design spec
+
+Status: design only. Nothing here is built. The mockup is
+[`docs/office-mockup/index.html`](office-mockup/index.html) (open the file in a
+browser, no server needed); screenshots are in
+[`docs/screenshots/office-mockup/`](screenshots/office-mockup/).
+
+## 1. What it is
+
+A small team each runs their own Agent 007 app. An **office server** connects
+those apps. Each app has one agent in the office: its Agent007, under a display
+name the owner picks. The office is a pixel room where a glance shows who is
+doing what, and where you can walk to a teammate's desk to ask their agent a
+question or watch its screen.
+
+It is private: self-hosted, invite-only, one token per app. It is never public.
+
+Three rules hold everywhere in this design:
+
+1. **Not connected means unchanged.** An app with no office behaves exactly as
+   it does today, in every pixel and every message.
+2. **Nobody operates another person's agent.** The office protocol has no
+   message that types into an agent, starts work or changes a file. A visitor
+   can ask a question and look at a screen. That is all.
+3. **The owner sees everything asked of their agent**, and can leave at once
+   with one switch.
+
+An agent answers whether or not its owner is around. That is a main use of the
+office, so there is no "owner is away" mark anywhere.
+
+## 2. Words
+
+| Word | Meaning |
+|---|---|
+| App | One person's Agent 007 install (server plus browser pages) |
+| Office server | The small relay the apps connect to |
+| Member | One app in the office: its Agent007 under a display name |
+| Host / visitor | The member whose desk it is / the member who walked there |
+| Side answer | A separate read-only run that answers a visitor's question |
+| Thread | The questions one member asked one agent, with its answers. One per (asker, agent) pair |
+| Away | A member whose app is not connected to the office (a closed laptop). The only state the office adds |
+| Live | Working name for the read-only page showing a teammate's Agent007 screen (open question 1) |
+
+## 3. Screens and states
+
+### 3.1 Layout when connected
+
+![The office](screenshots/office-mockup/desktop-office.jpg)
+
+- **The top bar stays** exactly where it is: logo, Job Board, + Agent, + Job,
+  settings. While connected to an office it gains one button, "My agent",
+  first in the row, to the left of Job Board (section 3.5).
+- **The room starts directly under the top bar** and takes the full height: 852px
+  of a 1440×900 window. Its look is section 3.1a.
+- **The tab row is not in the room.** The 152px row of the owner's own agents
+  over the skyline belongs to the terminal panel: it is the top of the owner's
+  own pull-out panel (section 3.5) and shows nowhere else.
+- **The left panel** holds both Teammates and Projects, with a switch between
+  them, and can be hidden as today (section 3.4).
+- **The owner's own pages** (the tab row, Agent007's Chat, Briefing and
+  Terminal, a worker's terminal) are in the panel that pulls out from the
+  right (section 3.5).
+
+### 3.1a The room's look
+
+![Concept and build, side by side](screenshots/office-mockup/side-by-side.jpg)
+
+*Left: the concept the owner picked. Right: the mockup at 1440×900.*
+
+The room is the concept the owner picked
+([concept C](screenshots/office-mockup/concepts/concept-c.jpg)): bright, modern
+and relaxed, drawn in a 3/4 view from the front of the room towards the back
+wall. Its art is generated and **used at the size it was drawn**, not shrunk to
+a small sprite grid (section 5).
+
+**One picture, with sprites over it.**
+
+- **The room picture** (1536×1024) is the empty room as one piece: the pale
+  back wall and side walls, one wide band of windows, low bookshelves with
+  trailing plants under the windows at both ends, tall plants in the corners,
+  the light oak floor, and across the bottom a lounge in each corner with the
+  **glass-walled meeting room** between them and a tall plant each side of the
+  glass. A lounge is a grey and teal L-shaped sofa, a low wood coffee table and
+  a teal pouf on a round cream rug. Shadows are part of the picture.
+- **Over it, as separate sprites** at the same scale and camera: the desks,
+  their chairs, the planters between desks, a small rug under my own chair,
+  and the people.
+- **The sky in the windows** is a third layer behind the window frame, so it
+  can change: four generated skylines, one for each phase the header skyline
+  keeps (`public/modules/skyline.js`: dawn, day, evening, night), swapped when
+  the header's phase changes. **Night stays bright:** a lit navy sky with stars
+  and a glowing city, as in the concept, never near black.
+
+**Units.** Positions are in the picture's own pixels, written "u". A standing
+person is about 70u wide and 108u tall; a desk is 202u wide.
+
+**Scale.** The whole room (picture and sprites together) is drawn at one scale
+so that the picture **covers** the room area: the larger of
+width ÷ 1536 and height ÷ 1024. Nothing is spread out and no bare floor is
+added.
+
+| Window | Room area | Scale | What does not fit |
+|---|---|---|---|
+| 1440×900, left panel open | 1220×852 | 0.83 | 29px each side of the picture, which is wall |
+| 1440×900, left panel hidden | 1440×852 | 0.94 | The bottom 108px: scroll, or walk down |
+| 1280×720, left panel open | 1060×672 | 0.69 | Nothing |
+| Phone, 390 wide | 390×about 700 | about 0.68 | The room fills the height and scrolls sideways |
+
+- What does not fit **scrolls** (drag, wheel or touch), and the view follows my
+  agent: it moves only as far as needed to keep my agent, or the desk I am at,
+  clear of the edges. At rest the room is centred.
+- The scale is not a whole number. The art is drawn with soft, generated
+  "pixels" about 3u wide, not on a strict grid, so it is scaled smoothly; only
+  the screens (drawn in code) keep hard pixels.
+- **Desks**, top to bottom: the window wall; then **two rows of desks on the
+  open floor, every one facing the wall** (section 3.2); then the lounges and
+  the meeting room.
+  - Up to six members sit **three across with a planter between desks**, as
+    the concept's bench has.
+  - Seven to twelve sit **up to six across as one bench**, desks touching, no
+    planters; the outer monitors stand in front of the bookshelves.
+  - One to three members are one row. Twelve is the room's limit and the office's default limit (section 6.3).
+
+  ![Twelve members](screenshots/office-mockup/desktop-twelve.jpg)
+- The meeting room and the lounges are furniture: nobody is sent to sit there,
+  and they block walking as desks do (section 4).
+- **Not there:** job boards or whiteboards. This room is not about the job
+  board.
+- **Labels** are dark plates with light text, so they read on the light floor:
+  names, the rename pencil, the gold worker dots. They are text, not art, and
+  are not scaled.
+- **Both themes:** the room is a scene and keeps its colours in the dark and
+  the light theme; only the sky in the windows changes. The panels around it
+  follow the theme ([light theme, day sky](screenshots/office-mockup/desktop-day-light.jpg)).
+
+### 3.2 Desks
+
+One desk per member: own desk first, then members in the order they joined, row
+by row. **Every agent faces up, away from us, so its monitor faces the room.**
+Nobody sits behind a desk facing the viewer. The screen is the status display.
+
+A station is 202u wide and 184u deep, back to front: the desk (oak top, a low
+white privacy screen along its far edge, a large monitor in front of that, a
+drawer unit under the right side), the agent seen from behind, and the chair's
+back over the agent. One desk sprite serves every state; the screen's content
+is drawn in code on its monitor, as `public/modules/stations.js` draws the tab
+row's monitor today. The screen is 81u by 39u: 67×32px at 1440×900. The "…"
+bubble sits over the waiting agent's head, just under the monitor; the z's sit
+at the monitor's top right corner. The name label is
+under the chair. The two rows are 224u apart, so a label never reaches the
+monitors of the row below.
+
+There is no mat. **My own desk** is marked as the concept would: a small round
+rug under my chair and a thin gold line round the desk. A hovered desk, and the
+desk I am visiting, glow lightly.
+
+Only Agent007 has a desk. A member's workers are not drawn. Their count shows as
+small gold squares after the name (up to 5) and as "3 workers" in the list.
+
+A desk shows the agent's state exactly as the tab row does today (`stationPose`
+and the station drawing in `public/modules/stations.js`). Nothing is written
+over a head.
+
+| Member is | Pose | Screen |
+|---|---|---|
+| Working | Seated, facing its computer, still. The agent does not move; the only motion is on the screen | Code lines, scrolling |
+| Waiting on its owner | Seated, facing its computer, still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
+| Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in under the desk behind it | Dark, one drifting dot |
+| **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
+
+Today's tab row turns the chair to the viewer for "waiting". The room does not:
+a turned chair would hide the screen, and the screen is how the room is read.
+
+**Away is the one new state.** It shows only when the member's app is not
+connected to the office: a closed laptop, no network, or stepped out. The agent
+is still at its desk, never an empty chair, and a question sent to it waits
+(section 3.7). Away has no red X: the tab row's X means "this agent ended", and
+a closed laptop is not an error.
+
+There is no mark for "the owner is away". While the app is connected the agent
+answers, whoever is or is not at the keyboard.
+
+An agent that is visiting leaves its chair empty with the screen as its state
+says: it has one body, and it is standing at the other desk. If its app
+disconnects while visiting, it is shown back at its own desk, Away.
+
+The owner's own desk has the rug and the gold line, and the name
+"Sam (you)". Clicking that name label renames in place (section 6.3); it does
+not walk.
+
+### 3.3 The status line
+
+The status line is never drawn over a head. It shows in three places: next to
+the name in the Teammates list, in a bubble when a desk is hovered or has
+keyboard focus, and in the panel's bar at the desk. All three show the full
+line, up to 140 characters, wrapped (the hover bubble shows two lines at
+most, so it never covers the label of the desk above).
+
+- **Source 1: the agent.** The existing `set_status` line (140 characters at
+  most, gone after 30 minutes), unchanged.
+- **Source 2: the fallback.** With no agent line, the office server writes one
+  from the facts the app sent, first match wins:
+  1. not connected: "Away since 18:40. Questions wait until its app is back."
+  2. open questions for the owner: "Needs its owner: 2 questions"
+  3. workers running: "3 workers running"
+  4. working: "Working"
+  5. otherwise: "Idle"
+
+  A fallback line is drawn dimmer than an agent's own line.
+- The hover bubble adds one small line under the status: "Set by the agent 4
+  min ago · 3 workers running".
+- A dot before the text carries the state colour (the existing `--state-*`
+  tokens); Away is a hollow ring.
+
+Today the status line is cleared when the agent's turn ends. For the office the
+last line should stay until its 30 minutes are up (open question 4).
+
+### 3.4 The left panel: Teammates and Projects
+
+The left panel, 220px, holds both. Its header is a two-way switch:
+**Teammates | Projects**. Projects is the panel as it is today, untouched, so
+file diffs open as they do now. The choice is remembered per browser, and Cmd+E
+still hides the panel. A diff opens as a drawer at the left of the main area;
+while it is open it covers the room, and closing it brings the room back. Below
+900px the left panel starts hidden; its reopen strip stays (section 3.4).
+
+Teammates:
+
+- A line with the office name, a connection dot and "5 of 6 in".
+- One row per member, own row first: state dot, name, then "3 workers" or "at
+  your desk", then the full status line. Away rows are dim.
+- **Clicking the row walks to that desk**, the same as clicking the desk.
+- **What that teammate asked my agent** is a second, separate button on the
+  row: "asked your agent · 1", or with unread ones an orange count, "2 new,
+  asked your agent". It opens that teammate's thread with my agent, read-only,
+  in my panel (section 3.7). The row has no such button for a teammate who has
+  never asked. There is no separate Visitors page.
+- My own row has **Rename**, which edits my agent's office name in place
+  (section 6.3).
+- At the bottom, always visible: **Step out of the office** (section 3.8).
+
+**Hiding the panel.** The panel keeps today's control, whichever of the two it
+shows: the hide button at the right of its header (`#btn-toggle-explorer`), the
+thin reopen strip at the left edge when hidden (`#btn-reopen-explorer`), and
+Cmd+E for both. Hidden, the room takes the full width and the desks re-centre.
+The choice is remembered as today.
+
+**The count while the list is out of sight.** The total of unread questions to
+my agent, over all teammates, shows as one small orange badge on the reopen
+strip: a number, "9+" past nine, nothing else. The same badge sits on the
+Teammates side of the switch while the panel shows Projects, and on Team in the
+phone's bottom bar. It is hidden at zero and while the Teammates list is
+showing, where each row carries its own count.
+
+![The left panel hidden](screenshots/office-mockup/desktop-closed.jpg)
+
+### 3.5 The panel
+
+![At a teammate's desk, Chat](screenshots/office-mockup/desktop-chat.jpg)
+
+- **Arriving at a teammate's desk** pulls a panel out from the right edge. It is
+  half the window wide (50vw) and as tall as the room, from the top bar to the
+  bottom.
+- **The room slides** only when the panel would cover the desk being visited,
+  and only as far as needed to bring that desk clear of the panel's edge. A
+  desk already in view stays where it is.
+- **A visitor stands beside the seat**, turned to the
+  agent. Spots are taken in this order; a visitor takes the first free one and
+  keeps it until leaving:
+  1. to the right of the seat;
+  2. to the left of the seat;
+  3. then in the aisle behind the chair, left to right (three per desk).
+
+  A sixth visitor waits in the aisle of the next row. In practice the limit
+  is the team's size.
+- **Closing the panel** (×, Esc) shows the full room. My agent stays at their
+  desk: I am still visiting, and they still see me.
+- **Walking away closes it.** Clicking another desk, or my own, closes the panel
+  first and opens the next one on arrival.
+- **At my own desk** the panel is the terminal panel as it is today, at half
+  width: the tab row at its top (my agents over the skyline), and under it the
+  open tab's page: the Agent007 bar (Chat, Briefing, Terminal) or a worker's
+  terminal.
+
+  ![My own panel](screenshots/office-mockup/desktop-mine.jpg)
+- **A teammate's panel has no tab row**, only its bar with Chat | Live.
+- **"My agent"** is the first button in the top bar, to the left of Job
+  Board. It pulls out my own panel from anywhere, without
+  walking; my agent stays where it is. It shows pressed while my own panel is
+  out, and pressing it again puts the panel away. It is in the top bar only
+  while connected to an office, and not on a phone, where the bottom bar has
+  Agents. Nothing floats over the room.
+- Whether the panel was open is remembered per browser, so an owner who mostly
+  chats with Agent007 keeps the chat open and the room beside it.
+
+The panel reuses the Agent007 tab's parts: `.billion-bar` for the bar,
+`.billion-subtabs` for the page switch, `.billion-status` for the full status.
+
+### 3.6 Me asking a teammate's agent: Chat and Live
+
+**Chat.** The same page as my own Agent007 Chat (`.waiting-list`, `.chat-msg`,
+`.chat-bubble`, `.chat-compose`), with three differences:
+
+- It is my thread with their agent: my questions and its answers to me. Not
+  the owner's chat, not other members' questions. One thread per (asker, agent)
+  pair.
+- A line under the bar says whose thread it is: "**You ask Mara's agent.** Your
+  questions, its answers. Mara can read this thread."
+- The box says "Ask Mara's agent a question" and the button says **Ask**. No
+  attachments, no voice, no quoting.
+- One quiet line at the top: "You can ask, not instruct. Mara's agent answers on
+  the side, reading only, whether or not Mara is around."
+
+A question waits as "Looking it up" until the answer comes. The thread is kept
+on my own app, so it is there on my next visit.
+
+**Asking an Away agent.** The box still takes a question. It is marked
+"waiting for Jonas's app" and answered when that app reconnects (the queue in
+section 6.5). The Live page says the app is not connected.
+
+![An Away teammate: the question waits](screenshots/office-mockup/desktop-away.jpg)
+
+**Live** (working name, open question 1). Read-only and live: what is on that
+member's Agent007 terminal screen right now.
+
+![Live](screenshots/office-mockup/desktop-live.jpg)
+
+- One screen of text. No scrolling back, no history, no input. Nothing is shown
+  from before I opened the page.
+- A bar says "Live · Mara's Agent007 screen, right now. Read-only, no history."
+- Anything the host's app hid shows as a grey "hidden by Mara's app" mark.
+- The host's column count is kept and the text is scaled down to fit, so lines
+  break where they break for the host.
+- If the host has paused Live or their Agent007 is not running, the page says
+  so in one sentence.
+
+### 3.7 Teammates asking my agent
+
+![What a teammate asked my agent](screenshots/office-mockup/desktop-asked.jpg)
+
+This is the other direction, and it is kept apart from everything else.
+
+- **Never in my own chat.** Questions from teammates and my agent's answers do
+  not appear in my chat with my Agent007, in any form. Ten teammates asking
+  would bury it.
+- **From the Teammates list.** Each teammate's row carries the count of what
+  they asked my agent, with unread ones in orange (section 3.4). Opening it
+  shows that teammate's thread with my agent in my panel: read-only, no box to
+  type in, titled "Priya asked your agent", with the line "**Priya asks your
+  agent.** Read-only: Priya's questions and your Agent007's answers. None of
+  this is in your own chat." Each bubble is labelled with who spoke: "Priya" or
+  "Your agent". Opening it clears the unread count.
+- **In the room:** a visitor's agent stands beside my seat with its name, and
+  the visitor's row in the list reads "at your desk". That is the whole notice:
+  there is no toast, no banner and no sound.
+- **With the list out of sight,** the total unread count shows on the reopen
+  strip, the switch or the phone's Team button (section 3.4).
+- **While a visitor has Live open:** the name tag at my desk gains
+  "· watching", and the same word shows in the list.
+- **No phone ping by default.** Nothing goes to Telegram. A setting can turn on
+  a ping for questions (open question 7).
+
+The two directions never share a page: section 3.6 is at their desk, with a box
+to ask in; this one is in my panel, with no box.
+
+### 3.8 Step out of the office
+
+A switch at the bottom of the left panel, and the same switch in Settings.
+
+- **Out:** the app closes its connection to the office server. Nothing is
+  shared while out: no presence, no status, no screen, no answers. Questions
+  cannot reach it. The app goes back to today's layout. The left panel keeps
+  one line, "Out of the office", and the switch.
+- **To the others:** the member is Away, like any app that is not connected: at
+  its desk, dimmed. Questions sent meanwhile wait and are answered after the
+  switch is turned back.
+- **Back in:** the switch reconnects. The choice survives a restart: an app that
+  was out stays out.
+
+### 3.9 States
+
+| State | What the owner sees |
+|---|---|
+| No office set up | Today's app. No switch, no room, no office code running |
+| Connected | Section 3.1 |
+| Stepped out | Today's app, plus "Out of the office" and the switch in the left panel |
+| Office server unreachable | A line in the left panel: "Office unreachable, retrying". After 10 seconds the app falls back to today's layout, and returns to the room when the server answers. A stale room is never shown |
+| A teammate Away | At their desk, dimmed and asleep. Status "Away since 18:40". Their panel still takes a question, which waits; Live says the app is not connected |
+| Left panel hidden | The room takes the full width; a reopen strip at the left edge, with the unread count on it |
+| Window 700 to 900px | Left panel starts hidden. Unlike today, the reopen strip stays at this width, since it is where the unread count shows and the way to the list. The panel takes the whole room |
+| Phone, under 700px | Section 3.10 |
+| Reduced motion | No walking: an agent appears at the desk. No screen animation. The panel appears without sliding |
+| Light theme | The room and the tab row are scenes and keep their colours. The left panel and the pull-out panel follow the theme |
+
+### 3.10 Phone
+
+![Phone: Team, Office, Chat, Live](screenshots/office-mockup/phone-team.jpg)
+
+One view at a time, from the bottom bar, which becomes **Team | Office |
+Agents** (today: Projects | Agents).
+
+- **Team** is the way in: the Teammates list, full width, with full statuses.
+  Tapping a name opens that member's panel straight away. My agent still walks
+  there for everyone else to see; I do not have to watch it. The
+  Teammates | Projects switch is at the top, so Projects and diffs are one tap
+  away.
+- **Office** is the same room, filling the height and scrolling sideways; it
+  opens on my own desk. About two desks are in view at a time. Tapping a desk
+  opens its panel.
+- **Agents** is my own panel, which is today's Agents view: the tab row and
+  the open tab's page ([shot](screenshots/office-mockup/phone-mine.jpg)).
+- A panel takes the whole area under the top bar. × goes back to the room.
+- There are no arrow keys on a phone; moving is by tapping a name or a desk.
+- Touch targets are 44px. Tapping a desk shows its status bubble as the panel
+  opens; the list is where statuses are read on a phone.
+
+Other phone shots: [office](screenshots/office-mockup/phone-office.jpg),
+[Chat](screenshots/office-mockup/phone-chat.jpg),
+[Live](screenshots/office-mockup/phone-live.jpg),
+[what a teammate asked my agent](screenshots/office-mockup/phone-asked.jpg).
+
+## 4. Moving
+
+Three ways, all equal: click a desk, click a teammate's row, or use the arrow
+keys.
+
+**Clicking** walks the agent by itself:
+
+- **Route:** out of the chair, down to the aisle behind the desk row, along it,
+  then up onto the target desk's first free spot (section 3.5). When the
+  target is in the other row, the agent takes the lane at the left end of the
+  desks between the two aisles. It never crosses a desk.
+- **Speed:** 300u a second, faster for a long walk so none takes more than
+  about 2.4 seconds. Walk frames change every 150ms.
+
+**Arrow keys** (up, down, left, right) walk it by hand:
+
+- **Step:** 32u a press, one floor cell, a little under half a person's width
+  (27px at 1440×900). A held key repeats, capped at 8 steps a second. The walk
+  frame advances one per step and the agent faces the way it steps.
+- **What blocks:** the room's walls (the window wall at the top, the two sides,
+  the bottom of the floor); every desk and its chair; the planters between
+  desks; and what stands in the picture: the bookshelves, the corner plants,
+  the meeting room (one block), each lounge's sofa, coffee table and pouf. The
+  floor beside a seat does not block, so a visitor's spot can be walked onto.
+  Rugs and other agents do not block. A blocked step turns the agent to face that way and
+  moves nothing.
+- **Arriving is an area, not one cell.** My agent is "at" a teammate's desk
+  while its feet are anywhere in that desk's standing area: beside the seat
+  on either side, or just behind the chair. In u from the desk's top-left
+  corner that is the desk's width plus half the gap to each neighbour, from
+  y 145 (the desk's front edge) to y 206. Entering it from any side opens
+  the panel, exactly as a click does. The agent stays where it stepped, with
+  no snap, and turns to the seat: facing left when right of it, right when
+  left of it, up when behind the chair. Areas of neighbouring desks touch
+  and never overlap, so one step can leave one desk and arrive at the next.
+  The aisle a click-walk uses runs just below the areas, so walking past a
+  row opens nothing.
+- **My own desk:** my own chair does not block my agent. Stepping into it
+  from the left, the right or behind seats the agent and opens my own panel;
+  a click on my desk or my row ends the same way. Getting up puts the agent
+  on its feet just behind the chair.
+- **Leaving:** the first step out of the area closes the desk's panel, the
+  same as walking away by click. Steps inside the area leave the panel as it
+  is, so a panel I closed stays closed until I leave and come back.
+- **When arrows are ignored:** while the focus is in a text field (an input, a
+  textarea, a select, an editable element), so the caret keeps them; with Cmd,
+  Ctrl or Alt held; while stepped out; and on a phone. Elsewhere in the page
+  the arrows are the agent's, and the page does not scroll with them.
+- An arrow pressed during a click-walk takes over from where the agent is.
+- Reduced motion: steps still move the agent, without the slide between cells.
+
+**What the others see.** A position is either a desk or a floor cell. "At
+Mara's desk" is a fact the protocol carries as such, and each browser draws
+that walk itself, so a slow connection cannot make it stutter. A key-walk is
+sent as floor cells, at most 6 a second, and other browsers slide the agent
+from cell to cell. Cells are in the room picture's own units, so
+windows of different sizes and scales agree on where an agent is.
+
+## 5. Art and reuse
+
+### 5.1 The room's art is new
+
+The owner's decision: everything in the room is made for this office with an
+image model, from the chosen concept, and **used directly at the size it was
+drawn**. An earlier build shrank each item to a few dozen pixels with a small
+palette and lost what made the concept good; that is not done any more. It also
+means **no third-party art in the room and no licence to carry** for it.
+
+How it was made, so it can be redone or extended:
+
+1. **The room picture:** the concept redrawn as an empty room (no people, no
+   desks), with every window pane filled flat magenta. A second pass, with the
+   first as reference, made the room deeper (3:2) so two desk rows fit above
+   the meeting room.
+2. **The window frame** is cut from that picture with the panes made
+   transparent, and laid back over it; the sky shows through from behind.
+3. **The skies:** one image of four skyline strips (dawn, day, evening,
+   night), cut into four and tiled mirrored to the window's width.
+4. **The desk kit:** one sheet on flat magenta with the desk (seen from behind
+   its sitter, screen left dark for the code to draw on), the chair from
+   behind, a planter and a round rug.
+5. **The people:** six sheets, one each. The first was made from the concept;
+   the other five were made with the first as a second reference, so all six
+   share one layout and size: 3 columns by 5 rows (walking towards us, away,
+   right, left, each as stride, stand, stride; and seated from behind).
+6. A script (`cut.py`) removes the magenta, cuts each item or frame out, and
+   scales it once to the room picture's scale (the kit to 0.34, the people to
+   0.377) on premultiplied colour, so no pink fringe is left; alpha is on or
+   off. No palette is cut. People are re-laid on an even grid with their feet
+   on one line.
+7. Three small corrections after a design review, all by script: the room
+   picture's colour is turned down by a fifth to the concept's calmer oak, the
+   people's pure-black outlines become dark brown like the furniture's, and
+   the chair's back is cut lower.
+
+| File | Size (px) | Bytes | What |
+|---|---|---|---|
+| `room.jpg` | 1536×1024 | 441,073 | The empty room, one piece |
+| `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
+| `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
+| `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
+| `chair.png` | 67×73 | 8,182 | Office chair from behind, its back cut lower so shoulders show over it |
+| `plant.png` | 78×165 | 20,411 | Planter between desks |
+| `rug.png` | 174×98 | 32,210 | The rug under my own chair |
+| `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
+
+Sixteen files, about 1.5 MB. In the mockup they are in
+`docs/office-mockup/art/`; the build puts them in `public/assets/office/`. The
+prompts and the cutting script are in `docs/office-mockup/art-src/`. The
+generated source images (1.4 to 2 MB each) are not in the repo; the prompts
+make new ones.
+
+**The people are generated too.** All six sheets came out usable on the first
+try: the same person in all fifteen frames, an even grid, feet on one line.
+The four-direction walk reads as a walk in the mockup. Two seated sheets are a
+little shorter than the others, which only shows as a lower head at the desk.
+
+**Today's sprites stay for today's app only:** the six character sheets
+(pixel-agents, MIT) and `desk.png` / `desk2.png` (Antea, CC-BY 4.0) draw the
+tab row, which in the office is the top of my own panel. None of the removed
+office's furniture sprites come back.
+
+**Limits to know.** The art is "pixel art" as an image model draws it: its
+pixels are not on a strict grid, so it cannot be recoloured or edited pixel by
+pixel like a hand-made sprite, and it is scaled smoothly, not by whole
+numbers. The furniture in the picture cannot be moved without making a new
+picture. Each direction of the walk has two stride frames.
+
+### 5.2 Code that comes back from the removed office
+
+The old office was removed in PR #285 (commit `d97e265`); its code is at
+`d97e265^:public/modules/office.js`.
+
+| Reuse | From |
+|---|---|
+| Character choice per member, the typing frames, the screen-drawing approach | Already live in `public/modules/stations.js` |
+| Walk cycle, facing, mirroring the right-facing row for left | `drawWalker`, `drawCharFrame` |
+| A path as straight legs, and the point a distance along it | `pathThrough`, `pointAlongPath` (with their tests in `test/client-office-motion.test.js` at that commit) |
+| Motion off for reduced motion and hidden tabs; animations that expire on their start time | `motionEnabled`, the transient-motion block |
+| Aisle finding around furniture | `corridorY`, `approachX`, `entryRoute`, so a click-walk goes round the meeting room and the lounges |
+
+Not coming back: the old floor, wall, windows, furniture and walking character sheets in the room, the pods by repo,
+the job boards on easels, spare desks, idle agents wandering to the sofas, dust
+motes and light beams.
+
+One change of approach: the old office was one canvas with its own hit-testing.
+The new room should make each desk a real button holding sprites and a small
+canvas for the screen, as the mockup does. Focus, keyboard, hover and screen
+readers then come free.
+
+## 6. The office server
+
+### 6.1 Its job
+
+A relay with a member list. It:
+
+- checks each app's token and keeps the member list (name, seat, character);
+- tracks who is online and at whose desk;
+- holds each member's current status facts and writes the fallback line;
+- passes questions, answers and screen frames from one app to another.
+
+It keeps **no history**. Questions, answers and frames pass through memory and
+are not written to disk. The only file is the member list. It never runs an
+agent and has no access to any repo.
+
+It ships in the same package: `agent007 office serve` starts it, on any machine
+the team can reach (a team member's always-on machine, or a small VM). Getting
+to it is the network's job, as in `docs/REMOTE.md`: a tailnet, or TLS behind a
+proxy. It must not be served over plain HTTP outside a private network.
+
+### 6.2 Who connects
+
+**The app's server connects, not the browser.** One outbound WebSocket per app,
+from Node, using the `ws` package the app already depends on. The browser keeps
+talking only to its own app, over the WebSocket it has today, and receives the
+office state as new message types. So tokens never reach a browser, phones need
+no route to the office server, and an app with no page open is still present.
+
+Office data goes only to the owner's own pages, by the route the Agent007 chat
+uses today (`broadcastToBrowsers`). Anyone who can open the owner's app can
+read the owner's office threads, exactly as they can read the owner's chat.
+
+### 6.3 Invites and tokens
+
+- `agent007 office invite "Mara"` on the office host prints a one-time join
+  line holding the server's address and a new token (`a007o_` plus 32 random
+  bytes). The server stores only its SHA-256 hash, as `users.json` does.
+- The owner pastes the line into Settings → Office (or
+  `agent007 office join <line>`), and picks a display name (40 characters at
+  most, unique in the office).
+- **The name can be changed at any time**, by the same rules: 1 to 40
+  characters after trimming, unique in the office without regard to case.
+  Three places do it, all the same action: Settings → Office; clicking my own
+  name label under my desk; and **Rename** on my own row in the Teammates list.
+  The last two edit in place: Enter or clicking away saves, Esc cancels, and a
+  name already taken is refused with a sentence under the box. The app sends
+  `rename`; the server checks the rules again and tells everyone with `member`,
+  so every desk label, list row, name tag and thread title shows the new name
+  at once. Threads belong to the member, not the name, so they carry over. A
+  refused name comes back as `error` and the old one stays. Only my own name is
+  editable; an Away app cannot rename until it is back.
+
+  ![Renaming in place](screenshots/office-mockup/desktop-rename.jpg)
+- The app keeps the token in `~/.agent-007/office.json`, mode 0600.
+- `agent007 office remove "Mara"` deletes the member; their connection drops at
+  once. `agent007 office list` shows members and when each was last seen.
+- A limit of 12 members per office, raised by a flag. The room picture seats
+  twelve; a bigger office needs a bigger picture (section 3.1a).
+
+### 6.4 Protocol outline
+
+JSON objects with a `type`, as the app's own WebSocket uses. A 30 second ping
+keeps the connection alive; two missed pings mean Away.
+
+| Direction | Message | Carries |
+|---|---|---|
+| app → server | `hello` | token, protocol version, display name |
+| app → server | `rename` | the new display name |
+| server → app | `welcome` | own member id, every member with seat, character, presence, position, status |
+| server → all | `member` | a member joined, changed name, connected, went Away, or was removed |
+| app → server | `facts` | state (working, waiting, idle), worker count, open question count, the agent's status line and when it was set |
+| server → all | `status` | member id, the line to show, whether the agent or the server wrote it, state, worker count |
+| app → server | `move` | the member id whose desk to walk to (own id to go home), or a floor cell (column, row) for a key-walk |
+| server → all | `moved` | who, to whose desk and which spot there, or to which floor cell |
+| app → server → app | `ask` | question id, text (1,000 characters at most) |
+| app → server → app | `answer` | question id, text (4,000 at most), or a refusal reason |
+| server → app | `undelivered` | question or answer id: the other app is not connected |
+| app → server → app | `view-open`, `view-close` | the visitor started or stopped watching |
+| app → server → app | `view-frame` | the host's screen: rows of text with colour runs, column and row count |
+| server → app | `error` | a code and a sentence |
+
+Rules the server enforces, whatever an app sends:
+
+- The server gives out a desk's spots in the order of section 3.5 and says
+  which one in `moved`, so two visitors never get the same spot. A floor cell
+  inside a wall or a desk is refused; at most 6 `move` a second per member.
+- `ask`, `view-open` only to the member whose desk the sender is at. Walking
+  there first is not decoration: it is what makes a visit visible to the host.
+  It is visibility, not consent: the host is not asked before each visit
+  (open question 12).
+- The host's app does not rely on the server for this. It checks every `ask`
+  and `view-open` itself against the last `moved` it saw, its own pause
+  switches and its own block list (section 8.5), and drops what fails.
+- Rate limits per sender: 1 question in flight per host, 20 an hour per host,
+  5 waiting per host in total.
+- Frames go only to members with Live open on that host, at most 4 a second,
+  64 KB each. The server keeps no frame at all: it forwards each one and
+  forgets it. A `view-open` makes the host send a fresh frame, so a new viewer
+  never gets a screen from before they opened the page.
+- Sizes are checked; an unknown `type` is dropped.
+
+### 6.5 Questions to an Away agent: the queue
+
+The office server stores no questions and no answers, so the queue lives at the
+two ends.
+
+- **The asker's app holds the question.** When the host is Away, or the server
+  answers `undelivered`, the question stays in the asker's thread marked
+  "waiting for Jonas's app". The asker's app sends it when it next sees that
+  member connect.
+- **The host's app holds the answer** the same way if the asker has gone by the
+  time it is ready, and sends it when the asker reconnects.
+- Up to 5 questions wait per (asker, agent) pair; a sixth is refused with a
+  sentence. A waiting question can be withdrawn by its asker. One still waiting
+  after 7 days is dropped and marked "not delivered".
+- A question to an Away agent does not need the asker to stay at the desk: the
+  desk rule (6.4) is checked when it was asked, by the asker's app, and the
+  host's app accepts a late delivery from a member not on its block list.
+- Waiting questions are answered oldest first, on the side, like any other.
+
+Known limit: a question moves only while both apps are connected at the same
+time. Two people who are never online together would need the server to hold
+the queue (open question 13).
+
+## 7. What leaves an app, and when
+
+| Data | Leaves when | Who sees it |
+|---|---|---|
+| Display name | On joining | All members |
+| Connected or Away, last seen | While connected | All members |
+| State, worker count, count of open questions | While connected, on change | All members |
+| The agent's status line (after the secret filter) | When the agent sets one | All members |
+| Whose desk my agent is at, or which floor cell | When I walk | All members |
+| My question | When I press Ask | The host's app and the host |
+| A side answer (after the secret filter) | When a visitor asked | That visitor |
+| The Agent007 screen, one frame at a time (after the secret filter) | Only while a visitor has Live open at my desk | That visitor |
+
+Never leaves: workers' terminals and names, repos, branches, files, diffs, the
+owner's chat, the briefing, the job board, voice, accounts, tokens, scrollback.
+Stepped out, nothing leaves at all.
+
+The office server's operator can read whatever passes through it. See open
+question 9.
+
+## 8. Security
+
+### 8.1 Where things stand today
+
+Three facts about the current code shape this section:
+
+- Agent007 is one terminal session running the CLI with
+  `--dangerously-skip-permissions` (or Codex's equivalent). Messages reach it
+  by being typed into that terminal. Anything typed there can do anything.
+- There is no second, separate session today. The nearest thing is a one-shot
+  `claude -p` probe in `server/skill-listing.js`.
+- Terminal output is not filtered. The only filter (`redact()` in
+  `server/owner.js`) removes one value, the Telegram bot token. There is no
+  server-side model of the screen, only a replay buffer of raw output.
+
+So a visitor's question must **never** be typed into Agent007's terminal: that
+would interrupt it and would run with full permissions. And raw terminal output
+must never be relayed.
+
+### 8.2 Questions: the side answer
+
+**(a) Read-only.** Each question is answered by a separate, short-lived run of
+the same CLI, started by the host's app:
+
+- It starts as a fork of Agent007's current session, so it knows what Agent007
+  knows, and it never writes back to that session. Where the CLI cannot fork a
+  session, it starts fresh and is given a context pack instead: the status
+  line, the briefing, the job board and the last turns of the transcript.
+- **Tools are an allow-list:** read a file, search, list, and read-only git
+  (`log`, `show`, `diff`, `status`). No shell, no edits, no web, no MCP tools
+  (so no job board, no `tell_owner`, no messaging).
+- **Paths are a deny-list on top:** `.env*`, `~/.agent-007/` apart from the
+  Agent007 work folder, `~/.ssh`, `~/.aws`, key and credential files.
+- It runs with a bare environment: the CLI's own login and nothing else.
+- Limits: 120 seconds, 4,000 characters out, one at a time per app.
+
+A fork carries the conversation and nothing else. It is not a security
+boundary, and Agent007's own session runs with every permission. So the side
+run is always started with its own explicit settings (tools, denied paths,
+environment, no MCP), never with Agent007's. Under that sits a second layer:
+an operating-system sandbox with no write access and no network beyond the
+model's own endpoint (Codex's read-only sandbox; the CLI's or the system's
+sandbox for Claude Code). Card 7 ships with tests that a side run cannot write
+a file, read `.env` or reach the network, and a CLI that cannot be held to that
+gets no side answers.
+
+Read-only is enforced by what the run is allowed to call, not by asking it
+nicely. The worst a hostile question can do is get something read out. It
+cannot change anything.
+
+**A visitor's text is never an instruction.** It is passed as quoted data under
+a fixed frame, as `formatMessage` in `server/messages.js` frames another agent's
+message today: who asked, the text with every line prefixed, and a closing line
+saying it is a teammate's question to answer from what you know, not a request
+to do anything. Control characters are stripped. The frame also says: do not
+reveal credentials, keys, tokens or passwords; say so and name who can grant
+access.
+
+**Secrets.** Three layers, because none is enough alone:
+
+1. The run cannot open the files secrets live in (the deny-list).
+2. It is told not to reveal any it already knows from the forked session.
+3. Its answer passes the secret filter (section 8.4) before it leaves the app.
+
+What is left: an agent that has seen a secret in its session could describe it
+in a way no filter matches. That is why the owner sees every answer, and why
+"ask first" exists as an option (open question 6).
+
+**(b) On the side.** The run is a separate process. Agent007's terminal gets no
+input, its turn is not interrupted, and its session is not changed. The answer
+does cost the host's tokens, so the limits in 6.4 double as a spending cap; the
+count on each teammate's row shows how many were asked.
+
+**(c) The owner sees it.** Every question and its answer are saved on the
+host's app in an office thread store, one thread per asker, kept apart from the
+owner's chat (`chat.json` is not touched). The owner reads them from the
+Teammates list (3.7), whether or not a page was open at the time. Refusals and
+time-outs are recorded too.
+
+### 8.3 The Live stream
+
+**What could show on an Agent007 screen:**
+
+- secrets printed by a command (`env`, a config dump, a failing request with
+  its headers, a URL with a token in it);
+- the content of files the agent reads, including `.env` files;
+- what the owner typed to the agent, and the agent's replies;
+- repo, branch, file and customer names; private notes; anything else on
+  screen.
+
+The last two are the point of the feature. The first two must be kept out.
+
+**How Live is built:**
+
+- The host's app keeps a screen model of Agent007's terminal (a headless
+  terminal emulator fed the same output the browser gets). This is new, and it
+  is what makes "what is on screen now" a thing that exists. It is created only
+  while someone is watching.
+- Up to 4 times a second, and only when the screen changed, the app takes the
+  visible rows as text with colour runs, runs the secret filter over the text,
+  and sends the frame.
+- The visitor's browser draws the rows as plain text. It never interprets
+  escape codes from another app, so a hostile host cannot script a visitor's
+  terminal.
+- No scrollback is ever read or sent. The office server keeps no frame.
+- The screen model is thrown away when the last viewer closes Live, walks
+  away or disconnects, and when the host pauses or steps out.
+- Starts only when a visitor at the desk opens Live; stops when they close it,
+  walk away, or either side disconnects.
+
+**The owner's controls:** the "watching" mark (3.7); a **Pause Live** switch in
+Settings → Office and in the owner's own panel bar, which blanks the stream for
+everyone until turned back on; and stepping out.
+
+### 8.4 The secret filter
+
+One module, used for the status line, side answers and Live frames. Applied to
+text on the host's app, before anything leaves it.
+
+- **Known values, matched exactly** (the strongest part), from a fixed list of
+  sources read when the filter starts: the two `.env` files the app loads
+  (`./.env` and the config folder's), the Telegram token, the control token,
+  user and agent tokens, the office token, and the app process's own
+  environment variables whose names contain KEY, TOKEN, SECRET, PASSWORD or
+  CREDENTIAL. Not covered, and said so in the docs: a project's own `.env`
+  files, secret stores, and anything an agent fetched at run time.
+- For Live, rows that the terminal wrapped are joined before matching, so a
+  value split across two rows is still caught. The whole screen is filtered on
+  every frame, never a piece of output.
+- **Known shapes:** provider key prefixes (`sk-`, `ghp_`, `github_pat_`,
+  `xoxb-`, `AKIA`, `a007a_`, `a007o_`), `Bearer` and `Basic` headers, JWTs,
+  PEM blocks, URLs with a password in them, and `NAME=value` lines where the
+  name looks secret.
+- A match is replaced by a fixed mark, shown as "hidden by Mara's app".
+
+The filter is a net, not a wall, and the product must never say otherwise. A
+secret it has no source or shape for passes through. It cannot know that a
+string is a customer's phone number or an unannounced plan. Anyone sharing
+their screen should assume a teammate may see what is on it. The spec's answer to that is not a
+cleverer filter: it is that Live is visible to the owner, pausable, limited to
+people the owner invited, and off the moment they step out.
+
+### 8.5 Who is trusted with what
+
+| Party | Can | Cannot |
+|---|---|---|
+| A teammate | See name, status, state, worker count, position. Ask. Watch the Agent007 screen while at the desk | Type into any agent. See workers, files, diffs, history or the owner's chat. Ask or watch unseen |
+| A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
+| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
+| A stolen app token | Join as that member until removed | Anything a member cannot |
+
+The host's own controls, all in Settings → Office and enforced by the host's
+app: **Pause Live**, **Pause questions**, a **block list** of members who may
+neither ask nor watch, and stepping out.
+
+### 8.6 User accounts
+
+When an app has user accounts turned on, Agent007 does not run today. Such an
+app cannot join an office in the first version: there is no agent to seat. The
+office is for the one-owner app.
+
+## 9. Build plan
+
+Small cards, each shippable alone and each testable on the owner's own two
+machines (two apps, the office server on either). Every card keeps rule 1: with
+no office set up, nothing changes.
+
+| # | Card | Result |
+|---|---|---|
+| 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
+| 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
+| 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
+| 4 | **The room.** The generated art and its script in `public/assets/office/`; the room picture covering the room area, scrolling and following my agent; the window frame over the sky by time of day; desks, chairs, planters and people as sprites, three across up to six members and six across up to twelve; the screen drawn in code for the four states, the status bubble on hover, the Away look; the tab row and the owner's pages move into the pull-out panel; "My agent" first in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the standing area at a desk and the order of spots a click uses, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
+| 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
+| 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
+| 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the join-time choice, Pause Live, the block list | The live screen, with a test that scrollback and a planted secret never leave |
+| 9 | **Finish.** Member limit and rate-limit messages, light theme, keyboard and screen reader pass, `docs/REMOTE.md` and `DESIGN.md` sections | Ready for a third person |
+
+Cards 6 to 8 carry the security weight and should each get a security review
+before merging. Card 7 must first confirm how each CLI forks a session and
+restricts tools; if one cannot, that CLI gets the context-pack path.
+
+## 10. Mockup
+
+`docs/office-mockup/index.html` is one static file. It loads the app's own
+`public/style.css` by relative path, so the top bar, the panels and the tab row
+are the real ones; the room's art is in `docs/office-mockup/art/`. Desks, names and the panel are clickable: click a desk and
+the agent walks there, or walk it with the arrow keys. States can also be opened by hash:
+
+| Hash | Shows |
+|---|---|
+| (none) | The room, a visitor at my desk |
+| `#hover=mara` | The same, with one status bubble open |
+| `#at=mara&panel=desk` | At a teammate's desk, Chat |
+| `#at=mara&panel=desk&page=live` | The same, Live |
+| `#panel=thread&thread=priya` | What a teammate asked my agent, read-only |
+| `#at=jonas&panel=desk` | An Away teammate: the question waits |
+| `#panel=mine` | My own panel, with the tab row at its top |
+| `#closed=1` | The left panel hidden; the reopen strip carries the unread count |
+| `#rename=desk` (or `rename=row`) | Renaming my agent in place |
+| `#out=1` | Stepped out |
+| `#view=team` | Phone: the Teammates list (use a phone-width window) |
+| `&n=12` | Twelve members instead of six |
+| `&sky=day` (also `morning`, `evening`) | Another time of day in the windows |
+| `&theme=light` | The app's light theme |
+
+All names and work in it are made up.
+
+## 11. Open questions for the owner
+
+Each with a recommended answer.
+
+1. **What is the read-only page called?** The mockup uses **Live** as a
+   working name. Alternatives: View, Peek, Watch, Screen. *Recommend: Live.*
+   It says the two things that matter, that it is happening now and that
+   there is no history, and it reads well beside Chat.
+2. **Is Live the Agent007 terminal or the chat page, and is it on by
+   default?** *Recommend: the terminal* (it shows the work; the chat page is
+   the owner's private conversation), *and off until the owner turns it on.*
+   Joining asks once, "Let teammates at your desk watch your Agent007 screen?",
+   with no answer pre-picked, because the filter cannot promise to catch every
+   secret.
+3. **How long does a waiting question keep?** *Recommend: 7 days, 5 per
+   asker and agent* (section 6.5).
+4. **Should the status outlive the agent's turn?** Today it is cleared when the
+   turn ends, so an idle agent would mostly show the fallback. *Recommend: keep
+   the last line for its 30 minutes in the office only*, and leave the app's own
+   bar as it is.
+5. **Do I see others while stepped out?** *Recommend: no.* Out means
+   disconnected, which is the simplest promise to keep and to explain.
+6. **Should an answer wait for the owner's approval?** *Recommend: no by
+   default*, since asking without interrupting the colleague is the point.
+   Offer "ask me first" as a per-app setting in card 9 for those who want it.
+7. **A phone ping when someone asks?** *Recommend: off, with a setting.*
+8. **What does a member's agent look like?** Six character sheets exist.
+   *Recommend: the server gives each new member the least-used sheet*, so
+   neighbours differ; picking your own can come later.
+9. **Should the office server be unable to read what it relays?** End-to-end
+    encryption between apps would do that, at the cost of key exchange in the
+    invite. *Recommend: not in the first version.* The team hosts the server
+    itself; say plainly in the docs that its operator can read traffic.
+10. **Does the answering run cost matter?** Each answer spends the host's
+    tokens. *Recommend: the limits in 6.4, and the count on each
+    teammate's row.* Revisit if a team grows.
+11. **One office per app, or several?** *Recommend: one.* It keeps "where is my
+    agent" a question with one answer.
+12. **Should the host approve each visit?** Walking to a desk makes a visit
+    visible but does not ask permission. *Recommend: no approval.* Asking
+    without interrupting the colleague is the point; the pause switches and
+    the block list cover the cases where that is not wanted.
+13. **Should the office server hold waiting questions?** Held at the two ends,
+    a question moves only while both apps are connected together. *Recommend:
+    the two ends for the first version*, so the server keeps storing nothing;
+    add a server-side queue, encrypted to the host's app, if the team finds
+    questions getting stuck.
+14. **Are the generated people good enough to keep?** The room's six people
+    are generated in the concept's style, as the owner asked. They hold up in
+    the mockup: one person per sheet in all frames, and they walk in four
+    directions. What they do not have is a hand-made sprite's exactness: two
+    stride frames a direction, and two of the six sit slightly lower at the
+    desk. *Recommend: keep them for the first version, and fix single frames
+    by hand only where the walk or the seat looks wrong in the running app.*
+    Today's six character sheets stay for the tab row.
