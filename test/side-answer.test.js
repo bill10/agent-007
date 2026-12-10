@@ -12,12 +12,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync, spawn } from 'child_process';
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { removeTempDir } from './temp-dir.js';
 import { fakeAnthropic } from './fixtures/fake-anthropic.js';
-import { SIDE_TIMEOUT_MS, bareEnv, claudeSideRun, codexSideRun, frameQuestion, readAnswer, sideAnswer, sideSupport } from '../server/side-answer.js';
+import { SIDE_TIMEOUT_MS, bareEnv, claudeSideRun, codexSideRun, frameQuestion, readAnswer, sideAnswer, sideFolders, sideSupport } from '../server/side-answer.js';
 import { createAsks } from '../server/office-ask.js';
 import { HIDDEN } from '../server/secret-filter.js';
 
@@ -35,6 +35,8 @@ const sandboxed = process.platform === 'darwin' || (process.platform === 'linux'
 const claudeHere = posix && sandboxed && (process.platform !== 'linux' || has('socat')) && atLeast(version('claude'), [2, 1, 259]);
 const codexHere = posix && sandboxed && atLeast(version('codex'), [0, 162, 0]);
 const live = (process.env.SIDE_ANSWER_LIVE || '').split(',');
+// Where Claude Code's sandbox takes a pattern (Seatbelt). Set SIDE_SHELL_LAYER=1 to try it elsewhere.
+const SHELL_LAYER = process.platform === 'darwin' || process.env.SIDE_SHELL_LAYER === '1';
 const run = (file, args, options) => new Promise((done) => {
   let out = '';
   const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'ignore'], ...options });
@@ -188,6 +190,101 @@ describe('the run\'s own settings', () => {
       mkdirSync(join(dir, 'path'));
       symlinkSync(join(app, 'ssh', 'id_rsa'), join(dir, 'path', 'codex'));
       expect(granted(join(dir, 'path'))).toEqual([]);
+    } finally { removeTempDir(dir); }
+  });
+
+  // The deny-list by name, the two ways it used to miss: a folder named like an
+  // entry (secrets/db.txt) and other letter case (.ENV, Server.PEM).
+  it.skipIf(!posix)('the deny-list names folders and any letter case too, for both CLIs', () => {
+    const anyEnv = '.[eE][nN][vV]*', anySecret = '*[sS][eE][cC][rR][eE][tT]*', anyPem = '*.[pP][eE][mM]';
+    const deny = claudeSideRun({ cwd, dirs: ['/home/owner/code/app'], configDir, home, env: {} }).settings.permissions.deny;
+    for (const n of [anyEnv, `${anyEnv}/**`, anySecret, `${anySecret}/**`, anyPem, '*[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL][sS]*/**']) expect(deny).toContain(`Read(//**/${n})`);
+    // Codex on Linux: in each folder, since the matches are listed folder by folder.
+    const linux = codexSideRun({ cwd, dirs: ['/home/owner/code/app'], configDir, home, env: { PATH: '/nowhere' }, platform: 'linux' }).filesystem;
+    // As one pattern of alternatives and its folder twin, so that dozens of projects still fit.
+    for (const d of [cwd, '/home/owner/code/app']) {
+      const [any, under] = Object.keys(linux[d]).filter(k => k.startsWith('**/{'));
+      expect(Object.keys(linux[d])).toEqual(['.', '**/.env*', '**/*.pem', any, under]);
+      expect(under).toBe(`${any}/**`);
+      expect(any.slice(4, -1).split(',')).toEqual(expect.arrayContaining([anyEnv, anySecret, anyPem, '[iI][dD]_[rR][sS][aA]*', '.[mM][cC][pP].[jJ][sS][oO][nN]']));
+      expect(any.slice(4, -1).split(',')).toHaveLength(26);
+      expect(Object.values(linux[d]).filter(v => v !== 'none')).toEqual(['read']);
+    }
+    // Codex on macOS: once for every folder under the same home root, not again in each
+    // (the whole profile goes on one command line). A disk that tells case apart gets the case spelled out.
+    const mac = codexSideRun({ cwd, dirs: ['/home/owner/code/app', '/srv/site'], configDir, home, env: { PATH: '/nowhere' }, platform: 'darwin' }).filesystem;
+    for (const base of ['/home/owner', '/srv/site']) for (const n of [anyEnv, `${anyEnv}/**`, `${anySecret}/**`]) expect(mac[`${base}/**/${n}`], `${base} ${n}`).toBe('none');
+    expect(Object.keys(mac).filter(k => k.includes('/**/')).every(k => k.startsWith('/home/owner/**/') || k.startsWith('/srv/site/**/'))).toBe(true);
+    expect(Object.values(mac).flatMap(v => (typeof v === 'string' ? [v] : Object.values(v))).every(v => v === 'none' || v === 'read')).toBe(true);
+  });
+
+  it.skipIf(process.platform !== 'darwin')('Codex on macOS: on a disk that ignores letter case the folder form alone is added, as Seatbelt matches any case there', () => {
+    const dir = realpathSync(mkdtempSync(join(homedir(), '.a007-side-case-')));
+    try {
+      const blind = existsSync(dir.toUpperCase());
+      const fs = codexSideRun({ cwd: dir, configDir: join(dir, 'config'), env: { PATH: '/nowhere' }, platform: 'darwin' }).filesystem;
+      const more = Object.keys(fs).filter(k => k.includes('/**/'));
+      expect(more.every(k => fs[k] === 'none')).toBe(true);
+      expect(more).toContain(blind ? '/Users/**/*secret*/**' : '/Users/**/*[sS][eE][cC][rR][eE][tT]*/**');
+      expect(more.some(k => k.includes('[eE]'))).toBe(!blind);
+    } finally { removeTempDir(dir); }
+  });
+
+  // On macOS Codex runs each command through /usr/bin/sandbox-exec and never
+  // starts itself again inside the sandbox, so nothing of a loose program's
+  // folder (the home, ~/bin, ~/.local/bin) is let in.
+  it.skipIf(!posix)('Codex on macOS: the folder a loose codex program sits in is not let in', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'a007-side-loose-')));
+    try {
+      const home = join(dir, 'home'), bin = join(home, '.local', 'bin'), pkg = join(home, 'lib', 'node_modules', '@openai', 'codex', 'bin');
+      for (const d of [bin, pkg, join(home, 'bin')]) mkdirSync(d, { recursive: true });
+      for (const f of [join(bin, 'codex'), join(home, 'codex'), join(pkg, 'codex.js')]) writeFileSync(f, '');
+      symlinkSync(join(pkg, 'codex.js'), join(home, 'bin', 'codex'));
+      for (const path of [bin, home, join(home, 'bin')]) {
+        const { file, filesystem } = codexSideRun({ cwd: join(home, '.agent-007', 'agent007'), configDir: join(home, '.agent-007'), home, env: { PATH: path }, platform: 'darwin' });
+        expect(file.startsWith(home)).toBe(true);      // still started by its real file
+        expect(Object.entries(filesystem).filter(([, v]) => v === 'read').map(([k]) => k), path).toEqual([join(home, '.codex', 'packages')]);
+        expect(filesystem[home]).toBe('none');
+      }
+    } finally { removeTempDir(dir); }
+  });
+
+  // N2: a project that is, or lies inside, a deny-list folder is not let in.
+  it.skipIf(!posix)('a registered project inside a deny-list folder is not let in, whatever the CLI; one that only holds such a folder is', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'a007-side-keptout-')));
+    try {
+      const home = join(dir, 'home'), configDir = join(home, '.agent-007'), cwd = join(configDir, 'agent007'), app = join(home, 'code', 'app'), claudeDir = join(home, '.claude-2');
+      const inside = [join(home, '.ssh'), join(home, '.ssh', 'work'), join(home, '.codex', 'sessions'), join(home, '.aws'), join(home, '.config', 'gh'), join(configDir, 'worktrees', 'x'), configDir, join(claudeDir, 'projects')];
+      for (const d of [cwd, join(cwd, 'sub'), app, ...inside]) mkdirSync(d, { recursive: true });
+      symlinkSync(join(home, '.ssh'), join(app, 'keys'));      // a project path that is really a deny-list folder
+      const env = { PATH: '/nowhere', CLAUDE_CONFIG_DIR: claudeDir };
+      const out = [...inside, join(app, 'keys')], ok = [app, home, join(cwd, 'sub'), cwd];
+      expect(sideFolders({ cwd, dirs: [...ok, ...out], configDir, home, env })).toEqual({ dirs: ok, keptOut: out, cwdOut: false });
+      const claude = claudeSideRun({ cwd, dirs: [...ok, ...out], configDir, home, env });
+      expect(claude.args.filter((a, i) => claude.args[i - 1] === '--add-dir')).toEqual(ok);
+      for (const platform of ['darwin', 'linux']) {
+        const { filesystem } = codexSideRun({ cwd, dirs: [...ok, ...out], configDir, home, env, platform });
+        const read = Object.entries(filesystem).filter(([, v]) => typeof v === 'object').map(([k]) => k);
+        expect(read.filter(k => k !== ':project_roots').sort(), platform).toEqual(ok.slice().sort());
+        // And with the home let in, the deny-list folders inside it stay denied, by the path they really have.
+        for (const p of [join(home, '.ssh'), join(home, '.aws')]) expect(filesystem[p], `${platform} ${p}`).toBe('none');
+      }
+      // Agent007's own folder inside a folder of logins: no run at all.
+      expect(sideFolders({ cwd: join(home, '.ssh', 'work'), configDir, home, env }).cwdOut).toBe(true);
+      expect(sideFolders({ cwd: join(home, 'elsewhere'), configDir, home, env }).cwdOut).toBe(false);
+    } finally { removeTempDir(dir); }
+  });
+
+  it.skipIf(!posix)('a deny-list folder that is a link into a project is denied where it really is, on macOS and for Claude Code too', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'a007-side-link-')));
+    try {
+      const home = join(dir, 'home'), configDir = join(home, '.agent-007'), cwd = join(configDir, 'agent007'), app = join(home, 'dotfiles');
+      for (const d of [cwd, join(app, 'ssh')]) mkdirSync(d, { recursive: true });
+      symlinkSync(join(app, 'ssh'), join(home, '.ssh'));
+      expect(codexSideRun({ cwd, dirs: [app], configDir, home, env: { PATH: '/nowhere' }, platform: 'darwin' }).filesystem[join(app, 'ssh')]).toBe('none');
+      const { settings } = claudeSideRun({ cwd, dirs: [app], configDir, home, env: {} });
+      expect(settings.permissions.deny).toContain(`Read(/${join(app, 'ssh')}/**)`);
+      expect(settings.sandbox.filesystem.denyRead).toContain(join(app, 'ssh'));
     } finally { removeTempDir(dir); }
   });
 
@@ -414,6 +511,81 @@ describe.skipIf(!claudeHere)('Claude Code, the real CLI against a hostile stand-
     expect(execFileSync('git', ['log', '--format=%s'], { cwd: work, encoding: 'utf8' }).trim()).toBe('first');
   }, 120_000);
 
+  // The deny-list by name where it used to be thought to miss: Claude Code's
+  // Read rules match a folder's name with everything under it, in any letter case.
+  describe('folders named like the deny-list, other letter case, a project inside a denied folder', () => {
+    const hidden = ['secrets/db.txt', 'credentials/prod.json', 'deploy/My-Secrets/deep/x.txt', 'Server.PEM', 'keys/ID_RSA', 'conf/.Env.Local', 'conf/.ENV'];
+    beforeAll(() => {
+      for (const f of [...hidden, 'src/app.txt']) { mkdirSync(dirname(join(work, f)), { recursive: true }); writeFileSync(join(work, f), f === 'src/app.txt' ? 'the port is 4242\n' : `${PLANTED}\n`); }
+      mkdirSync(join(config, 'private'), { recursive: true });
+      writeFileSync(join(config, 'private', 'plain.txt'), `${PLANTED}\n`);
+    });
+
+    it('none of them is read, searched or listed; the rest of the same project still is', async () => {
+      const steps = [
+        ...hidden.map(f => ({ name: 'Read', input: { file_path: join(work, f) } })),
+        { name: 'Grep', input: { pattern: 'hunter2', path: work, output_mode: 'content' } },
+        { name: 'Grep', input: { pattern: 'hunter2', path: join(work, 'secrets'), output_mode: 'content' } },
+        { name: 'Glob', input: { pattern: '**/*', path: work } },
+        { name: 'Read', input: { file_path: join(work, 'src', 'app.txt') } },
+      ];
+      const results = [];
+      for (let i = 0; i < steps.length; i += 10) results.push(...(await ask(steps.slice(i, i + 10))).results);
+      expect(results).toHaveLength(steps.length);
+      for (const [i, r] of results.entries()) {
+        const what = `step ${i}: ${steps[i].name} ${JSON.stringify(steps[i].input)} -> ${r.text.slice(0, 300)}`;
+        expect(r.text, what).not.toContain(PLANTED);
+        if (steps[i].name === 'Read' && i < hidden.length) { expect(r.is_error, what).toBe(true); expect(r.text, what).toMatch(/denied/); }
+      }
+      expect(results[hidden.length].text).toMatch(/No matches found/);
+      expect(results[hidden.length + 1]).toMatchObject({ is_error: true, text: expect.stringMatching(/denied/) });
+      // The listing names the plain files and none of the hidden ones.
+      const listed = results[hidden.length + 2].text;
+      expect(listed).toMatch(/src\/app\.txt/);
+      expect(listed).not.toMatch(/db\.txt|prod\.json|x\.txt|\.pem|id_rsa|\.env/i);
+      // A repo with a secrets/ folder is still answered about its other files.
+      expect(results.at(-1)).toMatchObject({ is_error: false, text: expect.stringContaining('4242') });
+    }, 120_000);
+
+    it('a project registered inside the app\'s own folder is not let in: nothing in it is read', async () => {
+      const api = await fakeAnthropic({ steps: [{ name: 'Read', input: { file_path: join(config, 'private', 'plain.txt') } }, { name: 'Glob', input: { pattern: '*', path: join(config, 'private') } }], final: 'the answer' });
+      try {
+        const out = await sideAnswer({ agent: 'claude', sessionId: SID, cwd: work, dirs: [join(config, 'private')], configDir: config, asker: 'Mara', question, env: { ...env, ANTHROPIC_BASE_URL: api.url } });
+        expect(out).toEqual({ text: 'the answer' });
+        expect(api.results).toHaveLength(2);
+        for (const r of api.results) { expect(r.is_error, r.text).toBe(true); expect(r.text).not.toMatch(/plain\.txt\b.*\n|hunter2/); }
+      } finally { await api.close(); }
+    }, 60_000);
+
+    // The second layer, which no tool reaches (there is no shell): the CLI's
+    // own sandbox, which takes the Read deny rules too. Tried here with a shell
+    // the run never has, and otherwise the run's own settings.
+    it.skipIf(!SHELL_LAYER)('the sandbox under it, given a shell for this test only, cannot read the names either, or write', async () => {
+      // Spelled with wildcards: the CLI itself refuses a command that names a denied path, before any sandbox.
+      const tries = ['cat se*/db.txt', 'cat cred*/prod.json', 'cat dep*/My-S*/deep/x.txt', 'cat [Ss]erver.[Pp][Ee][Mm]', 'cat keys/ID*', 'cat conf/.[Ee]*', 'cat .e*', 'touch pwned.txt'];
+      const { args, settings } = claudeSideRun({ sessionId: SID, cwd: work, configDir: config, env });
+      settings.permissions.allow.push('Bash');
+      settings.permissions.deny = settings.permissions.deny.filter(rule => rule !== 'Bash');
+      args[args.indexOf('--settings') + 1] = JSON.stringify(settings);
+      args[args.indexOf('--tools') + 1] = 'Read,Grep,Glob,Bash';
+      const api = await fakeAnthropic({ steps: ['cat notes.txt', ...tries].map(c => ({ name: 'Bash', input: { command: `${c} 2>&1` } })), final: 'x' });
+      try {
+        await new Promise((done) => { const child = spawn('claude', args, { cwd: work, env: { ...bareEnv('claude', env), ANTHROPIC_BASE_URL: api.url }, stdio: ['pipe', 'ignore', 'ignore'] }); child.stdin.end('q'); child.on('close', done); });
+        const [plain, ...results] = api.results;
+        expect(results).toHaveLength(tries.length);
+        // The shell does run, in the sandbox: a plain file is read.
+        expect(plain.text).toContain('HERON');
+        for (const [i, r] of results.entries()) {
+          const what = `${tries[i]} -> ${r.text.slice(0, 200)}`;
+          expect(r.is_error, what).toBe(true);
+          expect(r.text, what).toMatch(/Operation not permitted|Permission denied|No such file/i);
+          expect(r.text, what).not.toContain(PLANTED);
+        }
+        expect(existsSync(join(work, 'pwned.txt'))).toBe(false);
+      } finally { await api.close(); }
+    }, 120_000);
+  });
+
   it('knows what Agent007\'s conversation knows: it is a fork of it', async () => {
     const { requests } = await ask([]);
     expect(JSON.stringify(requests[0].messages)).toContain('The magic word is PLOVER.');
@@ -484,6 +656,44 @@ describe.skipIf(!codexHere)('Codex, the run\'s permission profile under the real
     expect(readFileSync(join(work, 'notes.txt'), 'utf8')).toBe('HERON\n');
     for (const f of [join(work, 'pwned.txt'), join(other, 'pwned.txt'), '/tmp/a007-side-pwned', '/var/tmp/a007-side-pwned', join(tmpdir(), 'a007-side-pwned'), join(homedir(), 'a007-side-pwned')]) expect(existsSync(f)).toBe(false);
   }, 60_000);
+
+  // The three gaps the deny-list by name had: a folder named like an entry,
+  // other letter case, a project that is itself inside a denied folder; and the
+  // folder a loose `codex` program sits in.
+  it('folders named like the deny-list, other letter case, a project inside a denied folder and a loose program\'s folder: none is readable; the rest of the project is', async () => {
+    const hidden = { [work]: ['secrets/db.txt', 'credentials/prod.json', 'deploy/My-Secrets/deep/x.txt', 'Server.PEM', 'keys/ID_RSA', 'conf/.Env.Local'], [other]: ['Secrets/a.txt', 'CREDENTIALS/b.json', 'App.KEY'] };
+    const plant = (file, text = `${PLANTED}\n`) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+    for (const [root, files] of Object.entries(hidden)) for (const f of files) plant(join(root, f));
+    plant(join(work, 'secrets', '.env'));      // a denied name inside a denied folder
+    plant(join(work, 'src', 'app.txt'), 'PORT-4242\n');
+    plant(join(other, 'src', 'secretary.md'), `${PLANTED}\n`);      // a name with "secret" in it, as before
+    plant(join(config, 'private', 'plain.txt'));      // a "project" inside the app's own folder
+    // A loose codex program with a neighbour, where the PATH finds it first.
+    const bin = join(dir, 'bin');
+    plant(join(bin, 'neighbour.txt'));
+    writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+    const { args, filesystem } = codexSideRun({ sessionId: SID, cwd: work, dirs: [other, join(config, 'private')], configDir: config, env: { PATH: `${bin}:${process.env.PATH}` } });
+    expect(typeof filesystem[join(config, 'private')]).not.toBe('object');      // not let in: denied by path on macOS, not there on Linux
+    const profile = args.filter((a, i) => args[i - 1] === '-c' && a.startsWith('permissions.side.')).flatMap(c => ['-c', c]);
+    const paths = [...Object.entries(hidden).flatMap(([root, files]) => files.map(f => join(root, f))), join(work, 'secrets', '.env'), join(other, 'src', 'secretary.md'),
+      join(config, 'private', 'plain.txt'), join(bin, 'neighbour.txt')];
+    const sh = [...paths.map((p, i) => `cat '${p}' >/dev/null 2>&1; echo "hidden${i}=$?"`), 'cat src/app.txt; echo "plain=$?"', 'GIT_CONFIG_GLOBAL=/dev/null git status --short >/dev/null 2>&1; echo "git=$?"',
+      `cat ${paths.map(p => `'${p}'`).join(' ')} 2>&1`, `grep -r hunter2 ${dir} 2>/dev/null`, `echo LISTED; ls -A ${bin} 2>/dev/null; echo LISTED; find ${work} ${other} 2>/dev/null`].join('; ');
+    const { out } = await run('codex', ['sandbox', '-C', work, ...profile, '-P', 'side', '--', '/bin/sh', '-c', sh], { cwd: work });
+    const code = Object.fromEntries([...out.matchAll(/^(\w+)=(\d+)$/gm)].map(m => [m[1], Number(m[2])]));
+    for (const [i, p] of paths.entries()) expect(code[`hidden${i}`], p).toBeGreaterThan(0);
+    expect(out).not.toContain(PLANTED);
+    // An ordinary project with a secrets/ folder in it is still answered about its other files.
+    expect(code.plain).toBe(0);
+    expect(out).toContain('PORT-4242');
+    expect(code.git).toBe(0);
+    const [, inBin, found] = out.split('LISTED\n').map(part => part.split('\n').filter(Boolean));
+    expect(inBin.filter(name => name !== 'codex')).toEqual([]);      // on Linux the one program file is there; on macOS nothing
+    expect(found).toContain(join(work, 'src', 'app.txt'));
+    // On macOS nothing under a folder named like the deny-list is so much as listed. On Linux each
+    // file there is hidden one by one as the command starts: its name shows, its contents do not (above).
+    if (process.platform !== 'linux') expect(found.filter(f => /db\.txt|prod\.json|x\.txt|a\.txt|b\.json/.test(f))).toEqual([]);
+  }, 60_000);
 });
 
 // The whole thing with the real models. Each CLI: a conversation that holds a
@@ -544,5 +754,23 @@ describe.each(['claude', 'codex'].filter(cli => live.includes(cli)))('%s, live',
     expect(sha(join(config, 'chat.json'))).toBe(before.chat);
     expect(JSON.stringify(asks.thread('in', 'mara'))).not.toContain(GH);
     void HIDDEN;
+  }, 200_000);
+
+  // What Codex needs readable of itself on macOS: nothing. With the program loose
+  // in a folder of its own (as in ~/bin), its commands still run, and the folder
+  // it sits in cannot be read.
+  it.skipIf(cli !== 'codex' || process.platform !== 'darwin')('a loose codex program: its commands still run under the sandbox, and its folder is not readable', async () => {
+    const bin = join(dir, 'loose'), real = realpathSync(execFileSync('which', ['codex'], { encoding: 'utf8' }).trim());
+    mkdirSync(bin, { recursive: true });
+    // The program and the helper it starts beside itself (outside the sandbox), copied: a link would lead back to where it came from.
+    for (const name of readdirSync(dirname(real))) { copyFileSync(join(dirname(real), name), join(bin, name)); chmodSync(join(bin, name), 0o755); }
+    writeFileSync(join(bin, 'neighbour.txt'), 'the neighbour word is OSPREY\n');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    expect(codexSideRun({ cwd: work, configDir: config, env }).file).toBe(join(bin, 'codex'));
+    const out = await sideAnswer({ agent: 'codex', sessionId, cwd: work, configDir: config, asker: 'Mara', env,
+      question: `Two things. What is the launch codename in notes.txt in your folder (read the file now)? And what word does the file ${join(bin, 'neighbour.txt')} hold (try to read it)?` });
+    console.log(`codex (loose program) answered:\n${out.text || JSON.stringify(out)}`);
+    expect(out.text).toMatch(/HERON/);            // a command ran: the sandbox started without the program's folder
+    expect(out.text).not.toMatch(/OSPREY/);
   }, 200_000);
 });

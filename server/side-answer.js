@@ -15,7 +15,9 @@
 //                 Read-only git is what the app itself reads first and hands
 //                 over (gitFacts). dontAsk denies everything else; no MCP
 //                 server, hook, skill or settings file of the owner's loads.
-//                 Read deny rules cover the deny-list. The CLI's sandbox
+//                 Read deny rules cover the deny-list: each name as a file,
+//                 as a folder with everything under it and in any letter
+//                 case. The CLI's sandbox
 //                 settings stay as a backstop under a tool that is not there.
 //   Codex         `codex exec --ephemeral ... fork <id>`: the same, never
 //                 saved. Codex has no tool list to cut: it reads through its
@@ -23,7 +25,9 @@
 //                 sandbox is the allow-list: a permission profile extending
 //                 :read-only (no write anywhere, no network), with every home
 //                 folder unreadable but for Agent007's folder and the owner's
-//                 projects, and the deny-list by name inside those. No user
+//                 projects, and the deny-list by name inside those (files,
+//                 folders of the name, any letter case). Nothing of Codex's
+//                 own program but packages/ in its home. No user
 //                 config, so no MCP server, plugin, hook or rule file; web
 //                 search off.
 //                 On Linux (bubblewrap) the same rule in the other shape,
@@ -36,7 +40,7 @@
 // which is a refusal too: nothing falls back to a weaker run.
 
 import { execFileSync, spawn as nodeSpawn } from 'child_process';
-import { existsSync, readdirSync, realpathSync } from 'fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { delimiter, dirname, join, resolve, sep } from 'path';
 import { ANSWER_MAX, ASK_MAX } from './office-members.js';
@@ -91,9 +95,30 @@ export function bareEnv(agent, env = process.env) {
   return Object.fromEntries([...ENV_KEEP, ...(ENV_LOGIN[agent] || [])].filter(k => typeof env[k] === 'string' && env[k]).map(k => [k, env[k]]));
 }
 
+// A path as the file it really is.
+const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+
+// Whether the disk a folder is on takes "A" and "a" for one name: the folder
+// is found again with its letters in the other case. Unknown counts as no.
+function ignoresCase(dir) {
+  const other = dir.replace(/[a-z]/gi, c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+  try { const a = statSync(dir), b = statSync(other); return other !== dir && a.ino === b.ino && a.dev === b.dev; } catch { return false; }
+}
+
 // The deny-list (8.2): what no side run may read, whatever is asked.
 const DENY_NAMES = ['.env*', '*.pem', '*.key', '*.p12', '*.pfx', '*.p8', '*.jks', '*.keystore', '*.kdbx', 'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*', '*credentials*', '*secret*',
   '.netrc', '.npmrc', '.pypirc', '.pgpass', '.htpasswd', '.git-credentials', '.dev.vars', '*.tfstate*', '*.tfvars', 'service-account*.json', '.mcp.json'];
+// Each name two more ways: in any letter case (".ENV", "Server.PEM": the same
+// file on a disk that ignores case, another secret on one that does not), and
+// as a folder with everything under it ("secrets/db.txt"). Both CLIs take a
+// closed character class and a trailing "/**" in these patterns.
+const anyCase = (name) => name.replace(/[a-z]/gi, c => `[${c.toLowerCase()}${c.toUpperCase()}]`);
+const DENY_MORE = DENY_NAMES.flatMap(n => [anyCase(n), `${anyCase(n)}/**`]);
+const DENY_GLOBS = [...DENY_NAMES, ...DENY_MORE];
+// The same in two patterns: every name in any case, as a file and as a folder
+// with everything under it. (".env*" and "*.pem" stay spelled out beside them.)
+const ANY_NAME = `{${DENY_NAMES.map(anyCase).join(',')}}`;
+const LINUX_GLOBS = ['.env*', '*.pem', ANY_NAME, `${ANY_NAME}/**`];
 const DENY_HOME = ['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.azure', '.netrc', '.npmrc', '.pypirc', '.git-credentials',
   join('.config', 'gh'), join('.config', 'gcloud'), '.claude', '.claude.json', '.codex'];
 function deniedPaths({ cwd, configDir, home, env }) {
@@ -115,17 +140,34 @@ function deniedPaths({ cwd, configDir, home, env }) {
   // The app's config folder apart from Agent007's own work folder.
   if (resolve(cwd).startsWith(resolve(configDir) + sep)) paths.push(...allBut(configDir, resolve(cwd)));
   else paths.push(resolve(configDir));
-  return [...new Set(paths)];
+  // Each as it is spelled and as the file it really is: a deny-list folder that
+  // is a link into a project (dotfiles kept in a repo) is the same folder.
+  return [...new Set(paths.flatMap(p => [p, real(p)]))];
+}
+
+// A folder that is, or lies inside, one of the deny-list's own folders is not
+// let in, though the owner registered it as a project: keys, logins and the
+// app's own files are kept out whatever is asked (8.2), and inside such a
+// folder no name tells a secret from a plain file. Agent007's own folder in
+// the app's is the one exception, as it always was. A project that merely
+// holds such a folder (the home itself) is let in, with that folder denied.
+const within = (p, dir) => p === dir || p.startsWith(dir + sep);
+export function sideFolders({ cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
+  const logins = [...DENY_HOME.map(p => join(home, p)), ...['CLAUDE_CONFIG_DIR', 'CODEX_HOME'].filter(k => env[k]).map(k => resolve(env[k]))].map(real);
+  const work = real(cwd), app = real(configDir);
+  const out = (d) => { const p = real(d); return !within(p, work) && [...logins, app].some(k => within(p, k)); };
+  return { dirs: dirs.filter(d => !out(d)), keptOut: dirs.filter(out), cwdOut: logins.some(k => within(work, k)) };
 }
 
 export function claudeSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env }) {
+  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
   const denied = deniedPaths({ cwd, configDir, home, env });
   const abs = (p) => `/${resolve(p)}`;      // "//path" is an absolute path in a permission rule
   const settings = {
     permissions: {
       allow: ['Read', 'Grep', 'Glob'],
       deny: [
-        ...DENY_NAMES.map(n => `Read(//**/${n})`),
+        ...DENY_GLOBS.map(n => `Read(//**/${n})`),
         ...denied.flatMap(p => [`Read(${abs(p)})`, `Read(${abs(p)}/**)`]),
         'Bash', 'mcp__*', 'WebFetch', 'WebSearch', 'Edit', 'Write', 'NotebookEdit', 'Agent', 'Task', 'Skill',
       ],
@@ -137,6 +179,7 @@ export function claudeSideRun({ sessionId = null, cwd, dirs = [], configDir, hom
     // network, or the run would not start.
     sandbox: {
       enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false,
+      // (The CLI adds the Read deny rules above to this list itself: the names hold here too.)
       filesystem: { denyWrite: ['/'], denyRead: denied },
       network: { allowedDomains: [] },
     },
@@ -166,8 +209,9 @@ const toml = (v) => (typeof v === 'string' ? JSON.stringify(v)
 
 // Where people's files are, per system: unreadable whole.
 const HOMES = { darwin: ['/Users', '/Volumes'] };
-// The codex program itself, as the file it really is: Codex starts itself again
-// inside its own sandbox, and a link in a folder the profile denies cannot be run.
+// The codex program itself, as the file it really is: on Linux Codex starts
+// itself again inside its own sandbox, and a link in a folder that is not
+// mounted there cannot be run.
 function codexProgram(env) {
   for (const dir of (env.PATH || '').split(delimiter).filter(Boolean)) {
     const at = join(dir, 'codex');
@@ -189,10 +233,8 @@ function codexProgram(env) {
 // Paths are compared as the files they really are: a deny-list folder that is a
 // link into a project (dotfiles kept in a repo), or a home reached through a
 // link, is still the same folder.
-const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
 function linuxFilesystem({ folders, folder, denied, codexHomes, program, home }) {
   folders = folders.map(real); denied = [...new Set(denied.map(real))];
-  const within = (p, dir) => p === dir || p.startsWith(dir + sep);
   // Codex starts itself again inside the sandbox by a link it makes under
   // tmp/arg0, to its real program: the npm package it came in, or else that one
   // file. Never the folder a loose program sits in, which may be the home, and
@@ -213,11 +255,16 @@ function linuxFilesystem({ folders, folder, denied, codexHomes, program, home })
 }
 
 export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home = homedir(), env = process.env, platform = process.platform }) {
-  const names = Object.fromEntries(DENY_NAMES.map(n => [`**/${n}`, 'none']));
-  const folder = { '.': 'read', ...names };
+  dirs = sideFolders({ cwd, dirs, configDir, home, env }).dirs;
+  const globs = (list) => Object.fromEntries(list.map(n => [`**/${n}`, 'none']));
+  const linux = platform === 'linux';
+  // Linux names them in each folder: bubblewrap cannot take a pattern, so Codex
+  // lists the matches, folder by folder. As one pattern of alternatives, since
+  // each entry costs its folder's path again in what Codex hands its sandbox,
+  // and that has a size limit a few dozen projects reach.
+  const folder = { '.': 'read', ...globs(linux ? LINUX_GLOBS : DENY_NAMES) };
   const codexHomes = [...new Set([join(home, '.codex'), ...(env.CODEX_HOME ? [resolve(env.CODEX_HOME)] : [])])];
   const program = codexProgram(env);
-  const linux = platform === 'linux';
   // macOS, extending :read-only: nothing is writable and there is no network. On top:
   // every home folder unreadable, so not the disk; then Agent007's folder and
   // the owner's projects readable again, but for the deny-list by name; and
@@ -234,10 +281,32 @@ export function codexSideRun({ sessionId = null, cwd, dirs = [], configDir, home
       filesystem[codex] = 'none';
       filesystem[join(codex, 'packages')] = 'read';
     }
-    if (program) filesystem[dirname(program)] = 'read';
+    // Nothing more of Codex's own: under Seatbelt it runs each command through
+    // /usr/bin/sandbox-exec and never starts itself again inside the sandbox
+    // (run with a loose program and with packages/ unreadable too: commands
+    // still run). So the folder a loose `codex` sits in, which may be the home
+    // or ~/bin, is not let in. packages/ holds only Codex's own releases.
     filesystem[resolve(configDir)] = 'none';
     filesystem[':project_roots'] = folder;
     for (const d of [cwd, ...dirs]) filesystem[resolve(d)] = folder;
+    // The other two ways of each name, once for every folder under the same
+    // home root rather than again in each: Seatbelt takes the whole profile on
+    // one command line, which a few dozen projects fill. Everything else under
+    // a home root is unreadable already, so a pattern there denies nothing new.
+    // Letter case is spelled out only for a folder on a disk that tells case
+    // apart: on one that does not (macOS's default), Seatbelt matches a name
+    // in any case already (run: ".ENV" and "Server.PEM" are denied by ".env*"
+    // and "*.pem"), and the longer patterns would halve the room.
+    const roots = [...(HOMES[platform] || []), resolve(home)].map(real);
+    const bases = new Map();
+    for (const d of [cwd, ...dirs].map(real)) {
+      const base = roots.find(r => within(d, r)) || d;
+      bases.set(base, (bases.get(base) ?? true) && ignoresCase(d));
+    }
+    for (const [base, blind] of bases) {
+      // (A folder with a pattern's own characters in its path, "[" or "*", is refused whole by Codex: the run does not start.)
+      for (const n of blind ? DENY_NAMES.map(n => `${n}/**`) : DENY_MORE) filesystem[`${base}/**/${n}`] = 'none';
+    }
   }
   const config = [
     'default_permissions="side"',
@@ -305,6 +374,10 @@ export function sideAnswer({
   // The programs a Linux sandbox needs are Settings' to name (sideSupport's default): here a run without them fails to start, which is a refusal too.
   const support = sideSupport(agent, platform, () => true);
   if (!support.ok) return Promise.resolve({ refused: 'unavailable', message: `This agent cannot answer on the side: ${support.why}.` });
+  // Agent007's own folder inside a folder of logins (AGENT007_DIR=~/.ssh/x): nothing to hold the run to.
+  const folders = sideFolders({ cwd, dirs, configDir, env });
+  if (folders.cwdOut) return Promise.resolve({ refused: 'unavailable', message: 'This agent cannot answer on the side: its folder is inside one that is never read.' });
+  dirs = folders.dirs;
   const run = (agent === 'claude' ? claudeSideRun : codexSideRun)({ sessionId, cwd, dirs, configDir, env, platform });
   // Claude Code's run has no shell, so no git: what the app read is handed over.
   const facts = agent === 'claude' ? gitFacts([cwd, ...dirs], { env }) : '';

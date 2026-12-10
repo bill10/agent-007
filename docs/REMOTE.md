@@ -510,11 +510,49 @@ folder (`office.json`, `chat.json`) are denied, and nothing else under your
 home folder can be read at all. On Claude Code the copy has three reading
 tools and no shell; the app reads the git facts itself and hands them over. On
 Codex, which reads through its shell, the operating system's sandbox is the
-fence. Per system:
+fence.
+
+**What the deny-list by name covers.** The names (`.env*`, `*.pem`, `*.key`,
+`id_rsa*`, `*credentials*`, `*secret*`, `.npmrc`, `*.tfstate*` and the rest)
+are matched three ways, on both CLIs and both systems:
+
+- a file with the name, at any depth;
+- a **folder** with the name, and everything under it: `secrets/db.txt`,
+  `credentials/prod.json`, `deploy/my-secrets/a/b.txt`;
+- in **any letter case**: `.ENV`, `Server.PEM`, `ID_RSA`, `Secrets/`.
+
+The rest of the project is read as before: a repo with a `secrets/` folder is
+still answered about its other files. A name is all the list goes by, so
+`src/secretary.md` is hidden too, and these are not:
+
+- **A hard link.** A second name for a denied file (`ln .env notes.bak`) is an
+  ordinary file under its other name. The copy cannot make one (it cannot
+  write), but one that is already in a project is readable.
+- **Git history, with Codex.** Codex's copy has `git`, and a secret that was
+  ever committed is readable with `git log -p` or `git show`, as is
+  `.git/config`. Claude Code's copy has no shell and gets only the status and
+  the last commit subjects from the app.
+- **A secret in a file with a plain name** (`config.yaml`, `notes.txt`). The
+  secret filter on the answer is the only net there.
+- **With Codex on Linux, the names of files under a denied folder** are still
+  listed (`ls secrets` shows `db.txt`); their contents are not readable. On
+  macOS and with Claude Code the folder cannot be listed at all.
+
+**A project inside a folder of keys or logins is not let in.** If a registered
+project is, or lies inside, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
+`~/.docker`, `~/.azure`, `~/.config/gh`, `~/.config/gcloud`, `~/.claude`,
+`~/.codex` or the app's own folder (apart from Agent007's work folder), the
+copy does not get it, though you registered it: inside such a folder no name
+tells a secret from a plain file. Settings → Office names each project left
+out. A project that only *contains* such a folder (your whole home) is let in,
+with that folder denied. If Agent007's own folder is inside one of them, no
+question is answered, and Settings → Office says so.
+
+Per system:
 
 | The answering app runs on | Side answers |
 |---|---|
-| macOS, Claude Code or Codex | Yes (Seatbelt, built in). |
+| macOS, Claude Code or Codex | Yes (Seatbelt, built in). With Codex, nothing of Codex's own program is readable to the copy's commands beyond `~/.codex/packages`: a `codex` installed loose in your home, `~/bin` or `~/.local/bin` does not make that folder readable (on macOS Codex runs each command through `/usr/bin/sandbox-exec` and never starts itself again inside the sandbox). The whole rule goes to the sandbox on one command line, which holds about 40 registered projects (fewer with long paths); over that the copy's commands cannot start and questions are refused. So are they when a project's path has `[ ] * ? { }` or a backslash in it: Codex does not take such a path. |
 | Linux or WSL 2, Claude Code | Yes, with `bubblewrap` and `socat` installed (`sudo apt install bubblewrap socat`): Claude Code builds its sandbox from them, and the run is not started without it. |
 | Linux or WSL 2, Codex | Yes, with `bubblewrap` installed (`sudo apt install bubblewrap`). bubblewrap cannot hide a home folder and then let a folder inside it back in, so on Linux the rule is built the other way round: the copy's commands run on an empty disk holding only the system's own programs (`/usr`, `/etc` and the like), Agent007's folder, your registered projects and Codex's own program, all read-only. Nothing of your home, of other users or of `/var`, `/opt`, `/srv`, `/mnt` and `/tmp` is there. Tested with codex-cli 0.162.1 and bubblewrap 0.8.0; see the notes under this table. |
 | Native Windows | No: there is no such layer to hold the run to. |
@@ -539,14 +577,21 @@ Codex on Linux, where it differs from macOS:
   answers from what it can read with the system's own tools.
 - **Deny-listed files are found when each command starts.** A `.env` created
   inside a project while one command of the copy is already running is
-  readable by that command; the next one starts with it hidden.
+  readable by that command; the next one starts with it hidden. The same goes
+  for a file added to a `secrets/` folder. On macOS and with Claude Code the
+  name is a rule, so there is no such moment.
+- **Each deny-listed file is hidden one by one,** every file under a
+  `secrets/` folder included, and bubblewrap takes about 1,750 of them in all
+  (measured with bubblewrap 0.8.0). A project with more (a vendored SDK in a
+  folder named `…secrets…` with thousands of files) cannot be laid out, and
+  questions are refused. About 60 registered projects fit; over that the
+  commands cannot start.
 - **A project that holds deny-listed folders with deny-listed files in them**
   (your whole home registered as a project, with `~/.aws/credentials` in it)
   cannot be laid out by bubblewrap: questions are refused with "The agent
   could not answer this one." Register the projects themselves instead. The
   same refusal follows from a project whose path has `[ ] * ? { }` or a backslash in
-  it, from more than 8,192 deny-listed files in the projects together, and
-  from a deny-listed file whose name is not valid text.
+  it, and from a deny-listed file whose name is not valid text.
 - **Where bubblewrap cannot make its sandbox** (a system that forbids
   unprivileged user namespaces), the run does not start and the question is
   refused the same way. Nothing weaker is tried.

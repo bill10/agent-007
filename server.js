@@ -62,7 +62,7 @@ import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeue
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
 import { createOfficeClient, knownSecrets } from './server/office-client.js';
 import { createLiveHost } from './server/office-live.js';
-import { sideAnswer, sideSupport } from './server/side-answer.js';
+import { sideAnswer, sideFolders, sideSupport } from './server/side-answer.js';
 import { waitingOn } from './server/asks.js';
 import { waitingItems } from './server/owner.js';
 import { authEnabled } from './server/auth.js';
@@ -113,8 +113,16 @@ const office = createOfficeClient({
   onThread: (thread) => { if (mayAnswerOwner()) broadcastToBrowsers(thread); },
   onNotice: (text) => { if (mayAnswerOwner()) broadcastToBrowsers({ type: 'office-notice', text }); },
   answer: officeAnswer,
-  sideAnswers: () => (billionRuns() ? sideSupport(billionAgent()) : { ok: false, why: 'Agent007 is off' }),
+  sideAnswers: () => (billionRuns() ? { ...sideSupport(billionAgent()), ...sideKeptOut() } : { ok: false, why: 'Agent007 is off' }),
 });
+// The owner's projects a side run may read from; the deny-list holds in them too.
+const sideProjects = () => config.repos.map(r => r.path).filter(p => typeof p === 'string' && existsSync(p));
+// The ones it is not let into, for Settings → Office to say so: a project that
+// is, or lies inside, a folder of keys, logins or the app's own files (server/side-answer.js sideFolders).
+function sideKeptOut() {
+  const { keptOut, cwdOut } = sideFolders({ cwd: liveBillion()?.cwd || billionDir(), dirs: sideProjects(), configDir: CONFIG_DIR });
+  return cwdOut ? { ok: false, why: 'Agent007\'s own folder is inside a folder of keys or logins, which is never read' } : keptOut.length ? { keptOut } : {};
+}
 // A teammate's question (docs/office-spec.md 8.2): answered by a separate
 // read-only run forked from Agent007's conversation (server/side-answer.js).
 // Agent007's terminal gets no input and its session is only read.
@@ -130,8 +138,7 @@ function officeAnswer({ from, text }) {
   const extra = sessionId ? '' : `[This agent has no conversation yet to answer from; answer from the files in its folder.${mine?.status?.line ? ` Its status line reads: ${JSON.stringify(mine.status.line)}.` : ''}]`;
   return sideAnswer({
     agent, cwd: billion.cwd, configDir: CONFIG_DIR, asker: from.name, question: text, sessionId, extra,
-    // The owner's projects, to read from; the deny-list holds in them too.
-    dirs: config.repos.map(r => r.path).filter(p => typeof p === 'string' && existsSync(p)),
+    dirs: sideProjects(),
   });
 }
 setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent, office });
