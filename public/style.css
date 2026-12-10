@@ -3550,3 +3550,28 @@ select.job-mode-danger {
   .confirm-foot { flex-direction: column-reverse; }
   .confirm-btn { min-height: 44px; }
 }
+
+/* ---- The team office's Live (docs/office-spec.md 8.3): the owner's side ---- */
+/* Settings → Office: the question, Pause, who is watching, the block list. */
+.office-live { margin: 4px 0 12px; padding: 10px 12px 2px; border: 1px solid var(--border); border-radius: 4px; min-width: 0; }
+.office-live legend { padding: 0 6px; font-weight: bold; color: var(--text); }
+.office-choices { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 2px 0 10px; }
+.office-choice { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; color: var(--text); cursor: pointer; }
+.office-choice input, .office-live .rotation-toggle input { accent-color: var(--accent); }
+.office-live .rotation-toggle { margin-bottom: 8px; }
+.office-live .rotation-toggle:has(input:disabled) { opacity: 0.5; }
+.office-live .office-note { margin: 0 0 10px; }
+.office-live[data-live="on"] #office-live-now { color: var(--text); }
+.office-form .office-live { margin: 2px 0 4px; }
+.office-member { grid-template-columns: 8px minmax(0, 1fr) auto; }
+.office-block { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; padding: 3px 10px; }
+.office-watching { color: var(--state-disconnected); font-weight: normal; }
+@media (max-width: 700px) { .office-choice, .office-block, .live-pause { min-height: 44px; } }
+/* Pause Live, in my own Agent007 bar while Live is on. Lit while someone watches. */
+.live-pause { flex-shrink: 0; min-height: calc(var(--bar-control-h) - 2px); padding: 0 10px; font: inherit; font-size: 12px; color: var(--text-muted); background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.live-pause[hidden] { display: none; }
+.live-pause:hover { color: var(--text); }
+.live-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.live-pause[data-watched="1"] { color: var(--text); border-color: var(--state-disconnected); }
+.live-pause[data-watched="1"]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--state-disconnected); }
+.live-pause[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }

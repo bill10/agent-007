@@ -74,7 +74,7 @@ const REFERENCE = /^(?:\$(?:[A-Z_][A-Z0-9_]*|\{[^{}]*\}|\([^()]*\))|<[^<>]*>)$/;
 const BARE_CODE = /^(?:\$[({]|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\([^()]*\)$)/;
 const notAValue = (v, quoted) => v.length < 6 || v === HIDDEN || REFERENCE.test(v) || (!quoted && BARE_CODE.test(v));
 
-function hideKnown(text, known) {
+function hideKnown(text, known, hide) {
   const forms = new Set();
   for (const v of known) {
     if (typeof v !== 'string' || v.length < MIN_KNOWN) continue;
@@ -84,29 +84,45 @@ function hideKnown(text, known) {
     forms.add(JSON.stringify(v).slice(1, -1));
   }
   // Longest first, so a value that contains another is hidden whole.
-  for (const f of [...forms].sort((a, b) => b.length - a.length)) text = text.split(f).join(HIDDEN);
+  for (const f of [...forms].sort((a, b) => b.length - a.length)) text = text.split(f).join(hide(f));
   return text;
 }
 
 // filterSecrets(text, known): known is a list of exact secret values (the .env
 // files' values, the app's tokens, secretEnvValues()). Never throws: on any
 // failure the whole text is hidden.
-export function filterSecrets(text, known = []) {
+//
+// With `mask` (one character) every hidden character becomes that character
+// instead of the whole match becoming HIDDEN, so the text keeps its length
+// and the caller can tell which characters went. That is how Live blanks
+// cells on a screen without moving the rest. It is for text with no escape
+// codes in it (a screen's cells): any there, and everything is hidden.
+export function filterSecrets(text, known = [], { mask = '' } = {}) {
+  const hide = mask ? (s) => mask.repeat(s.length) : () => HIDDEN;
+  let all = HIDDEN;
   try {
-    let out = typeof text === 'string' ? text : String(text ?? '');
+    const input = typeof text === 'string' ? text : String(text ?? '');
+    if (mask) all = mask.repeat(input.length);
+    let out = input;
+    if (mask && out.includes('\x1b')) return all;
     out = out.replace(ANSI, '');
-    out = hideKnown(out, Array.isArray(known) ? known : []);
-    for (const re of SHAPES) out = out.replace(re, HIDDEN);
-    out = out.replace(AUTH_HEADER, (m, head) => head + HIDDEN);
-    out = out.replace(AUTH, (m, scheme, gap, cred) => (looksLikeCredential(cred) ? scheme + gap + HIDDEN : m));
-    out = out.replace(URL_PASSWORD, (m, head) => `${head}${HIDDEN}@`);
+    // Hiding a known value first can break a shape it is part of (a known
+    // "sk-proj-" in front of the rest of a key). With a mask the two are done
+    // apart and what either hides is hidden (unit by unit: split, not spread).
+    const shapes = mask && Array.isArray(known) && known.length ? filterSecrets(out, [], { mask }) : '';
+    out = hideKnown(out, Array.isArray(known) ? known : [], hide);
+    if (shapes) return shapes.length !== input.length || out.length !== input.length ? all : out.split('').map((c, i) => (shapes[i] === mask ? mask : c)).join('');
+    for (const re of SHAPES) out = out.replace(re, (m) => hide(m));
+    out = out.replace(AUTH_HEADER, (m, head, cred) => head + hide(cred));
+    out = out.replace(AUTH, (m, scheme, gap, cred) => (looksLikeCredential(cred) ? scheme + gap + hide(cred) : m));
+    out = out.replace(URL_PASSWORD, (m, head, password) => `${head}${hide(password)}@`);
     out = out.replace(ASSIGNMENT, (m, name, sep, value) => {
       const q = value[0] === '"' || value[0] === "'" ? value[0] : '';
       const bare = q ? value.slice(1, -1) : value;
-      return secretName(name) && !notAValue(bare, Boolean(q)) ? name + sep + q + HIDDEN + q : m;
+      return secretName(name) && !notAValue(bare, Boolean(q)) ? name + sep + q + hide(bare) + q : m;
     });
-    return out;
+    return mask && out.length !== input.length ? all : out;
   } catch {
-    return HIDDEN;
+    return all;
   }
 }

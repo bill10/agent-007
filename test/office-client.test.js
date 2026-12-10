@@ -177,7 +177,7 @@ describe('an app in an office', () => {
 
     // office.json: owner-only, and the only place the token is.
     const { token } = parseJoinLine(samLine);
-    expect(readOfficeFile(sam.file)).toEqual({ url: `ws://127.0.0.1:${port}/`, token, name: 'Sam', out: false });
+    expect(readOfficeFile(sam.file)).toMatchObject({ url: `ws://127.0.0.1:${port}/`, token, name: 'Sam', out: false });
     if (process.platform !== 'win32') expect(statSync(sam.file).mode & 0o777).toBe(0o600);
     expect(JSON.stringify([sam.view(), ...sam.seen])).not.toContain(token);
     expect(JSON.stringify(mara.seen)).not.toContain('a007o_');

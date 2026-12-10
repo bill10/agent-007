@@ -153,6 +153,12 @@ describe('the Teammates list', () => {
     expect($('.team-switch')).toBeNull();
   });
 
+  it('a visitor with Live open on my agent is marked watching', () => {
+    const at = (position) => ({ position });
+    setOfficeState(state({ watching: ['m_2'], members: [me(), member({ ...at({ desk: 'm_0', spot: 0 }) }), member({ id: 'm_2', name: 'Aiko', ...at({ desk: 'm_0', spot: 1 }) })] }));
+    expect(rows().map(r => r.querySelector('.team-meta').textContent)).toEqual(['', 'at your desk', 'at your desk · watching']);
+  });
+
   it('a row is a button that walks to that desk, and says who is at whose desk', () => {
     const at = (position) => ({ position });
     setOfficeState(state({ members: [
