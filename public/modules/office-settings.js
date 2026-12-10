@@ -10,14 +10,14 @@
 import { authHeaders } from './auth.js';
 
 const AWAY = 'Questions wait until its app is back.';
-const STATE_WORDS = { working: 'Working', waiting: 'Needs its owner', idle: 'Idle', away: 'Away' };
+export const STATE_WORDS = { working: 'Working', waiting: 'Needs its owner', idle: 'Idle', away: 'Away' };
 
 // "Away since 18:40." in this browser's own time zone; with the date once it
 // is another day. The office server sends when, not the words for it.
 export function awayLine(lastSeen, now = new Date()) {
   const d = new Date(lastSeen || NaN);
   if (Number.isNaN(d.getTime())) return `Away. ${AWAY}`;
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const day = d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, `;
   return `Away since ${day}${time}. ${AWAY}`;
 }
@@ -57,7 +57,9 @@ let box = null;
 let state = null;
 let busy = false;
 
-async function call(path = '', body) {
+// The one way any page part talks to /api/office: Settings and the Teammates
+// list (office-panel.js) share it, so rename and step out are one action.
+export async function call(path = '', body) {
   let resp;
   try {
     resp = await fetch(`/api/office${path}`, {
@@ -238,9 +240,13 @@ function render() {
 }
 
 // `office-state` from the app's socket, or an answer from /api/office.
+// Others that show the office (the Teammates list) hear every state too.
+const listeners = [];
+export const onOfficeState = (fn) => listeners.push(fn);
 export function setOfficeState(next) {
   state = next;
   render();
+  for (const fn of listeners) fn(next);
 }
 
 // When Settings opens: the section shows once the app has answered.

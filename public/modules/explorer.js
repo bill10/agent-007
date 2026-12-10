@@ -59,7 +59,7 @@ export function toggleExplorer() {
   setExplorerVisible(!explorerVisible);
 }
 
-function setExplorerVisible(visible) {
+export function setExplorerVisible(visible) {
   explorerVisible = visible;
   const panel = document.getElementById('explorer-panel');
   const divider = document.getElementById('divider-explorer');
