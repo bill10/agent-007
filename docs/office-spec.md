@@ -48,8 +48,8 @@ office, so there is no "owner is away" mark anywhere.
 ![The office](screenshots/office-mockup/desktop-office.jpg)
 
 - **The top bar stays** exactly where it is: logo, Job Board, + Agent, + Job,
-  settings. While connected to an office it gains one button, "My panel"
-  (section 3.5).
+  settings. While connected to an office it gains one button, "My agent",
+  first in the row, to the left of Job Board (section 3.5).
 - **The room starts directly under the top bar** and takes the full height: 852px
   of a 1440×900 window. Its look is section 3.1a.
 - **The tab row is not in the room.** The 152px row of the owner's own agents
@@ -160,12 +160,12 @@ A desk shows the agent's state exactly as the tab row does today (`stationPose`
 and the station drawing in `public/modules/stations.js`). Nothing is written
 over a head.
 
-| Member is | Pose (always back to us) | Screen |
+| Member is | Pose | Screen |
 |---|---|---|
-| Working | Seated, typing | Code lines, scrolling |
-| Waiting on its owner | Seated, still, a "…" bubble at the monitor's corner | Two lines and a prompt with a blinking cursor |
-| Idle | Standing beside its chair, which is pushed in under the desk | Dark, one drifting dot |
-| **Away** (new) | Seated; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
+| Working | Seated with its back to us, typing | Code lines, scrolling |
+| Waiting on its owner | Seated with its back to us, still, a "…" bubble at the monitor's corner | Two lines and a prompt with a blinking cursor |
+| Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in under the desk behind it | Dark, one drifting dot |
+| **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
 Today's tab row turns the chair to the viewer for "waiting". The room does not:
 a turned chair would hide the screen, and the screen is how the room is read.
@@ -283,8 +283,8 @@ showing, where each row carries its own count.
 
   ![My own panel](screenshots/office-mockup/desktop-mine.jpg)
 - **A teammate's panel has no tab row**, only its bar with Chat | Live.
-- **"My panel"** is a button in the top bar, with the other controls (after
-  + Job, before settings). It pulls out my own panel from anywhere, without
+- **"My agent"** is the first button in the top bar, to the left of Job
+  Board. It pulls out my own panel from anywhere, without
   walking; my agent stays where it is. It shows pressed while my own panel is
   out, and pressing it again puts the panel away. It is in the top bar only
   while connected to an office, and not on a phone, where the bottom bar has
@@ -444,11 +444,24 @@ keys.
   floor beside a seat does not block, so a visitor's spot can be walked onto.
   Rugs and other agents do not block. A blocked step turns the agent to face that way and
   moves nothing.
-- **Arriving:** stepping to within half a cell (16u) of a desk's first free
-  spot snaps the agent onto it and opens the panel, exactly as a click does.
-  The same at my own chair: the agent sits and my own panel opens.
-- **Leaving:** the first step off a spot closes the desk's panel, the same as
-  walking away by click.
+- **Arriving is an area, not one cell.** My agent is "at" a teammate's desk
+  while its feet are anywhere in that desk's standing area: beside the seat
+  on either side, or just behind the chair. In u from the desk's top-left
+  corner that is the desk's width plus half the gap to each neighbour, from
+  y 145 (the desk's front edge) to y 206. Entering it from any side opens
+  the panel, exactly as a click does. The agent stays where it stepped, with
+  no snap, and turns to the seat: facing left when right of it, right when
+  left of it, up when behind the chair. Areas of neighbouring desks touch
+  and never overlap, so one step can leave one desk and arrive at the next.
+  The aisle a click-walk uses runs just below the areas, so walking past a
+  row opens nothing.
+- **My own desk:** my own chair does not block my agent. Stepping into it
+  from the left, the right or behind seats the agent and opens my own panel;
+  a click on my desk or my row ends the same way. Getting up puts the agent
+  on its feet just behind the chair.
+- **Leaving:** the first step out of the area closes the desk's panel, the
+  same as walking away by click. Steps inside the area leave the panel as it
+  is, so a panel I closed stays closed until I leave and come back.
 - **When arrows are ignored:** while the focus is in a text field (an input, a
   textarea, a select, an editable element), so the caret keeps them; with Cmd,
   Ctrl or Alt held; while stepped out; and on a phone. Elsewhere in the page
@@ -871,8 +884,8 @@ no office set up, nothing changes.
 | 1 | **Office server skeleton.** `agent007 office serve`, `invite`, `remove`, `list`; token hashes; `hello`, `welcome`, `member`, ping | A server two test clients can join. No UI |
 | 2 | **Join and step out.** `office.json`, the outbound connection with retry, Settings → Office (join, name and renaming, leave), the step-out switch, `facts` and `status` with the fallback line | Each machine's Settings shows the other as online with a status |
 | 3 | **Teammates list.** The left panel's Teammates and Projects switch, rows with the full status line, Rename on my own row; unreachable and stepped-out states | A glance at the list says who is doing what. The main area is still today's |
-| 4 | **The room.** The generated art and its script in `public/assets/office/`; the room picture covering the room area, scrolling and following my agent; the window frame over the sky by time of day; desks, chairs, planters and people as sprites, three across up to six members and six across up to twelve; the screen drawn in code for the four states, the status bubble on hover, the Away look; the tab row and the owner's pages move into the pull-out panel; "My panel" in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
-| 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the spots at a desk and their order, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
+| 4 | **The room.** The generated art and its script in `public/assets/office/`; the room picture covering the room area, scrolling and following my agent; the window frame over the sky by time of day; desks, chairs, planters and people as sprites, three across up to six members and six across up to twelve; the screen drawn in code for the four states, the status bubble on hover, the Away look; the tab row and the owner's pages move into the pull-out panel; "My agent" first in the top bar; the left panel's hide and reopen; the phone bar | The office on screen. Clicking a desk does nothing yet |
+| 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the standing area at a desk and the order of spots a click uses, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
 | 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the join-time choice, Pause Live, the block list | The live screen, with a test that scrollback and a planted secret never leave |

@@ -152,7 +152,7 @@
 .av-tag { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); padding: 0 5px; line-height: 16px; border-radius: 3px; background: var(--sky-plate); color: var(--sky-ink); font-size: 11px; white-space: nowrap; }
 .av.me .av-tag { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
 
-/* "My panel" lives in the top bar, pressed while my own panel is out. Nothing floats over the room. */
+/* "My agent" lives in the top bar, pressed while my own panel is out. Nothing floats over the room. */
 #mine-btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
 #mine-btn:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #mine-btn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -231,10 +231,10 @@ body.out .visit-panel { width: 100%; border-left: 0; box-shadow: none; transform
 
 <header class="app-topbar">
   <span class="topbar-title">Agent<svg class="app-logo" width="16" height="16" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 4 L16 16 L28 4 Z" fill="#d4a847" opacity="0.2" stroke="#d4a847" stroke-width="2" stroke-linejoin="round"/><line x1="16" y1="16" x2="16" y2="26" stroke="#d4a847" stroke-width="2"/><line x1="10" y1="26" x2="22" y2="26" stroke="#d4a847" stroke-width="2.5" stroke-linecap="round"/><circle cx="22" cy="6" r="2.5" fill="#d4a847"/></svg>007</span>
+  <button class="topbar-btn" aria-pressed="false" id="mine-btn" title="Pull out your own agent's panel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent</button>
   <button class="topbar-btn" id="btn-job-board" title="Job Board"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M4.3 1.5v9M7.7 1.5v9"/></svg><span class="topbar-btn-label">Job Board</span></button>
   <button class="topbar-btn" id="btn-new-agent"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Agent</button>
   <button class="topbar-btn" id="btn-new-job-shortcut"><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6"/></svg>Job</button>
-  <button class="topbar-btn" aria-pressed="false" id="mine-btn" title="Pull out your own panel"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My panel</button>
   <button class="icon-btn" title="Settings" aria-label="Settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="icon-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle dark/light mode"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M11.2 2.8l-1.4 1.4M4.2 9.8l-1.4 1.4" stroke="currentColor" stroke-width="1.2"/></svg></button>
 </header>
@@ -473,7 +473,7 @@ const DESK = { w: 202, h: 139 }, CHAIR = { w: 67, h: 73 }, CELL = { w: 84, h: 11
 const ROW_Y = [228, 452];                         // the top of each desk row (its monitors)
 const STATION_H = 184;                            // monitor top to the chair's castors
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
-const SEAT = { x: 59, y: 36 }, STAND = { x: 6, y: 66 }, HOME = { x: 59, y: 76 };   // a character cell, relative to its desk: seated; idle, standing beside the pushed-in chair; and where I get up to
+const SEAT = { x: 59, y: 36 }, STAND = { x: 59, y: 72 }, HOME = { x: 59, y: 76 };   // a character cell, relative to its desk: seated; idle, standing in front of the pushed-in chair, facing the room; and where I get up to
 // What stands on the floor in the picture: [x0, y0, x1, y1] in u. Feet cannot enter.
 const SOLID = [
   [130, 150, 395, 280], [1145, 150, 1405, 280], [30, 225, 100, 300], [1436, 225, 1506, 300],        // bookshelves, corner plants
@@ -527,7 +527,7 @@ const fxs = [];
 const paintAll = () => { const now = Date.now(); for (const [ctx, m] of canvases) drawDesk(ctx, m, now); for (const [ctx, t] of fxs) drawFx(ctx, t, now); };
 
 // Every agent faces up. Working: seated, typing. Waiting on its owner: seated,
-// still, a "…" bubble by the monitor. Idle: standing behind its pushed-in chair.
+// still, a "…" bubble by the monitor. Idle: on its feet, turned to face the room.
 // Away: seated, greyed, z's by the monitor.
 function buildRoom() {
   const sky = document.createElement('div'); sky.className = 'sky'; box(sky, WIN.x, WIN.y, WIN.w, WIN.h);
@@ -544,7 +544,7 @@ function buildRoom() {
     el.innerHTML = `<span class="bubble ${kind}"><i class="dot ${t.away ? 'off' : t.state}"></i><span class="bubble-full"></span><span class="bubble-meta"></span></span>`;
     el.querySelector('.bubble-full').textContent = full;
     el.querySelector('.bubble-meta').textContent = meta;
-    const seat = person(t.ch, 1, idle ? 1 : 4, !t.away && t.state === 'WORKING');
+    const seat = person(t.ch, 1, idle ? 0 : 4, !t.away && t.state === 'WORKING');
     box(seat, (idle ? STAND : SEAT).x, (idle ? STAND : SEAT).y, CELL.w, CELL.h);
     const c = document.createElement('canvas'); c.className = 'fx'; c.width = SW; c.height = SH; c.setAttribute('aria-hidden', 'true');
     box(c, SCR.x, SCR.y, SCR.w, SCR.h);
@@ -555,7 +555,7 @@ function buildRoom() {
     const shade = document.createElement('span'); shade.className = 'shade'; box(shade, chairX - 8, STATION_H - 22, CHAIR.w + 16, 22);
     if (t.id === ME) el.append(art('rug', 'r', (DESK.w - RUG.w) / 2, STATION_H - RUG.h + 14, RUG));
     el.append(shade);
-    if (idle) el.append(art('chair', 'c', chairX, 84, CHAIR), art('desk', 'd', 0, 0, DESK), c, seat);
+    if (idle) el.append(art('chair', 'c', chairX, 68, CHAIR), art('desk', 'd', 0, 0, DESK), c, seat);
     else el.append(art('desk', 'd', 0, 0, DESK), c, seat, art('chair', 'c', chairX, STATION_H - CHAIR.h, CHAIR));
     if (waiting && !t.at) el.insertAdjacentHTML('beforeend', '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>');
     if (t.away) el.insertAdjacentHTML('beforeend', '<span class="zz" aria-hidden="true"><b>z</b><b>z</b></span>');
@@ -591,7 +591,7 @@ function avatar(t, tag) {
 // meeting room, every one facing the wall. Up to six people sit three across with
 // a planter between desks, as in the concept; more sit up to six across as one bench.
 const GAP = 66;   // a planter's width between desks, while there is room for it
-let blocks = [], aisles = [], laneX = 0;
+let blocks = [], aisles = [], laneX = 0, gapNow = 0;
 function layout() {
   $('team').classList.toggle('closed', S.closed);
   const n = TEAM.length, rw = room.clientWidth, rh = room.clientHeight;
@@ -600,6 +600,7 @@ function layout() {
   floor.style.setProperty('--z', ZM);
   Object.assign(floor.style, { width: U(WW), height: U(WH) });
   const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols <= 4 ? GAP : 0;
+  gapNow = gap;
   const span = cols * DESK.w + (cols - 1) * gap, x0 = Math.round((WW - span) / 2);
   floor.querySelectorAll('.set').forEach((e) => e.remove());
   blocks = SOLID.map(([a, b, c, d]) => ({ x0: a, y0: b, x1: c, y1: d }));
@@ -657,7 +658,7 @@ function walk(av, pts, done) {
   requestAnimationFrame(step);
 }
 // Where my agent is: at my chair, at a visitor's spot, or anywhere on the floor.
-const myPos = () => S.walkingTo ? myAv.pos : S.at === ME ? desks[ME].home : S.at ? desks[S.at].spot : S.pos;
+const myPos = () => S.walkingTo ? myAv.pos : S.at === ME ? desks[ME].home : S.at ? S.pos || desks[S.at].spot : S.pos;
 
 // Arrow keys: one 32u step a press, under half a character's width (held keys repeat).
 // Walls, desks, chairs, planters and the furniture in the picture block. Stepping
@@ -669,23 +670,32 @@ function blocked(x, y) {
   for (const id in desks) {
     const d = desks[id];
     if (f.x > d.x && f.x < d.x + DESK.w && f.y > d.y + 50 && f.y < d.y + DESK.h + 6) return true;                       // the desk
-    if (f.x > d.x + 67 && f.x < d.x + 134 && f.y >= d.y + DESK.h + 6 && f.y < d.y + STATION_H - 2) return true;         // its chair
+    if (id !== ME && f.x > d.x + 67 && f.x < d.x + 134 && f.y >= d.y + DESK.h + 6 && f.y < d.y + STATION_H - 2) return true;   // its chair; my own chair is where I sit
   }
   return blocks.some((b) => f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
 }
+// Which desk a spot on the floor is "at". A teammate's: beside the seat on either
+// side, or just behind the chair. My own: in my chair, where I sit down.
+function deskAt(x, y) {
+  const f = feet({ x, y });
+  for (const id in desks) {
+    const d = desks[id], half = (DESK.w + gapNow) / 2, cx = d.x + DESK.w / 2;
+    if (f.y < d.y + DESK.h + 6) continue;
+    if (id === ME ? f.x > d.x + 60 && f.x < d.x + 141 && f.y < d.y + STATION_H - 2 : f.x >= cx - half && f.x < cx + half && f.y <= d.y + STATION_H + 22) return id;
+  }
+  return null;
+}
 function keyStep(dx, dy) {
-  const p = myPos(), wasWalking = !!S.walkingTo;
+  const p = myPos(), was = S.walkingTo ? null : S.at;
+  let x = p.x + dx * STEP, y = p.y + dy * STEP;
+  if (blocked(x, y)) { if (!S.walkingTo) return; x = p.x; y = p.y; }   // a key stops a click-walk where it is
   walking++; S.walkingTo = null;            // a key takes over from a click-walk
   S.face = dy < 0 ? 1 : dy > 0 ? 0 : dx < 0 ? 3 : 2;
   S.stride = ((S.stride || 0) + 1) % 3;
-  const x = p.x + dx * STEP, y = p.y + dy * STEP;
-  if (blocked(x, y)) { if (!S.at || wasWalking) { S.at = null; S.pos = p; render(); } return; }
-  S.pos = { x, y }; S.at = null;
-  if (S.panel === 'desk') S.panel = 'none';   // walking away closes the panel
-  for (const id in desks) {
-    const t = id === ME ? desks[ME].home : desks[id].spot;
-    if (Math.abs(x - t.x) <= 16 && Math.abs(y - t.y) <= 16) { S.at = id; S.pos = null; S.panel = 'desk'; S.stride = 1; }
-  }
+  S.at = deskAt(x, y);
+  S.pos = S.at === ME ? null : { x, y };    // at my own desk I sit down
+  // Arriving opens the panel, exactly as a click does; stepping away closes it.
+  if (S.at !== was) S.panel = S.at ? 'desk' : S.panel === 'desk' ? 'none' : S.panel;
   myAv.classList.add('keys');
   render();
 }
@@ -704,7 +714,7 @@ function go(id) {
   myAv.classList.remove('keys');
   S.panel = 'none'; S.walkingTo = id;      // walking away closes the panel
   render();
-  walk(myAv, pts, () => { S.at = id; S.walkingTo = null; S.panel = 'desk'; render(); });
+  walk(myAv, pts, () => { S.at = id; S.pos = null; S.walkingTo = null; S.panel = 'desk'; render(); });
 }
 
 // The view follows what matters: the desk I am at, or my agent. With the panel
@@ -858,7 +868,7 @@ function render() {
     b.querySelector('.mate-name').innerHTML = t.name + (t.id === ME ? '<small>you</small>' : '');
     b.querySelector('.mate-meta').textContent = where;
     b.querySelector('.mate-status').textContent = statusOf(t);
-    b.onclick = () => { if (innerWidth <= 700) { S.at = t.id; S.panel = 'desk'; setView('office'); render(); } else go(t.id); };
+    b.onclick = () => { if (innerWidth <= 700) { S.at = t.id; S.pos = null; S.panel = 'desk'; setView('office'); render(); } else go(t.id); };
     row.append(b);
     if (t.id === ME) {   // my own row: rename in place
       if (S.rename === 'row') { nameInput.className = 'rename rename-row'; row.append(nameInput); if (S.renameErr) row.append(nameErr); }
@@ -892,9 +902,11 @@ function render() {
   by[ME].gone = !!meAway;
   desks[ME].seat.hidden = !!meAway;
   myAv.hidden = !meAway;
-  // A visitor stands on the mat to the right of the seat, turned to the screen's owner.
-  // A visitor stands beside the seat, to its right, turned to the screen's owner.
-  if (!S.walkingTo && S.at && S.at !== ME) { place(myAv, desks[S.at].spot); pose(myAv.firstChild, 1, 3); }
+  // A visitor stands beside the seat or behind the chair, turned to the screen's owner.
+  if (!S.walkingTo && S.at && S.at !== ME) {
+    const d = desks[S.at], p = S.pos || d.spot, f = feet(p);
+    place(myAv, p); pose(myAv.firstChild, 1, f.y > d.y + STATION_H + 2 ? 1 : f.x > d.x + DESK.w / 2 ? 3 : 2);
+  }
   else if (!S.walkingTo && !S.at) { place(myAv, S.pos); pose(myAv.firstChild, S.stride, S.face); }
   place(guestAv, desks[ME].spot);
   pose(guestAv.firstChild, 1, 3);
