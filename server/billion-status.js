@@ -23,6 +23,9 @@ export const STATUS_TTL_MS = 30 * 60 * 1000;
 export const AWAIT_REPLY_MS = 60 * 60 * 1000;
 
 let said = null;            // { text, at }
+// The same line as the team office keeps it (docs/office-spec.md 3.3, open
+// question 4): it outlives the turn, for its 30 minutes. Only server/office-client.js reads it.
+let saidForOffice = null;
 export const MAX_STEPS = 30;
 let facts = () => ({});     // server.js: { billion, workers }
 let last = '';
@@ -34,7 +37,7 @@ export function setBillionStatus(text, now = Date.now()) {
   if (typeof text !== 'string') return { error: 'text must be a string ("" clears it).' };
   const body = redact(text).replace(/\s+/g, ' ').trim();
   if (body.length > MAX_STATUS_CHARS) return { error: `The status is ${body.length} characters; keep it to ${MAX_STATUS_CHARS}.` };
-  said = body ? { text: body, at: now } : null;
+  said = saidForOffice = body ? { text: body, at: now } : null;
   // A turn the owner did not start (a board notice, a cycle) is not working
   // on their message: its status is no step of theirs.
   const open = currentTurn();
@@ -48,6 +51,12 @@ export function setBillionStatus(text, now = Date.now()) {
 // The steps it logged stay in Work details. STATUS_TTL_MS covers an Agent007
 // that reports no turns (a Codex too old for hooks).
 export function clearSaid() { said = null; }
+
+// set_status's line for the office: { text, at } until it is 30 minutes old or
+// cleared with "", whether or not the turn that set it has ended.
+export function officeStatusLine(now = Date.now()) {
+  return saidForOffice && now - saidForOffice.at < STATUS_TTL_MS ? saidForOffice : null;
+}
 
 // --- Tool steps read off Agent007's screen ---
 
@@ -242,7 +251,7 @@ export function publishStatus(broadcast, now = Date.now()) {
 
 // For the tests: a fresh run.
 export function _resetStatus() {
-  said = null;
+  said = saidForOffice = null;
   facts = () => ({});
   last = '';
   seen.clear();

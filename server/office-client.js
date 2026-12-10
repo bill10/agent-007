@@ -1,0 +1,430 @@
+// The app's side of the team office (docs/office-spec.md, sections 3.8, 6.2 to
+// 6.4 and 7): office.json, and the one outbound connection from this server to
+// the office server. A browser never connects to the office and never sees the
+// token; it gets `office-state` from its own app (view()).
+//
+// With no office.json nothing here runs: no socket, no timer (rule 1).
+//
+// What leaves the app in this card: the display name, and `facts` (state,
+// worker count, open question count, and Agent007's set_status line after the
+// secret filter). Stepped out, nothing leaves: the connection is closed.
+//
+// Nothing the office sends is trusted: every member and status is cut down to
+// plain text of a known size (cleanMember) before a browser sees it, and no
+// message from it does anything but change what is shown.
+
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { parseEnv } from 'util';
+import WebSocket from 'ws';
+import { WS_UNAUTHORIZED } from './auth.js';
+// Not server/office.js: the app never loads the office server.
+import { NAME_MAX, OFFICE_PROTOCOL, WS_REFUSED, WS_REPLACED, cleanLine, cleanName, officeUrl, parseJoinLine } from './office-members.js';
+import { filterSecrets, secretEnvValues } from './secret-filter.js';
+import { configDir } from './settings.js';
+
+// { url, token, name, out }. The token is the app's key to the office: the
+// file is owner-only, and the token is never logged or sent to a browser.
+export const officeFile = (env = process.env) => join(configDir(env), 'office.json');
+
+export function readOfficeFile(file = officeFile()) {
+  try {
+    const o = JSON.parse(readFileSync(file, 'utf8'));
+    // A hand-edited address that is no address is no office: it must not stop the app at start.
+    const url = typeof o?.url === 'string' && officeUrl(o.url);
+    if (!url || typeof o?.token !== 'string') return null;
+    return { url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true };
+  } catch { return null; }
+}
+
+// Whole or not at all, and 0600 from its first byte: a new file each time, so
+// the mode holds even where an older copy was readable by others. (Windows
+// has no such mode; there the file is as private as the profile folder.)
+export function writeOfficeFile(config, file = officeFile()) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  rmSync(tmp, { force: true });
+  writeFileSync(tmp, JSON.stringify(config, null, 2), { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+// The exact values the secret filter hides (section 8.4): the secret-named
+// entries of the environment and of the two .env files the app loads, plus
+// the app's own tokens. Not every .env value: that would hide ordinary
+// settings (a path, a mode name) wherever they appear.
+export function knownSecrets({ env = process.env, files = ['.env', join(configDir(env), '.env')], tokens = [] } = {}) {
+  const fromFiles = files.flatMap((f) => { try { return secretEnvValues(parseEnv(readFileSync(f, 'utf8'))); } catch { return []; } });
+  return [...new Set([...secretEnvValues(env), ...fromFiles, ...tokens.filter(t => typeof t === 'string' && t)])];
+}
+
+// The `facts` message (section 6.4) from what the app knows. The status line
+// is the only free text in it, and it passes the secret filter here, on this
+// copy only: the app's own bar shows the line as the agent wrote it.
+export function buildFacts(facts, known = []) {
+  const f = facts || {};
+  const said = f.status?.text ? cleanLine(filterSecrets(f.status.text, known)) : '';
+  return {
+    type: 'facts',
+    state: ['working', 'waiting'].includes(f.state) ? f.state : 'idle',
+    workers: Math.max(0, Math.trunc(Number(f.workers)) || 0),
+    questions: Math.max(0, Math.trunc(Number(f.questions)) || 0),
+    status: said || null,
+    statusAt: said ? new Date(f.status.at).toISOString() : null,
+  };
+}
+
+// A member as a browser gets it, whatever the office sent: plain text, cut to size.
+const isoOrNull = (v) => { const d = new Date(typeof v === 'string' ? v : NaN); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
+const smallInt = (v, max) => (Number.isInteger(v) && v >= 0 ? Math.min(v, max) : 0);
+export function cleanStatus(s) {
+  return {
+    line: cleanLine(s?.line),
+    by: s?.by === 'agent' ? 'agent' : 'server',
+    state: ['working', 'waiting', 'idle', 'away'].includes(s?.state) ? s.state : 'idle',
+    workers: smallInt(s?.workers, 999),
+    at: isoOrNull(s?.at),
+  };
+}
+export function cleanMember(m) {
+  if (!m || typeof m.id !== 'string' || !/^[\w-]{1,40}$/.test(m.id)) return null;
+  return {
+    id: m.id,
+    // As the server keeps it (cleanName): inner spaces stay, so the name saved and sent back is the same name.
+    name: (typeof m.name === 'string' ? [...m.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim()].slice(0, NAME_MAX).join('') : '') || '?',
+    seat: smallInt(m.seat, 999),
+    character: smallInt(m.character, 99),
+    online: m.online === true,
+    lastSeen: isoOrNull(m.lastSeen),
+    status: cleanStatus(m.status),
+  };
+}
+const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
+
+const UNREACHABLE = (url) => `Could not reach the office server at ${url}. Check the address, and that it is running.`;
+
+// connection is one of:
+//   off         no office.json
+//   out         stepped out (section 3.8): no connection, by choice
+//   connecting  the first try
+//   online      welcomed
+//   retrying    the server went away or cannot be reached; trying again, with backoff
+//   stopped     the server said no (error says why) and trying again by itself would not help
+export function createOfficeClient({
+  file = officeFile(),
+  facts = () => null,           // { state, workers, questions, status: { text, at } | null }
+  known = () => [],             // exact secret values, for the filter
+  allowed = () => true,         // false with user accounts on: such an app is in no office (section 8.6)
+  onChange = () => {},
+  retryMs = 1000, maxRetryMs = 30_000,      // the backoff, as the browser's own socket has it
+  stableMs = 30_000,            // a connection that held this long starts the backoff over
+  changeMs = 100,               // onChange at most this often, however fast the office talks
+  tickMs = 2000,                // how often facts are looked at; sent only when they changed
+  deadMs = 75_000,              // the server pings every 30 s: silent this long, the link is dead
+  answerMs = 15_000,            // how long a join or a rename waits for the server
+} = {}) {
+  let config = readOfficeFile(file);
+  let ws = null;
+  let connection = config ? (config.out ? 'out' : 'connecting') : 'off';
+  let error = null;             // { code, message }
+  let you = null;
+  let limit = null;
+  let members = new Map();
+  let delay = retryMs;
+  let retryTimer = null;
+  let tick = null;
+  let lastHeard = 0;
+  let lastFacts = '';
+  let joining = null;           // { config, done, timer }: a join not saved until the server welcomes it
+  let renaming = null;          // { done, timer }
+
+  // One trailing call: a burst of statuses (or a wild server) is one message to the browsers.
+  let changeTimer = null;
+  let welcomedAt = 0;
+  const changed = () => {
+    changeTimer ||= setTimeout(() => {
+      changeTimer = null;
+      try { onChange(view()); } catch (err) { console.error(`office: ${err.message}`); }
+    }, changeMs);
+  };
+  const saveError = (err) => ({ error: `Could not save office.json: ${err.message}` });
+  const send = (message) => { if (ws?.readyState === 1) ws.send(JSON.stringify(message)); };
+
+  function view() {
+    const own = (m) => (m.id === you ? 0 : 1);
+    return {
+      type: 'office-state',
+      joined: !!config,
+      // Never the token. The address has none: it travels as the join line's fragment.
+      url: config?.url || null,
+      name: members.get(you)?.name || config?.name || '',
+      out: !!config?.out,
+      connection, error, you, limit,
+      members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat),
+    };
+  }
+
+  function sendFacts() {
+    if (connection !== 'online') return;
+    let message;
+    try { message = buildFacts(facts(), [...known(), config.token]); } catch (err) {
+      console.error(`office: could not read the facts: ${err.message}`);
+      return;
+    }
+    const key = JSON.stringify(message);
+    if (key === lastFacts) return;
+    lastFacts = key;
+    send(message);
+  }
+
+  // Let go of the connection without a word to onClose: the caller says what the state is now.
+  function drop() {
+    clearTimeout(retryTimer);
+    clearInterval(tick);
+    retryTimer = tick = null;
+    const old = ws;
+    ws = null;
+    members = new Map();
+    you = null;
+    if (old) { try { old.close(1000); } catch {} setTimeout(() => old.terminate(), 2000).unref(); }
+    settle(renaming, { error: 'The office connection closed before it answered. Try again.' });
+  }
+  const settle = (waiting, result) => {
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    if (waiting === joining) joining = null;
+    if (waiting === renaming) renaming = null;
+    waiting.done(result);
+  };
+
+  function open() {
+    clearTimeout(retryTimer);
+    const cfg = joining?.config || config;
+    if (!cfg || ws) return;
+    if (!allowed()) { connection = 'stopped'; error = { code: 'accounts', message: 'With user accounts on, this app is in no office.' }; return changed(); }
+    let refusal = null;
+    let sock;
+    try { sock = new WebSocket(cfg.url, { handshakeTimeout: 10_000, maxPayload: 256 * 1024 }); } catch {
+      connection = 'stopped';
+      error = { code: 'address', message: `${cfg.url} is not an office address. Leave this office and join again.` };
+      return changed();
+    }
+    ws = sock;
+    lastHeard = Date.now();
+    sock.on('open', () => send({ type: 'hello', version: OFFICE_PROTOCOL, token: cfg.token, ...(cfg.name ? { name: cfg.name } : {}) }));
+    sock.on('ping', () => { lastHeard = Date.now(); });
+    // An address that does not answer, a refused handshake: ws reports it here, then 'close' follows.
+    sock.on('error', () => {});
+    sock.on('close', (code) => onClose(sock, code, refusal));
+    sock.on('message', (data) => {
+      if (sock !== ws) return;
+      lastHeard = Date.now();
+      let msg;
+      try { msg = JSON.parse(data); } catch { return; }
+      if (!msg || typeof msg.type !== 'string') return;
+      if (msg.type === 'error') {
+        const said = { code: cleanLine(msg.code, 40), message: cleanLine(msg.message, 300) };
+        // A refused rename: the old name stays, and so does the connection.
+        if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
+        else if (said.code !== 'rate-limited') refusal = said;
+        return;
+      }
+      // A full disk under office.json must not take the app down with it.
+      try { onMessage(msg, cfg); } catch (err) { console.error(`office: ${err.message}`); }
+    });
+    clearInterval(tick);
+    tick = setInterval(() => {
+      if (!allowed()) { drop(); connection = 'stopped'; error = { code: 'accounts', message: 'With user accounts on, this app is in no office.' }; return changed(); }
+      // Half-dead after a network change: nothing heard, not even the server's ping.
+      if (ws && Date.now() - lastHeard > deadMs) return ws.terminate();
+      sendFacts();
+    }, tickMs);
+    tick.unref?.();
+  }
+
+  function onMessage(msg, cfg) {
+    if (msg.type === 'welcome') {
+      if (msg.version !== OFFICE_PROTOCOL || typeof msg.you !== 'string') return;
+      members = new Map((Array.isArray(msg.members) ? msg.members : []).slice(0, MAX_MEMBERS).map(cleanMember).filter(Boolean).map(m => [m.id, m]));
+      if (!members.has(msg.you)) return;
+      you = msg.you;
+      limit = Number.isInteger(msg.limit) ? msg.limit : null;
+      welcomedAt = Date.now();
+      // Saved only now: a refused join leaves no token behind. The file first:
+      // an app is in an office only once office.json says so.
+      const name = members.get(you).name;
+      if (joining || name !== config.name) {
+        const next = { ...cfg, name, out: false };
+        try { writeOfficeFile(next, file); } catch (err) {
+          if (!joining) throw err;
+          const waiting = joining;
+          drop();
+          connection = 'off';
+          return settle(waiting, saveError(err));
+        }
+        config = next;
+      }
+      connection = 'online';
+      error = null;
+      settle(joining, { ok: true });
+      lastFacts = '';
+      sendFacts();
+      return changed();
+    }
+    if (connection !== 'online') return;
+    if (msg.type === 'member') {
+      const member = cleanMember(msg.member);
+      if (!member) return;
+      if (msg.event === 'removed') members.delete(member.id);
+      else if (members.has(member.id) || members.size < MAX_MEMBERS) members.set(member.id, member);
+      if (member.id === you && msg.event === 'renamed') {
+        if (member.name !== config.name) {
+          const next = { ...config, name: member.name };
+          writeOfficeFile(next, file);
+          config = next;
+        }
+        settle(renaming, { ok: true });
+      }
+      return changed();
+    }
+    if (msg.type === 'status') {
+      const member = members.get(msg.id);
+      if (!member) return;
+      member.status = cleanStatus(msg);
+      return changed();
+    }
+    // Anything else is for a later card, and is dropped.
+  }
+
+  function onClose(sock, code, refusal) {
+    if (sock !== ws) return;      // dropped on purpose, or already handled
+    ws = null;
+    clearInterval(tick);
+    tick = null;
+    members = new Map();
+    you = null;
+    settle(renaming, { error: 'The office connection closed before it answered. Try again.' });
+    if (joining) {
+      // Not joined: nothing is saved and nothing retries.
+      const { url } = joining.config;
+      connection = 'off';
+      return settle(joining, { error: refusal?.message || UNREACHABLE(url), code: refusal?.code || 'unreachable' });
+    }
+    if ([WS_UNAUTHORIZED, WS_REPLACED, WS_REFUSED].includes(code)) {
+      // The server said no. 4401: the token is gone for good. 4409: another
+      // app holds this member's place, and coming back would only throw that
+      // one out in turn. 4400: something to fix first. None is retried.
+      connection = 'stopped';
+      error = refusal || { code: 'refused', message: 'The office server closed the connection.' };
+      return changed();
+    }
+    connection = 'retrying';
+    error = null;
+    // The backoff starts over only after a connection that held: a server that
+    // welcomes and hangs up at once is not met again every second.
+    if (welcomedAt && Date.now() - welcomedAt >= stableMs) delay = retryMs;
+    welcomedAt = 0;
+    // A little apart, so a restarted office server is not met by every app at once.
+    retryTimer = setTimeout(open, delay * (0.8 + Math.random() * 0.4));
+    retryTimer.unref?.();
+    delay = Math.min(delay * 2, maxRetryMs);
+    changed();
+  }
+
+  return {
+    view,
+    get joined() { return !!config; },
+    // At startup, and after `agent007 office join` wrote the file (reload).
+    start() {
+      settle(joining, { error: 'Stopped.' });
+      drop();
+      config = readOfficeFile(file);
+      error = null;
+      delay = retryMs;
+      connection = config ? (config.out ? 'out' : 'connecting') : 'off';
+      if (config && !config.out) open();
+      changed();
+    },
+    stop() { settle(joining, { error: 'Stopped.' }); drop(); clearTimeout(changeTimer); changeTimer = null; },
+
+    // { ok } once the office server has welcomed this app, else { error }: the
+    // sentence to show. Nothing is saved unless it worked.
+    join(line, rawName) {
+      if (config) return Promise.resolve({ error: 'This app is in an office already. Leave it first.' });
+      if (joining) return Promise.resolve({ error: 'Already joining. One moment.' });
+      if (!allowed()) return Promise.resolve({ error: 'With user accounts on, an app cannot join an office.' });
+      const parsed = parseJoinLine(line);
+      if (!parsed) return Promise.resolve({ error: 'That is not a join line. It is the office address, then # and a token starting a007o_.', code: 'line-invalid' });
+      const wanted = typeof rawName === 'string' && rawName.trim();
+      const name = wanted ? cleanName(wanted) : '';
+      if (wanted && !name) return Promise.resolve({ error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' });
+      return new Promise((done) => {
+        joining = { config: { ...parsed, name, out: false }, done };
+        joining.timer = setTimeout(() => {
+          const waiting = joining;
+          drop();
+          connection = 'off';
+          settle(waiting, { error: UNREACHABLE(parsed.url), code: 'unreachable' });
+        }, answerMs);
+        connection = 'connecting';
+        try { open(); } catch (err) { connection = 'off'; settle(joining, { error: UNREACHABLE(parsed.url), code: 'unreachable' }); }
+      }).then((result) => { changed(); return result; });
+    },
+
+    // The server checks the name again and tells everyone; a refused one comes
+    // back as its sentence. An app that is not connected cannot rename (6.3).
+    rename(rawName) {
+      const name = cleanName(rawName);
+      if (!name) return Promise.resolve({ error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' });
+      if (connection !== 'online') return Promise.resolve({ error: 'Rename once the office is connected.' });
+      if (name === members.get(you)?.name) return Promise.resolve({ ok: true });
+      if (renaming) return Promise.resolve({ error: 'Already renaming. One moment.' });
+      return new Promise((done) => {
+        renaming = { done };
+        renaming.timer = setTimeout(() => settle(renaming, { error: 'The office server did not answer. Try again.' }), answerMs);
+        send({ type: 'rename', name });
+      });
+    },
+
+    // Step out (section 3.8): out means disconnected, and it survives a restart.
+    setOut(out) {
+      if (!config) return { error: 'This app is in no office.' };
+      const next = { ...config, out: !!out };
+      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
+      config = next;
+      drop();
+      error = null;
+      delay = retryMs;
+      connection = out ? 'out' : 'connecting';
+      if (!out) open();
+      changed();
+      return { ok: true };
+    },
+
+    // After a refusal the owner has dealt with ("stopped").
+    reconnect() {
+      if (!config || config.out) return { error: 'This app is not in an office, or has stepped out.' };
+      drop();
+      error = null;
+      delay = retryMs;
+      connection = 'connecting';
+      open();
+      changed();
+      return { ok: true };
+    },
+
+    // Forget the office: the connection, the token, the file. The member stays
+    // on the office server's list, Away, until whoever runs it removes it.
+    leave() {
+      settle(joining, { error: 'Left.' });
+      // The file first: while the token is on disk, the app has not left.
+      try { rmSync(file, { force: true }); } catch (err) { return { error: `Could not remove office.json: ${err.message}` }; }
+      drop();
+      config = null;
+      error = null;
+      limit = null;
+      connection = 'off';
+      changed();
+      return { ok: true };
+    },
+  };
+}

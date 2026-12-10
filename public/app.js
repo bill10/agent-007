@@ -19,6 +19,7 @@ import {
 } from './modules/explorer.js';
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
+import { setOfficeState } from './modules/office-settings.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
@@ -556,6 +557,8 @@ function onMessage(msg) {
     case 'chat-sent': handleChatSent(msg); break;
     case 'chat-cancelled': handleChatCancelled(msg); break;
     case 'telegram-state': handleTelegramState(msg); break;
+    // The team office, only from an app that is in one (Settings → Office).
+    case 'office-state': setOfficeState(msg); break;
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
     // The top bar's Job Board button badges the jobs that need the owner.

@@ -59,7 +59,11 @@ import { refreshListing } from './server/skill-listing.js';
 import { hasClaudeTranscript, codexSessionIdFor } from './server/agent-transcripts.js';
 import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
 import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
-import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS } from './server/billion-status.js';
+import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
+import { createOfficeClient, knownSecrets } from './server/office-client.js';
+import { waitingOn } from './server/asks.js';
+import { waitingItems } from './server/owner.js';
+import { authEnabled } from './server/auth.js';
 import { receiveHook, noteIdle, billionStarted, setHookToken, hookConfigPath, hookSpoolDir, currentTurn } from './server/billion-turns.js';
 import { billionHookSettings, writeHookConfig } from './server/billion-hook.js';
 import { billionCodexHooks } from './server/billion-codex-hooks.js';
@@ -86,7 +90,19 @@ const wss = new WebSocketServer({
 // argument: http.js must not import ws.js, and a job posted through the MCP
 // tool has to repaint every open board the moment it lands.
 // killSession is a hoisted declaration below: close_job retires a card's worker.
-setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent });
+// The team office (server/office-client.js, docs/office-spec.md). With no
+// office.json it holds no connection and runs no timer. What it sends is in
+// officeFacts below; the status line passes the secret filter first, with
+// these as its known values: the secret-named settings and the app's tokens.
+const envSecrets = knownSecrets();
+const office = createOfficeClient({
+  facts: officeFacts,
+  known: () => [...envSecrets, controlToken, ...[...sessions.values()].map(s => s.agentToken)],
+  allowed: () => !authEnabled(),      // an app with user accounts has no agent to seat (section 8.6)
+  // To the owner's own pages only, as the Agent007 chat goes.
+  onChange: (view) => { if (mayAnswerOwner()) broadcastToBrowsers(view); },
+});
+setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent, office });
 // `agent007 status` and `restart` (server/control.js); server.json carries
 // the token once the server listens.
 const controlToken = randomBytes(32).toString('hex');
@@ -101,6 +117,8 @@ controlRoutes(app, {
   checkOrigin,
   status: () => ({ pid: process.pid, version: VERSION, port: Number(PORT), service: process.env.AGENT007_SERVICE || null, uptime: Math.round(process.uptime()), sessions: sessions.size, workers: busyWorkers(sessions), dispatch: dispatchStatus(), publicUrl: PUBLIC_URL, proxy: proxySeen() }),
   restart: () => gracefulShutdown({ restart: true }),
+  // `agent007 office join` wrote office.json: read it and connect.
+  officeReload: () => office.start(),
 });
 
 // --- Orchestrators ---
@@ -749,12 +767,23 @@ function startBillionWakes() {
 let roundTimer = null;
 let stepTimer = null;
 const sessionForJob = (job) => (job.agentSessionId ? sessions.get(job.agentSessionId) : null);
+const runningWorkers = () => allJobs().filter(job => job.postedByBillion && job.state === 'in-progress'
+  && deriveJobStatus(job, sessionForJob(job)) === 'running').length;
+// What the office is told about Agent007 (docs/office-spec.md, sections 6.4 and
+// 7), and nothing more: no names, no repos, no question text. "waiting" is
+// Agent007 needing its owner: a dialog in its terminal, or open questions while it rests.
+function officeFacts() {
+  const billion = liveBillion();
+  const questions = waitingItems().filter(item => item.status === 'open').length;
+  return {
+    state: !billion ? 'idle' : waitingOn(billion) ? 'waiting' : billion.state === 'WORKING' ? 'working' : questions ? 'waiting' : 'idle',
+    workers: runningWorkers(),
+    questions,
+    status: officeStatusLine(),      // set_status's line, kept its 30 minutes; filtered in office-client.js
+  };
+}
 function startRounds() {
-  setStatusFacts(() => ({
-    billion: liveBillion(),
-    workers: allJobs().filter(job => job.postedByBillion && job.state === 'in-progress'
-      && deriveJobStatus(job, sessionForJob(job)) === 'running').length,
-  }));
+  setStatusFacts(() => ({ billion: liveBillion(), workers: runningWorkers() }));
   clearInterval(roundTimer);
   let ticking = false;
   roundTimer = setInterval(async () => {
@@ -792,7 +821,7 @@ function startRounds() {
 }
 
 // --- WebSocket ---
-setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload });
+setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload, officeState: () => (office.joined ? office.view() : null) });
 
 // --- Startup ---
 async function startup() {
@@ -879,6 +908,8 @@ async function startup() {
   // After Agent007, so a reply waiting in Telegram finds it running.
   startTelegram({ broadcast });
   startRounds();
+  // The team office, only for an app that joined one.
+  if (office.joined) office.start();
   server.listen(PORT, HOST, () => {
     // Bracket IPv6 literals so the URL is valid/clickable; show wildcard binds as localhost.
     const bracket = (h) => h.includes(':') && !h.startsWith('[') ? `[${h}]` : h;
@@ -909,6 +940,7 @@ function gracefulShutdown({ restart = false } = {}) {
   }
   stopDispatcher();
   stopTelegram();
+  office.stop();
   clearInterval(wakeTimer);
   clearInterval(roundTimer);
   clearInterval(stepTimer);

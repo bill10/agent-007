@@ -21,6 +21,18 @@ export const MEMBER_LIMIT = 12;      // the room picture seats twelve (section 3
 export const NAME_MAX = 40;
 export const CHARACTERS = 6;         // person_0.png to person_5.png (section 5.1)
 export const TOKEN_PREFIX = 'a007o_';
+export const STATUS_MAX = 140;       // the status line, as set_status has it (section 3.3)
+// Close codes, so an app knows whether to come back: 4401 (WS_UNAUTHORIZED in
+// server/auth.js) means its token is gone for good, WS_REPLACED that another
+// connection holds its place (reconnecting would only throw that one out in
+// turn), WS_REFUSED a reason the app can fix (a name, the limit, the version).
+export const WS_REFUSED = 4400;
+export const WS_REPLACED = 4409;
+
+// Text from another machine, before it is kept or shown: one line, no control
+// or invisible characters, cut to size.
+export const cleanLine = (text, max = STATUS_MAX) => (typeof text === 'string'
+  ? [...text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('') : '');
 
 // Not office.json: that is the app's own file, holding the token it joined
 // with (card 2), and one machine may run both.
@@ -35,6 +47,7 @@ const SENTENCES = {
   'removed': () => 'You were removed from this office.',
   'replaced': () => 'This member connected from somewhere else.',
   'hello-first': () => 'Send hello first.',
+  'rate-limited': () => 'Too many messages. Slow down.',
   'version': () => `This office speaks protocol version ${OFFICE_PROTOCOL}. Update Agent 007 on both ends.`,
   'server': () => 'The office server could not read its member list. Try again later.',
 };
