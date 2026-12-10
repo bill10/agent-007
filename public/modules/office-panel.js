@@ -47,7 +47,8 @@ const workersText = (m) => {
 const whereText = (m) => {
   const desk = m.online ? m.position?.desk : null;
   if (!desk || desk === m.id) return '';
-  if (desk === state.you) return 'at your desk';
+  // "watching": this teammate has Live open on my agent's screen (3.7).
+  if (desk === state.you) return state.watching?.includes(m.id) ? 'at your desk · watching' : 'at your desk';
   const host = state.members.find(x => x.id === desk);
   return host ? `at ${host.name}’s desk` : '';
 };

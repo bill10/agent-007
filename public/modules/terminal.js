@@ -17,7 +17,7 @@ function waitForXterm() {
   });
 }
 
-function getTerminalTheme() {
+export function getTerminalTheme() {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   return isLight
     ? {

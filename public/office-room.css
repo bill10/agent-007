@@ -177,3 +177,29 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   .or-bubble { width: 150px; }
 }
 .or-bubble-meta:empty, .ov-meta:empty { display: none; }
+
+/* ---- A teammate's panel: its pages (3.6). The tab row is the Agent007 bar's own segmented control. ---- */
+.ov-tabs[hidden], .office-visit [hidden] { display: none !important; }
+.office-visit .billion-bar { flex-wrap: wrap; row-gap: 5px; }
+.office-visit .billion-status { min-width: 12ch; }
+
+/* Live (public/modules/office-live.js): one screen of the teammate's Agent007
+   terminal, as it is now. Text and colour only; nothing here takes input. */
+.ol-page { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-terminal); }
+.ol-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; padding: 7px 12px; font-size: 11px; line-height: 1.4; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.ol-bar b { color: var(--text); font-weight: 600; }
+.ol-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1px var(--text-dim); }
+.ol-page[data-live="on"] .ol-dot { background: var(--state-disconnected); box-shadow: none; animation: billion-status-pulse 1.8s ease-in-out infinite; }
+.ol-page[data-live="opening"] .ol-dot { background: var(--text-dim); box-shadow: none; animation: billion-status-pulse 1.2s ease-in-out infinite; }
+.ol-legend { flex-basis: 100%; color: var(--text-dim); }
+.ol-stage { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.ol-screen { font: 12px/1.3 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'Menlo', monospace; font-variant-ligatures: none; color: var(--text); white-space: pre; cursor: default; }
+.ol-row { height: 1.3em; overflow: hidden; }
+.ol-hid { display: inline-block; height: 1.15em; vertical-align: top; margin-top: 0.075em; overflow: hidden; text-align: center; font-size: 0.85em; line-height: 1.35; color: var(--text-muted); background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 2px; }
+/* The mark is as wide as what was hidden, in the screen's own columns, whatever its label's size. */
+.ol-hid { box-sizing: border-box; font-family: inherit; }
+.ol-row .ol-hid { font-size: 1em; }
+.ol-probe { position: absolute; visibility: hidden; font: 100px/1 'SF Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'Menlo', monospace; white-space: pre; }
+.ol-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font-size: 13px; line-height: 1.5; color: var(--text-muted); text-align: center; text-wrap: balance; }
+@media (prefers-reduced-motion: reduce) { .ol-dot { animation: none !important; } }
+@media (max-width: 700px) { .ol-stage { padding: 10px; } .ol-note { font-size: 14px; } }

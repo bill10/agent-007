@@ -95,6 +95,9 @@ function isCodexPane(text, worktreePath) {
 export function setupPtyHandlers(session, sessionId, broadcast) {
   session.pty.onData((data) => {
     session.ringBuffer.push(data);
+    // The office's Live screen model, set only while a teammate is watching
+    // Agent007's screen (server/office-live.js). Its failure is not the terminal's.
+    if (session.screenTap) { try { session.screenTap(data); } catch (err) { console.error(`office: Live tap failed: ${err.message}`); } }
     // A pty read is not a line. When a read boundary falls mid-line the line
     // arrives as two fragments, neither of which can match a dialog footer --
     // the session then falls through to a bare TUI WAITING and, since a TUI

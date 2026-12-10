@@ -255,3 +255,20 @@ describe('filterSecrets: long input stays fast', () => {
     });
   }
 });
+
+describe('mask mode with a known value and a shape', () => {
+  it('hides both, unit by unit, whatever comes before', async () => {
+    const { filterSecrets } = await import('../server/secret-filter.js');
+    const key = 'sk-' + 'AbCdEf12'.repeat(5);
+    for (const lead of ['', 'x ', '\u{1F600}', '\u{1F600}\u{1F600} \u00e9 ']) {
+      for (const known of [['dummy-known-value-123'], ['sk-AbCdEf'], []]) {
+        const text = `${lead}${key} and dummy-known-value-123 end`;
+        const out = filterSecrets(text, known, { mask: '\ue000' });
+        expect(out.length).toBe(text.length);
+        expect(out.slice(lead.length, lead.length + key.length)).toBe('\ue000'.repeat(key.length));
+        expect(out.startsWith(lead)).toBe(true);
+        expect(out.endsWith(' end')).toBe(true);
+      }
+    }
+  });
+});

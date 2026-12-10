@@ -159,7 +159,8 @@ function build() {
   navOffice.dataset.view = 'office';
   navOffice.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="2" width="7" height="4.5"/><path d="M1.5 9h11M3 9v3M11 9v3M7 6.5V9"/></svg>Office';
 
-  // A teammate's panel (3.5): its name, state and status line. Chat and Live come with their cards.
+  // A teammate's panel (3.5): its name, state and status line, and a tab row
+  // for its pages (visitPages below).
   const visitClose = el('button', { type: 'button', className: 'ov-close', title: 'Close (Esc)' });
   visitClose.setAttribute('aria-label', 'Close panel');
   visitClose.innerHTML = close.innerHTML;
@@ -167,6 +168,7 @@ function build() {
   const visitEl = el('section', { className: 'office-visit', id: 'office-visit' },
     el('div', { className: 'billion-bar' },
       el('span', { className: 'ov-name' }),
+      el('div', { className: 'billion-subtabs ov-tabs', hidden: true }),
       el('div', { className: 'billion-status' }, el('span', { className: 'billion-status-dot' }), el('span', { className: 'billion-status-text' })),
       visitClose),
     el('div', { className: 'ov-body' },
@@ -405,12 +407,14 @@ function place(w, p) {
 }
 
 // An agent away from its own desk: on its feet, with its name. Its chair is empty meanwhile (3.2).
+// A visitor's name tag. While it has Live open on my agent, it says so (3.7).
+const tagText = (m) => (m.id === state.you ? 'You' : `${m.name}${state.watching?.includes(m.id) ? ' · watching' : ''}`);
 function addWalker(m, pos) {
   const mine = m.id === state.you;
   const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
   const sprite = el('span', { className: 'or-person' });
   sprite.style.backgroundImage = `url(${ART}person_${sheet}.png)`;
-  const tag = el('span', { className: 'or-tag', textContent: mine ? 'You' : m.name });
+  const tag = el('span', { className: 'or-tag', textContent: tagText(m) });
   const node = el('div', { className: `or-walker${mine ? ' is-me' : ''}` }, sprite, tag);
   node.setAttribute('aria-hidden', 'true');      // the Teammates list says who is at whose desk
   const w = { el: node, sprite, tag, pos, key: '', run: 0, face: 'down', stride: 1 };
@@ -481,7 +485,7 @@ function moveWalker(m, t, jump, done) {
   let w = walkers.get(m.id);
   if (!w && !t) return;
   const own = slotOf(m.id), home = homePoint(plan.desks[own]), key = t ? t.key : '';
-  if (w) w.tag.textContent = m.id === state.you ? 'You' : m.name;
+  if (w) w.tag.textContent = tagText(m);
   if (w && w.key === key && !jump) return;
   w ||= addWalker(m, home);
   w.key = key;
@@ -628,6 +632,51 @@ function step(dx, dy) {
 
 // ---- A teammate's panel (3.5) ----
 
+// Its pages (3.6: "Chat | Live"), one tab each in the panel's bar. This is the
+// one place the tab row lives. A card adds its page with addVisitPage:
+//   { id, label, node, show(member), update(member), hide() }
+// `first: true` puts it before the others. With no page added there is no tab
+// row, and the panel is the name, state and status line it was.
+const visitPages = [];
+let visitPage = null;      // the page showing; null is the status page
+export function addVisitPage(page) {
+  if (visitPages.some(p => p.id === page.id)) return;
+  if (page.first) visitPages.unshift(page); else visitPages.push(page);
+  if (dom) mountVisitPages();
+}
+function mountVisitPages() {
+  const tabs = dom.visit.querySelector('.ov-tabs');
+  const tab = (id, label) => {
+    const b = el('button', { type: 'button', textContent: label });
+    b.setAttribute('role', 'tab');
+    b.dataset.page = id;
+    b.onclick = () => showVisitPage(id);
+    return b;
+  };
+  // Until Chat (card 7) takes its place, the first tab is what the panel showed before.
+  tabs.replaceChildren(...(!visitPages.length || visitPages.some(p => p.first) ? [] : [tab('', 'Status')]), ...visitPages.map(p => tab(p.id, p.label)));
+  tabs.hidden = !visitPages.length;
+  if (visitPages.length) tabs.setAttribute('role', 'tablist');
+  for (const p of visitPages) { if (p.node.parentNode !== dom.visit) { p.node.hidden = true; dom.visit.append(p.node); } }
+  markVisitPage();
+}
+function markVisitPage() {
+  const id = visitPage?.id || '';
+  for (const b of dom.visit.querySelectorAll('.ov-tabs button')) b.setAttribute('aria-selected', String(b.dataset.page === id));
+  dom.visit.querySelector('.ov-body').hidden = !!visitPage;
+  for (const p of visitPages) p.node.hidden = p !== visitPage;
+}
+// One page at a time. A page is told when it goes, so Live stops the moment it is out of sight.
+function showVisitPage(id) {
+  const next = visitPages.find(p => p.id === id) || null;
+  if (next === visitPage) return;
+  visitPage?.hide?.();
+  visitPage = next;
+  markVisitPage();
+  const m = order.find(x => x.id === visit);
+  if (m) visitPage?.show?.(m);
+}
+
 function fillVisit() {
   const m = order.find(x => x.id === visit);
   if (!m) return hideVisit();
@@ -646,10 +695,14 @@ function fillVisit() {
   said.textContent = line.text;
   said.hidden = line.text === STATE_WORDS[line.state];        // "Idle" under "IDLE" says nothing twice
   v.querySelector('.ov-meta').textContent = bubbleMeta(m);
+  visitPage?.update?.(m);
 }
 function openVisit(id) {
   if (panelOpen) setPanel(false, { remember: false, away: true });
+  // Every arrival opens on the first page: a screen is watched only by opening Live.
+  const arriving = visit !== id;
   visit = id;
+  if (arriving) showVisitPage(visitPages.find(p => p.first)?.id || '');
   fillVisit();
   if (!visit) return;
   document.body.classList.add('office-visit-open');
@@ -660,6 +713,7 @@ function openVisit(id) {
 function hideVisit() {
   if (!visit) return;
   const had = dom.visit.contains(document.activeElement);
+  showVisitPage('');
   visit = null;
   document.body.classList.remove('office-visit-open');
   document.dispatchEvent(new CustomEvent('office-visit', { detail: null }));
@@ -738,7 +792,7 @@ function setPanel(open, { remember = true, away = remember } = {}) {
 function show() {
   if (shown) return;
   shown = true;
-  dom ||= build();
+  if (!dom) { dom = build(); mountVisitPages(); }
   document.getElementById('btn-job-board')?.before(dom.mine);
   document.getElementById('terminal-panel')?.before(dom.room);
   document.getElementById('terminal-panel')?.after(dom.visit);

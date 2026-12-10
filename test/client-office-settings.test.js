@@ -51,9 +51,18 @@ describe('the Office section', () => {
     globalThis.fetch = vi.fn(async () => ({ status: 409, json: async () => ({ error: 'The name "Mara" is taken in this office. Pick another.', code: 'name-taken', state: state({ joined: false, connection: 'off' }) }) }));
     box.querySelector('#office-line').value = 'wss://office.example/#a007o_x';
     box.querySelector('#office-join-name').value = 'Mara';
+    // The question about Live has no answer picked, and joining waits for one.
+    expect(box.querySelector('.office-live legend').textContent).toBe('Let teammates at your desk watch your Agent007 screen?');
+    expect(box.querySelector('.office-live').textContent).toContain('it cannot promise to catch every secret');
+    expect([...box.querySelectorAll('.office-live input[type="radio"]')].map(r => r.checked)).toEqual([false, false]);
     box.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
     await flush(); await flush();
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ line: 'wss://office.example/#a007o_x', name: 'Mara' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(box.querySelector('#office-join-problem').textContent).toBe('Answer the question about your Agent007 screen: yes or no.');
+    box.querySelector('.office-live input[value="off"]').checked = true;
+    box.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush(); await flush();
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ line: 'wss://office.example/#a007o_x', name: 'Mara', live: false });
     expect(box.querySelector('#office-join-problem').textContent).toBe('The name "Mara" is taken in this office. Pick another.');
     expect(box.querySelector('#office-join-name').getAttribute('aria-invalid')).toBe('true');
     expect(box.querySelector('#office-line').value).toBe('wss://office.example/#a007o_x');
@@ -63,7 +72,7 @@ describe('the Office section', () => {
     const hostile = member({ id: 'm_2', name: '<img src=x onerror=alert(1)>', status: { line: '<script>alert(2)</script>', by: 'agent', state: 'working' } });
     await open(state({ members: [member({ id: 'm_0', name: 'Sam' }), hostile] }));
     const rows = [...box.querySelectorAll('.office-member')];
-    expect(rows.map(r => r.textContent)).toEqual(['Sam (you)Idle', '<img src=x onerror=alert(1)><script>alert(2)</script>']);
+    expect(rows.map(r => r.textContent.replace(/Block$/, ''))).toEqual(['Sam (you)Idle', '<img src=x onerror=alert(1)><script>alert(2)</script>']);
     expect(box.querySelector('img, script')).toBeNull();
     expect(rows[1].dataset.state).toBe('working');
     expect(rows[1].querySelector('.office-dot').getAttribute('aria-label')).toBe('Working');
@@ -88,6 +97,49 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-stopped').textContent).toBe('This member connected from somewhere else.Try again');
     setOfficeState(state({ connection: 'stopped', error: { code: 'removed', message: 'You were removed from this office.' } }));
     expect(box.querySelector('#office-stopped button')).toBeNull();
+  });
+
+  it('Live: the question unanswered is off, then the switch, Pause, who is watching, and the block list', async () => {
+    const members = [member({ id: 'm_0', name: 'Sam' }), member({ id: 'm_1', name: 'Mara' }), member({ id: 'm_2', name: 'Priya' })];
+    await open(state({ members, live: null, livePaused: false, blocked: [], watching: [] }));
+    const live = box.querySelector('#office-live'), radios = [...live.querySelectorAll('input[type="radio"]')], pause = box.querySelector('#office-live-pause');
+    // Asked, and not answered for the owner: neither is picked, and that is off.
+    expect(live.querySelector('legend').textContent).toBe('Let teammates at your desk watch your Agent007 screen?');
+    expect(radios.map(r => r.checked)).toEqual([false, false]);
+    expect(box.querySelector('#office-live-now').textContent).toMatch(/^Not answered yet, so it is off/);
+    expect(pause.disabled).toBe(true);
+    // The filter is never said to catch everything.
+    expect(live.textContent).toContain('a net, not a wall');
+    expect(live.textContent).toContain('Assume a teammate may see what is on that screen');
+
+    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => ({ ok: true, state: state({ members, live: true, livePaused: false, blocked: [], watching: [] }) }) }));
+    radios[0].checked = true;
+    radios[0].dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    expect(fetch.mock.calls[0][0]).toBe('/api/office/live');
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ live: true });
+    expect(pause.disabled).toBe(false);
+    expect(box.querySelector('#office-live-now').textContent).toBe('On. Nobody is watching right now.');
+
+    setOfficeState(state({ members, live: true, livePaused: false, blocked: ['m_2'], watching: ['m_1'] }));
+    expect(box.querySelector('#office-live-now').textContent).toBe('Watching now: Mara.');
+    const rows = [...box.querySelectorAll('.office-member')];
+    expect(rows.map(r => r.querySelector('.office-member-name').textContent)).toEqual(['Sam (you)', 'Mara · watching', 'Priya · blocked']);
+    expect(rows.map(r => r.querySelector('.office-block')?.textContent)).toEqual([undefined, 'Block', 'Unblock']);
+    rows[1].querySelector('.office-block').click();
+    await flush(); await flush();
+    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/block');
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ id: 'm_1', blocked: true });
+
+    pause.checked = true;
+    pause.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ paused: true });
+    setOfficeState(state({ members, live: true, livePaused: true, blocked: [], watching: [] }));
+    expect(box.querySelector('#office-live-now').textContent).toBe('Paused: teammates see no screen until you turn this off.');
+    setOfficeState(state({ members, live: false, livePaused: false, blocked: [], watching: [] }));
+    expect(box.querySelector('#office-live-now').textContent).toBe('Off: nothing about your agent’s screen leaves this app.');
+    expect(radios.map(r => r.checked)).toEqual([false, true]);
   });
 
   it('is not there at all with user accounts on', async () => {
