@@ -6,7 +6,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import { createServer, request } from 'http';
 import WebSocket, { WebSocketServer } from 'ws';
-import { LOCKED, callerLogin, createOfficeLock, fromOutside, ownerList } from '../server/office-lock.js';
+import { LOCKED, callerLogin, createOfficeLock, fromOutside, ownAddresses, ownerList } from '../server/office-lock.js';
+import { networkInterfaces } from 'os';
 import { selfLogin } from '../server/office-host.js';
 
 const req = (remoteAddress, headers) => ({ socket: { remoteAddress }, headers: { host: '127.0.0.1:7007', ...headers } });
@@ -18,18 +19,34 @@ describe('who is outside, and who they are', () => {
     expect(fromOutside(req('192.168.1.20', {}))).toBe(true);
     expect(fromOutside(req('100.64.0.7', {}))).toBe(true);
     for (const h of [{ 'x-forwarded-for': '1.2.3.4' }, { 'x-forwarded-proto': 'https' }, { forwarded: 'for=1.2.3.4' }, { 'tailscale-user-login': 'a@b' }, { 'tailscale-user-name': 'A' },
-      { 'cf-access-authenticated-user-email': 'a@b' }, { host: 'mini.tail1.ts.net' }]) {
+      { 'cf-access-authenticated-user-email': 'a@b' }, { host: 'mini.tail1.ts.net' }, { 'x-real-ip': '1.2.3.4' }, { via: '1.1 nginx' }, { 'cf-connecting-ip': '1.2.3.4' }]) {
       expect(fromOutside(req('127.0.0.1', h))).toBe(true);
     }
   });
 
-  it('believes the login header only from a proxy on this machine', () => {
-    expect(callerLogin(req('127.0.0.1', { 'tailscale-user-login': ' Ann@Example.com ' }))).toBe('ann@example.com');
-    expect(callerLogin(req('127.0.0.1', { 'cf-access-authenticated-user-email': 'ann@example.com' }))).toBe('ann@example.com');
+  it('this machine\'s own addresses are this machine (HOST on a LAN or tailnet address)', () => {
+    const mine = Object.values(networkInterfaces()).flat().find(a => a && !a.internal && (a.family === 'IPv4' || a.family === 4));
+    if (!mine) return;
+    expect(ownAddresses().has(mine.address)).toBe(true);
+    expect(fromOutside(req(mine.address, { host: `${mine.address}:7007` }))).toBe(false);
+    expect(fromOutside(req(mine.address, { host: `${mine.address}:7007`, 'x-forwarded-for': '1.2.3.4' }))).toBe(true);
+  });
+
+  it('believes a login header only from a proxy on this machine, and only for the name that proxy serves', () => {
+    const names = { serve: 'mini.tail1.ts.net', publicUrl: 'https://agent.example.com' };
+    const ts = (h) => req('127.0.0.1', { host: 'mini.tail1.ts.net', ...h });
+    expect(callerLogin(ts({ 'tailscale-user-login': ' Ann@Example.com ' }), names)).toBe('ann@example.com');
+    expect(callerLogin(req('127.0.0.1', { host: 'agent.example.com', 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe('ann@example.com');
+    // Another proxy on this machine (nginx for WireGuard) passes a client's own header on: another name, not believed.
+    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'tailscale-user-login': 'ann@example.com' }), names)).toBe(null);
+    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe(null);
+    // Each header only for its own proxy's name; none at all with no proxy known.
+    expect(callerLogin(ts({ 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe(null);
+    expect(callerLogin(ts({ 'tailscale-user-login': 'ann@example.com' }))).toBe(null);
     // A peer elsewhere reached the app past any proxy (HOST on a LAN address): its headers are its own words.
-    expect(callerLogin(req('192.168.1.20', { 'tailscale-user-login': 'ann@example.com' }))).toBe(null);
-    expect(callerLogin(req('127.0.0.1', {}))).toBe(null);
-    expect(ownerList(' A@x.com, ,b@Y.com ')).toEqual(['a@x.com', 'b@y.com']);
+    expect(callerLogin({ ...ts({ 'tailscale-user-login': 'ann@example.com' }), socket: { remoteAddress: '192.0.2.7' } }, names)).toBe(null);
+    expect(callerLogin(ts({}), names)).toBe(null);
+    expect(ownerList(' A@Example.com, ,b@EXAMPLE.org ')).toEqual(['a@example.com', 'b@example.org']);
     expect(selfLogin({ Self: { UserID: 7 }, User: { 7: { LoginName: 'Ann@Example.com' } } })).toBe('ann@example.com');
     expect(selfLogin({ Self: {} })).toBe(null);
   });
@@ -39,7 +56,7 @@ describe('an app that hosts, from another machine', () => {
   let server, port, hosting = true;
   const owners = ['ann@example.com'];
   beforeAll(async () => {
-    const lock = createOfficeLock({ hosting: () => hosting, owners: () => owners });
+    const lock = createOfficeLock({ hosting: () => hosting, owners: () => owners, names: () => ({ serve: 'mini.tail1.ts.net' }) });
     const app = express();
     app.use(lock.middleware);
     app.get('/office/join', (q, r) => r.send('page'));
@@ -76,7 +93,9 @@ describe('an app that hosts, from another machine', () => {
       expect(await get('/office/join', via(who))).toMatchObject({ status: 200, body: 'page' });
       expect(await get('/office-join.js', via(who))).toMatchObject({ status: 200, body: 'script' });
       expect(await socket('/office-server', via(who))).toBe('office');
-      for (const path of ['/', '/index.html', '/app.js', '/office/join/x', '/api/office', '/api/jobs', '/control/status', '/mcp']) {
+      // `\..\` and `%2e` resolve to /office/join for a URL parser but not for Express's router: the raw path counts.
+      for (const path of ['/', '/index.html', '/app.js', '/office/join/x', '/api/office', '/api/jobs', '/control/status', '/mcp',
+        '/api/jobs/x\\..\\..\\..\\office\\join', '/x/../office/join', '/%2e%2e/office/join', '//office/join', '/OFFICE/JOIN']) {
         const res = await get(path, via(who));
         expect(res.status).toBe(403);
         expect(res.body).toContain('Only its owner can open the app from another machine');

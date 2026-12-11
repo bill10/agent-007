@@ -62,7 +62,7 @@ import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeue
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
 import { createOfficeClient, knownSecrets } from './server/office-client.js';
 import { createOfficeHost } from './server/office-host.js';
-import { createOfficeLock } from './server/office-lock.js';
+import { createOfficeLock, rawPath } from './server/office-lock.js';
 import { OFFICE_WS_PATH } from './server/office-members.js';
 import { createLiveHost } from './server/office-live.js';
 import { sideAnswer, sideFolders, sideSupport } from './server/side-answer.js';
@@ -93,9 +93,8 @@ const wss = new WebSocketServer({
 // (server/office-host.js), the pages' socket takes everything else.
 server.on('upgrade', (req, socket, head) => {
   if (!officeLock.upgrade(req, socket)) return;
-  let path = null;
-  try { path = new URL(req.url, 'http://x').pathname; } catch {}
-  if (path === OFFICE_WS_PATH) return officeHost.upgrade(req, socket, head);
+  // The raw path, as the lock reads it (server/office-lock.js).
+  if (rawPath(req) === OFFICE_WS_PATH) return officeHost.upgrade(req, socket, head);
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
@@ -131,7 +130,7 @@ const office = createOfficeClient({
 // The office this app hosts, when the owner pressed Invite teammate (docs/office-spec.md 6.6).
 const officeHost = createOfficeHost({ office, port: Number(PORT), host: HOST, publicUrl: PUBLIC_URL, allowed: () => !authEnabled() });
 // While it hosts: another machine gets the office's routes and nothing else, unless it is the owner.
-const officeLock = createOfficeLock({ hosting: () => officeHost.hosting(), owners: () => officeHost.owners() });
+const officeLock = createOfficeLock({ hosting: () => officeHost.hosting(), owners: () => officeHost.owners(), names: () => officeHost.names() });
 // The owner's projects a side run may read from; the deny-list holds in them too.
 const sideProjects = () => config.repos.map(r => r.path).filter(p => typeof p === 'string' && existsSync(p));
 // The ones it is not let into, for Settings → Office to say so: a project that

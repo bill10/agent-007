@@ -333,6 +333,17 @@ unless it is the owner's:
   email): `OFFICE_OWNER=me@example.com` in `~/.agent-007/.env`.
 - **No way to tell who it is** (`HOST` on a LAN address, a proxy with no
   identity header): the office only. Use the app on the machine itself.
+- **Identity is believed only for its own proxy's address.** The login
+  header counts only for `tailscale serve`'s name, and the Access email only
+  for `PUBLIC_URL`'s. Another proxy on the machine (the nginx or caddy below)
+  passes a client's own headers on, so through it nobody is the owner.
+- **The app must be able to tell a proxy from you.** A proxy is seen by the
+  `X-Forwarded-*` (or `Via`, `X-Real-IP`) it adds, or by the Host it keeps.
+  A proxy that rewrites Host to `127.0.0.1` and adds none of these (nginx's
+  bare `proxy_pass` with no `proxy_set_header`), or a raw TCP forward
+  (`tailscale serve --tcp`, socat) whose client writes `Host: localhost`,
+  looks exactly like a browser on this machine, and the lock cannot stop it.
+  The configs on this page keep Host and add `X-Forwarded-*`.
 
 On the machine itself (`http://localhost:7007`) nothing changes. Starting the
 office from another machine works only for a known owner. Anyone else is told

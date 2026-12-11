@@ -801,15 +801,27 @@ keep working as above.)
   hosts a team office. Only its owner can open the app from another machine;
   teammates use the join link."). The 403 comes before the handshake for an
   upgrade, and is never a redirect. The exception is the owner.
-  - **From another machine** means a peer that is not loopback, or a request
-    carrying what a proxy on this machine adds: `X-Forwarded-*`, `Forwarded`,
-    any `Tailscale-*` header, the Cloudflare Access email, or a Host that is
-    not 127.0.0.1, localhost or [::1]. `tailscale serve` keeps the ts.net Host.
+  - **From another machine** means a peer that is neither loopback nor one
+    of this machine's own addresses, or a request carrying what a proxy on
+    this machine adds: `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`,
+    `CF-Connecting-IP`, any `Tailscale-*` or Access header, or a Host that is
+    not 127.0.0.1, localhost, [::1] or one of this machine's addresses.
+    `tailscale serve` keeps the ts.net Host. A proxy that adds nothing and
+    rewrites Host to 127.0.0.1, or a raw TCP forward whose client writes
+    `Host: localhost`, cannot be told from a local browser; REMOTE.md says so.
+  - **The path is compared as sent** (`req.url` up to `?`), exactly, as
+    Express routes it. A URL parser's normalisation (`\..\`, `%2e`) could
+    otherwise make a locked route look like `/office/join`.
   - **The owner** is this machine's own Tailscale login (`tailscale status`,
     the Self user), plus `OFFICE_OWNER` (logins or emails). It is matched
     against `Tailscale-User-Login` or the Access email.
   - **The identity header is believed only from a loopback peer**, that is,
-    from a proxy on this machine. Tailscale documents that serve adds
+    from a proxy on this machine, **and only for the address that proxy
+    serves**: `Tailscale-User-Login` when Host is `tailscale serve`'s name for
+    this port, and the Access email when Host is `PUBLIC_URL`'s. Another proxy
+    on the same machine (nginx or caddy for WireGuard) passes a client's own
+    headers on. The Access JWT is not verified, so the Access email is only as
+    good as Access being the one way to `PUBLIC_URL`. Tailscale documents that serve adds
     `Tailscale-User-Login` for tailnet users, including users a device is
     shared with, but not for tagged devices or Funnel traffic, and that it
     removes such headers if a caller sends them

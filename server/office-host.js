@@ -111,6 +111,8 @@ export function createOfficeHost({
     view,
     hosting: () => { check(); return !!relay; },
     owners,
+    // Whose identity headers the lock believes, by the address each proxy serves (office-lock.js callerLogin).
+    names: () => ({ serve: serveName, publicUrl }),
     // The office's name, for the link's page; '' when this app hosts none.
     officeName: () => { check(); if (!relay) return ''; try { return readOffice(path).name; } catch { return ''; } },
 
@@ -137,9 +139,11 @@ export function createOfficeHost({
       if (relay) return { error: 'This app hosts the office already.' };
       if (req && fromOutside(req)) {
         await refreshAddress();
-        const login = callerLogin(req);
+        const login = callerLogin(req, { serve: serveName, publicUrl });
         if (!login || !owners().includes(login)) {
-          return { error: `Hosting the office closes this app to other machines except its owner, and this page is not known as the owner${login ? ` (it is ${login})` : ''}. Start it on the machine itself, or add your login to OFFICE_OWNER in ~/.agent-007/.env and restart.`, code: 'not-owner' };
+          return { error: login
+            ? `Hosting the office closes this app to other machines except its owner, and this page is signed in as ${login}, who is not. Start it on the machine itself, or add that login to OFFICE_OWNER in ~/.agent-007/.env and restart.`
+            : 'Hosting the office closes this app to other machines except its owner, and this page cannot be told apart from anyone else. Start it on the machine itself.', code: 'not-owner' };
         }
       }
       if (office.joined) return { error: 'This app is in an office already. Leave it first.' };

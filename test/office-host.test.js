@@ -156,7 +156,7 @@ describe('an app that hosts the office', () => {
     const remote = (login) => ({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'mini.tail1.ts.net', ...(login ? { 'tailscale-user-login': login } : {}) } });
     ann.host = createOfficeHost({ office: ann.client, port: ann.port, host: '127.0.0.1', path: ann.path, file: ann.file, serve: async () => 'mini.tail1.ts.net', self: async () => 'ann@example.com', officeOwner: 'Ops@Example.com' });
     for (const who of [null, 'bea@example.com']) {
-      expect(await ann.host.start('Ann', remote(who))).toMatchObject({ code: 'not-owner', error: expect.stringContaining('OFFICE_OWNER') });
+      expect(await ann.host.start('Ann', remote(who))).toMatchObject({ code: 'not-owner', error: expect.stringContaining(who ? 'signed in as bea@example.com' : 'cannot be told apart') });
       expect(existsSync(ann.path)).toBe(false);
     }
     expect(await ann.host.start('Ann', remote('ANN@example.com'))).toMatchObject({ ok: true, localOnly: false, link: expect.stringMatching(/^https:\/\/mini\.tail1\.ts\.net\/office\/join#a007t_/) });
