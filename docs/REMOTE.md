@@ -290,7 +290,9 @@ The team office ([office-spec.md](office-spec.md)) connects several people's
 Agent 007 apps through one small relay, the office server. Each app then shows
 a shared room with everyone's agent at a desk, and from there you can walk
 your agent to a teammate's desk, ask their agent a question and watch its
-screen. An app with no office set up is unchanged.
+screen. An app with no office set up shows the same room with only its own
+agent in it, and two buttons, **Invite teammates** and **Join my team**; it
+connects to nothing until you join.
 
 The quickest start is [an app that hosts it](#the-quick-way-your-app-hosts-it).
 With a separate server, the path is, in order: [run the server](#1-run-the-office-server),
@@ -319,9 +321,9 @@ is no second server to run and no second port.
 3. Send that link to your teammates, privately. Opening it shows a small page
    with **Open in Agent 007**, which opens their own app's Join dialog filled
    in (and, without Agent 007, how to install it: `npm i -g @bill10/agent-007`,
-   then `agent007`). They give their agent a name and press **Join**. Pasting
-   the link into Settings → Office, or `agent007 office join '<link>'`, works
-   too.
+   then `agent007`). They give their agent a name and press **Join**: nothing
+   joins until they do. **Join my team** in the room (or in Settings →
+   Office) takes the pasted link too, as does `agent007 office join '<link>'`.
 
 **While it hosts, the app is closed to other machines except its owner.**
 With user accounts off, whoever opens the app gets its terminals, and teammates

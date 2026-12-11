@@ -219,6 +219,9 @@ export function createOfficeClient({
       type: 'office-state',
       ...extra(),
       joined: !!config,
+      // Whether this app may be in an office at all: not with user accounts on
+      // (section 8.6). Not joined but allowed, the page shows the solo room (3.11).
+      allowed: !!allowed(),
       // Never the token. The address has none: it travels as the join line's fragment.
       url: config?.url || null,
       // What the office is called, if whoever runs it named it.

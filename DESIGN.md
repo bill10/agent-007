@@ -295,9 +295,10 @@ starts at Jobs.
 
 ## The team office
 
-Only while the app is connected to an office ([docs/REMOTE.md](docs/REMOTE.md#office-server),
-[docs/office-spec.md](docs/office-spec.md)); every rule waits for
-`body.in-office`, and with no office joined nothing here exists. Code:
+While the app is connected to an office ([docs/REMOTE.md](docs/REMOTE.md#office-server),
+[docs/office-spec.md](docs/office-spec.md)), and before it has joined one as
+the solo room (spec 3.11); every rule waits for `body.in-office`. With user
+accounts on nothing here exists. Code:
 `public/modules/office-room.js`, `office-geometry.js` (shared with the
 server), `office-panel.js`, `office-chat.js`, `office-live.js`,
 `office-settings.js`, `office-say.js`; styles in `public/office-room.css`.
@@ -325,6 +326,19 @@ server), `office-panel.js`, `office-chat.js`, `office-live.js`,
 - **Depth.** Sprites sort by the y of their feet (`--row`). Names are a layer
   above every figure (plates 4000, tags 4100; the hover bubble and the rename
   box 5000), so no figure ever covers a name.
+
+### The solo room
+
+- One desk, mine, and a **sky plate at the room's foot** (`.or-solo`, the
+  notice's look: `#06080e`, a gold hairline ring): "Just you so far" in the
+  plate's light gold, one dim line, then **Invite teammates** (filled
+  `--sky-gold`, dark text) and **Join my team** (gold outline). Centred in the
+  part of the room the panel leaves (`--covered`); on a phone the plate is the
+  room's width less 16px each side and the buttons are 44px and share it.
+- The Join and Invite dialogs are chrome, not scene: a modal `<dialog>` on
+  `--bg-panel` with the theme's fields and buttons, like What's new. A
+  refusal is `--state-disconnected` text under its box; the office's address
+  under the link is dim, its host bold.
 
 ### Desk states
 

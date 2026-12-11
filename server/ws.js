@@ -597,7 +597,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(telegramPayload()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(roundView()));
     if (mayAnswerOwner() && ws.fromBrowser) ws.send(JSON.stringify(statusPayload()));
-    // The team office, only when this app is in one (server/office-client.js). Never its token.
+    // The team office (server/office-client.js): joined, or the solo room's `allowed`. Never its token.
     const office = mayAnswerOwner() && ws.fromBrowser && officeState?.();
     if (office) ws.send(JSON.stringify(office));
 

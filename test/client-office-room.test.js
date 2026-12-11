@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { WW, DESK, SEATS, deskLayout, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo } from '../public/modules/office-room.js';
+import { WW, DESK, SEATS, deskLayout, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
+import { setBillionStatus, setWaitingItems } from '../public/modules/state.js';
 import { homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
@@ -102,10 +103,69 @@ describe('what a desk shows', () => {
   });
 });
 
+describe('the solo room (no office yet)', () => {
+  const solo = { type: 'office-state', joined: false, allowed: true, connection: 'off', url: null, you: null, members: [] };
+  afterEach(() => { setBillionStatus(null); setWaitingItems([]); });
+
+  it('my own Agent007 in its real state, from this app alone', () => {
+    expect(soloMember(null, []).status.state).toBe('idle');
+    expect(soloMember({ running: true, working: true, text: 'Reviewing PR 12', workers: 2 }, []).status).toMatchObject({ state: 'working', line: 'Reviewing PR 12', workers: 2 });
+    expect(soloMember({ running: true, question: { type: 'permission' } }, []).status.state).toBe('waiting');
+    expect(soloMember({ running: true }, [{ status: 'open' }]).status.state).toBe('waiting');
+    expect(soloMember({ running: false, working: true }, []).status.state).toBe('idle');
+  });
+
+  it('is the room with one desk, mine, and the two ways in; it asks no server anything', () => {
+    globalThis.fetch = vi.fn();
+    setRoomState(solo);
+    expect(document.body.classList.contains('in-office')).toBe(true);
+    expect(document.querySelectorAll('.or-desk')).toHaveLength(1);
+    const mine = document.querySelector('.or-desk');
+    expect(mine.querySelector('.or-plate-name').textContent).toBe('Agent007 (you)');
+    expect(mine.querySelector('button')).toBeNull();          // no office to keep a name in: no rename
+    expect(mine.getAttribute('role')).toBe('button');
+    expect(mine.getAttribute('aria-label')).toMatch(/^Agent007 \(you\): Idle\./);
+    const card = document.querySelector('.or-solo');
+    expect(card.hidden).toBe(false);
+    expect(card.getAttribute('aria-labelledby')).toBe('or-solo-title');
+    expect([...card.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Invite teammates', 'Join my team']);
+    // The phone bar keeps Projects: there is no Teammates list to show.
+    expect([...document.querySelectorAll('#mobile-nav button')].map(b => b.textContent)).toEqual(['Projects', 'Office', 'Agents']);
+
+    // Its state follows this app's own.
+    setBillionStatus({ running: true, working: true, text: 'Shipping', workers: 1 });
+    soloChanged();
+    expect(document.querySelector('.or-desk').classList.contains('is-working')).toBe(true);
+
+    // Walking: arrow keys and Enter on my desk, and none of it goes anywhere.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.querySelector('.or-walker.is-me')).not.toBeNull();
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(2000);
+    soloChanged();
+    expect(document.querySelector('.or-walker.is-me')).not.toBeNull();     // no office sends it home
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Joining makes it the joined room, built again.
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'idle')]));
+    expect(document.querySelector('.or-solo').hidden).toBe(true);
+    expect(document.querySelectorAll('.or-desk')).toHaveLength(2);
+    expect([...document.querySelectorAll('#mobile-nav button')].map(b => b.textContent)).toEqual(['Team', 'Office', 'Agents']);
+  });
+
+  it('with user accounts on there is no room at all', () => {
+    const before = document.body.innerHTML;
+    setRoomState({ ...solo, allowed: false });
+    expect(document.body.innerHTML).toBe(before);
+  });
+});
+
 describe('when the room is the main area', () => {
   it('only while connected, or for 10 seconds after the office stops answering', () => {
     expect(roomShown(null)).toBe(false);
     expect(roomShown({ joined: false, connection: 'off' })).toBe(false);
+    expect(roomShown({ joined: false, allowed: false, connection: 'off' })).toBe(false);     // user accounts on
+    expect(roomShown({ joined: false, allowed: true, connection: 'off' })).toBe(true);       // the solo room
     expect(roomShown({ joined: true, connection: 'online' })).toBe(true);
     expect(roomShown({ joined: true, connection: 'out' }, 0)).toBe(false);
     expect(roomShown({ joined: true, connection: 'stopped' }, 0)).toBe(false);

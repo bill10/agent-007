@@ -43,23 +43,20 @@ describe('the Office section', () => {
     await flush();
   };
 
-  it('is the join form until joined, and shows a refusal under the form with nothing kept', async () => {
-    await open(state({ joined: false, connection: 'off', url: null, name: '' }));
+  it('not joined, points at the room\'s two ways in and holds no join form of its own', async () => {
+    await open(state({ joined: false, allowed: true, connection: 'off', url: null, name: '' }));
     expect(box.hidden).toBe(false);
-    expect(box.querySelector('#office-line')).not.toBeNull();
+    expect(box.querySelector('input')).toBeNull();
     expect(box.querySelector('#office-members')).toBeNull();
-    globalThis.fetch = vi.fn(async () => ({ status: 409, json: async () => ({ error: 'The name "Mara" is taken in this office. Pick another.', code: 'name-taken', state: state({ joined: false, connection: 'off' }) }) }));
-    box.querySelector('#office-line').value = 'wss://office.example/#a007o_x';
-    box.querySelector('#office-join-name').value = 'Mara';
-    // No question about Live (decided 12/10): one sentence says it is on, and what the filter cannot promise.
-    expect(box.querySelector('input[type="radio"], .office-live')).toBeNull();
-    expect(box.querySelector('#office-join-live').textContent).toBe('Teammates standing at your desk can watch your Agent007 screen, read-only. Your app hides the secrets it recognises, but assume they may see what is on it.');
-    box.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush(); await flush();
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ line: 'wss://office.example/#a007o_x', name: 'Mara' });
-    expect(box.querySelector('#office-join-problem').textContent).toBe('The name "Mara" is taken in this office. Pick another.');
-    expect(box.querySelector('#office-join-name').getAttribute('aria-invalid')).toBe('true');
-    expect(box.querySelector('#office-line').value).toBe('wss://office.example/#a007o_x');
+    expect(box.querySelector('#office-solo-note').textContent).toContain('the same two buttons are in the room');
+    const asked = [];
+    document.addEventListener('office-action', (e) => asked.push(e.detail.what));
+    box.querySelector('[data-office="join"]').click();
+    expect(asked).toEqual(['join']);
+    // Invite teammates is office-invite.js's own dialog.
+    box.querySelector('[data-office="invite"]').click();
+    expect(document.getElementById('office-invite')?.open).toBe(true);
+    document.getElementById('office-invite').close();
   });
 
   it('lists the members as text, own row marked, and keeps a half-typed name through updates', async () => {
@@ -167,5 +164,8 @@ describe('the Office section', () => {
     await flush();
     expect(box.hidden).toBe(true);
     expect(box.children.length).toBe(0);
+    // Nor from the socket's state, which says the app may not be in one.
+    setOfficeState(state({ joined: false, allowed: false, connection: 'off' }));
+    expect(box.hidden).toBe(true);
   });
 });

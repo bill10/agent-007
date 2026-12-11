@@ -1,6 +1,6 @@
-// Settings → Office (docs/office-spec.md, sections 3.8 and 6.3): join a team
-// office with the line its host sent, pick the name teammates see, see who is
-// in and what each agent's status line says, rename, step out, leave.
+// Settings → Office (docs/office-spec.md, sections 3.8 and 6.3): see who is
+// in and what each agent's status line says, rename, step out, leave. Not in
+// an office, it points at the room's Invite teammates and Join my team (3.11).
 //
 // Live (sections 8.3 to 8.5) is here too: the question asked once on joining,
 // with no answer picked for the owner, then the same switch, Pause Live, who
@@ -103,45 +103,21 @@ async function act(button, label, path, body) {
 // filter cannot promise (section 8.4).
 export const LIVE_NOTE = 'Teammates standing at your desk can watch your Agent007 screen, read-only. Your app hides the secrets it recognises, but assume they may see what is on it.';
 
-function joinForm() {
-  const line = quiet(el('input', { type: 'text', id: 'office-line', className: 'office-input', autocomplete: 'off', spellcheck: false, placeholder: 'wss://office.example.ts.net#a007o_…' }));
-  const name = quiet(el('input', { type: 'text', id: 'office-join-name', className: 'office-input', autocomplete: 'off', maxLength: 40, placeholder: 'The name on your invite' }));
-  const problem = el('p', { className: 'office-problem', id: 'office-join-problem' });
-  problem.setAttribute('role', 'alert');
-  const join = el('button', { type: 'submit', className: 'settings-refresh settings-primary', textContent: 'Join' });
-  const form = el('form', { className: 'office-form' },
-    el('label', { className: 'office-field' }, el('span', { textContent: 'Join line' }), line),
-    el('label', { className: 'office-field' }, el('span', { textContent: 'Your agent’s name' }), name),
-    el('p', { className: 'office-note', id: 'office-join-live', textContent: LIVE_NOTE }),
-    problem,
-    el('div', { className: 'office-actions' }, join),
-  );
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    problem.textContent = '';
-    for (const input of [line, name]) input.removeAttribute('aria-invalid');
-    if (!line.value.trim()) { problem.textContent = 'Paste the join line you were sent.'; line.setAttribute('aria-invalid', 'true'); line.focus(); return; }
-    const result = await act(join, 'Joining…', '/join', { line: line.value, name: name.value });
-    if (!result?.error || !problem.isConnected) return;
-    problem.textContent = result.error;
-    // The box the sentence is about.
-    const at = String(result.code).startsWith('name-') ? name : line;
-    at.setAttribute('aria-invalid', 'true');
-    at.setAttribute('aria-describedby', problem.id);
-    at.focus();
+// Not in an office: the room has the two ways in. This points there, and its
+// buttons open the room's own dialogs (office-onboard.js), so there is one join form.
+function soloView() {
+  const action = (label, what, primary = false) => {
+    const b = el('button', { type: 'button', className: `settings-refresh${primary ? ' settings-primary' : ''}`, textContent: label });
+    b.dataset.office = what;
+    // Invite is office-invite.js's own dialog; Join is the room's (office-onboard.js), reached by an event.
+    b.onclick = () => (what === 'invite' ? openInvite() : document.dispatchEvent(new CustomEvent('office-action', { detail: { what, from: b } })));
+    return b;
   };
   return [
     el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' })),
-    el('p', { className: 'account-intro', textContent: 'Join your team’s office with the join line whoever runs it sent you. Teammates then see your Agent007 under the name you pick: its status line, whether it is working, and how many workers and open questions it has.' }),
-    form,
-    el('p', { className: 'office-note oi-or' }, 'Or make this app your team’s office and invite them. ', inviteButton()),
+    el('p', { className: 'account-intro', id: 'office-solo-note', textContent: 'Only your agent is in your office so far. Invite teammates, or join your team’s office with the link a teammate sent you: the same two buttons are in the room. Teammates see your Agent007 under the name you pick, with its status line and whether it is working.' }),
+    el('div', { className: 'office-actions' }, action('Invite teammates', 'invite', true), action('Join my team', 'join')),
   ];
-}
-
-function inviteButton() {
-  const b = el('button', { type: 'button', className: 'settings-refresh', textContent: 'Invite teammates' });
-  b.onclick = openInvite;
-  return b;
 }
 
 function joinedView() {
@@ -336,11 +312,13 @@ async function hold(input, path, body) {
 
 function render() {
   if (!box || !state) return;
-  box.hidden = false;
+  // With user accounts on an app is in no office: no section at all.
+  box.hidden = !state.joined && state.allowed === false;
+  if (box.hidden) return;
   const mode = state.joined ? 'in' : 'off';
   if (box.dataset.mode !== mode) {
     box.dataset.mode = mode;
-    box.replaceChildren(...(state.joined ? joinedView() : joinForm()));
+    box.replaceChildren(...(state.joined ? joinedView() : soloView()));
   }
   if (state.joined) update();
 }
