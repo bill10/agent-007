@@ -97,30 +97,10 @@ async function act(button, label, path, body) {
   return result;
 }
 
-// "Let teammates at your desk watch your Agent007 screen?" (open question 2):
-// yes or no, and neither is picked until the owner picks. The words under it
-// say what the secret filter cannot promise (section 8.4).
-export const LIVE_QUESTION = 'Let teammates at your desk watch your Agent007 screen?';
-export const LIVE_TERMS = 'Live shows a teammate standing at your desk what is on your Agent007 terminal right now: one screen, read-only, never its history. '
-  + 'Your app hides the secrets it knows and the shapes it recognises before anything leaves, but that filter is a net, not a wall: it cannot promise to catch every secret. '
-  + 'Assume a teammate may see what is on that screen. You see who is watching, and you can pause it or turn it off here at any time.';
-function liveQuestion(group) {
-  const radio = (value, text) => {
-    const input = el('input', { type: 'radio', name: group, value });
-    return el('label', { className: 'office-choice' }, input, el('span', { textContent: text }));
-  };
-  const node = el('fieldset', { className: 'office-live' },
-    el('legend', { textContent: LIVE_QUESTION }),
-    el('div', { className: 'office-choices' }, radio('on', 'Yes, they can watch'), radio('off', 'No')),
-    el('p', { className: 'office-note', textContent: LIVE_TERMS }));
-  const inputs = [...node.querySelectorAll('input')];
-  return {
-    node, inputs,
-    // true, false, or null while neither is picked.
-    get value() { const picked = inputs.find(i => i.checked); return picked ? picked.value === 'on' : null; },
-    set value(v) { for (const i of inputs) i.checked = v !== null && (i.value === 'on') === v; },
-  };
-}
+// Live is on for every joined app (the owner's decision of 12/10, which
+// replaced the join-time question). The one sentence says what the secret
+// filter cannot promise (section 8.4).
+export const LIVE_NOTE = 'Teammates standing at your desk can watch your Agent007 screen, read-only. Your app hides the secrets it recognises, but assume they may see what is on it.';
 
 function joinForm() {
   const line = quiet(el('input', { type: 'text', id: 'office-line', className: 'office-input', autocomplete: 'off', spellcheck: false, placeholder: 'wss://office.example.ts.net#a007o_…' }));
@@ -128,11 +108,10 @@ function joinForm() {
   const problem = el('p', { className: 'office-problem', id: 'office-join-problem' });
   problem.setAttribute('role', 'alert');
   const join = el('button', { type: 'submit', className: 'settings-refresh settings-primary', textContent: 'Join' });
-  const live = liveQuestion('office-join-live');
   const form = el('form', { className: 'office-form' },
     el('label', { className: 'office-field' }, el('span', { textContent: 'Join line' }), line),
     el('label', { className: 'office-field' }, el('span', { textContent: 'Your agent’s name' }), name),
-    live.node,
+    el('p', { className: 'office-note', id: 'office-join-live', textContent: LIVE_NOTE }),
     problem,
     el('div', { className: 'office-actions' }, join),
   );
@@ -141,9 +120,7 @@ function joinForm() {
     problem.textContent = '';
     for (const input of [line, name]) input.removeAttribute('aria-invalid');
     if (!line.value.trim()) { problem.textContent = 'Paste the join line you were sent.'; line.setAttribute('aria-invalid', 'true'); line.focus(); return; }
-    // Asked once, here, and not answered for the owner.
-    if (live.value === null) { problem.textContent = 'Answer the question about your Agent007 screen: yes or no.'; live.inputs[0].focus(); return; }
-    const result = await act(join, 'Joining…', '/join', { line: line.value, name: name.value, live: live.value });
+    const result = await act(join, 'Joining…', '/join', { line: line.value, name: name.value });
     if (!result?.error || !problem.isConnected) return;
     problem.textContent = result.error;
     // The box the sentence is about.
@@ -154,7 +131,7 @@ function joinForm() {
   };
   return [
     el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' })),
-    el('p', { className: 'account-intro', textContent: 'Join your team’s office with the join line whoever runs it sent you. Teammates then see your Agent007 under the name you pick: its status line, whether it is working, and how many workers and open questions it has. Its screen is shared only if you say yes below. Nothing else leaves this app.' }),
+    el('p', { className: 'account-intro', textContent: 'Join your team’s office with the join line whoever runs it sent you. Teammates then see your Agent007 under the name you pick: its status line, whether it is working, and how many workers and open questions it has.' }),
     form,
   ];
 }
@@ -187,15 +164,16 @@ function joinedView() {
     update();
   };
 
-  // Live: the owner's answer, Pause, and who is watching now.
-  const live = liveQuestion('office-live');
-  live.node.id = 'office-live';
-  for (const input of live.inputs) input.onchange = async () => { await call('/live', { live: live.value }); render(); };
+  // Live: Pause, and who is watching now.
   const pause = el('input', { type: 'checkbox', id: 'office-live-pause' });
   pause.onchange = () => hold(pause, '/live', () => ({ paused: pause.checked }));
   const liveNow = el('p', { className: 'office-note', id: 'office-live-now' });
   liveNow.setAttribute('role', 'status');
-  live.node.querySelector('.office-choices').after(el('label', { className: 'rotation-toggle' }, pause, el('span', { textContent: 'Pause Live' })), liveNow);
+  const live = el('fieldset', { className: 'office-live', id: 'office-live' },
+    el('legend', { textContent: 'Live' }),
+    el('label', { className: 'rotation-toggle' }, pause, el('span', { textContent: 'Pause Live' })),
+    liveNow,
+    el('p', { className: 'office-note', textContent: LIVE_NOTE }));
 
   const stopped = el('div', { className: 'office-stopped', id: 'office-stopped', hidden: true });
   const out = el('input', { type: 'checkbox', id: 'office-out' });
@@ -213,7 +191,7 @@ function joinedView() {
     form,
     el('ul', { className: 'office-members', id: 'office-members' }),
     el('p', { className: 'office-note', id: 'office-block-note', textContent: 'A blocked teammate can neither watch your agent’s screen nor ask it questions. They are not told.' }),
-    live.node,
+    live,
     el('label', { className: 'rotation-toggle' }, out, el('span', { textContent: 'Step out of the office' })),
     el('p', { className: 'office-note', id: 'office-out-note' }),
     el('label', { className: 'rotation-toggle' }, pauseAsks, el('span', { textContent: 'Pause questions' })),
@@ -288,17 +266,12 @@ function update() {
   list.hidden = !state.members.length;
   get('office-block-note').hidden = state.members.length < 2;
 
-  const live = get('office-live'), radios = [...live.querySelectorAll('input[type="radio"]')];
-  for (const r of radios) r.checked = state.live !== null && (r.value === 'on') === state.live;
   const pause = get('office-live-pause');
-  if (!pause.disabled || state.live !== true) pause.checked = !!state.livePaused;
-  pause.disabled = state.live !== true;
+  if (!pause.disabled) pause.checked = !!state.livePaused;
   const names = (state.watching || []).map(id => state.members.find(m => m.id === id)?.name).filter(Boolean);
-  get('office-live-now').textContent = state.live === null ? 'Not answered yet, so it is off: nothing about your agent’s screen leaves this app.'
-    : !state.live ? 'Off: nothing about your agent’s screen leaves this app.'
-    : state.livePaused ? 'Paused: teammates see no screen until you turn this off.'
+  get('office-live-now').textContent = state.livePaused ? 'Paused: teammates see no screen until you turn this off.'
     : names.length ? `Watching now: ${names.join(', ')}.` : 'On. Nobody is watching right now.';
-  live.dataset.live = state.live === null ? 'ask' : state.live ? (state.livePaused ? 'paused' : 'on') : 'off';
+  get('office-live').dataset.live = state.livePaused ? 'paused' : 'on';
 
   const out = get('office-out');
   if (!out.disabled) out.checked = state.out;

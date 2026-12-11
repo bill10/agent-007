@@ -39,11 +39,10 @@ import { createAsks } from './office-ask.js';
 const MEMBER_ID = /^[\w-]{1,40}$/;
 const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
 
-// { url, token, name, out, live, livePaused, blocked }. The token is the
-// app's key to the office: the file is owner-only, and the token is never
-// logged or sent to a browser. `live` is the owner's answer to "Let teammates
-// at your desk watch your Agent007 screen?": true, false, or absent while it
-// has not been answered, which is off. `blocked` is member ids.
+// { url, token, name, out, livePaused, blocked }. The token is the app's key
+// to the office: the file is owner-only, and the token is never logged or
+// sent to a browser. `blocked` is member ids. A `live` left by an older app
+// is ignored: Live is on for every joined app (the owner's decision of 12/10).
 export const officeFile = (env = process.env) => join(configDir(env), 'office.json');
 export const threadsFile = (env = process.env) => join(configDir(env), 'office-threads.json');
 
@@ -55,8 +54,6 @@ export function readOfficeFile(file = officeFile()) {
     if (!url || typeof o?.token !== 'string') return null;
     return {
       url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true,
-      // Only a plain `true` is on: anything else a hand edit left there shares nothing.
-      ...(typeof o.live === 'boolean' ? { live: o.live } : {}),
       livePaused: o.livePaused === true,
       ...(o.pauseAsks === true ? { pauseAsks: true } : {}),
       blocked: Array.isArray(o.blocked) ? [...new Set(o.blocked.filter(id => typeof id === 'string' && MEMBER_ID.test(id)))].slice(0, MAX_MEMBERS) : [],
@@ -230,9 +227,8 @@ export function createOfficeClient({
       // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
       asks: config ? asks.counts() : {},
       sideAnswers: config ? sideAnswers() : null,
-      // Live (section 8.3): the owner's answer (null: not asked yet, which is
-      // off), Pause, the block list, and who is watching right now.
-      live: config?.live ?? null,
+      // Live (section 8.3): on for every joined app (the owner's decision of
+      // 12/10). Pause, the block list, and who is watching right now.
       livePaused: !!config?.livePaused,
       blocked: config?.blocked || [],
       watching: [...viewers],
@@ -274,7 +270,7 @@ export function createOfficeClient({
   // the office server: it is this app's own switches and its own record of
   // who stands where.
   function refusal(id) {
-    if (config?.live !== true || config.blocked.includes(id)) return 'off';      // a blocked member is told no more than that
+    if (!config || config.blocked.includes(id)) return 'off';      // a blocked member is told no more than that
     if (config.livePaused) return 'paused';
     if (!liveHost?.running()) return 'not-running';
     return null;
@@ -286,7 +282,7 @@ export function createOfficeClient({
     if (!viewers.size) return liveHost.stop();
     liveHost.start({
       // Checked again where a frame leaves: only while connected, on, not paused, and watched.
-      send: (frame) => { if (viewers.size && connection === 'online' && config?.live === true && !config.livePaused) send({ type: 'view-frame', to: [...viewers], ...frame }); },
+      send: (frame) => { if (viewers.size && connection === 'online' && config && !config.livePaused) send({ type: 'view-frame', to: [...viewers], ...frame }); },
       gone: (reason) => unwatchAll(reason),
       // The same known values the status line is filtered with.
       known: () => [...known(), config?.token],
@@ -542,7 +538,7 @@ export function createOfficeClient({
 
     // { ok } once the office server has welcomed this app, else { error }: the
     // sentence to show. Nothing is saved unless it worked.
-    join(line, rawName, { live } = {}) {
+    join(line, rawName) {
       if (config) return Promise.resolve({ error: 'This app is in an office already. Leave it first.' });
       if (joining) return Promise.resolve({ error: 'Already joining. One moment.' });
       if (!allowed()) return Promise.resolve({ error: 'With user accounts on, an app cannot join an office.' });
@@ -552,8 +548,7 @@ export function createOfficeClient({
       const name = wanted ? cleanName(wanted) : '';
       if (wanted && !name) return Promise.resolve({ error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' });
       return new Promise((done) => {
-        // The join-time answer about Live (open question 2). Left out, it is not answered: off.
-        joining = { config: { ...parsed, name, out: false, ...(typeof live === 'boolean' ? { live } : {}), livePaused: false, blocked: [] }, done };
+        joining = { config: { ...parsed, name, out: false, livePaused: false, blocked: [] }, done };
         joining.timer = setTimeout(() => {
           const waiting = joining;
           drop();
@@ -611,14 +606,12 @@ export function createOfficeClient({
     },
     // ---- Live ----
 
-    // The owner's switches (section 8.3): { live } answers "Let teammates at
-    // your desk watch your Agent007 screen?", { paused } is Pause Live. Saved
-    // first, so a switch that could not be saved is not shown as set; turning
-    // either off stops the stream before this returns.
-    setLive({ live, paused } = {}) {
+    // Pause Live (section 8.3). Saved first, so a switch that could not be
+    // saved is not shown as set; pausing stops the stream before this returns.
+    setLive({ paused } = {}) {
       if (!config) return { error: 'This app is in no office.' };
-      if (typeof live !== 'boolean' && typeof paused !== 'boolean') return { error: 'Send {"live": true|false} or {"paused": true|false}.' };
-      const next = { ...config, ...(typeof live === 'boolean' ? { live } : {}), ...(typeof paused === 'boolean' ? { livePaused: paused } : {}) };
+      if (typeof paused !== 'boolean') return { error: 'Send {"paused": true|false}.' };
+      const next = { ...config, livePaused: paused };
       try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
       config = next;
       recheckViewers();
