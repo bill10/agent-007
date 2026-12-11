@@ -61,6 +61,9 @@ import { autoTrusts, trustClaudeFolder } from './server/claude-trust.js';
 import { startTelegram, stopTelegram, notifyOwner, tellOwner, roundTick, requeueOwnerMessages, retypeOwnerMessage } from './server/owner.js';
 import { setStatusFacts, publishStatus, noteScreenSteps, STEP_TICK_MS, officeStatusLine } from './server/billion-status.js';
 import { createOfficeClient, knownSecrets } from './server/office-client.js';
+import { createOfficeHost } from './server/office-host.js';
+import { createOfficeLock, rawPath } from './server/office-lock.js';
+import { OFFICE_WS_PATH } from './server/office-members.js';
 import { createLiveHost } from './server/office-live.js';
 import { sideAnswer, sideFolders, sideSupport } from './server/side-answer.js';
 import { waitingOn } from './server/asks.js';
@@ -83,8 +86,16 @@ const server = createServer(app);
 // (deflate about 100 KB at these window and memory sizes, inflate 32 KB);
 // messages under 1 KB go raw.
 const wss = new WebSocketServer({
-  server, verifyClient,
+  noServer: true, verifyClient,
   perMessageDeflate: { threshold: 1024, serverMaxWindowBits: 13, zlibDeflateOptions: { level: 6, memLevel: 7 } },
+});
+// One upgrade handler for both: the office this app hosts takes its own path
+// (server/office-host.js), the pages' socket takes everything else.
+server.on('upgrade', (req, socket, head) => {
+  if (!officeLock.upgrade(req, socket)) return;
+  // The raw path, as the lock reads it (server/office-lock.js).
+  if (rawPath(req) === OFFICE_WS_PATH) return officeHost.upgrade(req, socket, head);
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
 // --- HTTP routes ---
@@ -114,7 +125,12 @@ const office = createOfficeClient({
   onNotice: (text) => { if (mayAnswerOwner()) broadcastToBrowsers({ type: 'office-notice', text }); },
   answer: officeAnswer,
   sideAnswers: () => (billionRuns() ? { ...sideSupport(billionAgent()), ...sideKeptOut() } : { ok: false, why: 'Agent007 is off' }),
+  extra: () => officeHost.view(),
 });
+// The office this app hosts, when the owner pressed Invite teammate (docs/office-spec.md 6.6).
+const officeHost = createOfficeHost({ office, port: Number(PORT), host: HOST, publicUrl: PUBLIC_URL, allowed: () => !authEnabled() });
+// While it hosts: another machine gets the office's routes and nothing else, unless it is the owner.
+const officeLock = createOfficeLock({ hosting: () => officeHost.hosting(), owners: () => officeHost.owners(), names: () => officeHost.names() });
 // The owner's projects a side run may read from; the deny-list holds in them too.
 const sideProjects = () => config.repos.map(r => r.path).filter(p => typeof p === 'string' && existsSync(p));
 // The ones it is not let into, for Settings → Office to say so: a project that
@@ -145,7 +161,7 @@ function officeAnswer({ from, text }) {
     dirs: sideProjects(),
   });
 }
-setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent, office });
+setupRoutes(app, join(__dirname, 'public'), { broadcast, killSession, respawnAgent, office, officeHost, officeLock });
 // `agent007 status` and `restart` (server/control.js); server.json carries
 // the token once the server listens.
 const controlToken = randomBytes(32).toString('hex');
@@ -956,7 +972,8 @@ async function startup() {
   // After Agent007, so a reply waiting in Telegram finds it running.
   startTelegram({ broadcast });
   startRounds();
-  // The team office, only for an app that joined one.
+  // The team office, only for an app that joined one; the one it hosts first.
+  try { await officeHost.boot(); } catch (err) { console.error(`office: could not host the office: ${err.message}`); }
   if (office.joined) office.start();
   server.listen(PORT, HOST, () => {
     // Bracket IPv6 literals so the URL is valid/clickable; show wildcard binds as localhost.
@@ -989,6 +1006,7 @@ function gracefulShutdown({ restart = false } = {}) {
   stopDispatcher();
   stopTelegram();
   office.stop();
+  officeHost.stop();
   clearInterval(wakeTimer);
   clearInterval(roundTimer);
   clearInterval(stepTimer);

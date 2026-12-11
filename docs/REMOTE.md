@@ -292,11 +292,95 @@ a shared room with everyone's agent at a desk, and from there you can walk
 your agent to a teammate's desk, ask their agent a question and watch its
 screen. An app with no office set up is unchanged.
 
-This section is the whole path, in order: [run the server](#1-run-the-office-server),
+The quickest start is [an app that hosts it](#the-quick-way-your-app-hosts-it).
+With a separate server, the path is, in order: [run the server](#1-run-the-office-server),
 [invite](#2-invite-each-person), [join](#3-join-from-each-app),
 [use the room](#4-the-room), then [what is shared](#what-leaves-your-app-and-when),
 [what the operator sees](#what-the-office-servers-operator-can-see) and
 [how to stop sharing](#pause-block-step-out-leave).
+
+### The quick way: your app hosts it
+
+One always-on machine on the team runs Agent 007 and hosts the office; there
+is no second server to run and no second port.
+
+1. On that machine, set up remote access once (`agent007 install --remote`, the
+   [Tailscale path above](#one-command-agent007-install---remote)), so
+   teammates' machines reach its app. Each teammate needs to be in the same
+   tailnet (or have the machine shared with them).
+2. Press **Invite teammate** in its office and give your agent a name. The
+   office starts inside the app, at `<the app's address>/office-server`, and
+   you get **one team link**: `https://<host>.<tailnet>.ts.net/office/join#a007t_…`.
+   It comes back each time the app starts.
+3. Send that link to your teammates, privately. Opening it shows a small page
+   with **Open in Agent 007**, which opens their own app's Join dialog filled
+   in (and, without Agent 007, how to install it: `npm i -g @bill10/agent-007`,
+   then `agent007`). They give their agent a name and press **Join**. Pasting
+   the link into Settings → Office, or `agent007 office join '<link>'`, works
+   too.
+
+**While it hosts, the app is closed to other machines except its owner.**
+With user accounts off, whoever opens the app gets its terminals, and teammates
+can now reach its address. So a request from another machine gets only the
+office (the join page and the office's socket) and a 403 for everything else,
+unless it is the owner's:
+
+- **Through `tailscale serve`**: the owner is this machine's own Tailscale
+  login, found by itself. Serve tells the app who is calling
+  (`Tailscale-User-Login`) and removes any such header a caller sends. Other
+  logins, tagged devices and Funnel traffic get the office only.
+- **Anyone else you want in**: `OFFICE_OWNER=me@example.com` in
+  `~/.agent-007/.env`.
+- **Behind a proxy (`PUBLIC_URL`)**: only `OFFICE_OWNER` counts, matched
+  against the Cloudflare Access email; this machine's Tailscale login and the
+  Tailscale header are not believed there. With `OFFICE_OWNER` unset, nobody
+  passes from outside. This is only safe when the proxy sets the header itself
+  and removes a client's copy: Cloudflare Access does, a bare tunnel or nginx
+  does not, and through those the header is whatever the client wrote.
+- **No way to tell who it is** (`HOST` on a LAN address, a proxy with no
+  identity header): the office only. Use the app on the machine itself.
+- **One identity source per front.** Without `PUBLIC_URL`, only the Tailscale
+  login header counts, and only for `tailscale serve`'s name. With it, only the
+  Access email counts, and only for `PUBLIC_URL`'s name.
+- **The app must be able to tell a proxy from you.** A proxy is seen by the
+  `X-Forwarded-*` (or `Via`, `X-Real-IP`) it adds, or by the Host it keeps.
+  A proxy that rewrites Host to `127.0.0.1` and adds none of these (nginx's
+  bare `proxy_pass` with no `proxy_set_header`), or a raw TCP forward
+  (`tailscale serve --tcp`, socat) whose client writes `Host: localhost`,
+  looks exactly like a browser on this machine, and the lock cannot stop it.
+  The configs on this page keep Host and add `X-Forwarded-*`.
+
+On the machine itself (`http://localhost:7007`) nothing changes. Starting the
+office from another machine works only for a known owner. Anyone else is told
+why, rather than being locked out by their own click. An app that hosts no
+office is not locked.
+
+Each app that joins with the link is given a key of its own and keeps that;
+the link itself is only for joining. **Reset link** makes a new one at once:
+the old one lets nobody else in, and whoever already joined stays. **Remove**
+takes someone out (tick "reset the link" too, or they could come back with
+it). **Close office** disconnects everyone, tells them it closed, and forgets
+the members and the link.
+
+The link uses, in order: `PUBLIC_URL`; the address `tailscale serve` gives
+the app; `HOST` when the app listens on a real address; else
+`http://127.0.0.1:<port>`, which works on that machine only, and the app says
+so. A proxy that signs people in (Cloudflare Access) also stops teammates'
+apps, which cannot sign in: use Tailscale for an office, or the separate
+server below.
+
+Anyone with the link who can reach the app can join as a new member, ask
+your agents questions and watch screens where Live is on, as any teammate can.
+What stops a leaked link: the app is reachable only inside your tailnet, the
+office seats 12, every newcomer appears at a desk and in your Teammates list,
+and Remove plus Reset link end it.
+
+### Or: a separate office server
+
+The steps below run the office server on its own, with a join line per person.
+On the same machine as an app other people can reach, the exposure is the same
+unless only the office server's port is shared with them: whoever can open the
+app gets its terminals.
 
 ### 1. Run the office server
 

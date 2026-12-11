@@ -367,7 +367,7 @@ describe('an app in an office', () => {
       return { exit, out: out.join('\n') };
     };
     const line = await invite('Sam');
-    expect(await run(['join', 'nonsense'])).toMatchObject({ exit: 1, out: expect.stringMatching(/not a join line/) });
+    expect(await run(['join', 'nonsense'])).toMatchObject({ exit: 1, out: expect.stringMatching(/not a join link or a join line/) });
     expect(existsSync(officeFile(env))).toBe(false);
     const joined = await run(['join', line], { name: 'Sam the second' });
     expect(joined).toMatchObject({ exit: 0, out: expect.stringMatching(/^Joined ws:\/\/127\.0\.0\.1:\d+\/ as "Sam the second", with 0 other members\.\nAgent 007 connects when it next starts/) });

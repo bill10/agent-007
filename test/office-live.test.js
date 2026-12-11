@@ -731,8 +731,12 @@ describe('the Live and block routes', () => {
       expect(await post('/api/office/pause-asks', { on: false }, { authorization: `Bearer ${token}` })).toBe(403);
       expect(await post('/api/office/pause-asks', { on: false })).toBe(403);
       expect(calls).toEqual([]);
-      // Joining takes a line and a name; there is no question to answer.
-      await post('/api/office/join', { line: 'x', name: 'y', live: false });
+      // Joining is the owner's page's too: a shared team link must not enrol this app by an agent's hand.
+      expect(await post('/api/office/join', { line: 'x', name: 'y' })).toBe(403);
+      expect(await post('/api/office/join', { line: 'x', name: 'y' }, { authorization: `Bearer ${token}` })).toBe(403);
+      expect(calls).toEqual([]);
+      // From the page it takes a line and a name; there is no question to answer.
+      await post('/api/office/join', { line: 'x', name: 'y', live: false }, { origin: url });
       expect(calls).toEqual([['join', 'x', 'y']]);
       expect(await post('/api/office/live', { paused: true }, { origin: url })).toBe(200);
       expect(await post('/api/office/block', { id: 'm_1', blocked: true }, { origin: url })).toBe(200);
