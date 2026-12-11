@@ -793,6 +793,40 @@ keep working as above.)
   "Whoever ran this office closed it." (code `closed`, close code 4401, so their
   apps stop retrying), deletes the member list and the host's `office.json`,
   and the app is back to the solo room. Members and the link are forgotten.
+- **The lock** (`server/office-lock.js`). Teammates reach the office at the
+  app's own address, and with user accounts off (which an office needs) the
+  app gives a terminal to whoever reaches it. So while an app hosts, a request
+  from another machine gets `GET /office/join`, `GET /office-join.js` and the
+  upgrade on `/office-server`, and a 403 for everything else ("This Agent 007
+  hosts a team office. Only its owner can open the app from another machine;
+  teammates use the join link."). The 403 comes before the handshake for an
+  upgrade, and is never a redirect. The exception is the owner.
+  - **From another machine** means a peer that is not loopback, or a request
+    carrying what a proxy on this machine adds: `X-Forwarded-*`, `Forwarded`,
+    any `Tailscale-*` header, the Cloudflare Access email, or a Host that is
+    not 127.0.0.1, localhost or [::1]. `tailscale serve` keeps the ts.net Host.
+  - **The owner** is this machine's own Tailscale login (`tailscale status`,
+    the Self user), plus `OFFICE_OWNER` (logins or emails). It is matched
+    against `Tailscale-User-Login` or the Access email.
+  - **The identity header is believed only from a loopback peer**, that is,
+    from a proxy on this machine. Tailscale documents that serve adds
+    `Tailscale-User-Login` for tailnet users, including users a device is
+    shared with, but not for tagged devices or Funnel traffic, and that it
+    removes such headers if a caller sends them
+    (https://tailscale.com/kb/1312/serve). The same page warns that a service
+    reachable directly, not only through serve, gets whatever headers its
+    callers write. So a peer on another machine (`HOST` on a LAN address) has
+    no identity and gets the office only.
+  - **A program on this machine** that writes its own header is outside, and
+    passes only as an owner it names. It could open the app plainly anyway.
+  - **Starting from another machine.** `POST /api/office/host` from another
+    machine is refused (`code: 'not-owner'`) unless the caller is a known
+    owner, so the owner's own click never locks them out.
+  - **In `office-state`**, the host carries
+    `lock: { owners: [...], remoteClosed }`. `remoteClosed` is true when no
+    owner is known and the link leaves this machine: only teammates' office
+    traffic gets in from outside.
+  - **An app that hosts nothing is not locked.**
 - **The link's page.** `GET /office/join` needs no login: the office's name,
   one button "Open in Agent 007", and three lines on installing. Its script
   (`/office-join.js`) points the button at
@@ -813,7 +847,7 @@ carries `state`, the `office-state` below):
 | `POST /api/office/close` | none | `{ ok }` |
 
 `office-state` gains `hosting` (true or false) and, for the host, `link`,
-`localOnly` and `seats: { taken, limit }`; `members` carries ids as before.
+`localOnly`, `seats: { taken, limit }` and `lock: { owners, remoteClosed }`; `members` carries ids as before.
 
 What a leaked team link gives, and what stops it, is in 8.5.
 
@@ -1010,7 +1044,7 @@ people the owner invited, and off the moment they step out.
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
 | The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
 | A stolen app token | Join as that member until removed | Anything a member cannot |
-| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
+| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Open the host's app, its terminals or its API (the lock, 6.6). Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
 
 The team link is the one way in that needs no per-person secret, so it is
 kept like one: on the host's machine (0600) and in the owner's page only. What

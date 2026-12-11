@@ -122,7 +122,9 @@ const VENDOR = [
 ];
 
 // --- Routes ---
-export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent, office, officeHost } = {}) {
+export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent, office, officeHost, officeLock } = {}) {
+  // First of all: while this app hosts an office, another machine gets the office's routes only (server/office-lock.js).
+  if (officeLock) app.use(officeLock.middleware);
   // The tab's "N waiting" follows the queue.
   const withView = (result) => { if (result.ok) broadcast?.(roundView()); return result; };
   app.use(noteProxy);
@@ -588,7 +590,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.get('/api/office', ownerOnly, (req, res) => res.json(stateFor(req)));
     // Hosting the office in this app (section 6.6): the owner's page only, as Live is.
     if (officeHost) {
-      app.post('/api/office/host', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.start(req.body?.name)));
+      app.post('/api/office/host', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.start(req.body?.name, req)));
       app.post('/api/office/link/reset', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.resetLink()));
       app.post('/api/office/remove', ownerOnly, pageOnly, (req, res) => answer(req, res, officeHost.remove(req.body?.id, req.body?.resetLink === true)));
       app.post('/api/office/close', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.close()));

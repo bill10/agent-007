@@ -67,7 +67,7 @@ describe('an app that hosts the office', () => {
     a.port = http.address().port;
     a.make = () => {
       a.client = createOfficeClient({ file: a.file, onChange: v => a.views.push(v), retryMs: 20, maxRetryMs: 80, tickMs: 20, answerMs: 3000, extra: () => a.host.view() });
-      a.host = createOfficeHost({ office: a.client, port: a.port, host: '127.0.0.1', path: a.path, file: a.file, serve: async () => null });
+      a.host = createOfficeHost({ office: a.client, port: a.port, host: "127.0.0.1", path: a.path, file: a.file, serve: async () => null, self: async () => null });
     };
     a.make();
     apps.push(a);
@@ -151,10 +151,28 @@ describe('an app that hosts the office', () => {
     expect(ann.client.view()).toMatchObject({ joined: false, hosting: false });
   });
 
+  it('starts from another machine only for the owner, and says how the lock stands', async () => {
+    const ann = await app('ann');
+    const remote = (login) => ({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'mini.tail1.ts.net', ...(login ? { 'tailscale-user-login': login } : {}) } });
+    ann.host = createOfficeHost({ office: ann.client, port: ann.port, host: '127.0.0.1', path: ann.path, file: ann.file, serve: async () => 'mini.tail1.ts.net', self: async () => 'ann@example.com', officeOwner: 'Ops@Example.com' });
+    for (const who of [null, 'bea@example.com']) {
+      expect(await ann.host.start('Ann', remote(who))).toMatchObject({ code: 'not-owner', error: expect.stringContaining('OFFICE_OWNER') });
+      expect(existsSync(ann.path)).toBe(false);
+    }
+    expect(await ann.host.start('Ann', remote('ANN@example.com'))).toMatchObject({ ok: true, localOnly: false, link: expect.stringMatching(/^https:\/\/mini\.tail1\.ts\.net\/office\/join#a007t_/) });
+    expect(ann.host.view().lock).toEqual({ owners: ['ann@example.com', 'ops@example.com'], remoteClosed: false });
+    expect(ann.host.owners()).toEqual(['ann@example.com', 'ops@example.com']);
+    // No owner known and a link that leaves this machine: the app is closed to everyone else out there.
+    const bea = await app('bea');
+    bea.host = createOfficeHost({ office: bea.client, port: bea.port, host: '100.64.0.9', path: bea.path, file: bea.file, serve: async () => null, self: async () => null, officeOwner: '' });
+    expect(await bea.host.start('Bea')).toMatchObject({ ok: true, localOnly: false });
+    expect(bea.host.view().lock).toEqual({ owners: [], remoteClosed: true });
+  });
+
   it('stops hosting at once when user accounts are turned on', async () => {
     const ann = await app('ann');
     let accounts = false;
-    ann.host = createOfficeHost({ office: ann.client, port: ann.port, host: '127.0.0.1', path: ann.path, file: ann.file, serve: async () => null, allowed: () => !accounts });
+    ann.host = createOfficeHost({ office: ann.client, port: ann.port, host: '127.0.0.1', path: ann.path, file: ann.file, serve: async () => null, self: async () => null, allowed: () => !accounts });
     const { link } = await ann.host.start('Ann');
     accounts = true;
     expect(ann.host.view()).toEqual({ hosting: false });

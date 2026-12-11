@@ -19,6 +19,7 @@ import {
 } from './office-members.js';
 import { officeFile, writeOfficeFile } from './office-client.js';
 import { serveTargets, tailscaleBin } from './tailscale.js';
+import { callerLogin, fromOutside, ownerList } from './office-lock.js';
 
 const WILDCARD = ['0.0.0.0', '::', ''];
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
@@ -36,16 +37,21 @@ export function outsideBase({ publicUrl, serveName, host, port }) {
   return { base: loopbackBase(host, port), localOnly: true };
 }
 
-// `tailscale serve`'s name for this port, or null.
-function lookupServe(port, env = process.env) {
+// `tailscale <args> --json`, parsed, or null.
+function tailscaleJson(args, env = process.env) {
   return new Promise((done) => {
     const bin = tailscaleBin(env);
     if (!bin) return done(null);
-    execFile(bin, ['serve', 'status', '--json'], { timeout: 5000, encoding: 'utf8' }, (err, out) => {
-      try { done(err ? null : [...serveTargets(JSON.parse(out), port).names][0] || null); } catch { done(null); }
+    execFile(bin, [...args, '--json'], { timeout: 5000, encoding: 'utf8' }, (err, out) => {
+      try { done(err ? null : JSON.parse(out)); } catch { done(null); }
     });
   });
 }
+// `tailscale serve`'s name for this port, or null.
+const lookupServe = async (port) => { const cfg = await tailscaleJson(['serve', 'status']); return cfg ? [...serveTargets(cfg, port).names][0] || null : null; };
+// This machine's own Tailscale user's login, from `tailscale status`: the owner, through serve.
+export const selfLogin = (status) => { const id = status?.Self?.UserID; const login = id != null && status?.User?.[id]?.LoginName; return typeof login === 'string' && login ? login.toLowerCase() : null; };
+const lookupSelf = async () => selfLogin(await tailscaleJson(['status']));
 
 export function createOfficeHost({
   office,                          // the app's office client (server/office-client.js)
@@ -53,15 +59,24 @@ export function createOfficeHost({
   path = officePath(), file = officeFile(),
   allowed = () => true,            // false with user accounts on (section 8.6)
   serve = (p) => lookupServe(p),   // `tailscale serve`'s name for the port
+  self = () => lookupSelf(),       // this machine's own Tailscale login
+  officeOwner = process.env.OFFICE_OWNER,      // more owners, by login or email (office-lock.js)
   limit = MEMBER_LIMIT,
 } = {}) {
   let relay = null;
   let serveName = null;
+  let selfName = null;
+  // Who may open the app from another machine while it hosts (office-lock.js).
+  const owners = () => [...new Set([...(selfName ? [selfName] : []), ...ownerList(officeOwner)])];
   let teamToken = null;
 
   const address = () => outsideBase({ publicUrl, serveName, host, port });
   const link = () => `${address().base}${JOIN_PAGE_PATH}#${teamToken}`;
-  const refreshAddress = async () => { if (!publicUrl) serveName = await serve(port).catch(() => null); };
+  const refreshAddress = async () => {
+    const [name, login] = await Promise.all([publicUrl ? null : serve(port).catch(() => null), self().catch(() => null)]);
+    serveName = name;
+    selfName = login;
+  };
 
   async function startRelay() {
     relay = await startOfficeServer({ attach: true, path, limit });
@@ -83,12 +98,19 @@ export function createOfficeHost({
     if (!relay) return { hosting: false };
     let taken = 0;
     try { taken = joined(readOffice(path).members).length; } catch {}
-    return { hosting: true, link: teamToken ? link() : null, localOnly: address().localOnly, seats: { taken, limit } };
+    // The lock (office-lock.js): who may still open the app from another machine. With
+    // nobody known and a link that leaves this machine, only teammates' office traffic does.
+    const who = owners();
+    return {
+      hosting: true, link: teamToken ? link() : null, localOnly: address().localOnly, seats: { taken, limit },
+      lock: { owners: who, remoteClosed: !who.length && !address().localOnly },
+    };
   }
 
   return {
     view,
-    hosting: () => !!relay,
+    hosting: () => { check(); return !!relay; },
+    owners,
     // The office's name, for the link's page; '' when this app hosts none.
     officeName: () => { check(); if (!relay) return ''; try { return readOffice(path).name; } catch { return ''; } },
 
@@ -109,8 +131,17 @@ export function createOfficeHost({
     },
 
     // POST /api/office/host { name }: hosting starts, the host is seated, and its app connects.
-    async start(rawName) {
+    // `req`, the request that asked: from another machine it must be the owner's,
+    // or hosting would lock that very page out at once.
+    async start(rawName, req = null) {
       if (relay) return { error: 'This app hosts the office already.' };
+      if (req && fromOutside(req)) {
+        await refreshAddress();
+        const login = callerLogin(req);
+        if (!login || !owners().includes(login)) {
+          return { error: `Hosting the office closes this app to other machines except its owner, and this page is not known as the owner${login ? ` (it is ${login})` : ''}. Start it on the machine itself, or add your login to OFFICE_OWNER in ~/.agent-007/.env and restart.`, code: 'not-owner' };
+        }
+      }
       if (office.joined) return { error: 'This app is in an office already. Leave it first.' };
       if (!allowed()) return { error: 'With user accounts on, an app cannot host an office.' };
       const name = cleanName(rawName);

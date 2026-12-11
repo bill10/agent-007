@@ -118,6 +118,9 @@ Settings (default in brackets):
   PUBLIC_URL              The https address a reverse proxy or tunnel serves
                           the app at; allowed as an origin and used in links
                           (docs/REMOTE.md) [none]
+  OFFICE_OWNER            While hosting an office, who besides this machine's
+                          own Tailscale login may open the app from another
+                          machine: logins or emails, comma-separated [none]
   CLAUDE_PERMISSION_MODE  Mode Claude Code agents start in: auto, acceptEdits,
                           bypassPermissions, manual, dontAsk, plan [Claude's own]
   CODEX_PERMISSION_MODE   The same for Codex agents [Codex's own]

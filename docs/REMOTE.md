@@ -319,6 +319,26 @@ is no second server to run and no second port.
    the link into Settings → Office, or `agent007 office join '<link>'`, works
    too.
 
+**While it hosts, the app is closed to other machines except its owner.**
+With user accounts off, whoever opens the app gets its terminals, and teammates
+can now reach its address. So a request from another machine gets only the
+office (the join page and the office's socket) and a 403 for everything else,
+unless it is the owner's:
+
+- **Through `tailscale serve`**: the owner is this machine's own Tailscale
+  login, found by itself. Serve tells the app who is calling
+  (`Tailscale-User-Login`) and removes any such header a caller sends. Other
+  logins, tagged devices and Funnel traffic get the office only.
+- **Anyone else you want in** (a second login of yours, or a Cloudflare Access
+  email): `OFFICE_OWNER=me@example.com` in `~/.agent-007/.env`.
+- **No way to tell who it is** (`HOST` on a LAN address, a proxy with no
+  identity header): the office only. Use the app on the machine itself.
+
+On the machine itself (`http://localhost:7007`) nothing changes. Starting the
+office from another machine works only for a known owner. Anyone else is told
+why, rather than being locked out by their own click. An app that hosts no
+office is not locked.
+
 Each app that joins with the link is given a key of its own and keeps that;
 the link itself is only for joining. **Reset link** makes a new one at once:
 the old one lets nobody else in, and whoever already joined stays. **Remove**
@@ -342,6 +362,9 @@ and Remove plus Reset link end it.
 ### Or: a separate office server
 
 The steps below run the office server on its own, with a join line per person.
+On the same machine as an app other people can reach, the exposure is the same
+unless only the office server's port is shared with them: whoever can open the
+app gets its terminals.
 
 ### 1. Run the office server
 
