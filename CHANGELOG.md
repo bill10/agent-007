@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.101.3.0] - 2026-12-11
+
+### Changed
+
+- **Live is always allowed in the team office.** Joining no longer asks "Let teammates at your desk watch your Agent007 screen?" and Settings → Office has no Live on/off switch: a teammate standing at your desk can open Live on any joined app. One sentence under the join form says so and what the secret filter cannot promise. Pause Live, the block list, the watching mark and the secret filter are unchanged. A `live` an older app saved in `office.json` (including a No) is ignored.
+
 ## [0.101.2.0] - 2026-12-10
 
 ### Fixed
