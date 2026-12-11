@@ -794,10 +794,33 @@ body {
 .office-member-line.is-fallback { color: var(--text-muted); }
 .office-member[data-state="away"] .office-member-name { color: var(--text-muted); }
 .office-note { margin: -4px 0 10px; line-height: 1.4; }
+/* Join my team and Invite teammates (office-onboard.js): a modal <dialog> on the theme's panel colours, like What's new. */
+.office-dialog {
+  margin: auto; width: min(460px, calc(100vw - 32px)); max-height: min(90vh, 640px); max-height: min(90dvh, 640px);
+  padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow-y: auto;
+  background: var(--bg-panel); color: var(--text-muted); font-size: 13px; line-height: 1.5;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.3);
+}
+.office-dialog::backdrop { background: rgba(0,0,0,0.5); }
+.office-dialog-box { padding: 18px 20px 16px; }
+.office-dialog h2 { margin: 0 0 6px; font-size: 16px; font-weight: bold; color: var(--text); }
+.office-dialog-intro { margin: 0 0 14px; }
+.office-dialog-intro b { color: var(--text); }
+.office-dialog .office-form { gap: 6px; margin: 0; }
+.office-dialog .office-field { margin-top: 6px; }
+.office-dialog .office-field > span { color: var(--text); }
+.office-dialog .office-input { min-height: 32px; }
+.office-where { margin: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+.office-where:empty { display: none; }
+.office-where b { color: var(--text); font-weight: 600; }
+.office-dialog .office-note { margin: 10px 0 0; color: var(--text-dim); }
+.office-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.office-dialog-foot .settings-refresh { padding: 6px 14px; min-height: 32px; }
 .office-form > .office-note { margin: 0; }
 @media (max-width: 700px) {
   /* 16px, or iOS zooms the page when a box is tapped. */
-  .office-input { font-size: 16px; min-height: 44px; }
+  .office-input, .office-dialog .office-input { font-size: 16px; min-height: 44px; }
+  .office-dialog-foot .settings-refresh { flex: 1 1 0; min-height: 44px; }
   .office-settings .settings-refresh, .office-settings .rotation-toggle, .office-leave { min-height: 44px; }
 }
 /* The left panel while in an office (office-panel.js, office-spec 3.4): the

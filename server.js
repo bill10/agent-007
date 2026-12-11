@@ -880,7 +880,7 @@ function startRounds() {
 }
 
 // --- WebSocket ---
-setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload, officeState: () => (office.joined ? office.view() : null),
+setupWebSocket(wss, { createSession, killSession, startBillion: startBillionUnlessSwitching, switchBillion, accountAction, accountState: accountStatePayload, officeState: () => office.view(),
   // A page opened or closed a teammate's Live screen; the answer says at once when there is none to wait for.
   officeLive: (ws, open) => {
     const result = office.watch(ws, open);

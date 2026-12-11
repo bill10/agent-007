@@ -12,9 +12,13 @@
 // page draws the walk itself. The floor plan is office-geometry.js, which the
 // office server checks every move against.
 //
-// With no office, stepped out, or the office unreachable for 10 seconds, none
-// of this is in the page: the button, the room and the phone's Office button
-// are taken out again and the layout is today's.
+// Not in an office yet, the room is the solo room (3.11): the same room with
+// one desk, my own Agent007's, drawn from this app's own status with no server
+// and no connection, and a card with the two ways in: Invite teammates and
+// Join my team (office-onboard.js). Stepped out, or the office unreachable for
+// 10 seconds, none of this is in the page: the button, the room and the
+// phone's Office button are taken out again and the layout is today's. With
+// user accounts on there is no Agent007 and no office, solo or not.
 //
 // Names and status lines come from other people's apps: text nodes only.
 
@@ -22,7 +26,8 @@ import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
 import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
 import { mountSay, say } from './office-say.js';
-import { setView } from './state.js';
+import { setView, billionStatus, waitingItems } from './state.js';
+import { openJoin, openInvite, takeJoinLink } from './office-onboard.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
@@ -54,7 +59,7 @@ export const lookOf = (m) => memberLine(m).state;
 // Whether the room is what the main area shows. `lostFor` is how long the
 // office has been unreachable, null when this page never saw it connected.
 export function roomShown(state, lostFor = null) {
-  if (!state?.joined) return false;
+  if (!state?.joined) return state?.allowed === true;      // the solo room
   if (state.connection === 'online') return true;
   return ['connecting', 'retrying'].includes(state.connection) && lostFor !== null && lostFor < FALLBACK_MS;
 }
@@ -64,6 +69,20 @@ const ago = (at, now) => {
   if (!(min >= 1)) return 'just now';
   return min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`;
 };
+
+// The solo room's one member: my own Agent007, as this app sees it. The state
+// is the one the app would tell an office (server.js officeFacts): its terminal
+// asks something, or it rests with questions open, is "waiting".
+export const SOLO = 'solo';
+export function soloMember(s = billionStatus, items = waitingItems) {
+  const open = Array.isArray(items) && items.some(i => i?.status === 'open');
+  const state = !s?.running ? 'idle' : s.question ? 'waiting' : s.working ? 'working' : open ? 'waiting' : 'idle';
+  const workers = Math.max(0, Math.trunc(Number(s?.workers)) || 0);
+  return {
+    id: SOLO, name: 'Agent007', seat: 0, character: 0, online: true, lastSeen: null, position: { desk: SOLO },
+    status: { state, line: (typeof s?.text === 'string' && s.text) || STATE_WORDS[state], by: 'server', workers, at: null },
+  };
+}
 
 // The small line under the status in the hover bubble.
 export function bubbleMeta(m, now = Date.now()) {
@@ -120,6 +139,8 @@ const wide = () => window.innerWidth > 700;       // not a phone: the panel pull
 let state = null;        // the last office-state
 let members = [];        // who is drawn: the last list heard while connected
 let shown = false;
+let solo = false;        // the room shown is the solo room
+let joinLink = null;     // a team link handed over in the address, waiting for the office-state to open Join with
 let lostAt = null, fallbackTimer = null;
 let panelOpen = false;
 let dom = null;          // { room, scroller, floor, spacer, mine, close, navOffice }
@@ -158,7 +179,17 @@ function build() {
   const notice = el('p', { className: 'or-notice', hidden: true });
   notice.setAttribute('role', 'status');
   room.prepend(hint);
-  room.append(notice);
+  // The solo room's two ways in, at the room's foot, clear of my own desk.
+  const invite = el('button', { type: 'button', className: 'or-solo-btn is-primary', textContent: 'Invite teammates' });
+  invite.onclick = () => openInvite(invite);
+  const joinBtn = el('button', { type: 'button', className: 'or-solo-btn', textContent: 'Join my team' });
+  joinBtn.onclick = () => openJoinHere('', joinBtn);
+  const soloCard = el('section', { className: 'or-solo', hidden: true },
+    el('h2', { id: 'or-solo-title', textContent: 'Just you so far' }),
+    el('p', { textContent: 'Invite your teammates to this office, or join the one your team already has.' }),
+    el('div', { className: 'or-solo-actions' }, invite, joinBtn));
+  soloCard.setAttribute('aria-labelledby', 'or-solo-title');
+  room.append(notice, soloCard);
 
   const mine = el('button', { type: 'button', className: 'topbar-btn', id: 'btn-my-agent', title: 'Pull out your own agent’s panel' });
   mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent';
@@ -209,16 +240,18 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice };
+  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
 // chair's back over it. An idle agent has pushed its chair in under the desk
 // and stands in front of it, facing the room.
 function buildDesk(m, mine, look) {
+  // Solo, there is no office to keep a name in: my plate is a plain plate.
+  const renames = mine && !solo;
   const node = el('div', { className: `or-desk is-${look}${mine ? ' is-you' : ''}`, tabIndex: 0 });
   // My own holds the rename button, so it is a group; both walk there on a click or Enter.
-  node.setAttribute('role', mine ? 'group' : 'button');
+  node.setAttribute('role', renames ? 'group' : 'button');
   node.onclick = (e) => { if (!e.target.closest('.or-plate, .or-rename')) walkTo(m.id, node); };
   node.onkeydown = (e) => { if (e.target === node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); walkTo(m.id, node); } };
   const bubble = el('span', { className: 'or-bubble' },
@@ -257,9 +290,9 @@ function buildDesk(m, mine, look) {
   }
 
   // The name: a dark plate under the chair. My own is a button that renames in place.
-  const plate = el(mine ? 'button' : 'span', { className: 'or-plate' },
+  const plate = el(renames ? 'button' : 'span', { className: 'or-plate' },
     el('span', { className: 'or-plate-name', textContent: mine ? `${m.name} (you)` : m.name }));
-  if (mine) {
+  if (renames) {
     plate.type = 'button';
     plate.title = 'Rename your agent';
     plate.setAttribute('aria-label', `Rename your agent, ${m.name}`);
@@ -393,7 +426,7 @@ function render() {
   order.forEach((m, i) => {
     seen.add(m.id);
     const mine = m.id === state.you, look = lookOf(m);
-    const sig = [look, m.name, m.character, mine, look === 'away' ? 0 : Math.min(5, Number(m.status?.workers) || 0)].join('\n');
+    const sig = [look, m.name, m.character, mine, solo, look === 'away' ? 0 : Math.min(5, Number(m.status?.workers) || 0)].join('\n');
     let d = desks.get(m.id);
     // A desk is rebuilt only when what it draws changed, so a status arriving
     // moves neither the keyboard focus nor a name being typed.
@@ -416,7 +449,7 @@ function render() {
     fillBubble(d);
   });
   for (const [id, d] of desks) if (!seen.has(id)) { d.el.remove(); desks.delete(id); }
-  const hint = `${order.length} desk${order.length === 1 ? '' : 's'}, ${order.filter(m => m.online).length} in. Each desk is a button that says who is there. Enter on one walks your agent to it; the arrow keys walk it by hand.`;
+  const hint = solo ? 'Just your agent so far: its desk is a button, Enter on it opens your agent’s panel, and the arrow keys walk it. Under the room: Invite teammates, and Join my team.' : `${order.length} desk${order.length === 1 ? '' : 's'}, ${order.filter(m => m.online).length} in. Each desk is a button that says who is there. Enter on one walks your agent to it; the arrow keys walk it by hand.`;
   if (dom.hint.textContent !== hint) dom.hint.textContent = hint;
   syncWalkers(moved || !placed);
   placed = true;
@@ -557,6 +590,8 @@ function syncWalkers(jump) {
   // gave my click another spot, or when it sent my agent home.
   const t = whereIs(mine), w = walkers.get(mine.id);
   if ((t ? t.key : '') === (w ? w.key : '') && !jump) return markTarget();
+  // Solo, where my agent stands is only what I did here: there is no office to say otherwise.
+  if (solo && !jump) return markTarget();
   const going = me.to || me.at;
   const answer = !!t && t.spot !== undefined && going === order[t.at].id && !!w && w.key.startsWith('d');
   if (!jump && !answer && Date.now() - me.acted < ECHO_MS) return;
@@ -582,6 +617,7 @@ function markTarget() {
 // `move` to my own app, which passes it to the office: at most 5 a second, the last one always sent.
 let sendTimer = null, sendNext = null, sentAt = 0;
 function sendMove(target) {
+  if (solo) return;
   sendNext = target;
   me.acted = Date.now();
   sendTimer ||= setTimeout(() => {
@@ -632,7 +668,7 @@ function leave(was) {
 // `from` is what was clicked (a desk, a row of the list): the panel that opens
 // takes the keyboard, and gives it back there when it closes.
 export function walkTo(id, from = null) {
-  if (!shown || state?.connection !== 'online') return;
+  if (!shown || !(solo || state?.connection === 'online')) return;
   opener = from;
   const host = slotOf(id), own = slotOf(state.you);
   if (host < 0 || own < 0) return;
@@ -854,6 +890,7 @@ function follow(jump = false) {
   if (!shown || !dom.room.clientWidth) return;
   const pw = coveredRight();
   Object.assign(dom.spacer.style, { left: `${WW * zoom}px`, width: `${pw}px` });
+  dom.room.style.setProperty('--covered', `${pw}px`);      // the solo card centres in what is left
   const at = plan.desks[me.at && !me.to ? slotOf(me.at) : -1], w = walkers.get(state?.you);
   const p = at ? { x: at.x + DESK.w / 2, y: at.y + 90 } : w ? w.pos : { x: WW / 2, y: 0 };
   const vw = dom.room.clientWidth - pw, vh = dom.room.clientHeight;
@@ -889,8 +926,10 @@ function show() {
   document.getElementById('terminal-panel')?.after(dom.visit);
   document.querySelector('#terminal-panel .tabs-wrap')?.append(dom.close);
   // The phone's bar becomes Team | Office | Agents.
+  // Solo there is no Teammates list: Projects stays Projects.
   const files = document.querySelector('#mobile-nav [data-view="files"]');
-  if (files) {
+  if (files && solo) files.after(dom.navOffice);
+  else if (files) {
     filesLabel = files.innerHTML;
     files.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><path d="M1.5 12c0-2.2 1.5-3.5 3.5-3.5S8.5 9.8 8.5 12"/><circle cx="10" cy="5.5" r="1.5"/><path d="M10 8.5c1.6 0 2.5 1.1 2.5 2.8"/></svg>Team';
     files.after(dom.navOffice);
@@ -947,22 +986,53 @@ function hide() {
 
 // `office-state` from the app's socket.
 export function setRoomState(next) {
-  state = next;
+  const alone = !next?.joined && next?.allowed === true;
+  state = alone ? { ...next, you: SOLO, members: [] } : next;
   const online = !!next?.joined && next.connection === 'online';
-  if (online) lostAt = null;
+  if (online || alone) lostAt = null;
   // Stepping out or leaving is the owner's doing; coming back in starts over. An outage does not.
   if (!next?.joined || ['off', 'out', 'stopped'].includes(next.connection)) entered = false;
   else if (shown && lostAt === null) lostAt = Date.now();
   clearTimeout(fallbackTimer);
   fallbackTimer = null;
-  if (!roomShown(next, shown && lostAt !== null ? Date.now() - lostAt : null)) { lostAt = null; return hide(); }
-  if (online) members = Array.isArray(next.members) ? next.members : [];
+  if (!roomShown(next, shown && lostAt !== null ? Date.now() - lostAt : null)) { lostAt = null; handOff(); return hide(); }
+  // Solo to joined and back: the room is built again for what it now is.
+  if (shown && alone !== solo) hide();
+  solo = alone;
+  if (solo) members = [soloMember()];
+  else if (online) members = Array.isArray(next.members) ? next.members : [];
   // Unreachable: the room stays as last heard for 10 seconds, then gives way
   // to today's layout until the office answers. A stale room is never kept.
   else fallbackTimer = setTimeout(() => setRoomState(state), FALLBACK_MS - (Date.now() - lostAt) + 1);
   show();
+  dom.soloCard.hidden = !solo;
   render();
   if (online) announce(next);
+  handOff();
+}
+
+// My own Agent007's state changed (billion-status, waiting-list): the solo desk shows it.
+export function soloChanged() {
+  if (!shown || !solo) return;
+  members = [soloMember()];
+  render();
+}
+
+// Join my team: the dialog, and on joining the room becomes the joined room.
+function openJoinHere(link, from = null) {
+  return openJoin(state, { link, from, done: (joined) => { if (joined) setRoomState(joined); } });
+}
+
+// A team link's page opened this app with the link in the address. The
+// address is cleared at once (takeJoinLink); the dialog opens with the link
+// filled in once the app has said whether it is in an office. Nothing joins
+// until the owner presses Join.
+function handOff() {
+  // With user accounts on the app may be in no office: the link waits, unused.
+  if (joinLink === null || !(state?.joined || state?.allowed)) return;
+  const link = joinLink;
+  joinLink = null;
+  openJoinHere(link);
 }
 
 // What changed that the picture shows and a screen reader cannot see (3.7): a
@@ -1047,10 +1117,20 @@ if (typeof document !== 'undefined') {
   const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   document.addEventListener('keydown', (e) => {
     const dir = Object.hasOwn(ARROWS, e.key) ? ARROWS[e.key] : null;
-    if (!dir || !shown || !wide() || state?.connection !== 'online' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || e.target.closest?.('.ov-tabs')) return;
+    if (!dir || !shown || !wide() || !(solo || state?.connection === 'online') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || e.target.closest?.('.ov-tabs')) return;
     e.preventDefault();
     step(...dir);
   });
   document.addEventListener('visibilitychange', syncTicker);
+  // A team link handed over in the address: now, and when the page is already open.
+  const takeLink = () => { const link = takeJoinLink(); if (link !== null) { joinLink = link; handOff(); } };
+  takeLink();
+  window.addEventListener('hashchange', takeLink);
+  // Settings → Office's buttons open the same dialogs.
+  document.addEventListener('office-action', (e) => {
+    const { what, from } = e.detail || {};
+    if (what === 'invite') openInvite(from);
+    else if (what === 'join') openJoinHere('', from);
+  });
   window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => { if (shown) { paint(true); syncTicker(); } });
 }

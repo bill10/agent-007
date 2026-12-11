@@ -21,7 +21,7 @@ import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
 import { setOfficeState } from './modules/office-settings.js';
 import { setOfficeThread } from './modules/office-chat.js';
-import { setRoomState, officeViewSwitched, roomLost, roomNotice } from './modules/office-room.js';
+import { setRoomState, officeViewSwitched, roomLost, roomNotice, soloChanged } from './modules/office-room.js';
 import { setupOfficePanel } from './modules/office-panel.js';
 import { setupOfficeLive, onLiveMessage, liveReconnected } from './modules/office-live.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
@@ -557,16 +557,16 @@ function onMessage(msg) {
     case 'file-diff': handleFileDiff(msg); break;
     case 'full-tree': handleFullTree(msg); break;
     case 'orphans-list': handleOrphansList(msg); break;
-    case 'waiting-list': setWaitingItems(msg.items); renderWaiting(); updateTabs(); break;
+    case 'waiting-list': setWaitingItems(msg.items); renderWaiting(); updateTabs(); soloChanged(); break;
     case 'waiting-error': handleWaitingError(msg); handleRoundError(msg); break;
     case 'round-state': setRoundInfo(msg); renderRound(); renderBillionStatus(); break;
-    case 'billion-status': setBillionStatus(msg); renderBillionStatus(); renderWaiting(); talkStatus(msg); break;
+    case 'billion-status': setBillionStatus(msg); renderBillionStatus(); renderWaiting(); talkStatus(msg); soloChanged(); break;
     case 'chat-list': setChatMessages(msg.messages); renderWaiting(); talkHeardAll(msg.messages); settleFromThread(); break;
     case 'chat-message': handleChatMessage(msg.message); break;
     case 'chat-sent': handleChatSent(msg); break;
     case 'chat-cancelled': handleChatCancelled(msg); break;
     case 'telegram-state': handleTelegramState(msg); break;
-    // The team office, only from an app that is in one (Settings → Office).
+    // The team office (Settings → Office): joined, or the solo room's.
     case 'office-state': setOfficeState(msg); break;
     // A teammate's Live screen, only to a page that has it open (modules/office-live.js).
     case 'office-live': onLiveMessage(msg); break;

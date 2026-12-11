@@ -21,8 +21,11 @@ It is private: self-hosted, invite-only, one token per app. It is never public.
 
 Three rules hold everywhere in this design:
 
-1. **Not connected means unchanged.** An app with no office behaves exactly as
-   it does today, in every pixel and every message.
+1. **Not connected means no office traffic.** An app with no office opens no
+   connection and sends nothing anywhere. It shows the solo room (3.11): its
+   own Agent007 at the one desk, drawn from the app's own status, with the two
+   ways in. An app with user accounts on has no Agent007 and no office, so it
+   is today's app in every pixel.
 2. **Nobody operates another person's agent.** The office protocol has no
    message that types into an agent, starts work or changes a file. A visitor
    can ask a question and look at a screen. That is all.
@@ -400,7 +403,7 @@ A switch at the bottom of the left panel, and the same switch in Settings.
 
 | State | What the owner sees |
 |---|---|
-| No office set up | Today's app. No switch, no room, no office code running |
+| No office set up | The solo room (3.11): the room with my own desk only, and Invite teammates / Join my team. No connection, no timer but the room's own. With user accounts on: today's app, no room |
 | Connected | Section 3.1 |
 | Stepped out | Today's app, plus "Out of the office" and the switch in the left panel |
 | Office server unreachable | A line in the left panel: "Office unreachable, retrying". After 10 seconds the app falls back to today's layout, and returns to the room when the server answers. A stale room is never shown |
@@ -433,10 +436,56 @@ Agents** (today: Projects | Agents).
 - Touch targets are 44px. Tapping a desk shows its status bubble as the panel
   opens; the list is where statuses are read on a phone.
 
+Not in an office, the bar is **Projects | Office | Agents**: there is no
+Teammates list to show, so Projects keeps its name.
+
 Other phone shots: [office](screenshots/office-mockup/phone-office.jpg),
 [Chat](screenshots/office-mockup/phone-chat.jpg),
 [Live](screenshots/office-mockup/phone-live.jpg),
 [what a teammate asked my agent](screenshots/office-mockup/phone-asked.jpg).
+
+### 3.11 Not in an office yet: the solo room
+
+What an app shows on first start, and after leaving an office (the owner's
+decision of 12/10: "after I install and start the app, I should see the office
+with only me in it"). Code: `office-room.js` (the room), `office-onboard.js`
+(the dialogs and the link hand-off).
+
+- **The same room, one desk.** In the place the joined room takes, my own
+  Agent007 sits at the only desk, "Agent007 (you)" on its plate, in its real
+  state from this app: working, waiting (a question in its terminal, or open
+  questions while it rests, as `facts` says it) or idle. It walks with the
+  arrow keys and a click on its desk, and its panel pulls out as in the joined
+  room. There is no server and no connection: walking goes nowhere, and the
+  plate does not rename (there is no office to keep a name in).
+- **The two ways in.** A sky plate at the room's foot, centred in what the
+  panel leaves and clear of my desk: "Just you so far", **Invite teammates**
+  and **Join my team**. Both are buttons, reachable by Tab after the desk.
+  Settings → Office, not joined, says the same in a sentence and has the same
+  two buttons, which open the same dialogs: there is one join form.
+- **Join my team** is a modal dialog: the team link, the office's address read
+  from it ("Office at mac.tail1234.ts.net", before Join, so the owner sees
+  where they are going), "Your agent's name", the Live sentence, Cancel and
+  Join. It sends `{ line, name }` to `/api/office/join`; a refusal is shown
+  under the box it is about (a `name-…` code under the name, any other under
+  the link), and what was typed stays. The browser checks only that the link
+  is not empty; `parseJoinLine` decides the rest. Joined, the room becomes the
+  joined room without a reload. Esc closes it and the keyboard goes back to
+  what opened it.
+- **Invite teammates** opens a dialog that says what is coming (the app
+  hosting the office and handing out one link, 6.6). One function,
+  `openInvite`, which the Invite card replaces.
+- **The link hand-off.** The team link's page (6.6) opens
+  `http://localhost:7007/#office-join=<link>`. The page takes the fragment out
+  of the address bar at once (`history.replaceState`), so the token stays in
+  no history, and when the app has said whether it is in an office it opens
+  Join with the link filled in and the address shown. **Nothing joins without
+  the owner pressing Join**: a stranger's link cannot seat this agent in the
+  stranger's office. An app in an office already is told so, with nothing to
+  press but Close (leaving is in Settings → Office).
+- `office-state` goes to the owner's pages whether joined or not; `allowed`
+  says whether this app may be in an office at all (not with user accounts
+  on, 8.6), and only then is there a solo room.
 
 ## 4. Moving
 
@@ -627,8 +676,8 @@ read the owner's office threads, exactly as they can read the owner's chat.
 - `agent007 office invite "Mara"` on the office host prints a one-time join
   line holding the server's address and a new token (`a007o_` plus 32 random
   bytes). The server stores only its SHA-256 hash, as `users.json` does.
-- The owner pastes the line into Settings → Office (or
-  `agent007 office join <line>`), and picks a display name (40 characters at
+- The owner pastes the line into the Join my team dialog (3.11; Settings →
+  Office opens the same dialog), or runs `agent007 office join <line>`, and picks a display name (40 characters at
   most, unique in the office).
 - **The name can be changed at any time**, by the same rules: 1 to 40
   characters after trimming, unique in the office without regard to case.
@@ -762,8 +811,8 @@ keep working as above.)
   to a real address; else this machine's loopback address, and the API says
   `localOnly: true` (the link works on this machine only; for teammates
   elsewhere, `agent007 install --remote`).
-- **Joining with it.** `parseJoinLine` reads the link (Settings → Office, the
-  Join dialog, `agent007 office join`) and turns `…/office/join` into
+- **Joining with it.** `parseJoinLine` reads the link (the Join my team
+  dialog, `agent007 office join`) and turns `…/office/join` into
   `…/office-server`. An app whose hello carries the team token and a name is
   admitted as a new member under the usual name rules and seat limit, and its
   `welcome` carries a **personal token** (`a007o_…`), this once. The app saves
@@ -1016,7 +1065,7 @@ The last two are the point of the feature. The first two must be kept out.
 
 **On for every joined app.** Joining once asked "Let teammates at your desk
 watch your Agent007 screen?". The owner's decision of 12/10 replaced the
-question: Live is always allowed, and the join form says so in one sentence
+question: Live is always allowed, and the Join dialog says so in one sentence
 instead. A `live` an older app saved in `office.json` (true, false or absent)
 is ignored. An option to disallow is added if users report it as a problem.
 

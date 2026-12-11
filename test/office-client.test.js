@@ -152,7 +152,8 @@ describe('an app in an office', () => {
   it('with no office.json does nothing at all', () => {
     const a = app('nobody');
     a.client.start();
-    expect(a.view()).toMatchObject({ type: 'office-state', joined: false, connection: 'off', members: [], url: null });
+    // Allowed: the page shows the solo room (spec 3.11).
+    expect(a.view()).toMatchObject({ type: 'office-state', joined: false, allowed: true, connection: 'off', members: [], url: null });
     expect(a.client.joined).toBe(false);
     expect(a.client.setOut(true)).toEqual({ error: 'This app is in no office.' });
     expect(existsSync(a.file)).toBe(false);
@@ -356,6 +357,7 @@ describe('an app in an office', () => {
     accounts = true;
     await until(() => sam.view().connection === 'stopped', 'the connection dropped');
     expect(sam.view().error.code).toBe('accounts');
+    expect(app('none', () => null, { allowed: () => false }).view()).toMatchObject({ joined: false, allowed: false });
     expect(await app('other', () => null, { allowed: () => false }).client.join(line)).toEqual({ error: 'With user accounts on, an app cannot join an office.' });
   });
 

@@ -256,3 +256,20 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .ol-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font-size: 13px; line-height: 1.5; color: var(--text-muted); text-align: center; text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { .ol-dot { animation: none !important; } }
 @media (max-width: 700px) { .ol-stage { padding: 10px; } .ol-note { font-size: 14px; } }
+
+/* ---- The solo room (3.11): no office yet, my own desk and the two ways in ---- */
+/* A sky plate at the room's foot, like the notice: centred in what the panel leaves, clear of my desk. */
+.or-solo { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 20px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100% - 32px)); padding: 14px 18px 16px; border-radius: 6px; background: #06080e; color: var(--sky-ink); text-align: center; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 10px 24px rgba(0, 0, 0, 0.4); user-select: text; -webkit-user-select: text; }
+.or-solo[hidden] { display: none; }
+.or-solo h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #f1e3b8; }
+.or-solo p { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--sky-ink-dim); text-wrap: balance; }
+.or-solo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.or-solo-btn { min-height: 32px; padding: 0 14px; font: inherit; font-size: 13px; color: var(--sky-ink); background: none; border: 1px solid rgba(212, 168, 71, 0.55); border-radius: 4px; cursor: pointer; }
+.or-solo-btn:hover { color: #f1e3b8; border-color: var(--sky-gold); }
+.or-solo-btn.is-primary { font-weight: 600; color: #1a1408; background: var(--sky-gold); border-color: var(--sky-gold); }
+.or-solo-btn.is-primary:hover { color: #1a1408; background: #e0b955; }
+.or-solo-btn:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .or-solo { width: calc(100% - 32px); }
+  .or-solo-btn { flex: 1 1 0; min-height: 44px; }
+}
