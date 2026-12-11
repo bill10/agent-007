@@ -882,6 +882,12 @@ The last two are the point of the feature. The first two must be kept out.
 - Starts only when a visitor at the desk opens Live; stops when they close it,
   walk away, or either side disconnects.
 
+**On for every joined app.** Joining once asked "Let teammates at your desk
+watch your Agent007 screen?". The owner's decision of 12/10 replaced the
+question: Live is always allowed, and the join form says so in one sentence
+instead. A `live` an older app saved in `office.json` (true, false or absent)
+is ignored. An option to disallow is added if users report it as a problem.
+
 **The owner's controls:** the "watching" mark (3.7); a **Pause Live** switch in
 Settings → Office and in the owner's own panel bar, which blanks the stream for
 everyone until turned back on; and stepping out.
@@ -998,10 +1004,11 @@ operator can read. (13) waiting questions are held at the two ends.
    there is no history, and it reads well beside Chat.
 2. **Is Live the Agent007 terminal or the chat page, and is it on by
    default?** *Recommend: the terminal* (it shows the work; the chat page is
-   the owner's private conversation), *and off until the owner turns it on.*
-   Joining asks once, "Let teammates at your desk watch your Agent007 screen?",
-   with no answer pre-picked, because the filter cannot promise to catch every
-   secret.
+   the owner's private conversation). *Decided 12/10 by the owner: the
+   terminal, and always on.* Joining used to ask "Let teammates at your desk
+   watch your Agent007 screen?" with no answer pre-picked; that question is
+   gone. "Remove that question and always allow. We add an option to disallow
+   when this is a problem reported by users." (section 8.3)
 3. **How long does a waiting question keep?** *Recommend: 7 days, 5 per
    asker and agent* (section 6.5).
 4. **Should the status outlive the agent's turn?** Today it is cleared when the

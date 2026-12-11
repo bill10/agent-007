@@ -21,7 +21,7 @@ const PAGE = `
   </div>
   <nav class="mobile-nav" id="mobile-nav"><button data-view="files"></button><button data-view="terminal"></button></nav>`;
 const member = (id, name, extra = {}) => ({ id, name, seat: 0, character: 1, online: true, lastSeen: null, position: { desk: id }, status: { line: 'Idle', by: 'server', state: 'idle', workers: 0, at: null }, ...extra });
-const office = (extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', out: false, live: null, livePaused: false, blocked: [], watching: [],
+const office = (extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', out: false, livePaused: false, blocked: [], watching: [],
   members: [member('me', 'Sam', { position: { desk: 'mara', spot: 0 } }), member('mara', 'Mara')], ...extra });
 const set = (s) => { setRoomState(s); setOfficeState(s); };
 const panel = () => document.getElementById('office-visit');
@@ -195,31 +195,28 @@ describe('the Live page', () => {
 
 describe('the host’s side', () => {
   it('a visitor with Live open is marked watching on its name tag', () => {
-    set(office({ live: true, watching: ['mara'], members: [member('me', 'Sam'), member('mara', 'Mara', { position: { desk: 'me', spot: 0 } })] }));
+    set(office({ watching: ['mara'], members: [member('me', 'Sam'), member('mara', 'Mara', { position: { desk: 'me', spot: 0 } })] }));
     expect([...document.querySelectorAll('.or-tag')].map(t => t.textContent).filter(t => t !== 'You')).toEqual(['Mara · watching']);
-    set(office({ live: true, watching: [], members: [member('me', 'Sam'), member('mara', 'Mara', { position: { desk: 'me', spot: 0 } })] }));
+    set(office({ watching: [], members: [member('me', 'Sam'), member('mara', 'Mara', { position: { desk: 'me', spot: 0 } })] }));
     expect([...document.querySelectorAll('.or-tag')].map(t => t.textContent).filter(t => t !== 'You')).toEqual(['Mara']);
   });
 
-  it('Pause Live is in my own bar only while Live is on, and says who it is for', async () => {
+  it('Pause Live is in my own bar while joined and in, and says who it is for', async () => {
     const pause = document.getElementById('live-pause');
-    expect(pause.hidden).toBe(true);                    // not answered: off
-    set(office({ live: false }));
-    expect(pause.hidden).toBe(true);
-    set(office({ live: true }));
+    set(office());                                      // joined: Live is on, no answer needed
     expect(pause.hidden).toBe(false);
     expect(pause.textContent).toBe('Pause Live');
     expect(pause.getAttribute('aria-pressed')).toBe('false');
-    set(office({ live: true, watching: ['mara'] }));
+    set(office({ watching: ['mara'] }));
     expect(pause.textContent).toBe('Pause Live · 1 watching');
     pause.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/live');
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ paused: true });
-    set(office({ live: true, livePaused: true }));
+    set(office({ livePaused: true }));
     expect(pause.textContent).toBe('Live paused');
     expect(pause.getAttribute('aria-pressed')).toBe('true');
-    set(office({ live: true, out: true }));
+    set(office({ out: true }));
     expect(pause.hidden).toBe(true);
   });
 });

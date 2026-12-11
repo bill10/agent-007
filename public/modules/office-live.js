@@ -32,7 +32,7 @@ const FONT_MAX = 13, FONT_MIN = 3, LINE = 1.3;
 export function liveSentence(reason, name) {
   return {
     away: `${name}’s app is not connected, so there is no screen to show.`,
-    off: `${name} is not sharing their Agent007 screen.`,
+    off: `${name} is not sharing their Agent007 screen.`,      // blocked: told no more than that
     paused: `${name} has paused Live.`,
     'not-running': `${name}’s Agent007 is not running.`,
     'too-big': `${name}’s Agent007 screen is too large to show.`,
@@ -202,8 +202,8 @@ function show(m) {
   say('opening');
   ask();
   clearInterval(retry);
-  // Paused, off, not answered: asked again while the page is open, so the
-  // screen comes back when the host turns it back on.
+  // Paused, blocked, not running: asked again while the page is open, so the
+  // screen comes back when the host unpauses or unblocks.
   retry = setInterval(() => { if (host && !got) ask(); }, RETRY_MS);
   clearTimeout(quiet);
   quiet = setTimeout(() => { if (host && !got && reason === 'opening') say('quiet'); }, QUIET_MS);
@@ -243,7 +243,7 @@ export function liveReconnected() { if (host) ask(); }
 let pause = null;
 function paintPause(s) {
   if (!pause) return;
-  pause.hidden = !(s.joined && s.live === true && !s.out);
+  pause.hidden = !(s.joined && !s.out);
   if (pause.hidden) return;
   const n = s.watching?.length || 0;
   pause.setAttribute('aria-pressed', String(!!s.livePaused));
