@@ -1677,3 +1677,33 @@ describe('remove-repo', () => {
     }
   }, 40000);
 });
+
+// The team office's two routes that need no login (docs/office-spec.md 6.6).
+describe('the team link page and the office socket', () => {
+  it('serves the page with nothing of the app in it, and no office socket while this app hosts none', async () => {
+    const res = await fetch(`${baseUrl}/office/join`);
+    expect(res.status).toBe(404);      // this app hosts no office
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(res.headers.get('set-cookie')).toBe(null);
+    const html = await res.text();
+    expect(html).toContain('No office is open here.');
+    expect(html).not.toMatch(/<script>|api\//);
+    const script = await (await fetch(`${baseUrl}/office-join.js`)).text();
+    expect(script).toContain('http://localhost:7007/#office-join=${encodeURIComponent(location.href)}');
+    expect(script).not.toMatch(/fetch|XMLHttpRequest|cookie/);
+    // The socket path answers 404 rather than reaching the pages' socket.
+    const ws = new WebSocket(`${wsUrl}/office-server`);
+    const status = await new Promise((resolve) => { ws.on('unexpected-response', (req, r) => resolve(r.statusCode)); ws.on('open', () => resolve('open')); ws.on('error', () => {}); });
+    expect(status).toBe(404);
+  });
+
+  it('starts hosting from the owner\'s page only', async () => {
+    for (const headers of [{}, { Origin: 'http://evil.example' }]) {
+      const res = await fetch(`${baseUrl}/api/office/host`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{"name":"Ann"}' });
+      expect(res.status).toBe(403);
+    }
+    for (const path of ['link/reset', 'remove', 'close']) {
+      expect((await fetch(`${baseUrl}/api/office/${path}`, { method: 'POST' })).status).toBe(403);
+    }
+  });
+});

@@ -1,0 +1,180 @@
+// The office, hosted by the app itself (docs/office-spec.md, section 6.6).
+//
+// "Invite teammate" starts it: the relay (server/office.js) runs inside the
+// app's own HTTP server, on its path /office-server, so whatever address
+// reaches the app reaches the office. The host is seated in the same step,
+// straight in the member file, and its own office.json points at its own
+// loopback address. `hosted: true` in the member file brings it back with the app.
+//
+// The team link is https://<the app's outside address>/office/join#<team token>.
+// The token lives in the member file (0600) and goes out only in this
+// module's view(), which the app gives to the owner's own pages.
+
+import { execFile } from 'child_process';
+import { rmSync } from 'fs';
+import { startOfficeServer } from './office.js';
+import {
+  JOIN_PAGE_PATH, MEMBER_LIMIT, NAME_MAX, OFFICE_WS_PATH, OfficeError, TEAM_PREFIX,
+  admit, cleanLine, cleanName, invite, joined, mintOfficeToken, officePath, readOffice, updateOffice,
+} from './office-members.js';
+import { officeFile, writeOfficeFile } from './office-client.js';
+import { serveTargets, tailscaleBin } from './tailscale.js';
+
+const WILDCARD = ['0.0.0.0', '::', ''];
+const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
+const hostPart = (h) => (h.includes(':') ? `[${h}]` : h);
+
+// The address this app reaches itself at: HOST, unless HOST is every interface.
+export const loopbackBase = (host, port) => `http://${hostPart(WILDCARD.includes(host) ? '127.0.0.1' : host)}:${port}`;
+
+// Where teammates reach this app, in order: PUBLIC_URL, `tailscale serve`'s
+// name for this port, HOST when it is a real address, else this machine only.
+export function outsideBase({ publicUrl, serveName, host, port }) {
+  if (publicUrl) return { base: publicUrl.replace(/\/$/, ''), localOnly: false };
+  if (serveName) return { base: `https://${serveName}`, localOnly: false };
+  if (!WILDCARD.includes(host) && !LOOPBACK.includes(host)) return { base: `http://${hostPart(host)}:${port}`, localOnly: false };
+  return { base: loopbackBase(host, port), localOnly: true };
+}
+
+// `tailscale serve`'s name for this port, or null.
+function lookupServe(port, env = process.env) {
+  return new Promise((done) => {
+    const bin = tailscaleBin(env);
+    if (!bin) return done(null);
+    execFile(bin, ['serve', 'status', '--json'], { timeout: 5000, encoding: 'utf8' }, (err, out) => {
+      try { done(err ? null : [...serveTargets(JSON.parse(out), port).names][0] || null); } catch { done(null); }
+    });
+  });
+}
+
+export function createOfficeHost({
+  office,                          // the app's office client (server/office-client.js)
+  port, host, publicUrl = null,
+  path = officePath(), file = officeFile(),
+  allowed = () => true,            // false with user accounts on (section 8.6)
+  serve = (p) => lookupServe(p),   // `tailscale serve`'s name for the port
+  limit = MEMBER_LIMIT,
+} = {}) {
+  let relay = null;
+  let serveName = null;
+  let teamToken = null;
+
+  const address = () => outsideBase({ publicUrl, serveName, host, port });
+  const link = () => `${address().base}${JOIN_PAGE_PATH}#${teamToken}`;
+  const refreshAddress = async () => { if (!publicUrl) serveName = await serve(port).catch(() => null); };
+
+  async function startRelay() {
+    relay = await startOfficeServer({ attach: true, path, limit });
+    teamToken = readOffice(path).teamToken || null;
+  }
+
+  // What the owner's pages are shown (merged into `office-state`). The link only here.
+  function view() {
+    if (!relay) return { hosting: false };
+    let taken = 0;
+    try { taken = joined(readOffice(path).members).length; } catch {}
+    return { hosting: true, link: teamToken ? link() : null, localOnly: address().localOnly, seats: { taken, limit } };
+  }
+
+  return {
+    view,
+    hosting: () => !!relay,
+    // The office's name, for the link's page; '' when this app hosts none.
+    officeName: () => { if (!relay) return ''; try { return readOffice(path).name; } catch { return ''; } },
+
+    // At startup: an app that hosted the office hosts it again.
+    async boot() {
+      let saved;
+      try { saved = readOffice(path); } catch (err) { console.error(`office: ${err.message}`); return; }
+      if (!saved.hosted || !allowed()) return;
+      await startRelay();
+      await refreshAddress();
+    },
+
+    // The app's HTTP server hands over the upgrades for OFFICE_WS_PATH.
+    upgrade(req, socket, head) {
+      if (relay) return relay.upgrade(req, socket, head);
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    },
+
+    // POST /api/office/host { name }: hosting starts, the host is seated, and its app connects.
+    async start(rawName) {
+      if (relay) return { error: 'This app hosts the office already.' };
+      if (office.joined) return { error: 'This app is in an office already. Leave it first.' };
+      if (!allowed()) return { error: 'With user accounts on, an app cannot host an office.' };
+      const name = cleanName(rawName);
+      if (!name) return { error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' };
+      try {
+        if (readOffice(path).members.length) return { error: `${path} already lists an office's members (from agent007 office serve). Move it away to host the office in this app.` };
+      } catch (err) { return { error: `Could not read ${path}: ${err.message}` }; }
+      let token;
+      try {
+        ({ result: token } = updateOffice(path, (o) => {
+          o.hosted = true;
+          o.name = cleanLine(`${name}'s office`, NAME_MAX);
+          o.url = `${loopbackBase(host, port).replace(/^http/, 'ws')}${OFFICE_WS_PATH}`;
+          o.teamToken = mintOfficeToken(TEAM_PREFIX);
+          const seat = invite(o, name);
+          admit(o, seat.token, undefined, { limit });
+          return seat.token;
+        }));
+        writeOfficeFile({ url: readOffice(path).url, token, name, out: false, livePaused: false, blocked: [] }, file);
+        await startRelay();
+      } catch (err) {
+        // Nothing half made stays behind: no member list, no office.json.
+        if (relay) { await relay.close(); relay = null; }
+        rmSync(file, { force: true });
+        rmSync(path, { force: true });
+        return { error: err instanceof OfficeError ? err.message : `Could not start the office: ${err.message}` };
+      }
+      await refreshAddress();
+      office.start();
+      return { ok: true, link: link(), localOnly: address().localOnly };
+    },
+
+    // POST /api/office/link/reset: a new team token; the old one admits nobody from now on.
+    async resetLink() {
+      if (!relay) return { error: 'This app hosts no office.' };
+      try { updateOffice(path, (o) => { o.teamToken = mintOfficeToken(TEAM_PREFIX); }); } catch (err) { return { error: `Could not reset the link: ${err.message}` }; }
+      teamToken = readOffice(path).teamToken;
+      await refreshAddress();
+      return { ok: true, link: link() };
+    },
+
+    // POST /api/office/remove { id, resetLink }: their own token is gone, and
+    // with resetLink the team link too, so they cannot come back with it.
+    remove(id, resetLink = false) {
+      if (!relay) return { error: 'This app hosts no office.' };
+      if (typeof id !== 'string' || !/^m_[0-9a-f]{8}$/.test(id)) return { error: 'Send {"id": "<member id>"}.' };
+      if (id === office.view().you) return { error: 'That is you. To stop hosting, close the office.' };
+      let removed;
+      try {
+        ({ result: removed } = updateOffice(path, (o) => {
+          const at = o.members.findIndex(m => m.id === id);
+          if (at < 0) return false;
+          o.members.splice(at, 1);
+          if (resetLink) o.teamToken = mintOfficeToken(TEAM_PREFIX);
+          return true;
+        }));
+      } catch (err) { return { error: `Could not remove them: ${err.message}` }; }
+      if (!removed) return { error: 'That member is not in this office.' };
+      teamToken = readOffice(path).teamToken;
+      relay.reload();      // dropped now, not at the next look at the file
+      return { ok: true, ...(resetLink ? { link: link() } : {}) };
+    },
+
+    // POST /api/office/close: members are told the office closed and
+    // disconnected; the member list, the link and this app's office.json are gone.
+    async close() {
+      if (!relay) return { error: 'This app hosts no office.' };
+      await relay.close({ closed: true });
+      relay = null;
+      teamToken = null;
+      try { rmSync(path, { force: true }); } catch (err) { return { error: `Could not remove ${path}: ${err.message}` }; }
+      const left = office.leave();
+      return left.error ? left : { ok: true };
+    },
+
+    async stop() { if (relay) { await relay.close(); relay = null; } },
+  };
+}

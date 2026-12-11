@@ -23,6 +23,7 @@ describe('agent-007 CLI', () => {
     const { code, out } = run(['--help']);
     expect(code).toBe(0);
     expect(out).toMatch(/Usage: agent007/);
+    expect(out).toMatch(/^ {2}start {12}Start Agent 007/m);
   });
 
   it('--version prints VERSION', () => {
@@ -30,7 +31,7 @@ describe('agent-007 CLI', () => {
   });
 
   it('rejects a bad port, an unknown flag and an unknown command without starting', () => {
-    for (const args of [['--port', 'abc'], ['--port', '70000'], ['--nope'], ['serve']]) {
+    for (const args of [['--port', 'abc'], ['--port', '70000'], ['--nope'], ['serve'], ['start', 'now']]) {
       expect(run(args).code).toBe(2);
     }
   });
@@ -148,7 +149,8 @@ describe('settings', () => {
     const port = await new Promise((res) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
     writeFileSync(join(cwd, '.env'), 'PORT=1\n');
     writeFileSync(join(cfg, '.env'), 'PORT=2\n');
-    const child = spawn('node', [join(ROOT, 'bin/agent-007.js'), '--port', String(port)], { cwd, env: env({ PORT: '3', AGENT007: '0' }) });
+    // `start` is the same as no command (the other starts below use none).
+    const child = spawn('node', [join(ROOT, 'bin/agent-007.js'), 'start', '--port', String(port)], { cwd, env: env({ PORT: '3', AGENT007: '0' }) });
     let out = '';
     try {
       await new Promise((res, rej) => {

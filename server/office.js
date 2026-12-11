@@ -19,7 +19,7 @@ import { WebSocketServer } from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
 import {
   ANSWER_MAX, ASKS_PER_HOUR, ASK_ID, ASK_MAX, LATE_MS, MEMBER_LIMIT, OFFICE_PROTOCOL, OfficeError, STATUS_MAX, WAITING_MAX, WS_REFUSED, WS_REPLACED,
-  admit, cleanLine, findByToken, joined, officePath, readOffice, rename, updateOffice,
+  TEAM_PREFIX, admit, admitByTeam, cleanLine, findByToken, isTeamToken, joined, officePath, readOffice, rename, updateOffice,
 } from './office-members.js';
 // The room's floor plan, the same module the page draws from, so the two agree on what blocks a step.
 import { SEATS, cleanCell, deskAt, feetBlocked, freeSpot, roomPlan, spotNear } from '../public/modules/office-geometry.js';
@@ -85,6 +85,10 @@ const MAX_MESSAGE = 128 * 1024;
 // open one, so they are few and short-lived (helloMs); members are not counted.
 const MAX_PENDING = 32;
 const CLOSE_MS = 2000;      // how long a refused connection has to close by itself
+// Hellos with a team token (section 6.6), from anyone, per window: a new
+// member joins by hand, so nothing honest comes near this, and guessing a
+// 256-bit token at this pace is hopeless anyway.
+export const TEAM_TRIES = [10, 60_000];
 
 export function startOfficeServer({
   port = OFFICE_PORT, host = '127.0.0.1', path = officePath(), limit = MEMBER_LIMIT,
@@ -93,7 +97,12 @@ export function startOfficeServer({
   watchMs = 500,        // how soon `office remove` drops a connection
   limits = RATE_LIMITS,
   frameGapMs = FRAME_GAP_MS,
+  teamTries = TEAM_TRIES,
+  // Inside the app (section 6.6): no port of its own. The app's HTTP server
+  // hands it the upgrades for its path, through the `upgrade` it resolves with.
+  attach = false,
 } = {}) {
+  let team = { start: 0, n: 0 };      // the team-token window, for everyone at once
   const online = new Map();     // member id -> its one connection
   const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
   let known = new Map();        // joined members as last read, in seat order, to tell who was removed
@@ -162,7 +171,7 @@ export function startOfficeServer({
     send(ws, { type: 'error', code, message, ...(err.about ? { about: err.about } : {}) });
     // A token that will never work again says so in the close code, so the app stops retrying.
     if (!close) return;
-    ws.close({ 'bad-token': WS_UNAUTHORIZED, removed: WS_UNAUTHORIZED, replaced: WS_REPLACED }[code] || WS_REFUSED, code);
+    ws.close({ 'bad-token': WS_UNAUTHORIZED, removed: WS_UNAUTHORIZED, closed: WS_UNAUTHORIZED, replaced: WS_REPLACED }[code] || WS_REFUSED, code);
     // The other end has a moment to read why and close; it does not get to
     // hold the connection open by never answering.
     setTimeout(() => ws.terminate(), CLOSE_MS).unref();
@@ -244,8 +253,20 @@ export function startOfficeServer({
       // And with the file gone, no token is known to be bad: come back later.
       const office = readOffice(path);
       if (office.missing && known.size) throw new Error(`${path} is missing`);
-      if (!findByToken(office.members, msg.token)) throw new OfficeError('bad-token');
-      ({ member, first } = change(office => admit(office, msg.token, msg.name, { limit })));
+      if (typeof msg.token === 'string' && msg.token.startsWith(TEAM_PREFIX)) {
+        const now = Date.now();
+        if (now - team.start >= teamTries[1]) team = { start: now, n: 0 };
+        if (++team.n > teamTries[0]) throw new OfficeError('rate-limited', 'team');
+        if (!isTeamToken(office, msg.token)) throw new OfficeError('bad-token');
+        // Checked again under the lock: a reset in between stops it.
+        ({ member, first, token: ws.issued } = change(o => {
+          if (!isTeamToken(o, msg.token)) throw new OfficeError('bad-token');
+          return admitByTeam(o, msg.name, { limit });
+        }));
+      } else {
+        if (!findByToken(office.members, msg.token)) throw new OfficeError('bad-token');
+        ({ member, first } = change(office => admit(office, msg.token, msg.name, { limit })));
+      }
     } catch (err) {
       return refuse(ws, err);
     }
@@ -261,7 +282,10 @@ export function startOfficeServer({
     endViews(member.id, true);    // with nobody watching, and watching nobody
     if (old) refuse(old, new OfficeError('replaced'));
     ws.memberId = member.id;
-    send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, office: officeName, members: [...known.values()].map(view) });
+    // A member the team link let in gets its own token, this once (section 6.6).
+    const issued = ws.issued;
+    delete ws.issued;
+    send(ws, { type: 'welcome', version: OFFICE_PROTOCOL, you: member.id, limit, office: officeName, ...(issued ? { token: issued } : {}), members: [...known.values()].map(view) });
     broadcast({ type: 'member', event: first ? 'joined' : 'connected', member: view(member) }, ws);
   }
 
@@ -460,7 +484,9 @@ export function startOfficeServer({
 
   return new Promise((resolve, reject) => {
     // A browser sends an Origin and has no business here: tokens never reach one (section 6.2).
-    const wss = new WebSocketServer({ port, host, maxPayload: MAX_MESSAGE, verifyClient: ({ origin }) => !origin });
+    const verifyClient = ({ origin }) => !origin;
+    const wss = attach ? new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, verifyClient })
+      : new WebSocketServer({ port, host, maxPayload: MAX_MESSAGE, verifyClient });
     wss.on('error', reject);
     wss.on('connection', (ws) => {
       // First, before anything can end this handler: ws reports a broken frame
@@ -476,7 +502,7 @@ export function startOfficeServer({
       ws.on('message', (data) => { try { onMessage(ws, data); } catch (err) { console.error(`office: ${err.message}`); } });
       ws.on('close', () => onClose(ws));
     });
-    wss.on('listening', () => {
+    const listening = () => {
       try { onFileChange(); } catch {}
       watchFile(path, { interval: watchMs }, onFileChange);
       const pinger = setInterval(() => {
@@ -487,15 +513,24 @@ export function startOfficeServer({
         }
       }, pingMs);
       resolve({
-        port: wss.address().port,
-        close: () => new Promise((done) => {
+        port: attach ? null : wss.address().port,
+        reload: onFileChange,      // the member file changed in this process: act on it now
+        upgrade: (req, socket, head) => wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req)),
+        // `closed`: the office is gone for good (section 6.6), and every member is told so.
+        close: ({ closed = false } = {}) => new Promise((done) => {
           clearInterval(pinger);
           clearTimeout(reread);
           unwatchFile(path, onFileChange);
-          for (const ws of wss.clients) ws.terminate();
-          wss.close(() => done());
+          for (const ws of wss.clients) {
+            if (closed && ws.memberId) { refuse(ws, new OfficeError('closed')); continue; }
+            ws.terminate();
+          }
+          // The refused ones have a moment to read why.
+          setTimeout(() => { for (const ws of wss.clients) ws.terminate(); wss.close(() => done()); }, closed ? 200 : 0).unref?.();
         }),
       });
-    });
+    };
+    if (attach) listening();
+    else wss.on('listening', listening);
   });
 }

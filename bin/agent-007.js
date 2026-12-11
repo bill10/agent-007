@@ -16,7 +16,7 @@ import { parseArgs } from 'util';
 import { configDir, loadSettings, settingsLine } from '../server/settings.js';
 
 // Each .env.example setting has a line here; test/cli.test.js checks that.
-const HELP = `Usage: agent007 [--port <n>]
+const HELP = `Usage: agent007 [start] [--port <n>]
        agent007 init
        agent007 adduser "Display Name"
        agent007 handover
@@ -33,6 +33,7 @@ Starts Agent 007 at http://localhost:7007 (or --port). agent-007 is the same
 command under its older name; in a clone, npm start -- <command>.
 
 Commands:
+  start            Start Agent 007, the same as agent007 with no command
   init             Create ~/.agent-007/.env, a commented settings template
   adduser          Create a login user and turn on login for the server
   handover         Write Agent007's HANDOVER.md now, from the conversation of
@@ -214,6 +215,8 @@ async function main() {
     process.env.PUBLIC_URL = values['public-url'];
     launchEnv.PUBLIC_URL = values['public-url'];
   }
+  // `start` is no command at all: the same as none.
+  if (positionals[0] === 'start' && positionals.length === 1) positionals.shift();
   if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', 'office', ...SERVICE_COMMANDS].includes(positionals[0])) {
     console.error(`Unknown command: ${positionals[0]}\n\n${HELP}`);
     process.exit(2);

@@ -37,6 +37,7 @@ import { readStoreState, writeStoreState, syncSkillStore, summarize, codexBusy }
 import { busyWorkers } from './control.js';
 import { noteProxy, accessEmail } from './proxy.js';
 import { createRequire } from 'module';
+import { JOIN_PAGE_PATH } from './office-members.js';
 
 // --- Origin Check Middleware (B2) ---
 // Rejects cross-origin requests from disallowed origins. localhost is always
@@ -121,11 +122,15 @@ const VENDOR = [
 ];
 
 // --- Routes ---
-export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent, office } = {}) {
+export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAgent, office, officeHost } = {}) {
   // The tab's "N waiting" follows the queue.
   const withView = (result) => { if (result.ok) broadcast?.(roundView()); return result; };
   app.use(noteProxy);
   app.use(express_static(staticDir));
+  // The team link's page (docs/office-spec.md 6.6), for anyone the link
+  // reaches, so before every gate: the office's name and a button, nothing
+  // else. The token stays in the fragment; only office-join.js reads it.
+  if (officeHost) app.get(JOIN_PAGE_PATH, (req, res) => joinPage(res, officeHost.officeName()));
   // Talk to Agent007's voice detector, served from this app, never a CDN: the
   // Silero VAD bundle, its worklet and model, and the onnxruntime-web build it runs on.
   for (const [route, file, names] of VENDOR) {
@@ -573,20 +578,30 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
   // join line carries the token in; no answer ever carries it out. With user
   // accounts on an app is in no office, so these are the owner's alone.
   if (office) {
-    const answer = (res, result) => res.status(result.error ? 409 : 200).json({ ...result, state: office.view() });
-    app.get('/api/office', ownerOnly, (req, res) => res.json(office.view()));
     // Whether the screen is shared is the owner's answer, given in the page:
     // not an agent's with its token, nor any other local program's.
-    const pageOnly = (req, res, next) => (req.agentSession || !fromBrowser(req) ? res.status(403).json({ error: 'This is set from the browser only.' }) : next());
-    app.post('/api/office/join', ownerOnly, async (req, res) => answer(res, await office.join(req.body?.line, req.body?.name, { live: !req.agentSession && fromBrowser(req) ? req.body?.live : undefined })));
+    const isPage = (req) => !req.agentSession && fromBrowser(req);
+    const pageOnly = (req, res, next) => (isPage(req) ? next() : res.status(403).json({ error: 'This is set from the browser only.' }));
+    // The team link goes to the owner's page and nowhere else: not to an agent, nor a local program.
+    const stateFor = (req) => { const state = office.view(); if (!isPage(req)) delete state.link; return state; };
+    const answer = (req, res, result) => res.status(result.error ? 409 : 200).json({ ...result, state: stateFor(req) });
+    app.get('/api/office', ownerOnly, (req, res) => res.json(stateFor(req)));
+    // Hosting the office in this app (section 6.6): the owner's page only, as Live is.
+    if (officeHost) {
+      app.post('/api/office/host', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.start(req.body?.name)));
+      app.post('/api/office/link/reset', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.resetLink()));
+      app.post('/api/office/remove', ownerOnly, pageOnly, (req, res) => answer(req, res, officeHost.remove(req.body?.id, req.body?.resetLink === true)));
+      app.post('/api/office/close', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.close()));
+    }
+    app.post('/api/office/join', ownerOnly, async (req, res) => answer(req, res, await office.join(req.body?.line, req.body?.name, { live: !req.agentSession && fromBrowser(req) ? req.body?.live : undefined })));
     // Live (spec 8.3 and 8.5): the owner's switch, Pause, and the block list.
-    app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(res, office.setLive(req.body || {})));
-    app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(res, office.setBlocked(req.body?.id, req.body?.blocked)));
-    app.post('/api/office/name', ownerOnly, async (req, res) => answer(res, await office.rename(req.body?.name)));
+    app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setLive(req.body || {})));
+    app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setBlocked(req.body?.id, req.body?.blocked)));
+    app.post('/api/office/name', ownerOnly, async (req, res) => answer(req, res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
-      ? answer(res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
+      ? answer(req, res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
     app.post('/api/office/pause-asks', ownerOnly, pageOnly, (req, res) => (typeof req.body?.on === 'boolean'
-      ? answer(res, office.setPauseAsks(req.body.on)) : res.status(400).json({ error: 'Send {"on": true} or false.' })));
+      ? answer(req, res, office.setPauseAsks(req.body.on)) : res.status(400).json({ error: 'Send {"on": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
     // Questions (3.6, 3.7): my thread with a teammate's agent, and what a teammate asked mine.
@@ -600,8 +615,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     app.post('/api/office/ask', ownerOnly, act(b => office.ask(b.member, b.text)));
     app.post('/api/office/withdraw', ownerOnly, act(b => office.withdraw(b.member, b.id)));
     app.post('/api/office/read', ownerOnly, act(b => office.readThread(b.member)));
-    app.post('/api/office/reconnect', ownerOnly, (req, res) => answer(res, office.reconnect()));
-    app.post('/api/office/leave', ownerOnly, (req, res) => answer(res, office.leave()));
+    app.post('/api/office/reconnect', ownerOnly, (req, res) => answer(req, res, office.reconnect()));
+    app.post('/api/office/leave', ownerOnly, (req, res) => answer(req, res, office.leave()));
   }
 
   app.get('/api/browse', async (req, res) => {
@@ -662,3 +677,26 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
 // Import express.static — passed as parameter to avoid coupling
 import express from 'express';
 const express_static = express.static;
+
+// The team link's page: the office's name (escaped; the only data in it), one
+// button, three lines on installing. Its script, /office-join.js, points the
+// button at the visitor's own app with the whole link in the fragment. No
+// cookie, no API call, no inline script; nothing loads from anywhere else.
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export function joinPage(res, officeName) {
+  res.set({
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+  });
+  const name = escapeHtml(officeName);
+  res.status(officeName ? 200 : 404).type('html').send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${officeName ? `Join ${name}` : 'Agent 007'}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f}
+h1{font-size:1.6rem;margin:.2rem 0 1.5rem}.k{color:#6e6e73;margin:0}a.b{display:inline-block;background:#1d1d1f;color:#fff;padding:.7rem 1.3rem;border-radius:.6rem;text-decoration:none;font-weight:600}
+ol{color:#6e6e73;padding-left:1.2rem;margin-top:1.5rem}code{background:#f2f2f2;padding:.1rem .3rem;border-radius:.3rem}</style></head>
+<body><main>${officeName ? `<p class="k">Agent 007 team office</p><h1>${name}</h1>
+<a class="b" id="open" href="http://localhost:7007/">Open in Agent 007</a>
+<ol><li>No Agent 007 yet? <code>npm i -g @bill10/agent-007</code></li><li>Run <code>agent007</code></li><li>Click the button again.</li></ol>
+<script src="/office-join.js"></script>` : '<h1>No office is open here.</h1><p class="k">Ask whoever shared the link for a new one.</p>'}</main></body></html>`);
+}

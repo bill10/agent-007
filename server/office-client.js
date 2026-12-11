@@ -28,8 +28,8 @@ import { dirname, join } from 'path';
 import { parseEnv } from 'util';
 import WebSocket from 'ws';
 import { WS_UNAUTHORIZED } from './auth.js';
-// Not server/office.js: the app never loads the office server.
-import { NAME_MAX, OFFICE_PROTOCOL, WS_REFUSED, WS_REPLACED, cleanLine, cleanName, officeUrl, parseJoinLine } from './office-members.js';
+// Not server/office.js: only an app that hosts the office loads it (server/office-host.js).
+import { NAME_MAX, OFFICE_PROTOCOL, TEAM_PREFIX, TOKEN_PREFIX, WS_REFUSED, WS_REPLACED, cleanLine, cleanName, officeUrl, parseJoinLine } from './office-members.js';
 import { filterSecrets, secretEnvValues } from './secret-filter.js';
 import { SPOTS, cleanCell } from '../public/modules/office-geometry.js';
 import { LIVE_REASONS, cleanFrame } from '../public/modules/office-frame.js';
@@ -52,7 +52,8 @@ export function readOfficeFile(file = officeFile()) {
     const o = JSON.parse(readFileSync(file, 'utf8'));
     // A hand-edited address that is no address is no office: it must not stop the app at start.
     const url = typeof o?.url === 'string' && officeUrl(o.url);
-    if (!url || typeof o?.token !== 'string') return null;
+    // Only a member's own token: a team link's is for joining, never for coming back (section 6.6).
+    if (!url || typeof o?.token !== 'string' || !o.token.startsWith(TOKEN_PREFIX)) return null;
     return {
       url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true,
       // Only a plain `true` is on: anything else a hand edit left there shares nothing.
@@ -169,6 +170,7 @@ export function createOfficeClient({
   tickMs = 2000,                // how often facts are looked at; sent only when they changed
   deadMs = 75_000,              // the server pings every 30 s: silent this long, the link is dead
   answerMs = 15_000,            // how long a join or a rename waits for the server
+  extra = () => ({}),           // more for the owner's pages: hosting the office (server/office-host.js)
 } = {}) {
   let config = readOfficeFile(file);
   let ws = null;
@@ -218,6 +220,7 @@ export function createOfficeClient({
     const own = (m) => (m.id === you ? 0 : 1);
     return {
       type: 'office-state',
+      ...extra(),
       joined: !!config,
       // Never the token. The address has none: it travels as the join line's fragment.
       url: config?.url || null,
@@ -357,7 +360,7 @@ export function createOfficeClient({
         if (typeof msg.id === 'string') { try { asks.received(msg); } catch (err) { console.error(`office: ${err.message}`); } return; }
         // A refused rename: the old name stays, and so does the connection.
         if (renaming && said.code.startsWith('name-')) settle(renaming, { error: said.message });
-        else if (said.code !== 'rate-limited') refused = said;
+        else if (said.code !== 'rate-limited' || msg.about === 'team') refused = said;
         // Too many of something: said where the owner is looking, the connection stays.
         else if (msg.about === 'rename') settle(renaming, { error: said.message });
         else if (msg.about === 'move') { try { onNotice(said.message); } catch (err) { console.error(`office: ${err.message}`); } }
@@ -401,8 +404,20 @@ export function createOfficeClient({
       // Saved only now: a refused join leaves no token behind. The file first:
       // an app is in an office only once office.json says so.
       const name = members.get(you).name;
+      // Joined with the team link: the office gave this app its own token, and
+      // that is what is saved. Never the team token (section 6.6).
+      let token = cfg.token;
+      if (token.startsWith(TEAM_PREFIX)) {
+        token = typeof msg.token === 'string' && msg.token.startsWith(TOKEN_PREFIX) && msg.token.length <= 200 ? msg.token : null;
+        if (!token || !joining) {
+          const waiting = joining;
+          drop();
+          connection = 'off';
+          return settle(waiting, { error: 'The office did not give this app its own key. Try the link again.', code: 'server' });
+        }
+      }
       if (joining || name !== config.name) {
-        const next = { ...cfg, name, out: false };
+        const next = { ...cfg, token, name, out: false };
         try { writeOfficeFile(next, file); } catch (err) {
           if (!joining) throw err;
           const waiting = joining;
@@ -547,7 +562,7 @@ export function createOfficeClient({
       if (joining) return Promise.resolve({ error: 'Already joining. One moment.' });
       if (!allowed()) return Promise.resolve({ error: 'With user accounts on, an app cannot join an office.' });
       const parsed = parseJoinLine(line);
-      if (!parsed) return Promise.resolve({ error: 'That is not a join line. It is the office address, then # and a token starting a007o_.', code: 'line-invalid' });
+      if (!parsed) return Promise.resolve({ error: 'That is not a join link or a join line. It is the link the office\'s host shared (…/office/join#a007t_…), or the office address, then # and a token starting a007o_.', code: 'line-invalid' });
       const wanted = typeof rawName === 'string' && rawName.trim();
       const name = wanted ? cleanName(wanted) : '';
       if (wanted && !name) return Promise.resolve({ error: `A name is 1 to ${NAME_MAX} characters.`, code: 'name-invalid' });

@@ -1,7 +1,10 @@
 // The office server's member list: its one file, and the rules for tokens,
 // names, seats and the member limit (docs/office-spec.md, sections 6.1 to 6.3).
 //
-// The file is <config dir>/office-server.json: { url, name, members }. `url` is
+// The file is <config dir>/office-server.json: { url, name, members }, and in
+// an app that hosts the office (section 6.6) also `hosted: true` and
+// `teamToken`, the team link's token in plain text, so the host can copy the
+// link again; the file is 0600. `url` is
 // the address invites carry, `name` what the office is called (`serve --name`). A member is { id, name, tokenHash, invitedAt,
 // joinedAt, seat, character, lastSeen }. A token is shown once, by `office
 // invite`; only its SHA-256 hash is kept, as users.json does. No question,
@@ -21,6 +24,12 @@ export const MEMBER_LIMIT = 12;      // the room picture seats twelve (section 3
 export const NAME_MAX = 40;
 export const CHARACTERS = 6;         // person_0.png to person_5.png (section 5.1)
 export const TOKEN_PREFIX = 'a007o_';
+// The team link's token (section 6.6): one for the whole team, that admits a
+// new member and is never anyone's own. Its own prefix, so neither is taken for the other.
+export const TEAM_PREFIX = 'a007t_';
+// The path of an app that hosts the office (section 6.6): its WebSocket, and the team link's page.
+export const OFFICE_WS_PATH = '/office-server';
+export const JOIN_PAGE_PATH = '/office/join';
 export const STATUS_MAX = 140;       // the status line, as set_status has it (section 3.3)
 // Questions (sections 6.4 and 6.5), the same numbers at the office server and at both apps.
 export const ASK_MAX = 1000;         // characters in a question
@@ -54,6 +63,7 @@ const SENTENCES = {
   'name-taken': (name) => `The name "${name}" is taken in this office. Pick another.`,
   'office-full': (limit) => `This office is full (it seats ${limit}): ask whoever runs it to restart it with a higher --limit, then join again.`,
   'removed': () => 'You were removed from this office.',
+  'closed': () => 'Whoever ran this office closed it.',
   'replaced': () => 'Another Agent 007 connected with this join line, so this one was disconnected: one join line is for one app.',
   'hello-first': () => 'Send hello first.',
   // `about` is the kind of message there were too many of.
@@ -61,6 +71,7 @@ const SENTENCES = {
     move: 'Your agent walked faster than the office follows, so it is where the office last saw it: walk on from there.',
     ask: 'That is too many questions in a minute. Ask again in a minute.',
     rename: 'That is too many renames in a minute. Try again in a minute.',
+    team: 'Too many tries with this office\'s team link just now. Try again in a minute.',
   }[about] || 'Too many messages. Slow down.'),
   'ask-nobody': () => 'That member is not in this office.',
   'ask-size': () => `A question is 1 to ${ASK_MAX} characters.`,
@@ -79,7 +90,7 @@ export class OfficeError extends Error {
   }
 }
 
-export const mintOfficeToken = () => TOKEN_PREFIX + randomBytes(32).toString('base64url');
+export const mintOfficeToken = (prefix = TOKEN_PREFIX) => prefix + randomBytes(32).toString('base64url');
 const newMemberId = () => 'm_' + randomBytes(4).toString('hex');
 
 // The name as it is kept, or null when it breaks the rules: 1 to 40 characters
@@ -138,6 +149,21 @@ export function invite(office, rawName, now = new Date()) {
   return { member, token };
 }
 
+// Whether `token` is this office's team token, in constant time.
+export function isTeamToken(office, token) {
+  if (typeof token !== 'string' || !token.startsWith(TEAM_PREFIX) || typeof office.teamToken !== 'string') return false;
+  const a = Buffer.from(hashToken(token)), b = Buffer.from(hashToken(office.teamToken));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// `hello` with the team token (section 6.6): a new member under the name it
+// gave, seated now, and its own token, which the welcome carries once.
+export function admitByTeam(office, rawName, { limit = MEMBER_LIMIT, now = new Date() } = {}) {
+  if (joined(office.members).length >= limit) throw new OfficeError('office-full', limit);
+  const { token } = invite(office, rawName, now);
+  return { ...admit(office, token, undefined, { limit, now }), token };
+}
+
 // `hello`: the member this token belongs to, seated on its first hello. A name
 // in the hello replaces the one the invite was made under.
 export function admit(office, token, rawName, { limit = MEMBER_LIMIT, now = new Date() } = {}) {
@@ -184,7 +210,11 @@ export function readOffice(path = officePath()) {
   if (!Array.isArray(raw?.members)) throw new Error(`${path} is not an office member list`);
   // A hand edit may leave anything in the list; only whole member records count.
   const members = raw.members.filter(m => m && typeof m.id === 'string' && typeof m.name === 'string');
-  return { url: typeof raw.url === 'string' ? raw.url : null, name: cleanLine(raw.name, NAME_MAX), members };
+  return {
+    url: typeof raw.url === 'string' ? raw.url : null, name: cleanLine(raw.name, NAME_MAX), members,
+    ...(raw.hosted === true ? { hosted: true } : {}),
+    ...(typeof raw.teamToken === 'string' && raw.teamToken.startsWith(TEAM_PREFIX) ? { teamToken: raw.teamToken } : {}),
+  };
 }
 
 // Read, change, write. The write is a rename, so a reader sees the old file or
@@ -238,9 +268,16 @@ export function officeUrl(raw) {
 
 export const joinLine = (url, token) => `${url}#${token}`;
 
+// A join line, or a team link (section 6.6): https://<app>/office/join#a007t_…,
+// whose page is the app and whose WebSocket is the app's /office-server.
 export function parseJoinLine(line) {
-  const at = String(line).trim().lastIndexOf('#');
-  const url = at > 0 ? officeUrl(String(line).trim().slice(0, at)) : null;
-  const token = String(line).trim().slice(at + 1);
-  return url && token.startsWith(TOKEN_PREFIX) ? { url, token } : null;
+  const text = String(line).trim();
+  const at = text.lastIndexOf('#');
+  let url = at > 0 ? officeUrl(text.slice(0, at)) : null;
+  const token = text.slice(at + 1);
+  if (url) {
+    const u = new URL(url);
+    if (u.pathname.endsWith(JOIN_PAGE_PATH)) { u.pathname = u.pathname.slice(0, -JOIN_PAGE_PATH.length) + OFFICE_WS_PATH; u.search = ''; url = u.href; }
+  }
+  return url && (token.startsWith(TOKEN_PREFIX) || token.startsWith(TEAM_PREFIX)) && token.length > 6 ? { url, token } : null;
 }

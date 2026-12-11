@@ -735,6 +735,76 @@ Known limit: a question moves only while both apps are connected at the same
 time. Two people who are never online together would need the server to hold
 the queue (open question 13).
 
+### 6.6 Hosted in the app, and the team link
+
+The quick way to run an office needs no terminal and no second port: an app
+hosts it. (`agent007 office serve`, per-person invites and pasted join lines
+keep working as above.)
+
+- **Hosting.** "Invite teammate" (the owner's page, card 3) asks for a display
+  name and calls `POST /api/office/host`. The app then runs the relay inside its
+  own HTTP server, on the path `/office-server`, so whatever address reaches the
+  app (Tailscale serve, a proxy, a tailnet IP) reaches the office too. The host
+  is seated straight in the member file (no round trip for its token), its
+  `office.json` points at its own loopback address
+  (`ws://127.0.0.1:<port>/office-server`), and it connects like any member.
+  `hosted: true` in `office-server.json` brings the office back each time the
+  app starts. Every rule of the relay holds as in 6.1 to 6.4: no connection
+  with a browser `Origin`, the hello timeout, the cap on connections that have
+  not said hello, the rate limits, token hashes, 12 seats. An app with user
+  accounts on hosts nothing (8.6): the path answers 404, as it does in an app
+  that hosts no office.
+- **The team link** is `<outside address>/office/join#a007t_<32 random bytes>`:
+  one link for the whole team. The outside address is, in order: `PUBLIC_URL`;
+  the name `tailscale serve` gives this app's port; `HOST` when the app is bound
+  to a real address; else this machine's loopback address, and the API says
+  `localOnly: true` (the link works on this machine only; for teammates
+  elsewhere, `agent007 install --remote`).
+- **Joining with it.** `parseJoinLine` reads the link (Settings → Office, the
+  Join dialog, `agent007 office join`) and turns `…/office/join` into
+  `…/office-server`. An app whose hello carries the team token and a name is
+  admitted as a new member under the usual name rules and seat limit, and its
+  `welcome` carries a **personal token** (`a007o_…`), this once. The app saves
+  that, never the team token, and comes back with it; an `office.json` holding a
+  team token is no office. The relay stores only the personal token's hash.
+- **The team token** is kept in plain text in the host's `office-server.json`
+  (mode 0600), so the owner can copy the link again. It goes to the owner's own
+  pages only (the `office-state` they get over their socket, and the answers of
+  the page-only routes below); never to an agent, another local program or a
+  log. Hellos with a team token are limited to 10 a minute for everyone
+  together; the token has the same 256 bits as a personal one.
+- **Reset** mints a new team token: the old one stops admitting at once (the
+  relay reads the file at each hello, and checks again under its lock), and
+  members already seated keep their own tokens. **Remove** deletes a member and
+  its token as `office remove` does; it can reset the link in the same call, so
+  the removed member cannot walk back in with it. **Close** tells every member
+  "Whoever ran this office closed it." (code `closed`, close code 4401, so their
+  apps stop retrying), deletes the member list and the host's `office.json`,
+  and the app is back to the solo room. Members and the link are forgotten.
+- **The link's page.** `GET /office/join` needs no login: the office's name,
+  one button "Open in Agent 007", and three lines on installing. Its script
+  (`/office-join.js`) points the button at
+  `http://localhost:7007/#office-join=<the whole link, URI-encoded>`; the token
+  stays in fragments end to end and the page sends nothing anywhere. The page
+  carries no data but the name, sets no cookie, and its CSP allows only its own
+  script. The visitor's app opens its Join dialog filled in (card 2), showing
+  the office's address; nothing joins until its owner presses Join.
+
+The owner's API (owner-only and page-only, as Live is; each answer also
+carries `state`, the `office-state` below):
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/office/host` | `{ name }` | `{ ok, link, localOnly }`, or `{ error, code? }` (409) |
+| `POST /api/office/link/reset` | none | `{ ok, link }` |
+| `POST /api/office/remove` | `{ id, resetLink?: true }` | `{ ok, link? }` (`link` when reset) |
+| `POST /api/office/close` | none | `{ ok }` |
+
+`office-state` gains `hosting` (true or false) and, for the host, `link`,
+`localOnly` and `seats: { taken, limit }`; `members` carries ids as before.
+
+What a leaked team link gives, and what stops it, is in 8.5.
+
 ## 7. What leaves an app, and when
 
 | Data | Leaves when | Who sees it |
@@ -922,6 +992,16 @@ people the owner invited, and off the moment they step out.
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
 | The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
 | A stolen app token | Join as that member until removed | Anything a member cannot |
+| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits, 10 tries a minute) |
+
+The team link is the one way in that needs no per-person secret, so it is
+kept like one: on the host's machine (0600) and in the owner's page only. What
+keeps a leaked link from mattering: the app is reachable only inside the
+private network (a tailnet) unless the owner set up a proxy; the seat limit;
+every join is a new desk everyone sees; and the host's Remove (with reset)
+and Reset link. A link opened in a browser never joins by itself: the
+visitor's app shows the Join dialog with the office's address, and waits for
+its owner.
 
 The host's own controls, all in Settings → Office and enforced by the host's
 app: **Pause Live**, **Pause questions**, a **block list** of members who may

@@ -292,11 +292,56 @@ a shared room with everyone's agent at a desk, and from there you can walk
 your agent to a teammate's desk, ask their agent a question and watch its
 screen. An app with no office set up is unchanged.
 
-This section is the whole path, in order: [run the server](#1-run-the-office-server),
+The quickest start is [an app that hosts it](#the-quick-way-your-app-hosts-it).
+With a separate server, the path is, in order: [run the server](#1-run-the-office-server),
 [invite](#2-invite-each-person), [join](#3-join-from-each-app),
 [use the room](#4-the-room), then [what is shared](#what-leaves-your-app-and-when),
 [what the operator sees](#what-the-office-servers-operator-can-see) and
 [how to stop sharing](#pause-block-step-out-leave).
+
+### The quick way: your app hosts it
+
+One always-on machine on the team runs Agent 007 and hosts the office; there
+is no second server to run and no second port.
+
+1. On that machine, set up remote access once (`agent007 install --remote`, the
+   [Tailscale path above](#one-command-agent007-install---remote)), so
+   teammates' machines reach its app. Each teammate needs to be in the same
+   tailnet (or have the machine shared with them).
+2. Press **Invite teammate** in its office and give your agent a name. The
+   office starts inside the app, at `<the app's address>/office-server`, and
+   you get **one team link**: `https://<host>.<tailnet>.ts.net/office/join#a007t_…`.
+   It comes back each time the app starts.
+3. Send that link to your teammates, privately. Opening it shows a small page
+   with **Open in Agent 007**, which opens their own app's Join dialog filled
+   in (and, without Agent 007, how to install it: `npm i -g @bill10/agent-007`,
+   then `agent007`). They give their agent a name and press **Join**. Pasting
+   the link into Settings → Office, or `agent007 office join '<link>'`, works
+   too.
+
+Each app that joins with the link is given a key of its own and keeps that;
+the link itself is only for joining. **Reset link** makes a new one at once:
+the old one lets nobody else in, and whoever already joined stays. **Remove**
+takes someone out (tick "reset the link" too, or they could come back with
+it). **Close office** disconnects everyone, tells them it closed, and forgets
+the members and the link.
+
+The link uses, in order: `PUBLIC_URL`; the address `tailscale serve` gives
+the app; `HOST` when the app listens on a real address; else
+`http://127.0.0.1:<port>`, which works on that machine only, and the app says
+so. A proxy that signs people in (Cloudflare Access) also stops teammates'
+apps, which cannot sign in: use Tailscale for an office, or the separate
+server below.
+
+Anyone with the link who can reach the app can join as a new member, ask
+your agents questions and watch screens where Live is on, as any teammate can.
+What stops a leaked link: the app is reachable only inside your tailnet, the
+office seats 12, every newcomer appears at a desk and in your Teammates list,
+and Remove plus Reset link end it.
+
+### Or: a separate office server
+
+The steps below run the office server on its own, with a join line per person.
 
 ### 1. Run the office server
 
