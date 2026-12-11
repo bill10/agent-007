@@ -12,6 +12,7 @@
 // as HTML.
 
 import { authHeaders } from './auth.js';
+import { hostPanel, inviteState, openInvite, present, removeControl } from './office-invite.js';
 
 const AWAY = 'Questions wait until its app is back.';
 export const STATE_WORDS = { working: 'Working', waiting: 'Needs its owner', idle: 'Idle', away: 'Away' };
@@ -133,7 +134,14 @@ function joinForm() {
     el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' })),
     el('p', { className: 'account-intro', textContent: 'Join your team’s office with the join line whoever runs it sent you. Teammates then see your Agent007 under the name you pick: its status line, whether it is working, and how many workers and open questions it has.' }),
     form,
+    el('p', { className: 'office-note oi-or' }, 'Or make this app your team’s office and invite them. ', inviteButton()),
   ];
+}
+
+function inviteButton() {
+  const b = el('button', { type: 'button', className: 'settings-refresh', textContent: 'Invite teammates' });
+  b.onclick = openInvite;
+  return b;
 }
 
 function joinedView() {
@@ -180,7 +188,7 @@ function joinedView() {
   out.onchange = () => hold(out, '/out', () => ({ out: out.checked }));
   const pauseAsks = el('input', { type: 'checkbox', id: 'office-pause-asks' });
   pauseAsks.onchange = () => hold(pauseAsks, '/pause-asks', () => ({ on: pauseAsks.checked }));
-  const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', textContent: 'Leave this office' });
+  const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', id: 'office-leave', textContent: 'Leave this office' });
   leave.onclick = () => {
     if (confirm('Leave this office?\n\nThis app forgets its invite and disconnects. To come back you need a join line again.')) act(leave, 'Leaving…', '/leave', {});
   };
@@ -191,6 +199,7 @@ function joinedView() {
     form,
     el('ul', { className: 'office-members', id: 'office-members' }),
     el('p', { className: 'office-note', id: 'office-block-note', textContent: 'A blocked teammate can neither watch your agent’s screen nor ask it questions. They are not told.' }),
+    el('div', { className: 'office-host', id: 'office-host' }),
     live,
     el('label', { className: 'rotation-toggle' }, out, el('span', { textContent: 'Step out of the office' })),
     el('p', { className: 'office-note', id: 'office-out-note' }),
@@ -222,6 +231,8 @@ function memberRow(m) {
     // The list is drawn again with the answer: the keyboard stays on this teammate's button.
     block.onclick = async () => { await act(block, '…', '/block', { id: m.id, blocked: !blocked }); box?.querySelector(`.office-block[data-member="${CSS.escape(m.id)}"]`)?.focus(); };
     row.append(block);
+    // The host takes a teammate out (office-invite.js), asked once.
+    if (state.hosting) row.append(removeControl(m));
   }
   row.dataset.state = kind;
   return row;
@@ -252,7 +263,7 @@ function update() {
     stopped.replaceChildren();
     if (why) {
       // A token that is gone for good: trying again cannot help, a new join line can.
-      const dead = ['removed', 'bad-token'].includes(state.error?.code);
+      const dead = ['removed', 'bad-token', 'closed'].includes(state.error?.code);
       const again = el('button', { type: 'button', className: 'settings-refresh', textContent: 'Try again' });
       again.onclick = () => act(again, 'Connecting…', '/reconnect', {});
       stopped.append(el('p', { className: 'account-error', textContent: dead ? `${why} Leave this office; to come back, ask for a new join line.` : why }), ...(dead ? [] : [again]));
@@ -260,9 +271,16 @@ function update() {
   }
   stopped.hidden = !why;
 
+  // This app hosts the office: the team link and the host's actions, the same as the Invite dialog's.
+  const host = get('office-host');
+  if (state.hosting && !host.firstChild) host.append(hostPanel({ list: false }).node);
+  if (!state.hosting) host.replaceChildren();
+  host.hidden = !state.hosting;
+  get('office-leave').hidden = !!state.hosting;      // the host closes the office instead
+
   const list = get('office-members');
-  // Not while a row's button has the keyboard: a status arriving must not take it away.
-  if (!list.contains(document.activeElement) || !list.children.length || busy) list.replaceChildren(...state.members.map(memberRow));
+  // Not while a row's button or question has the keyboard: a status arriving must not take it away.
+  if (!list.contains(document.activeElement) || !list.children.length || busy) list.replaceChildren(...present(state.members).map(memberRow));
   list.hidden = !state.members.length;
   get('office-block-note').hidden = state.members.length < 2;
 
@@ -332,7 +350,11 @@ function render() {
 const listeners = [];
 export const onOfficeState = (fn) => listeners.push(fn);
 export function setOfficeState(next) {
+  // GET /api/office never carries the team link (a same-origin GET sends no Origin):
+  // the one last heard from the socket or a POST answer stays.
+  if (next?.hosting && !('link' in next) && state?.hosting && state.link) next = { ...next, link: state.link };
   state = next;
+  inviteState(next);
   render();
   for (const fn of listeners) fn(next);
 }
