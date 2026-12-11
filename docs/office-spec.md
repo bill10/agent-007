@@ -753,7 +753,9 @@ keep working as above.)
   with a browser `Origin`, the hello timeout, the cap on connections that have
   not said hello, the rate limits, token hashes, 12 seats. An app with user
   accounts on hosts nothing (8.6): the path answers 404, as it does in an app
-  that hosts no office.
+  that hosts no office. Accounts turned on while hosting end it at once
+  (members are disconnected and retry); the member file stays, and the
+  office is back at the first start with accounts off.
 - **The team link** is `<outside address>/office/join#a007t_<32 random bytes>`:
   one link for the whole team. The outside address is, in order: `PUBLIC_URL`;
   the name `tailscale serve` gives this app's port; `HOST` when the app is bound
@@ -771,8 +773,16 @@ keep working as above.)
   (mode 0600), so the owner can copy the link again. It goes to the owner's own
   pages only (the `office-state` they get over their socket, and the answers of
   the page-only routes below); never to an agent, another local program or a
-  log. Hellos with a team token are limited to 10 a minute for everyone
-  together; the token has the same 256 bits as a personal one.
+  log. That keeps it from agents' tools and from other machines, not from a
+  program running as the owner on the host machine, which can read the file
+  (as it can every other token there). Wrong team tokens are limited to 10 a
+  minute for everyone together; the right one is never refused by that limit,
+  so junk cannot lock the team out. The token has the same 256 bits as a
+  personal one.
+- **Joining is the page's act.** `POST /api/office/join` is owner-only and
+  page-only: an agent or another local program that sees a team link cannot
+  enrol the app in that office. `agent007 office join` in the owner's terminal
+  still can.
 - **Reset** mints a new team token: the old one stops admitting at once (the
   relay reads the file at each hello, and checks again under its lock), and
   members already seated keep their own tokens. **Remove** deletes a member and
@@ -992,7 +1002,7 @@ people the owner invited, and off the moment they step out.
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
 | The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
 | A stolen app token | Join as that member until removed | Anything a member cannot |
-| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits, 10 tries a minute) |
+| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits, 10 wrong tries a minute for everyone) |
 
 The team link is the one way in that needs no per-person secret, so it is
 kept like one: on the host's machine (0600) and in the owner's page only. What

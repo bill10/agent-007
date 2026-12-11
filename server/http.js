@@ -593,7 +593,9 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
       app.post('/api/office/remove', ownerOnly, pageOnly, (req, res) => answer(req, res, officeHost.remove(req.body?.id, req.body?.resetLink === true)));
       app.post('/api/office/close', ownerOnly, pageOnly, async (req, res) => answer(req, res, await officeHost.close()));
     }
-    app.post('/api/office/join', ownerOnly, async (req, res) => answer(req, res, await office.join(req.body?.line, req.body?.name, { live: !req.agentSession && fromBrowser(req) ? req.body?.live : undefined })));
+    // Joining is the owner's act in the page (the Join dialog): a team link is shared widely, and an agent or
+    // another local program that sees one must not enrol this app in that office (section 6.6).
+    app.post('/api/office/join', ownerOnly, pageOnly, async (req, res) => answer(req, res, await office.join(req.body?.line, req.body?.name, { live: req.body?.live })));
     // Live (spec 8.3 and 8.5): the owner's switch, Pause, and the block list.
     app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setLive(req.body || {})));
     app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setBlocked(req.body?.id, req.body?.blocked)));

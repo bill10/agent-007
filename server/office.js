@@ -254,10 +254,11 @@ export function startOfficeServer({
       const office = readOffice(path);
       if (office.missing && known.size) throw new Error(`${path} is missing`);
       if (typeof msg.token === 'string' && msg.token.startsWith(TEAM_PREFIX)) {
+        // Only wrong tokens count: the right one always gets in, so nobody can
+        // lock the team out by sending junk, and guessing is slowed for everyone.
         const now = Date.now();
         if (now - team.start >= teamTries[1]) team = { start: now, n: 0 };
-        if (++team.n > teamTries[0]) throw new OfficeError('rate-limited', 'team');
-        if (!isTeamToken(office, msg.token)) throw new OfficeError('bad-token');
+        if (!isTeamToken(office, msg.token)) throw new OfficeError(++team.n > teamTries[0] ? 'rate-limited' : 'bad-token', 'team');
         // Checked again under the lock: a reset in between stops it.
         ({ member, first, token: ws.issued } = change(o => {
           if (!isTeamToken(o, msg.token)) throw new OfficeError('bad-token');

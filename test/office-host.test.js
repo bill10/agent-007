@@ -132,7 +132,13 @@ describe('an app that hosts the office', () => {
     expect(removed.link).not.toBe(reset.link);
     await until(() => cy.client.view().connection === 'stopped', 'cy removed');
     expect(cy.client.view().error.code).toBe('removed');
-    expect(ann.host.remove(ann.client.view().you)).toMatchObject({ error: expect.stringMatching(/you/) });
+    const annId = ann.client.view().you;
+    expect(ann.host.remove(annId)).toMatchObject({ error: expect.stringMatching(/you/) });
+    // Not even while the host's own app is disconnected and so knows no id of its own.
+    ann.client.setOut(true);
+    expect(ann.client.view().you).toBe(null);
+    expect(ann.host.remove(annId)).toMatchObject({ error: expect.stringMatching(/you/) });
+    ann.client.setOut(false);
 
     // Close: the members are told, and nothing of the office is left on the host.
     expect(await ann.host.close()).toEqual({ ok: true });
@@ -141,6 +147,19 @@ describe('an app that hosts the office', () => {
     expect(existsSync(ann.path)).toBe(false);
     expect(existsSync(ann.file)).toBe(false);
     expect(ann.client.view()).toMatchObject({ joined: false, hosting: false });
+  });
+
+  it('stops hosting at once when user accounts are turned on', async () => {
+    const ann = await app('ann');
+    let accounts = false;
+    ann.host = createOfficeHost({ office: ann.client, port: ann.port, host: '127.0.0.1', path: ann.path, file: ann.file, serve: async () => null, allowed: () => !accounts });
+    const { link } = await ann.host.start('Ann');
+    accounts = true;
+    expect(ann.host.view()).toEqual({ hosting: false });
+    expect(ann.host.officeName()).toBe('');
+    const bea = await app('bea');
+    expect(await bea.client.join(link, 'Bea')).toMatchObject({ error: expect.any(String) });
+    expect(readOffice(ann.path).hosted).toBe(true);      // back when accounts are off and the app restarts
   });
 
   it('will not host from an app that is in an office, nor under a bad name', async () => {
@@ -189,8 +208,10 @@ describe('team-token hellos at the relay', () => {
     expect(readFileSync(path, 'utf8')).not.toContain(welcome.token);      // only its hash is kept
     expect(await hello(server.port, team, 'Cy')).toMatchObject({ code: 'office-full', closeCode: 4400 });
     expect(readOffice(path).members).toHaveLength(2);
-    expect(await hello(server.port, mintOfficeToken(TEAM_PREFIX), 'Dee')).toMatchObject({ code: 'bad-token', closeCode: 4401 });
-    // The fourth try in the window is refused before the token is even looked at.
-    expect(await hello(server.port, team, 'Eve')).toMatchObject({ code: 'rate-limited', about: 'team' });
+    // Wrong tokens are counted, for everyone together; past the limit they are told to wait.
+    for (let i = 0; i < 3; i++) expect(await hello(server.port, mintOfficeToken(TEAM_PREFIX), 'Dee')).toMatchObject({ code: 'bad-token', closeCode: 4401 });
+    expect(await hello(server.port, 'a007t_junk', 'Dee')).toMatchObject({ code: 'rate-limited', about: 'team' });
+    // Junk cannot lock the team out: the right token still gets as far as the seat check.
+    expect(await hello(server.port, team, 'Eve')).toMatchObject({ code: 'office-full' });
   });
 });

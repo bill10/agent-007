@@ -213,6 +213,7 @@ export function readOffice(path = officePath()) {
   return {
     url: typeof raw.url === 'string' ? raw.url : null, name: cleanLine(raw.name, NAME_MAX), members,
     ...(raw.hosted === true ? { hosted: true } : {}),
+    ...(typeof raw.hostId === 'string' ? { hostId: raw.hostId } : {}),
     ...(typeof raw.teamToken === 'string' && raw.teamToken.startsWith(TEAM_PREFIX) ? { teamToken: raw.teamToken } : {}),
   };
 }

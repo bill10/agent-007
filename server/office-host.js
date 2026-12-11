@@ -69,7 +69,17 @@ export function createOfficeHost({
   }
 
   // What the owner's pages are shown (merged into `office-state`). The link only here.
+  // User accounts turned on while hosting (section 8.6): no office any more,
+  // at once, not at the next start. Its file stays, so turning them off brings it back.
+  function check() {
+    if (!relay || allowed()) return;
+    const old = relay;
+    relay = null;
+    old.close().catch(() => {});      // not `closed`: members retry, and are back when accounts are off
+  }
+
   function view() {
+    check();
     if (!relay) return { hosting: false };
     let taken = 0;
     try { taken = joined(readOffice(path).members).length; } catch {}
@@ -80,7 +90,7 @@ export function createOfficeHost({
     view,
     hosting: () => !!relay,
     // The office's name, for the link's page; '' when this app hosts none.
-    officeName: () => { if (!relay) return ''; try { return readOffice(path).name; } catch { return ''; } },
+    officeName: () => { check(); if (!relay) return ''; try { return readOffice(path).name; } catch { return ''; } },
 
     // At startup: an app that hosted the office hosts it again.
     async boot() {
@@ -93,6 +103,7 @@ export function createOfficeHost({
 
     // The app's HTTP server hands over the upgrades for OFFICE_WS_PATH.
     upgrade(req, socket, head) {
+      check();
       if (relay) return relay.upgrade(req, socket, head);
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     },
@@ -116,6 +127,7 @@ export function createOfficeHost({
           o.teamToken = mintOfficeToken(TEAM_PREFIX);
           const seat = invite(o, name);
           admit(o, seat.token, undefined, { limit });
+          o.hostId = seat.member.id;      // the one member Remove never takes
           return seat.token;
         }));
         writeOfficeFile({ url: readOffice(path).url, token, name, out: false, livePaused: false, blocked: [] }, file);
@@ -146,7 +158,9 @@ export function createOfficeHost({
     remove(id, resetLink = false) {
       if (!relay) return { error: 'This app hosts no office.' };
       if (typeof id !== 'string' || !/^m_[0-9a-f]{8}$/.test(id)) return { error: 'Send {"id": "<member id>"}.' };
-      if (id === office.view().you) return { error: 'That is you. To stop hosting, close the office.' };
+      let hostId = null;
+      try { hostId = readOffice(path).hostId; } catch {}
+      if (id === hostId || id === office.view().you) return { error: 'That is you. To stop hosting, close the office.' };
       let removed;
       try {
         ({ result: removed } = updateOffice(path, (o) => {
