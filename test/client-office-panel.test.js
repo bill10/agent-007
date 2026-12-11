@@ -114,7 +114,27 @@ describe('the Teammates list', () => {
     expect(rows()).toEqual([]);
     expect($('.team-office').textContent).toBe('Office unreachable, retrying');
     setOfficeState(state({ connection: 'stopped', error: { code: 'removed', message: 'You were removed from this office.' }, members: [] }));
-    expect($('.team-note').textContent).toMatch(/^You were removed from this office\. Leave this office in Settings/);
+    expect($('.team-note').textContent).toMatch(/^You were removed from this office\. Leave this office, then ask for a new team link/);
+  });
+
+  it.each([['removed', 'You were removed from this office.'], ['bad-token', 'The office refused this app.'], ['closed', 'Whoever ran this office closed it.']])('%s: no "try again", a Leave button that leaves, nothing automatic', async (code, message) => {
+    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => ({ state: state({ joined: false, connection: 'off', members: [] }) }) }));
+    setOfficeState(state({ connection: 'stopped', error: { code, message }, members: [] }));
+    expect($('.team-note').textContent).toBe(`${message} Leave this office, then ask for a new team link to join again.Leave this office`);
+    expect($('.team-note').textContent).not.toMatch(/try again/i);
+    expect(fetch).not.toHaveBeenCalled();
+    $('.team-leave').click();
+    await flush();
+    expect(fetch.mock.calls[0][0]).toBe('/api/office/leave');
+    expect(fetch.mock.calls[0][1].method).toBe('POST');
+  });
+
+  it('a plain outage keeps "try again" and has no Leave button', () => {
+    setOfficeState(state({ connection: 'stopped', error: { code: 'unreachable', message: 'The office server closed the connection.' }, members: [] }));
+    expect($('.team-note').textContent).toBe('The office server closed the connection. Settings → Office can try again.');
+    expect($('.team-leave')).toBeNull();
+    setOfficeState(state({ connection: 'retrying', members: [] }));
+    expect($('.team-leave')).toBeNull();
   });
 
   it('sends one rename for two quick Enters', async () => {

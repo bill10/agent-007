@@ -1691,6 +1691,8 @@ describe('the team link page and the office socket', () => {
     const script = await (await fetch(`${baseUrl}/office-join.js`)).text();
     expect(script).toContain('http://localhost:7007/#office-join=${encodeURIComponent(location.href)}');
     expect(script).not.toMatch(/fetch|XMLHttpRequest|cookie/);
+    expect(script).toContain('navigator.clipboard.writeText(location.href)');
+    expect(script).not.toMatch(/a007[to]_|localStorage|console\./);
     // The socket path answers 404 rather than reaching the pages' socket.
     const ws = new WebSocket(`${wsUrl}/office-server`);
     const status = await new Promise((resolve) => { ws.on('unexpected-response', (req, r) => resolve(r.statusCode)); ws.on('open', () => resolve('open')); ws.on('error', () => {}); });
