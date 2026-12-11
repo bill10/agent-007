@@ -18,8 +18,8 @@ describe('who is outside, and who they are', () => {
     expect(fromOutside(req('127.0.0.1', { host: 'localhost:7007' }))).toBe(false);
     expect(fromOutside(req('192.168.1.20', {}))).toBe(true);
     expect(fromOutside(req('100.64.0.7', {}))).toBe(true);
-    for (const h of [{ 'x-forwarded-for': '1.2.3.4' }, { 'x-forwarded-proto': 'https' }, { forwarded: 'for=1.2.3.4' }, { 'tailscale-user-login': 'a@b' }, { 'tailscale-user-name': 'A' },
-      { 'cf-access-authenticated-user-email': 'a@b' }, { host: 'mini.tail1.ts.net' }, { 'x-real-ip': '1.2.3.4' }, { via: '1.1 nginx' }, { 'cf-connecting-ip': '1.2.3.4' }]) {
+    for (const h of [{ 'x-forwarded-for': '10.99.99.4' }, { 'x-forwarded-proto': 'https' }, { forwarded: 'for=10.99.99.4' }, { 'tailscale-user-login': 'a@b' }, { 'tailscale-user-name': 'A' },
+      { 'cf-access-authenticated-user-email': 'a@b' }, { host: 'mini.tail1.ts.net' }, { 'x-real-ip': '10.99.99.4' }, { via: '1.1 nginx' }, { 'cf-connecting-ip': '10.99.99.4' }]) {
       expect(fromOutside(req('127.0.0.1', h))).toBe(true);
     }
   });
@@ -29,7 +29,7 @@ describe('who is outside, and who they are', () => {
     if (!mine) return;
     expect(ownAddresses().has(mine.address)).toBe(true);
     expect(fromOutside(req(mine.address, { host: `${mine.address}:7007` }))).toBe(false);
-    expect(fromOutside(req(mine.address, { host: `${mine.address}:7007`, 'x-forwarded-for': '1.2.3.4' }))).toBe(true);
+    expect(fromOutside(req(mine.address, { host: `${mine.address}:7007`, 'x-forwarded-for': '10.99.99.4' }))).toBe(true);
   });
 
   it('believes a login header only from a proxy on this machine, and only for the name that proxy serves', () => {
@@ -44,7 +44,7 @@ describe('who is outside, and who they are', () => {
     expect(callerLogin(ts({ 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe(null);
     expect(callerLogin(ts({ 'tailscale-user-login': 'ann@example.com' }))).toBe(null);
     // A peer elsewhere reached the app past any proxy (HOST on a LAN address): its headers are its own words.
-    expect(callerLogin({ ...ts({ 'tailscale-user-login': 'ann@example.com' }), socket: { remoteAddress: '192.0.2.7' } }, names)).toBe(null);
+    expect(callerLogin({ ...ts({ 'tailscale-user-login': 'ann@example.com' }), socket: { remoteAddress: '10.99.99.7' } }, names)).toBe(null);
     expect(callerLogin(ts({}), names)).toBe(null);
     expect(ownerList(' A@Example.com, ,b@EXAMPLE.org ')).toEqual(['a@example.com', 'b@example.org']);
     expect(selfLogin({ Self: { UserID: 7 }, User: { 7: { LoginName: 'Ann@Example.com' } } })).toBe('ann@example.com');
