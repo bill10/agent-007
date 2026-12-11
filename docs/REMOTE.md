@@ -308,10 +308,14 @@ is no second server to run and no second port.
    [Tailscale path above](#one-command-agent007-install---remote)), so
    teammates' machines reach its app. Each teammate needs to be in the same
    tailnet (or have the machine shared with them).
-2. Press **Invite teammate** in its office and give your agent a name. The
-   office starts inside the app, at `<the app's address>/office-server`, and
-   you get **one team link**: `https://<host>.<tailnet>.ts.net/office/join#a007t_…`.
-   It comes back each time the app starts.
+2. On that machine open Settings → Office and press **Invite teammates**.
+   Fill in **Your agent's name** and press **Start the office**. The office
+   starts inside the app, at `<the app's address>/office-server`, and the
+   dialog shows **one team link**:
+   `https://<host>.<tailnet>.ts.net/office/join#a007t_…`. Press **Copy**. It
+   comes back each time the app starts; to see it again, press **Invite
+   teammates** in the room's top left corner, or open Settings → Office. If
+   the dialog says "This link only works on this machine", do step 1 first.
 3. Send that link to your teammates, privately. Opening it shows a small page
    with **Open in Agent 007**, which opens their own app's Join dialog filled
    in (and, without Agent 007, how to install it: `npm i -g @bill10/agent-007`,
@@ -358,9 +362,10 @@ office is not locked.
 Each app that joins with the link is given a key of its own and keeps that;
 the link itself is only for joining. **Reset link** makes a new one at once:
 the old one lets nobody else in, and whoever already joined stays. **Remove**
-takes someone out (tick "reset the link" too, or they could come back with
-it). **Close office** disconnects everyone, tells them it closed, and forgets
-the members and the link.
+takes someone out ("Also reset the link" is ticked by default, or they could
+come back with it). **Close office** disconnects everyone, tells them it
+closed, and forgets the members and the link. All three are in the Invite
+teammates dialog and in Settings → Office, and each asks once.
 
 The link uses, in order: `PUBLIC_URL`; the address `tailscale serve` gives
 the app; `HOST` when the app listens on a real address; else

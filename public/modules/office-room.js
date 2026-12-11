@@ -20,6 +20,7 @@
 
 import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
+import { openInvite } from './office-invite.js';
 import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
 import { mountSay, say } from './office-say.js';
 import { setView } from './state.js';
@@ -158,7 +159,10 @@ function build() {
   const notice = el('p', { className: 'or-notice', hidden: true });
   notice.setAttribute('role', 'status');
   room.prepend(hint);
-  room.append(notice);
+  // The host's way back to the team link (office-invite.js); a member who does not host has none.
+  const invite = el('button', { type: 'button', className: 'or-invite', textContent: 'Invite teammates', hidden: true });
+  invite.onclick = openInvite;
+  room.append(notice, invite);
 
   const mine = el('button', { type: 'button', className: 'topbar-btn', id: 'btn-my-agent', title: 'Pull out your own agent’s panel' });
   mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent';
@@ -209,7 +213,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice };
+  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, invite };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -372,6 +376,7 @@ function startRename(desk, plate) {
 }
 
 function render() {
+  dom.invite.hidden = !state?.hosting;
   // Every member draws the same room: desks in seat order. A floor cell then
   // means the same place on every screen (spec 4).
   order = [...members].sort((a, b) => a.seat - b.seat).slice(0, SEATS);
