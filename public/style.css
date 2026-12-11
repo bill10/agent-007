@@ -3595,3 +3595,54 @@ select.job-mode-danger {
 .live-pause[data-watched="1"] { color: var(--text); border-color: var(--state-disconnected); }
 .live-pause[data-watched="1"]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--state-disconnected); }
 .live-pause[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+
+/* ---- Invite teammates (office-invite.js, docs/office-spec.md 6.6): hosting the office ---- */
+.office-invite { width: min(520px, calc(100vw - 32px)); }
+.office-invite .confirm-body p.oi-intro { margin: 0 0 4px; color: var(--text); }
+.office-invite .office-form { margin: 8px 0 0; }
+.office-invite .office-actions { justify-content: flex-end; }
+.oi-host { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.oi-host .office-field { margin-top: 4px; color: var(--text-muted); }
+.oi-link { flex: 1; min-width: 0; font-size: 12px; color: var(--text); }
+.oi-copy { flex-shrink: 0; }
+.oi-copied { min-height: 1.4em; font-size: 12px; color: var(--state-waiting); }
+.confirm-body p.oi-send, .oi-send { margin: -2px 0 2px; color: var(--text-muted); }
+.oi-notices { display: flex; flex-direction: column; gap: 6px; }
+.oi-notices:empty { display: none; }
+.confirm-body p.oi-notice, .oi-notice { margin: 0; padding: 6px 10px; border-left: 3px solid var(--text-dim); background: var(--hover); color: var(--text); line-height: 1.45; }
+.oi-notice.is-local, .oi-notice.is-plain { border-left-color: var(--state-message); }
+.oi-notice code { font: inherit; color: var(--accent); white-space: nowrap; }
+.oi-notice a { color: var(--accent); }
+.oi-members-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.oi-members-head h3 { margin: 0; font-size: 13px; color: var(--text); }
+.oi-seats { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.oi-members { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.oi-member { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; line-height: 1.4; min-height: 28px; }
+.oi-member[data-state="waiting"] .office-dot { background: var(--state-waiting); }
+.oi-member[data-state="away"] .office-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-dim); }
+.oi-presence { font-size: 12px; color: var(--text-muted); }
+.oi-member .oi-remove, .office-member .oi-remove { margin: 0; padding: 3px 10px; }
+.office-member:has(.oi-remove) { grid-template-columns: 8px minmax(0, 1fr) auto auto; }
+.office-member .oi-remove { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+.oi-member > .oi-confirm, .office-member > .oi-confirm { grid-column: 1 / -1; margin-top: 6px; }
+.oi-confirm { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--state-disconnected); border-radius: 4px; background: var(--hover); }
+.confirm-body p.oi-confirm-text, .oi-confirm-text { margin: 0; color: var(--text); line-height: 1.45; }
+.oi-also { margin: 0; color: var(--text-muted); }
+.oi-also input { accent-color: var(--accent); }
+.oi-confirm .office-actions { justify-content: flex-end; }
+.oi-actions { justify-content: flex-start; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.oi-danger { color: var(--state-disconnected); border-color: color-mix(in srgb, var(--state-disconnected) 55%, transparent); }
+.settings-refresh.oi-danger:hover:not(:disabled) { color: #fff; background: var(--state-disconnected); border-color: var(--state-disconnected); }
+.oi-or { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.office-host[hidden] { display: none; }
+.office-host .oi-host { margin-bottom: 12px; }
+.oi-seats-line { margin: 0; }
+@media (max-width: 700px) {
+  .oi-host .settings-refresh, .oi-confirm .settings-refresh, .oi-or .settings-refresh, .office-member .oi-remove { min-height: 44px; }
+  .oi-link { font-size: 16px; min-height: 44px; }
+  .oi-member { grid-template-columns: 8px minmax(0, 1fr) auto; }
+  .oi-member .oi-presence { grid-column: 2; grid-row: 2; }
+  .oi-member .oi-remove { grid-column: 3; grid-row: 1 / span 2; }
+}
+.confirm-body p.office-problem { color: var(--state-disconnected); margin: 0; }
+.oi-actions > .oi-confirm { flex: 1 1 100%; }

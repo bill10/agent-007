@@ -51,8 +51,12 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-solo-note').textContent).toContain('the same two buttons are in the room');
     const asked = [];
     document.addEventListener('office-action', (e) => asked.push(e.detail.what));
-    for (const b of box.querySelectorAll('button')) b.click();
-    expect(asked).toEqual(['invite', 'join']);
+    box.querySelector('[data-office="join"]').click();
+    expect(asked).toEqual(['join']);
+    // Invite teammates is office-invite.js's own dialog.
+    box.querySelector('[data-office="invite"]').click();
+    expect(document.getElementById('office-invite')?.open).toBe(true);
+    document.getElementById('office-invite').close();
   });
 
   it('lists the members as text, own row marked, and keeps a half-typed name through updates', async () => {

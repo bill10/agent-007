@@ -257,6 +257,13 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 @media (prefers-reduced-motion: reduce) { .ol-dot { animation: none !important; } }
 @media (max-width: 700px) { .ol-stage { padding: 10px; } .ol-note { font-size: 14px; } }
 
+/* "Invite teammates" for the host (office-invite.js): on the room's sky, top left, clear of every desk. */
+.or-invite { position: absolute; top: 8px; left: 8px; z-index: 3; height: 28px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 600; color: var(--sky-ink); background: var(--sky-plate); border: 1px solid color-mix(in srgb, var(--sky-gold) 45%, transparent); border-radius: 4px; cursor: pointer; }
+.or-invite:hover { border-color: var(--sky-gold); color: var(--sky-gold); }
+.or-invite:focus-visible { outline: 2px solid var(--sky-gold); outline-offset: 2px; }
+.or-invite[hidden] { display: none; }
+@media (max-width: 700px) { .or-invite { height: 40px; padding: 0 14px; } }
+
 /* ---- The solo room (3.11): no office yet, my own desk and the two ways in ---- */
 /* A sky plate at the room's foot, like the notice: centred in what the panel leaves, clear of my desk. */
 .or-solo { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 20px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100% - 32px)); padding: 14px 18px 16px; border-radius: 6px; background: #06080e; color: var(--sky-ink); text-align: center; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 10px 24px rgba(0, 0, 0, 0.4); user-select: text; -webkit-user-select: text; }

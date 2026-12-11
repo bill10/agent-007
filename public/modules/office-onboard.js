@@ -1,6 +1,7 @@
 // Getting into a team office from the solo room (docs/office-spec.md 3.11):
-// the "Join my team" dialog, the "Invite teammates" dialog, and the link a
-// team link's page hands over in this page's address (#office-join=<link>).
+// the "Join my team" dialog, and the link a team link's page hands over in
+// this page's address (#office-join=<link>). Invite teammates is
+// office-invite.js.
 //
 // Join is the one join form there is: Settings → Office opens this same
 // dialog. It sends { line, name } to the app's own /api/office/join and shows
@@ -51,7 +52,10 @@ function modal(title, kids, from) {
     if (open === dlg) open = null;
     if (back?.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
   });
-  document.body.append(dlg);
+  // Opened from Settings, it lives in the panel, so a click in it is not a click outside Settings.
+  (back?.closest?.('.settings-panel') || document.body).append(dlg);
+  // Esc closes this dialog only, not Settings under it.
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
   open = dlg;
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
   return dlg;
@@ -61,20 +65,6 @@ const closer = (dlg, label = 'Cancel') => {
   b.onclick = () => dlg.close();
   return b;
 };
-
-// "Invite teammates". Card 3 of the onboarding replaces this function with the
-// real dialog (hosting the office in this app and handing out its link).
-export function openInvite(from = null) {
-  const foot = el('div', { className: 'office-dialog-foot' });
-  const dlg = modal('Invite teammates', [
-    el('p', { className: 'office-dialog-intro', textContent: 'Coming next: this app will open your team’s office itself and give you one link to send your teammates. Whoever opens it joins your office.' }),
-    el('p', { className: 'office-dialog-intro', textContent: 'Until then, if a teammate already runs an office, ask them for its link and use Join my team.' }),
-    foot,
-  ], from);
-  foot.append(closer(dlg, 'Close'));
-  foot.lastChild.focus();
-  return dlg;
-}
 
 // "Join my team". `state` is the last office-state: an app already in an
 // office is told so and offered nothing that would leave it. `link` fills the

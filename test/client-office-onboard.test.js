@@ -3,7 +3,7 @@
 // 3.11): the Join my team dialog and its refusals, and a team link handed over
 // in the page's address, which fills the dialog and joins nothing by itself.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { takeJoinLink, officeAddress, openJoin, openInvite } from '../public/modules/office-onboard.js';
+import { takeJoinLink, officeAddress, openJoin } from '../public/modules/office-onboard.js';
 import { setRoomState } from '../public/modules/office-room.js';
 
 const flush = () => new Promise(r => setTimeout(r, 0));
@@ -117,13 +117,5 @@ describe('the Join my team dialog', () => {
     expect(officeAddress('https://mac.tail.ts.net/office/join#a007t_x')).toBe('mac.tail.ts.net');
     expect(officeAddress(' wss://10.0.0.5:7100#a007o_x ')).toBe('10.0.0.5:7100');
     expect(officeAddress('a007o_x')).toBe('');
-  });
-
-  it('Invite teammates says what is coming and closes', () => {
-    const dlg = openInvite();
-    expect(dlg.querySelector('h2').textContent).toBe('Invite teammates');
-    expect(document.activeElement.textContent).toBe('Close');
-    document.activeElement.click();
-    expect(dialog()).toBeNull();
   });
 });

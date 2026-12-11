@@ -623,3 +623,14 @@ describe('the art', () => {
     expect(total).toBeLessThan(1.7 * 1024 * 1024);
   });
 });
+
+describe('Invite teammates in the room (office-invite.js)', () => {
+  it('is there for the host only', () => {
+    setRoomState(office([member('me', 'Sam', 'idle')], { hosting: true }));
+    const invite = document.querySelector('.office-room .or-invite');
+    expect(invite.hidden).toBe(false);
+    expect(invite.textContent).toBe('Invite teammates');
+    setRoomState(office([member('me', 'Sam', 'idle')], { hosting: false }));
+    expect(document.querySelector('.office-room .or-invite').hidden).toBe(true);
+  });
+});

@@ -24,10 +24,11 @@
 
 import { authHeaders } from './auth.js';
 import { memberLine } from './office-settings.js';
+import { openInvite } from './office-invite.js';
 import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
 import { mountSay, say } from './office-say.js';
 import { setView, billionStatus, waitingItems } from './state.js';
-import { openJoin, openInvite, takeJoinLink } from './office-onboard.js';
+import { openJoin, takeJoinLink } from './office-onboard.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
@@ -181,7 +182,7 @@ function build() {
   room.prepend(hint);
   // The solo room's two ways in, at the room's foot, clear of my own desk.
   const invite = el('button', { type: 'button', className: 'or-solo-btn is-primary', textContent: 'Invite teammates' });
-  invite.onclick = () => openInvite(invite);
+  invite.onclick = () => openInvite();
   const joinBtn = el('button', { type: 'button', className: 'or-solo-btn', textContent: 'Join my team' });
   joinBtn.onclick = () => openJoinHere('', joinBtn);
   const soloCard = el('section', { className: 'or-solo', hidden: true },
@@ -189,7 +190,10 @@ function build() {
     el('p', { textContent: 'Invite your teammates to this office, or join the one your team already has.' }),
     el('div', { className: 'or-solo-actions' }, invite, joinBtn));
   soloCard.setAttribute('aria-labelledby', 'or-solo-title');
-  room.append(notice, soloCard);
+  // The host's way back to the team link (office-invite.js); a member who does not host has none.
+  const hostInvite = el('button', { type: 'button', className: 'or-invite', textContent: 'Invite teammates', hidden: true });
+  hostInvite.onclick = () => openInvite();
+  room.append(notice, hostInvite, soloCard);
 
   const mine = el('button', { type: 'button', className: 'topbar-btn', id: 'btn-my-agent', title: 'Pull out your own agent’s panel' });
   mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent';
@@ -240,7 +244,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, soloCard };
+  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -405,6 +409,7 @@ function startRename(desk, plate) {
 }
 
 function render() {
+  dom.invite.hidden = !state?.hosting;
   // Every member draws the same room: desks in seat order. A floor cell then
   // means the same place on every screen (spec 4).
   order = [...members].sort((a, b) => a.seat - b.seat).slice(0, SEATS);
@@ -1129,7 +1134,7 @@ if (typeof document !== 'undefined') {
   // Settings → Office's buttons open the same dialogs.
   document.addEventListener('office-action', (e) => {
     const { what, from } = e.detail || {};
-    if (what === 'invite') openInvite(from);
+    if (what === 'invite') openInvite();
     else if (what === 'join') openJoinHere('', from);
   });
   window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => { if (shown) { paint(true); syncTicker(); } });
