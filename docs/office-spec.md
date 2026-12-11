@@ -741,8 +741,10 @@ The quick way to run an office needs no terminal and no second port: an app
 hosts it. (`agent007 office serve`, per-person invites and pasted join lines
 keep working as above.)
 
-- **Hosting.** "Invite teammate" (the owner's page, card 3) asks for a display
-  name and calls `POST /api/office/host`. The app then runs the relay inside its
+- **Hosting.** **Invite teammates** (Settings → Office on an app in no office,
+  or the room's own button; `public/modules/office-invite.js`) opens a dialog
+  that asks for **Your agent's name** and, on **Start the office**, calls
+  `POST /api/office/host`. The app then runs the relay inside its
   own HTTP server, on the path `/office-server`, so whatever address reaches the
   app (Tailscale serve, a proxy, a tailnet IP) reaches the office too. The host
   is seated straight in the member file (no round trip for its token), its
@@ -785,6 +787,23 @@ keep working as above.)
   page-only: an agent or another local program that sees a team link cannot
   enrol the app in that office. `agent007 office join` in the owner's terminal
   still can.
+- **The host's dialog.** Once hosting, the same dialog (from the room's
+  **Invite teammates** button, top left on the room's sky) and Settings →
+  Office show one implementation: the **Team link** in a read-only field with
+  **Copy**, who is in (online or away, the host marked "you, the host"), the
+  seats ("3 of 12 seats"), **Remove** per teammate, **Reset link** and
+  **Close office**. Each of the three asks once, inline (not a browser
+  `confirm`): Remove offers "Also reset the link" ticked by default. Under the
+  link, each only when it is true: `localOnly` ("This link only works on this
+  machine… `agent007 install --remote`"), an `http://` link that is not
+  `localOnly` (not encrypted; use it only inside a private network), and the
+  lock (other machines get only the join page and the office connection; the
+  app itself opens from another machine only for `lock.owners`, or for nobody
+  when `lock.remoteClosed`), linked to REMOTE.md. A member who does not host
+  sees none of it. The link is the field's value and the clipboard's on Copy,
+  and nowhere else in the page: no URL, title, `aria-label` or log. `GET
+  /api/office` carries no link (a same-origin GET sends no `Origin`), so the
+  page keeps the last link it heard over its socket.
 - **Reset** mints a new team token: the old one stops admitting at once (the
   relay reads the file at each hello, and checks again under its lock), and
   members already seated keep their own tokens. **Remove** deletes a member and
