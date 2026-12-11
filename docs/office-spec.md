@@ -485,6 +485,19 @@ with only me in it"). Code: `office-room.js` (the room), `office-onboard.js`
   the owner pressing Join**: a stranger's link cannot seat this agent in the
   stranger's office. An app in an office already is told so, with nothing to
   press but Close (leaving is in Settings → Office).
+- **The link page and another port.** The page's button assumes the default
+  port 7007 (a web page cannot find the app's port). Under the install steps
+  one line says so: if the button does not open your app, copy this page's link
+  and paste it in the app under Join my team, with a **Copy link** button that
+  puts `location.href` on the clipboard (nowhere else; where the clipboard is
+  not offered, the link is shown selected in a read-only field). The page's
+  HTML still holds no token; it exists only in the fragment.
+- **A seat that is gone.** When the office says `removed`, `bad-token` or
+  `closed` (the host closed it), trying again cannot work. The Teammates note
+  and Settings → Office say the same sentence ("Leave this office, then ask
+  for a new team link to join again.") with a **Leave this office** button
+  (`POST /api/office/leave`); nothing leaves by itself. After it the app has
+  no office, so the solo room shows. A plain outage keeps "try again".
 - `office-state` goes to the owner's pages whether joined or not; `allowed`
   says whether this app may be in an office at all (not with user accounts
   on, 8.6), and only then is there a solo room.

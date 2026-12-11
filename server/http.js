@@ -698,9 +698,11 @@ export function joinPage(res, officeName) {
 <title>${officeName ? `Join ${name}` : 'Agent 007'}</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f}
 h1{font-size:1.6rem;margin:.2rem 0 1.5rem}.k{color:#6e6e73;margin:0}a.b{display:inline-block;background:#1d1d1f;color:#fff;padding:.7rem 1.3rem;border-radius:.6rem;text-decoration:none;font-weight:600}
-ol{color:#6e6e73;padding-left:1.2rem;margin-top:1.5rem}code{background:#f2f2f2;padding:.1rem .3rem;border-radius:.3rem}</style></head>
+ol{color:#6e6e73;padding-left:1.2rem;margin-top:1.5rem}#other{font-size:.9rem;margin-top:1rem}#other button{font:inherit;font-size:.85rem;margin-left:.3rem;padding:.15rem .6rem;border:1px solid #c7c7cc;border-radius:.4rem;background:none;color:#1d1d1f;cursor:pointer}#other input{display:block;box-sizing:border-box;width:100%;margin-top:.5rem;font:inherit;font-size:.8rem;padding:.3rem}code{background:#f2f2f2;padding:.1rem .3rem;border-radius:.3rem}
+@media(prefers-color-scheme:dark){body{background:#1d1d1f;color:#f5f5f7}.k,ol{color:#a1a1a6}a.b{background:#f5f5f7;color:#1d1d1f}code{background:#2c2c2e}#other button{color:#f5f5f7;border-color:#48484a}}</style></head>
 <body><main>${officeName ? `<p class="k">Agent 007 team office</p><h1>${name}</h1>
 <a class="b" id="open" href="http://localhost:7007/">Open in Agent 007</a>
 <ol><li>No Agent 007 yet? <code>npm i -g @bill10/agent-007</code></li><li>Run <code>agent007</code></li><li>Click the button again.</li></ol>
+<p class="k" id="other">Button not opening your app? It runs on another port. Copy this page's link and paste it in the app under Join my team. <button type="button" id="copy">Copy link</button></p>
 <script src="/office-join.js"></script>` : '<h1>No office is open here.</h1><p class="k">Ask whoever shared the link for a new one.</p>'}</main></body></html>`);
 }

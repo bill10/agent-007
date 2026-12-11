@@ -38,6 +38,22 @@ export function memberLine(m, now = new Date()) {
   };
 }
 
+// A stopped office that cannot come back: its seat or invite is gone for good,
+// so trying again cannot help. Settings and the Teammates list say the same thing.
+export const isDead = (error) => ['removed', 'bad-token', 'closed'].includes(error?.code);
+export const DEAD_NOTE = 'Leave this office, then ask for a new team link to join again.';
+// The button for it, in both places: the owner's click leaves, nothing does it for them.
+export function leaveButton(className) {
+  const b = el('button', { type: 'button', className, textContent: 'Leave this office' });
+  b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = 'Leaving…';
+    await call('/leave', {});
+    if (b.isConnected) { b.disabled = false; b.textContent = 'Leave this office'; }
+  };
+  return b;
+}
+
 // The one line that says how the connection is.
 export function connectionLine(s) {
   const here = s.members.filter(m => m.online).length;
@@ -238,11 +254,10 @@ function update() {
     stopped.dataset.why = why;
     stopped.replaceChildren();
     if (why) {
-      // A token that is gone for good: trying again cannot help, a new join line can.
-      const dead = ['removed', 'bad-token', 'closed'].includes(state.error?.code);
+      const dead = isDead(state.error);
       const again = el('button', { type: 'button', className: 'settings-refresh', textContent: 'Try again' });
       again.onclick = () => act(again, 'Connecting…', '/reconnect', {});
-      stopped.append(el('p', { className: 'account-error', textContent: dead ? `${why} Leave this office; to come back, ask for a new join line.` : why }), ...(dead ? [] : [again]));
+      stopped.append(el('p', { className: 'account-error', textContent: dead ? `${why} ${DEAD_NOTE}` : why }), dead ? leaveButton('settings-refresh office-leave-dead') : again);
     }
   }
   stopped.hidden = !why;
@@ -252,7 +267,7 @@ function update() {
   if (state.hosting && !host.firstChild) host.append(hostPanel({ list: false }).node);
   if (!state.hosting) host.replaceChildren();
   host.hidden = !state.hosting;
-  get('office-leave').hidden = !!state.hosting;      // the host closes the office instead
+  get('office-leave').hidden = !!state.hosting || isDead(state.error) && state.connection === 'stopped';      // the host closes the office instead; a dead office has its own button above
 
   const list = get('office-members');
   // Not while a row's button or question has the keyboard: a status arriving must not take it away.

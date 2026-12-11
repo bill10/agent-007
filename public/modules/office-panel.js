@@ -13,7 +13,7 @@
 // office-settings.js). Names and status lines come from teammates' apps: they
 // are set as text, never as HTML.
 
-import { call, memberLine, onOfficeState, STATE_WORDS } from './office-settings.js';
+import { call, DEAD_NOTE, isDead, leaveButton, memberLine, onOfficeState, STATE_WORDS } from './office-settings.js';
 import { setExplorerVisible } from './explorer.js';
 import { walkTo, openAsked } from './office-room.js';
 import { countText } from './office-chat.js';
@@ -276,11 +276,14 @@ function render() {
   rows.forEach((li, i) => { if (parts.list.children[i] !== li) parts.list.insertBefore(li, parts.list.children[i] || null); });
   while (parts.list.children.length > rows.length) parts.list.lastElementChild.remove();
 
-  // Why there are no rows, and the way back. Removed or refused, the fix is in Settings.
-  const dead = ['removed', 'bad-token'].includes(state.error?.code);
-  parts.note.textContent = state.connection === 'stopped'
-    ? `${state.error?.message || 'The office server closed the connection.'} ${dead ? 'Leave this office in Settings; to come back, ask for a new join line.' : 'Settings → Office can try again.'}`
+  // Why there are no rows, and the way back. A seat that is gone for good (removed, refused, closed) is left from here.
+  const dead = state.connection === 'stopped' && isDead(state.error);
+  const text = state.connection === 'stopped'
+    ? `${state.error?.message || 'The office server closed the connection.'} ${dead ? DEAD_NOTE : 'Settings → Office can try again.'}`
     : state.connection === 'retrying' ? 'The list comes back when the office server answers.' : '';
+  if (parts.note.textContent !== text || !!parts.note.querySelector('button') !== dead) {
+    parts.note.replaceChildren(text, ...(dead ? [leaveButton('team-leave')] : []));
+  }
   parts.note.dataset.kind = state.connection;
 
   // The total, small. Nothing at zero; and none on the tab whose list is showing.

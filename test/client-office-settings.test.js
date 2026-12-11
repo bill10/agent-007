@@ -86,8 +86,12 @@ describe('the Office section', () => {
     expect(box.querySelector('#office-out-note').textContent).toMatch(/^You are out: nothing is shared/);
     setOfficeState(state({ connection: 'stopped', error: { code: 'replaced', message: 'This member connected from somewhere else.' } }));
     expect(box.querySelector('#office-stopped').textContent).toBe('This member connected from somewhere else.Try again');
-    setOfficeState(state({ connection: 'stopped', error: { code: 'removed', message: 'You were removed from this office.' } }));
-    expect(box.querySelector('#office-stopped button')).toBeNull();
+    for (const code of ['removed', 'bad-token', 'closed']) {
+      setOfficeState(state({ connection: 'stopped', error: { code, message: 'Gone.' } }));
+      expect(box.querySelector('#office-stopped').textContent).toBe('Gone. Leave this office, then ask for a new team link to join again.Leave this office');
+      expect(box.querySelector('#office-stopped .office-leave-dead')).not.toBeNull();
+      expect(box.querySelector('#office-leave').hidden).toBe(true);
+    }
   });
 
   it('says whether this app answers teammates\' questions, and why not', async () => {
