@@ -329,14 +329,19 @@ unless it is the owner's:
   login, found by itself. Serve tells the app who is calling
   (`Tailscale-User-Login`) and removes any such header a caller sends. Other
   logins, tagged devices and Funnel traffic get the office only.
-- **Anyone else you want in** (a second login of yours, or a Cloudflare Access
-  email): `OFFICE_OWNER=me@example.com` in `~/.agent-007/.env`.
+- **Anyone else you want in**: `OFFICE_OWNER=me@example.com` in
+  `~/.agent-007/.env`.
+- **Behind a proxy (`PUBLIC_URL`)**: only `OFFICE_OWNER` counts, matched
+  against the Cloudflare Access email; this machine's Tailscale login and the
+  Tailscale header are not believed there. With `OFFICE_OWNER` unset, nobody
+  passes from outside. This is only safe when the proxy sets the header itself
+  and removes a client's copy: Cloudflare Access does, a bare tunnel or nginx
+  does not, and through those the header is whatever the client wrote.
 - **No way to tell who it is** (`HOST` on a LAN address, a proxy with no
   identity header): the office only. Use the app on the machine itself.
-- **Identity is believed only for its own proxy's address.** The login
-  header counts only for `tailscale serve`'s name, and the Access email only
-  for `PUBLIC_URL`'s. Another proxy on the machine (the nginx or caddy below)
-  passes a client's own headers on, so through it nobody is the owner.
+- **One identity source per front.** Without `PUBLIC_URL`, only the Tailscale
+  login header counts, and only for `tailscale serve`'s name. With it, only the
+  Access email counts, and only for `PUBLIC_URL`'s name.
 - **The app must be able to tell a proxy from you.** A proxy is seen by the
   `X-Forwarded-*` (or `Via`, `X-Real-IP`) it adds, or by the Host it keeps.
   A proxy that rewrites Host to `127.0.0.1` and adds none of these (nginx's

@@ -812,13 +812,17 @@ keep working as above.)
   - **The path is compared as sent** (`req.url` up to `?`), exactly, as
     Express routes it. A URL parser's normalisation (`\..\`, `%2e`) could
     otherwise make a locked route look like `/office/join`.
-  - **The owner** is this machine's own Tailscale login (`tailscale status`,
-    the Self user), plus `OFFICE_OWNER` (logins or emails). It is matched
-    against `Tailscale-User-Login` or the Access email.
+  - **The owner, one identity source per front.** Without `PUBLIC_URL` (the
+    front is `tailscale serve`): this machine's own Tailscale login
+    (`tailscale status`, the Self user) plus `OFFICE_OWNER`, matched against
+    `Tailscale-User-Login` only. With `PUBLIC_URL` (another proxy in front):
+    `OFFICE_OWNER` only, matched against the Access email only; unset, nobody
+    passes from outside. Behind a proxy that does not set that header itself
+    and remove a client's copy (a bare tunnel, nginx), it is the client's word.
   - **The identity header is believed only from a loopback peer**, that is,
     from a proxy on this machine, **and only for the address that proxy
     serves**: `Tailscale-User-Login` when Host is `tailscale serve`'s name for
-    this port, and the Access email when Host is `PUBLIC_URL`'s. Another proxy
+    this port (no `PUBLIC_URL`), the Access email when Host is `PUBLIC_URL`'s. Another proxy
     on the same machine (nginx or caddy for WireGuard) passes a client's own
     headers on. The Access JWT is not verified, so the Access email is only as
     good as Access being the one way to `PUBLIC_URL`. Tailscale documents that serve adds

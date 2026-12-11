@@ -167,6 +167,13 @@ describe('an app that hosts the office', () => {
     bea.host = createOfficeHost({ office: bea.client, port: bea.port, host: '100.64.0.9', path: bea.path, file: bea.file, serve: async () => null, self: async () => null, officeOwner: '' });
     expect(await bea.host.start('Bea')).toMatchObject({ ok: true, localOnly: false });
     expect(bea.host.view().lock).toEqual({ owners: [], remoteClosed: true });
+    // Behind PUBLIC_URL's proxy this machine's Tailscale login is no owner: only OFFICE_OWNER, by the Access email.
+    const cy = await app('cy');
+    const behind = (email) => ({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'agent.example.com', 'x-forwarded-for': '10.99.99.4', 'cf-access-authenticated-user-email': email, 'tailscale-user-login': 'ann@example.com' } });
+    cy.host = createOfficeHost({ office: cy.client, port: cy.port, host: '127.0.0.1', path: cy.path, file: cy.file, publicUrl: 'https://agent.example.com', serve: async () => null, self: async () => 'ann@example.com', officeOwner: 'ops@example.com' });
+    expect(await cy.host.start('Cy', behind('ann@example.com'))).toMatchObject({ code: 'not-owner' });
+    expect(await cy.host.start('Cy', behind('ops@example.com'))).toMatchObject({ ok: true });
+    expect(cy.host.view().lock.owners).toEqual(['ops@example.com']);
   });
 
   it('stops hosting at once when user accounts are turned on', async () => {

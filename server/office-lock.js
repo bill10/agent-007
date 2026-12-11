@@ -51,21 +51,26 @@ export function fromOutside(req) {
   return !LOOPBACK_HOSTS.has(name) && !ownAddresses().has(name);
 }
 
-// Who the proxy on this machine says it let in, or null. Each header is
-// believed only from a loopback peer (a peer elsewhere reached the app past any
-// proxy and writes what it likes; Tailscale's docs say as much), and only for
-// the address that proxy serves: Tailscale-User-Login for `tailscale serve`'s
-// name (serve removes the header when a caller sends it), the Access email for
-// PUBLIC_URL's. Another proxy on this machine (nginx, caddy) passes a client's
-// headers on unchanged, and it serves another name.
+// Who the proxy on this machine says it let in, or null. One identity source
+// for the one front the app declares, never both:
+// - PUBLIC_URL set (some proxy is in front): the Access email only, for
+//   PUBLIC_URL's host. Tailscale-User-Login is never believed, as nginx or a
+//   tunnel passes a client's own copy on.
+// - PUBLIC_URL unset (the front is `tailscale serve`): Tailscale-User-Login only,
+//   for serve's name for this port (serve removes a caller's copy). The Access
+//   header is never believed.
+// Either only from a loopback peer: a peer elsewhere reached the app past any
+// proxy and writes what it likes (Tailscale's docs say as much).
 // `names`: { serve: '<name>.ts.net[:port]' | null, publicUrl: 'https://…' | null }.
 export function callerLogin(req, names = {}) {
   if (!peerIsLoopback(req)) return null;
   const host = String(req.headers.host || '').toLowerCase();
-  const pick = (header, served) => (served && host === served.toLowerCase() ? String(req.headers[header] || '').trim().toLowerCase() : '');
-  let publicHost = null;
-  try { publicHost = names.publicUrl ? new URL(names.publicUrl).host : null; } catch {}
-  return pick('tailscale-user-login', names.serve) || pick('cf-access-authenticated-user-email', publicHost) || null;
+  let header = 'tailscale-user-login', served = names.serve;
+  if (names.publicUrl) {
+    header = 'cf-access-authenticated-user-email';
+    try { served = new URL(names.publicUrl).host; } catch { served = null; }
+  }
+  return served && host === served.toLowerCase() ? String(req.headers[header] || '').trim().toLowerCase() || null : null;
 }
 
 // OFFICE_OWNER, as a list.

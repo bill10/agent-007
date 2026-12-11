@@ -67,7 +67,9 @@ export function createOfficeHost({
   let serveName = null;
   let selfName = null;
   // Who may open the app from another machine while it hosts (office-lock.js).
-  const owners = () => [...new Set([...(selfName ? [selfName] : []), ...ownerList(officeOwner)])];
+  // Behind PUBLIC_URL's proxy only OFFICE_OWNER, matched against the Access
+  // email: this machine's Tailscale login is believed through serve only.
+  const owners = () => [...new Set([...(selfName && !publicUrl ? [selfName] : []), ...ownerList(officeOwner)])];
   let teamToken = null;
 
   const address = () => outsideBase({ publicUrl, serveName, host, port });

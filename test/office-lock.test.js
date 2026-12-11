@@ -32,23 +32,56 @@ describe('who is outside, and who they are', () => {
     expect(fromOutside(req(mine.address, { host: `${mine.address}:7007`, 'x-forwarded-for': '10.99.99.4' }))).toBe(true);
   });
 
-  it('believes a login header only from a proxy on this machine, and only for the name that proxy serves', () => {
-    const names = { serve: 'mini.tail1.ts.net', publicUrl: 'https://agent.example.com' };
+  it('believes one identity source per front, from a proxy on this machine, for the name that proxy serves', () => {
+    const serveOnly = { serve: 'mini.tail1.ts.net', publicUrl: null };
+    const behindProxy = { serve: 'mini.tail1.ts.net', publicUrl: 'https://agent.example.com' };
     const ts = (h) => req('127.0.0.1', { host: 'mini.tail1.ts.net', ...h });
-    expect(callerLogin(ts({ 'tailscale-user-login': ' Ann@Example.com ' }), names)).toBe('ann@example.com');
-    expect(callerLogin(req('127.0.0.1', { host: 'agent.example.com', 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe('ann@example.com');
-    // Another proxy on this machine (nginx for WireGuard) passes a client's own header on: another name, not believed.
-    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'tailscale-user-login': 'ann@example.com' }), names)).toBe(null);
-    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe(null);
-    // Each header only for its own proxy's name; none at all with no proxy known.
-    expect(callerLogin(ts({ 'cf-access-authenticated-user-email': 'ann@example.com' }), names)).toBe(null);
+    const pub = (h) => req('127.0.0.1', { host: 'agent.example.com', ...h });
+    // No PUBLIC_URL: the front is tailscale serve, and only its login header counts.
+    expect(callerLogin(ts({ 'tailscale-user-login': ' Ann@Example.com ' }), serveOnly)).toBe('ann@example.com');
+    expect(callerLogin(ts({ 'cf-access-authenticated-user-email': 'ann@example.com' }), serveOnly)).toBe(null);
+    expect(callerLogin(pub({ 'cf-access-authenticated-user-email': 'ann@example.com' }), serveOnly)).toBe(null);
+    // PUBLIC_URL: another proxy is in front, and only the Access email for its name counts.
+    expect(callerLogin(pub({ 'cf-access-authenticated-user-email': 'Ann@example.com' }), behindProxy)).toBe('ann@example.com');
+    expect(callerLogin(pub({ 'tailscale-user-login': 'ann@example.com' }), behindProxy)).toBe(null);
+    expect(callerLogin(ts({ 'tailscale-user-login': 'ann@example.com' }), behindProxy)).toBe(null);
+    // Another proxy on this machine (nginx for WireGuard) serves another name: not believed.
+    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'tailscale-user-login': 'ann@example.com' }), serveOnly)).toBe(null);
+    expect(callerLogin(req('127.0.0.1', { host: 'agent.wg.example', 'cf-access-authenticated-user-email': 'ann@example.com' }), behindProxy)).toBe(null);
+    // No serve name found: no Tailscale identity.
     expect(callerLogin(ts({ 'tailscale-user-login': 'ann@example.com' }))).toBe(null);
+    const names = serveOnly;
     // A peer elsewhere reached the app past any proxy (HOST on a LAN address): its headers are its own words.
     expect(callerLogin({ ...ts({ 'tailscale-user-login': 'ann@example.com' }), socket: { remoteAddress: '10.99.99.7' } }, names)).toBe(null);
     expect(callerLogin(ts({}), names)).toBe(null);
     expect(ownerList(' A@Example.com, ,b@EXAMPLE.org ')).toEqual(['a@example.com', 'b@example.org']);
     expect(selfLogin({ Self: { UserID: 7 }, User: { 7: { LoginName: 'Ann@Example.com' } } })).toBe('ann@example.com');
     expect(selfLogin({ Self: {} })).toBe(null);
+  });
+});
+
+// The app calling itself with HOST on a real address (WireGuard, a LAN): agents'
+// MCP calls, hooks and `agent007 status` arrive from this machine's own address.
+describe('an app that hosts, called at this machine\'s own non-loopback address', () => {
+  const mine = Object.values(networkInterfaces()).flat().find(a => a && !a.internal && (a.family === 'IPv4' || a.family === 4));
+  it.skipIf(!mine)('is this machine, as long as nothing a proxy adds is there', async () => {
+    const lock = createOfficeLock({ hosting: () => true, owners: () => [] });
+    const app = express();
+    app.use(lock.middleware);
+    app.use((q, r) => r.send('app'));
+    const server = createServer(app);
+    await new Promise(r => server.listen(0, mine.address, r));
+    const { port } = server.address();
+    const get = (headers = {}) => new Promise((resolve, reject) => {
+      const q = request({ host: mine.address, port, path: '/mcp', method: 'POST', headers }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      q.on('error', reject);
+      q.end();
+    });
+    try {
+      expect(await get()).toBe(200);
+      expect(await get({ 'x-forwarded-for': '10.99.99.4' })).toBe(403);
+      expect(await get({ host: 'mini.tail1.ts.net' })).toBe(403);
+    } finally { await new Promise(r => server.close(r)); }
   });
 });
 
