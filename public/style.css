@@ -794,6 +794,7 @@ body {
 .office-member-line.is-fallback { color: var(--text-muted); }
 .office-member[data-state="away"] .office-member-name { color: var(--text-muted); }
 .office-note { margin: -4px 0 10px; line-height: 1.4; }
+.office-form > .office-note { margin: 0; }
 @media (max-width: 700px) {
   /* 16px, or iOS zooms the page when a box is tapped. */
   .office-input { font-size: 16px; min-height: 44px; }
@@ -3552,21 +3553,17 @@ select.job-mode-danger {
 }
 
 /* ---- The team office's Live (docs/office-spec.md 8.3): the owner's side ---- */
-/* Settings → Office: the question, Pause, who is watching, the block list. */
+/* Settings → Office: Pause, who is watching, the block list. */
 .office-live { margin: 4px 0 12px; padding: 10px 12px 2px; border: 1px solid var(--border); border-radius: 4px; min-width: 0; }
 .office-live legend { padding: 0 6px; font-weight: bold; color: var(--text); }
-.office-choices { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 2px 0 10px; }
-.office-choice { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; color: var(--text); cursor: pointer; }
-.office-choice input, .office-live .rotation-toggle input { accent-color: var(--accent); }
-.office-live .rotation-toggle { margin-bottom: 8px; }
-.office-live .rotation-toggle:has(input:disabled) { opacity: 0.5; }
+.office-live .rotation-toggle input { accent-color: var(--accent); }
+.office-live .rotation-toggle { margin: 0 0 6px; }
 .office-live .office-note { margin: 0 0 10px; }
 .office-live[data-live="on"] #office-live-now { color: var(--text); }
-.office-form .office-live { margin: 2px 0 4px; }
 .office-member { grid-template-columns: 8px minmax(0, 1fr) auto; }
 .office-block { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; padding: 3px 10px; }
 .office-watching { color: var(--state-disconnected); font-weight: normal; }
-@media (max-width: 700px) { .office-choice, .office-block, .live-pause { min-height: 44px; } }
+@media (max-width: 700px) { .office-block, .live-pause { min-height: 44px; } }
 /* Pause Live, in my own Agent007 bar while Live is on. Lit while someone watches. */
 .live-pause { flex-shrink: 0; min-height: calc(var(--bar-control-h) - 2px); padding: 0 10px; font: inherit; font-size: 12px; color: var(--text-muted); background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .live-pause[hidden] { display: none; }

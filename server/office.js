@@ -85,10 +85,6 @@ const MAX_MESSAGE = 128 * 1024;
 // open one, so they are few and short-lived (helloMs); members are not counted.
 const MAX_PENDING = 32;
 const CLOSE_MS = 2000;      // how long a refused connection has to close by itself
-// Hellos with a team token (section 6.6), from anyone, per window: a new
-// member joins by hand, so nothing honest comes near this, and guessing a
-// 256-bit token at this pace is hopeless anyway.
-export const TEAM_TRIES = [10, 60_000];
 
 export function startOfficeServer({
   port = OFFICE_PORT, host = '127.0.0.1', path = officePath(), limit = MEMBER_LIMIT,
@@ -97,12 +93,10 @@ export function startOfficeServer({
   watchMs = 500,        // how soon `office remove` drops a connection
   limits = RATE_LIMITS,
   frameGapMs = FRAME_GAP_MS,
-  teamTries = TEAM_TRIES,
   // Inside the app (section 6.6): no port of its own. The app's HTTP server
   // hands it the upgrades for its path, through the `upgrade` it resolves with.
   attach = false,
 } = {}) {
-  let team = { start: 0, n: 0 };      // the team-token window, for everyone at once
   const online = new Map();     // member id -> its one connection
   const facts = new Map();      // member id -> what its app last said (cleanFacts); gone when it disconnects
   let known = new Map();        // joined members as last read, in seat order, to tell who was removed
@@ -254,11 +248,10 @@ export function startOfficeServer({
       const office = readOffice(path);
       if (office.missing && known.size) throw new Error(`${path} is missing`);
       if (typeof msg.token === 'string' && msg.token.startsWith(TEAM_PREFIX)) {
-        // Only wrong tokens count: the right one always gets in, so nobody can
-        // lock the team out by sending junk, and guessing is slowed for everyone.
-        const now = Date.now();
-        if (now - team.start >= teamTries[1]) team = { start: now, n: 0 };
-        if (!isTeamToken(office, msg.token)) throw new OfficeError(++team.n > teamTries[0] ? 'rate-limited' : 'bad-token', 'team');
+        // No count of wrong tries: a 256-bit token is not guessed, and a count
+        // would only let junk lock the team out. Each try costs a connection,
+        // which the pending cap and the hello timeout already bound.
+        if (!isTeamToken(office, msg.token)) throw new OfficeError('bad-token');
         // Checked again under the lock: a reset in between stops it.
         ({ member, first, token: ws.issued } = change(o => {
           if (!isTeamToken(o, msg.token)) throw new OfficeError('bad-token');

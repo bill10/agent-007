@@ -98,6 +98,8 @@ describe('an app that hosts the office', () => {
 
     // Two teammates join with the same link; each keeps a token of its own.
     const bea = await app('bea'), cy = await app('cy');
+    // Without a name the app asks for one before it even connects.
+    expect(await bea.client.join(started.link, '  ')).toEqual({ error: 'Give your agent a name to join (1 to 40 characters).', code: 'name-invalid' });
     expect(await bea.client.join(started.link, 'Bea')).toEqual({ ok: true });
     expect(await cy.client.join(started.link, 'Cy')).toEqual({ ok: true });
     const beaToken = readOfficeFile(bea.file).token, cyToken = readOfficeFile(cy.file).token;
@@ -196,22 +198,25 @@ describe('team-token hellos at the relay', () => {
     ws.on('close', (code) => resolve({ ...got[0], closeCode: code }));
   });
 
-  it('are rate limited for everyone, a full office writes nothing, and the welcome carries the token once', async () => {
+  it('need a name, a full office writes nothing, and the welcome carries the token once', async () => {
     const path = officePath({ AGENT007_CONFIG_DIR: dir });
     const { updateOffice } = await import('../server/office-members.js');
     const team = mintOfficeToken(TEAM_PREFIX);
     updateOffice(path, (o) => { o.teamToken = team; invite(o, 'Host'); });
-    server = await startOfficeServer({ port: 0, path, limit: 1, teamTries: [3, 60_000] });
+    server = await startOfficeServer({ port: 0, path, limit: 1 });
 
     const welcome = await hello(server.port, team, 'Bea');
     expect(welcome).toMatchObject({ type: 'welcome', token: expect.stringMatching(/^a007o_/) });
     expect(readFileSync(path, 'utf8')).not.toContain(welcome.token);      // only its hash is kept
     expect(await hello(server.port, team, 'Cy')).toMatchObject({ code: 'office-full', closeCode: 4400 });
     expect(readOffice(path).members).toHaveLength(2);
-    // Wrong tokens are counted, for everyone together; past the limit they are told to wait.
-    for (let i = 0; i < 3; i++) expect(await hello(server.port, mintOfficeToken(TEAM_PREFIX), 'Dee')).toMatchObject({ code: 'bad-token', closeCode: 4401 });
-    expect(await hello(server.port, 'a007t_junk', 'Dee')).toMatchObject({ code: 'rate-limited', about: 'team' });
+    for (let i = 0; i < 15; i++) expect(await hello(server.port, mintOfficeToken(TEAM_PREFIX), 'Dee')).toMatchObject({ code: 'bad-token', closeCode: 4401 });
     // Junk cannot lock the team out: the right token still gets as far as the seat check.
     expect(await hello(server.port, team, 'Eve')).toMatchObject({ code: 'office-full' });
+    // No name: one sentence asking for one, under the name field (name-invalid), and no seat.
+    for (const name of [undefined, '', '   ']) {
+      expect(await hello(server.port, team, name)).toMatchObject({ code: 'name-invalid', message: 'Give your agent a name to join (1 to 40 characters).', closeCode: 4400 });
+    }
+    expect(readOffice(path).members).toHaveLength(2);
   });
 });

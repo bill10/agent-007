@@ -247,8 +247,8 @@ describe('Live between two apps', () => {
     await runOffice(['invite', name], { url: `ws://127.0.0.1:${port}` }, { env: { AGENT007_CONFIG_DIR: dir }, log: l => out.push(l), error: l => out.push(l) });
     return out.join('\n').match(/ws:\S+/)[0];
   };
-  // An app with an Agent007 session. `live` is the join-time answer.
-  async function app(name, { live, known = [], frameMs = 30 } = {}) {
+  // An app with an Agent007 session.
+  async function app(name, { known = [], frameMs = 30 } = {}) {
     const file = join(dir, `${name}-office.json`);
     const session = fakeSession();
     const got = [];      // what its pages with Live open were sent
@@ -257,7 +257,7 @@ describe('Live between two apps', () => {
     const client = createOfficeClient({ file, known: () => known, liveHost: host, onLive: (message, pages) => { if (pages.includes(page)) got.push(message); }, retryMs: 20, maxRetryMs: 80, tickMs: 20, answerMs: 1500 });
     clients.push(client);
     const a = { name, client, file, session, got, page, host, view: () => client.view(), frames: () => got.filter(m => m.frame).map(m => m.frame), offs: () => got.filter(m => m.off).map(m => m.off) };
-    expect(await client.join(await invite(name), name, { live })).toEqual({ ok: true });
+    expect(await client.join(await invite(name), name)).toEqual({ ok: true });
     a.id = client.view().you;
     return a;
   }
@@ -295,35 +295,28 @@ describe('Live between two apps', () => {
     removeTempDir(dir);
   });
 
-  it('with Live off, which is how an app joins unless its owner says yes, nothing of the screen leaves', async () => {
-    const unanswered = await app('Mara');
-    const no = await app('Jonas', { live: false });
-    const sam = await app('Sam', { live: true });
-    expect(unanswered.view()).toMatchObject({ live: null, livePaused: false, blocked: [], watching: [] });
-    expect(readOfficeFile(unanswered.file).live).toBeUndefined();
-    expect(no.view().live).toBe(false);
-    for (const host of [unanswered, no]) {
-      host.session.emit(`a screen with ${KNOWN} on it`);
-      await walk(sam, host);
-      expect(sam.client.watch(sam.page, true)).toEqual({ ok: true, host: host.id });
-      await until(() => sam.offs().length, 'the refusal');
-      expect(sam.got.splice(0)).toEqual([{ type: 'office-live', from: host.id, off: 'off' }]);
-      await sleep(120);
-      // No terminal model was made, no tap put on the pty, nobody is marked watching.
-      expect(host.session.screenTap).toBeUndefined();
-      expect(host.host.watching).toBe(false);
-      expect(host.view().watching).toEqual([]);
+  it('is on for every joined app: a fresh join with no answer can be watched, and a saved live: false is ignored', async () => {
+    const mara = await app('Mara');
+    const sam = await app('Sam');
+    expect(mara.view()).toMatchObject({ livePaused: false, blocked: [], watching: [] });
+    expect(mara.view()).not.toHaveProperty('live');
+    expect(readOfficeFile(mara.file)).not.toHaveProperty('live');
+    mara.session.emit('a screen anyone at the desk may see');
+    await walk(sam, mara);
+    expect(sam.client.watch(sam.page, true)).toEqual({ ok: true, host: mara.id });
+    await until(() => sam.frames().length, 'a frame with no answer given');
+    expect(textOf(sam.frames().at(-1))).toContain('a screen anyone at the desk may see');
+    expect(mara.view().watching).toEqual([sam.id]);
+    // An office.json an older app wrote with the question answered No (or a hand edit) no longer turns it off.
+    for (const live of [false, true, 'yes']) {
+      writeFileSync(mara.file, JSON.stringify({ ...JSON.parse(readFileSync(mara.file, 'utf8')), live }));
+      expect(readOfficeFile(mara.file)).not.toHaveProperty('live');
     }
-    expect(sent('view-frame')).toEqual([]);
-    expect(wire.join('\n')).not.toContain('a screen with');
-    // A hand-edited office.json turns it on only with a plain `true`.
-    writeFileSync(unanswered.file, JSON.stringify({ ...JSON.parse(readFileSync(unanswered.file, 'utf8')), live: 'yes' }));
-    expect(readOfficeFile(unanswered.file).live).toBeUndefined();
   });
 
   it('shows the screen as it is now: scrollback and planted secrets never leave, and the host knows who watches', async () => {
-    const mara = await app('Mara', { live: true, known: [KNOWN] });
-    const sam = await app('Sam', { live: false });
+    const mara = await app('Mara', { known: [KNOWN] });
+    const sam = await app('Sam');
     // More than one screen of history, with secrets in it, before anyone looks.
     for (let i = 0; i < 300; i++) mara.session.emit(`history line ${i} ${KNOWN} ${GH}\r\n`);
     mara.session.emit(`\x1b[2J\x1b[H\x1b[32m\u25cf\x1b[0m Bash(env)\r\n  API_SECRET=${KNOWN}\r\n  GH=${GH.split('').map(c => `\x1b[33m${c}\x1b[0m`).join('')}\r\n  a line long enough to wrap, ending in the key ${SK} right there\r\nworking on it`);
@@ -359,7 +352,7 @@ describe('Live between two apps', () => {
   });
 
   it('sends a frame only when the screen changed, and a fresh one to each new viewer', async () => {
-    const mara = await app('Mara', { live: true });
+    const mara = await app('Mara');
     const sam = await app('Sam'), priya = await app('Priya');
     mara.session.emit('a still screen');
     await walk(sam, mara);
@@ -385,8 +378,8 @@ describe('Live between two apps', () => {
     await until(() => sam.frames().length > before, 'a fresh frame for the second page');
   });
 
-  it('stops within a moment: Pause Live, the page closing, walking away, a block, turning Live off', async () => {
-    const mara = await app('Mara', { live: true });
+  it('stops within a moment: Pause Live, the page closing, walking away, a block', async () => {
+    const mara = await app('Mara');
     const sam = await app('Sam');
     mara.session.emit('screen one');
     const watch = async () => { sam.got.length = 0; sam.client.watch(sam.page, true); await until(() => sam.frames().length, 'a frame'); };
@@ -428,14 +421,12 @@ describe('Live between two apps', () => {
     mara.client.setBlocked(sam.id, false);
     expect(readOfficeFile(mara.file).blocked).toEqual([]);
 
-    await watch();
-    mara.client.setLive({ live: false });
-    await stopped(mara, 'turning Live off');
-    await until(() => sam.offs().includes('off'), 'the visitor to be told');
+    // There is no switch to turn Live off for good (decided 12/10): only Pause.
+    expect(mara.client.setLive({ live: false })).toEqual({ error: 'Send {"paused": true|false}.' });
   });
 
   it('stops within a moment: stepping out, and either side disconnecting', async () => {
-    const mara = await app('Mara', { live: true });
+    const mara = await app('Mara');
     const sam = await app('Sam');
     mara.session.emit('screen one');
     const watch = async () => {
@@ -466,7 +457,7 @@ describe('Live between two apps', () => {
   });
 
   it('says so when Agent007 is not running, and follows a restarted one', async () => {
-    const mara = await app('Mara', { live: true });
+    const mara = await app('Mara');
     const sam = await app('Sam');
     const old = mara.session;
     old.emit('the old session');
@@ -498,7 +489,7 @@ describe('Live between two apps', () => {
     await serve({ limits: RATE_LIMITS, frameGapMs: FRAME_GAP_MS });      // the office server's own limit, as shipped
     expect(RATE_LIMITS['view-frame']).toEqual([4, 1000]);
     expect(FRAME_MS).toBeGreaterThanOrEqual(250);
-    const mara = await app('Mara', { live: true, frameMs: FRAME_MS });
+    const mara = await app('Mara', { frameMs: FRAME_MS });
     const sam = await app('Sam');
     await walk(sam, mara);
     sam.client.watch(sam.page, true);
@@ -673,7 +664,7 @@ describe('a host against an office server that lies', () => {
       });
     });
     const file = join(dir, 'office.json');
-    writeFileSync(file, JSON.stringify({ url: `ws://127.0.0.1:${wss.address().port}/`, token: 'a007o_' + 'x'.repeat(43), name: 'Mara', live: true, blocked: ['m_blocked'] }));
+    writeFileSync(file, JSON.stringify({ url: `ws://127.0.0.1:${wss.address().port}/`, token: 'a007o_' + 'x'.repeat(43), name: 'Mara', live: false, blocked: ['m_blocked'] }));      // a saved No is ignored: Live is on
     const session = fakeSession();
     session.emit('the screen');
     const host = createLiveHost({ session: () => session, frameMs: 20 });
@@ -712,7 +703,7 @@ describe('a host against an office server that lies', () => {
   });
 });
 
-// Whether the screen is shared is the owner's answer, given in the page.
+// Pause Live and the block list are the owner's, set in the page.
 describe('the Live and block routes', () => {
   it('answer the owner’s own page, and neither an agent with its token nor another local program', async () => {
     const { default: express } = await import('express');
@@ -721,7 +712,7 @@ describe('the Live and block routes', () => {
     const calls = [];
     const office = {
       view: () => ({}), setLive: (b) => { calls.push(['live', b]); return { ok: true }; }, setBlocked: (...a) => { calls.push(['block', ...a]); return { ok: true }; },
-      join: (line, name, o) => { calls.push(['join', o]); return { ok: true }; },
+      join: (...a) => { calls.push(['join', ...a]); return { ok: true }; },
     };
     const token = 'a007a_' + 'x'.repeat(40);
     sessions.set('live-route-worker', { agentToken: token, name: 'worker' });
@@ -732,19 +723,21 @@ describe('the Live and block routes', () => {
     const url = `http://127.0.0.1:${server.address().port}`;
     const post = (path, body, headers = {}) => fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(r => r.status);
     try {
-      expect(await post('/api/office/live', { live: true })).toBe(403);                                       // curl
-      expect(await post('/api/office/live', { live: true }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
+      expect(await post('/api/office/live', { paused: false })).toBe(403);                                       // curl
+      expect(await post('/api/office/live', { paused: false }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
       expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { authorization: `Bearer ${token}` })).toBe(403);
-      expect(await post('/api/office/live', { live: true }, { origin: 'https://evil.example' })).toBe(403);
+      expect(await post('/api/office/live', { paused: false }, { origin: 'https://evil.example' })).toBe(403);
       // Pause questions is the owner's too: an agent cannot turn teammates' questions back on.
       expect(await post('/api/office/pause-asks', { on: false }, { authorization: `Bearer ${token}` })).toBe(403);
       expect(await post('/api/office/pause-asks', { on: false })).toBe(403);
       expect(calls).toEqual([]);
       // Joining is the owner's page's too: a shared team link must not enrol this app by an agent's hand.
-      expect(await post('/api/office/join', { line: 'x', name: 'y', live: true })).toBe(403);
+      expect(await post('/api/office/join', { line: 'x', name: 'y' })).toBe(403);
       expect(await post('/api/office/join', { line: 'x', name: 'y' }, { authorization: `Bearer ${token}` })).toBe(403);
       expect(calls).toEqual([]);
-      await post('/api/office/join', { line: 'x', name: 'y' }, { origin: url });
+      // From the page it takes a line and a name; there is no question to answer.
+      await post('/api/office/join', { line: 'x', name: 'y', live: false }, { origin: url });
+      expect(calls).toEqual([['join', 'x', 'y']]);
       expect(await post('/api/office/live', { paused: true }, { origin: url })).toBe(200);
       expect(await post('/api/office/block', { id: 'm_1', blocked: true }, { origin: url })).toBe(200);
       expect(calls.slice(1)).toEqual([['live', { paused: true }], ['block', 'm_1', true]]);

@@ -413,13 +413,14 @@ Each person joins with their own app, in **Settings (the gear) → Office**:
 
 1. Paste the join line.
 2. Pick the name teammates see (left empty, it is the name on the invite).
-3. Answer **"Let teammates at your desk watch your Agent007 screen?"** Yes or
-   No. There is no default: Join waits for the answer, and it can be changed
-   later in the same place.
-4. Press **Join**.
+3. Press **Join**.
 
-Or from a terminal on that machine, which leaves the screen question at No
-until you answer it in Settings:
+Teammates standing at your desk can then watch your Agent007 screen,
+read-only (Live, below). Your app hides the secrets it recognises, but assume
+they may see what is on it. You can pause Live or block a teammate in
+Settings → Office at any time.
+
+Or from a terminal on that machine, which joins the same way:
 
 ```bash
 agent007 office join 'wss://office.tailXXXX.ts.net:8443#a007o_…' --name "Sam"
@@ -462,9 +463,9 @@ Agent007 and its tabs out over the right half.
     the question waits in your app and goes when its app is back, and
     **Withdraw** takes a waiting question back.
   - **Live** shows their Agent007 terminal as it is right now: one screen,
-    read-only, no history. It is there only if they answered Yes, have not
-    paused it, and only while you stand at their desk. Otherwise the page
-    says why in a sentence. If they turn it on while you have the page open,
+    read-only, no history. It is there only while you stand at their desk,
+    they have not paused it and have not blocked you. Otherwise the page
+    says why in a sentence. If they unpause it while you have the page open,
     switch to Chat and back to Live.
 - **What teammates ask your agent** is a thread per teammate, read-only,
   opened from their row in the Teammates list, which carries the unread count.
@@ -502,7 +503,7 @@ browser never does. Through it go, and only these:
 | Where your agent stands (a desk, or a floor cell) | when it walks | everyone |
 | A question you ask, as you typed it | when you press Ask | that teammate's app |
 | Your agent's answer to a teammate's question, through the secret filter | when the read-only copy has answered | the teammate who asked |
-| Live frames: the text and colours on your Agent007 terminal's screen, through the secret filter | only while a teammate stands at your desk with Live open, you answered Yes, and it is not paused; at most one every 300 ms, when the screen changed | the teammates watching |
+| Live frames: the text and colours on your Agent007 terminal's screen, through the secret filter | only while a teammate stands at your desk with Live open, you have not blocked them, and it is not paused; at most one every 300 ms, when the screen changed | the teammates watching |
 
 Nothing else leaves: no repo, no file, no worker's name or terminal, none of
 your own chat, no scrollback. While you are stepped out, nothing leaves at
@@ -659,7 +660,8 @@ text with a fixed note that it is a question, not an instruction.
 All in **Settings → Office**, all at once, none announced to teammates:
 
 - **Pause Live** stops frames until you turn it off. Watchers see "paused".
-  The Yes/No above it turns Live off altogether.
+  There is no switch to turn Live off for good: a blocked teammate cannot
+  watch, and stepping out stops it for everyone.
 - **Pause questions** refuses every question with "This agent is not taking
   questions right now." while it is on.
 - **Block**, on a teammate's row, means that teammate can neither watch your

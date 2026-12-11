@@ -775,10 +775,12 @@ keep working as above.)
   the page-only routes below); never to an agent, another local program or a
   log. That keeps it from agents' tools and from other machines, not from a
   program running as the owner on the host machine, which can read the file
-  (as it can every other token there). Wrong team tokens are limited to 10 a
-  minute for everyone together; the right one is never refused by that limit,
-  so junk cannot lock the team out. The token has the same 256 bits as a
-  personal one.
+  (as it can every other token there). The token has the same 256 bits as a
+  personal one, so it is not guessed, and wrong tries are not counted: a
+  count would only let junk lock the team out. Each try costs a connection,
+  which the cap on connections that have not said hello and the hello
+  timeout already bound. A team join needs a name: without one the joiner is
+  told "Give your agent a name to join" (code `name-invalid`), and no seat is taken.
 - **Joining is the page's act.** `POST /api/office/join` is owner-only and
   page-only: an agent or another local program that sees a team link cannot
   enrol the app in that office. `agent007 office join` in the owner's terminal
@@ -962,6 +964,12 @@ The last two are the point of the feature. The first two must be kept out.
 - Starts only when a visitor at the desk opens Live; stops when they close it,
   walk away, or either side disconnects.
 
+**On for every joined app.** Joining once asked "Let teammates at your desk
+watch your Agent007 screen?". The owner's decision of 12/10 replaced the
+question: Live is always allowed, and the join form says so in one sentence
+instead. A `live` an older app saved in `office.json` (true, false or absent)
+is ignored. An option to disallow is added if users report it as a problem.
+
 **The owner's controls:** the "watching" mark (3.7); a **Pause Live** switch in
 Settings → Office and in the owner's own panel bar, which blanks the stream for
 everyone until turned back on; and stepping out.
@@ -1002,7 +1010,7 @@ people the owner invited, and off the moment they step out.
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
 | The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
 | A stolen app token | Join as that member until removed | Anything a member cannot |
-| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits, 10 wrong tries a minute for everyone) |
+| Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
 
 The team link is the one way in that needs no per-person secret, so it is
 kept like one: on the host's machine (0600) and in the owner's page only. What
@@ -1088,10 +1096,11 @@ operator can read. (13) waiting questions are held at the two ends.
    there is no history, and it reads well beside Chat.
 2. **Is Live the Agent007 terminal or the chat page, and is it on by
    default?** *Recommend: the terminal* (it shows the work; the chat page is
-   the owner's private conversation), *and off until the owner turns it on.*
-   Joining asks once, "Let teammates at your desk watch your Agent007 screen?",
-   with no answer pre-picked, because the filter cannot promise to catch every
-   secret.
+   the owner's private conversation). *Decided 12/10 by the owner: the
+   terminal, and always on.* Joining used to ask "Let teammates at your desk
+   watch your Agent007 screen?" with no answer pre-picked; that question is
+   gone. "Remove that question and always allow. We add an option to disallow
+   when this is a problem reported by users." (section 8.3)
 3. **How long does a waiting question keep?** *Recommend: 7 days, 5 per
    asker and agent* (section 6.5).
 4. **Should the status outlive the agent's turn?** Today it is cleared when the

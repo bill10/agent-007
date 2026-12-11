@@ -59,7 +59,7 @@ export const officePath = (env = process.env) => join(configDir(env), 'office-se
 // What a refused app is told: `error` with one of these codes and its sentence.
 const SENTENCES = {
   'bad-token': () => 'This invite is not valid. Ask whoever runs the office for a new one.',
-  'name-invalid': () => `A name is 1 to ${NAME_MAX} characters.`,
+  'name-invalid': (why) => (why === 'needed' ? `Give your agent a name to join (1 to ${NAME_MAX} characters).` : `A name is 1 to ${NAME_MAX} characters.`),
   'name-taken': (name) => `The name "${name}" is taken in this office. Pick another.`,
   'office-full': (limit) => `This office is full (it seats ${limit}): ask whoever runs it to restart it with a higher --limit, then join again.`,
   'removed': () => 'You were removed from this office.',
@@ -71,7 +71,6 @@ const SENTENCES = {
     move: 'Your agent walked faster than the office follows, so it is where the office last saw it: walk on from there.',
     ask: 'That is too many questions in a minute. Ask again in a minute.',
     rename: 'That is too many renames in a minute. Try again in a minute.',
-    team: 'Too many tries with this office\'s team link just now. Try again in a minute.',
   }[about] || 'Too many messages. Slow down.'),
   'ask-nobody': () => 'That member is not in this office.',
   'ask-size': () => `A question is 1 to ${ASK_MAX} characters.`,
@@ -159,6 +158,8 @@ export function isTeamToken(office, token) {
 // `hello` with the team token (section 6.6): a new member under the name it
 // gave, seated now, and its own token, which the welcome carries once.
 export function admitByTeam(office, rawName, { limit = MEMBER_LIMIT, now = new Date() } = {}) {
+  // A team link has no invite name to fall back on.
+  if (typeof rawName !== 'string' || !rawName.trim()) throw new OfficeError('name-invalid', 'needed');
   if (joined(office.members).length >= limit) throw new OfficeError('office-full', limit);
   const { token } = invite(office, rawName, now);
   return { ...admit(office, token, undefined, { limit, now }), token };
