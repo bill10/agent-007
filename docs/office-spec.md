@@ -273,8 +273,12 @@ showing, where each row carries its own count.
 ![At a teammate's desk, Chat](screenshots/office-mockup/desktop-chat.jpg)
 
 - **Arriving at a teammate's desk** pulls a panel out from the right edge. It is
-  half the window wide (50vw) and as tall as the room, from the top bar to the
-  bottom.
+  as tall as the room, from the top bar to the bottom, and above 900px a
+  drawer 70% of the window wide. Its left edge resizes it, by drag or by the
+  arrow keys, down to 480px and up to all but 160px of the room; a
+  double-click (or Enter) goes back to 70%. The width is remembered per
+  browser, is the same for my own panel, and a terminal in it takes its new
+  size when the resize ends. Beside an open diff the panel is half the window.
 - **The room slides** only when the panel would cover the desk being visited,
   and only as far as needed to bring that desk clear of the panel's edge. A
   desk already in view stays where it is.
@@ -303,8 +307,8 @@ showing, where each row carries its own count.
   desk: I am still visiting, and they still see me.
 - **Walking away closes it.** Clicking another desk, or my own, closes the panel
   first and opens the next one on arrival.
-- **At my own desk** the panel is the terminal panel as it is today, at half
-  width: the tab row at its top (my agents over the skyline), and under it the
+- **At my own desk** the panel is the terminal panel as it is today, as wide
+  as a teammate's: the tab row at its top (my agents over the skyline), and under it the
   open tab's page: the Agent007 bar (Chat, Briefing, Terminal) or a worker's
   terminal.
 

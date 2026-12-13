@@ -981,6 +981,8 @@ export function updateStatusBar() {
 // another phone view or a background browser tab must not hold a terminal at
 // its size.
 export function fitActiveTerminal() {
+  // A drag of the office drawer's edge: one size when it ends, not one per frame (office-drawer.js).
+  if (document.body.classList.contains('office-drawer-dragging')) return;
   const agent = activeSessionId && agents.get(activeSessionId);
   if (agent && agent.termEl.offsetWidth > 0 && !document.hidden) fitAgent(activeSessionId);
   else send({ type: 'pty-resize', sessionId: null });

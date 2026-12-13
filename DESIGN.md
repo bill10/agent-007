@@ -369,9 +369,13 @@ One look per state, never colour alone:
 
 ### The panel
 
-- Half the window (50vw) from the right edge, as tall as the room, on
-  `--bg-panel` with a `--border` left edge; full width on a phone. The room
-  slides only as far as needed to keep the visited desk clear of it.
+- A drawer from the right edge, as tall as the room, on `--bg-panel` with a
+  `--border` left edge. Above 900px it is 70% of the window, never under 480px
+  and always leaving 160px of the room; half the window beside a diff. From 701
+  to 900px it takes the whole room; full width on a phone. The room slides only
+  as far as needed to keep the visited desk clear of it.
+- Its left edge resizes it: `col-resize`, a short `--text-dim` grip, and the
+  whole edge in `--accent` on hover, focus and drag.
 - Its bar is the Agent007 tab's (`.billion-bar`): the name, the page switch
   (`.billion-subtabs`: **Chat | Live**), the state dot and status line, ×.
   A teammate's panel has no tab row; my own panel is the terminal panel with

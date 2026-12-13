@@ -53,6 +53,14 @@ describe('terminal size follows the pty', () => {
     expect(send).toHaveBeenLastCalledWith({ type: 'pty-resize', sessionId: null });
   });
 
+  it('says nothing while the office drawer is being dragged', () => {
+    addAgent();
+    document.body.classList.add('office-drawer-dragging');
+    fitActiveTerminal();
+    expect(send).not.toHaveBeenCalled();
+    document.body.classList.remove('office-drawer-dragging');
+  });
+
   // Output written while hidden leaves xterm's scroll area short; the wheel
   // then stops rows above the prompt. Showing a terminal refits it.
   it('resyncs the scroll area when a shown terminal is fitted', () => {

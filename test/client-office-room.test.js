@@ -702,3 +702,15 @@ describe('Invite teammates in the room (office-invite.js)', () => {
     expect(document.querySelector('.office-room .or-invite').hidden).toBe(true);
   });
 });
+
+describe('the drawer', () => {
+  it('each panel gets one left edge, the saved width comes back, and leaving takes both away', () => {
+    localStorage.setItem('agent007-drawer-width', '812');
+    setRoomState(office([member('me', 'Sam', 'idle')]));
+    expect(document.querySelectorAll('#terminal-panel > .office-resize, #office-visit > .office-resize')).toHaveLength(2);
+    expect(document.body.style.getPropertyValue('--drawer-w')).toBe('812px');
+    setRoomState({ type: 'office-state', joined: false, connection: 'off', members: [] });
+    expect(document.querySelector('.office-resize')).toBeNull();
+    expect(document.body.style.getPropertyValue('--drawer-w')).toBe('');
+  });
+});
