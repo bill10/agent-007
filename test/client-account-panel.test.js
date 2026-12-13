@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 import { send } from '../public/modules/ws.js';
 import { setBillionEnabled, setSelf } from '../public/modules/state.js';
@@ -322,9 +323,23 @@ describe('one Accounts list: the scan\'s logins with the switch list', () => {
     both('claude');
     expect(metas()).toEqual(['ActiveAgent007', 'Active']);
     expect(document.querySelector('[title="Agent007 runs on this login"]').closest('.rotation-account').dataset.cli).toBe('claude');
+    const own = () => [...document.querySelectorAll('.rotation-account.is-agent007')].map(r => r.dataset.cli);
+    expect(own()).toEqual(['claude']);
     both('codex');
     expect(metas()).toEqual(['Active', 'ActiveAgent007']);
+    expect(own()).toEqual(['codex']);
     both(null);
     expect(metas()).toEqual(['Active', 'Active']);
+  });
+  it('is one section with the CLI switch over the accounts, called Accounts where there is nothing to switch', () => {
+    const page = new DOMParser().parseFromString(readFileSync('public/index.html', 'utf8'), 'text/html');
+    document.body.replaceChildren(page.getElementById('account-panel'));
+    const panel = document.getElementById('account-panel');
+    expect([...panel.children].map(c => c.id || c.className)).toEqual(['settings-section-head', 'billion-settings', 'account-body']);
+    const title = () => panel.querySelector('h2').textContent;
+    renderAccount();
+    expect(title()).toBe('Agent007 & accounts');
+    setSelf('u1', true); renderAccount();
+    expect(title()).toBe('Accounts');
   });
 });

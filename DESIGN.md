@@ -418,14 +418,21 @@ One look per state, never colour alone:
 
 - Every section is the same (`.settings-section`): a hairline above, a head row
   (title, info icon, at most one button at the right), then rows of a short
-  label and its control (`.settings-row`). Order: Updates, Accounts, Agent007,
+  label and its control (`.settings-row`). Order: Updates, Agent007 & accounts,
   Voice, Telegram, Office, Skills.
 - **No paragraphs.** A row says what the setting is, with at most a few words of
-  state ("Not connected", "1 project not read"). Why, how and consequences go
+  state ("Not connected", "Off"). Why, how and consequences go
   behind the info icon (`info.js`, `.info`): a 14px drawn "i" in a 24px button
   (44px tall on phones), `aria-label` "About …", described by its text. Hover
   shows it, a click or Enter keeps it, Esc closes it and not the window. What
   needs doing now (an error, a setup command, "Not encrypted") stays in view.
+- **Agent007 & accounts** reads from the choice down: the CLI Agent007 runs on
+  with its active login and the switch to the other, Auto-switch, then every
+  login in switch order. The CLI tag is in the accent color on the logins of
+  the CLI Agent007 runs on, muted on the rest.
+- **The normal case has no row.** Office shows no "Answered" or "Nobody
+  watching": a teammate's row says "· watching", and only an app that cannot
+  answer questions says so.
 - **Updates** is one list: "Version x" for the app, 13px bold with the only
   filled button, then one quieter row per agent CLI. The app is not named.
 

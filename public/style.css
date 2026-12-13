@@ -762,7 +762,6 @@ body {
 .explorer-content::-webkit-scrollbar-track { background: transparent; }
 .explorer-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
-/* Settings → Accounts: every login, each with its CLI, then one line per CLI. */
 .skill-store-body { display: flex; flex-direction: column; gap: 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .skill-store-body:empty { display: none; }
 /* What it did and where the backup is: operational, not placeholder text. */
@@ -771,7 +770,7 @@ body {
 .settings-section input[type="checkbox"] { accent-color: var(--accent); }
 .skill-store-actions { display: flex; gap: 8px; }
 @media (max-width: 700px) { .skill-store-settings .rotation-toggle, .skill-store-actions .settings-refresh, .settings-row .settings-refresh, .settings-section-head > .settings-refresh, .update-act .settings-refresh { min-height: 44px; } .info { margin: -14px 0; } .info-btn { width: 32px; height: 44px; } }
-/* Settings → Office (office-settings.js): invite and join, or the name, Live, questions, the members and leaving. */
+/* Settings → Office (office-settings.js): invite and join, or the name, the members and leaving. */
 .office-form { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
 .office-field { display: flex; flex-direction: column; gap: 4px; }
 .office-input {
@@ -788,7 +787,8 @@ body {
 .office-problem { color: var(--state-disconnected); line-height: 1.4; overflow-wrap: anywhere; }
 .office-problem:empty { display: none; }
 .office-name-row label { flex-shrink: 0; }
-.office-value { color: var(--text); text-align: right; overflow-wrap: anywhere; }
+.office-unanswered { margin: 0 0 10px; overflow-wrap: anywhere; }
+.office-settings .info-tip { white-space: pre-line; }
 .office-conn { color: var(--text-muted); text-align: right; }
 .office-conn[data-kind="online"] { color: var(--state-waiting); }
 .office-conn[data-kind="stopped"] { color: var(--state-disconnected); }
@@ -943,6 +943,10 @@ body {
 /* 16px, or iOS zooms the page when the picker is tapped. */
 @media (max-width: 700px) { .settings-voice-pick { font-size: 16px; min-height: 44px; } }
 .settings-telegram { line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+/* Settings → Agent007 & accounts: the CLI Agent007 runs on, then every login (settings.js, account.js). */
+.agent007-runs { margin-bottom: 8px; }
+.agent007-runs > button { flex: none; }
+.agent007-login { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-body { display: flex; flex-direction: column; gap: 8px; }
 .account-status { line-height: 1.4; overflow-wrap: anywhere; }
 .account-status[data-status="armed"] { color: var(--accent); }
@@ -3508,7 +3512,7 @@ select.job-mode-danger {
 .rotation-account .account-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; flex-direction: row; flex-wrap: nowrap; gap: 4px; margin-top: 0; }
 .rotation-account .account-error { grid-column: 1 / -1; }
 .account-actions [data-action="rotation-up"], .account-actions [data-action="rotation-down"] { min-width: 28px; padding: 3px 0; text-align: center; font-size: 14px; }
-.account-actions [data-action="rotation-switch"] { white-space: nowrap; padding: 3px 8px; font-size: 12px; }
+.account-actions [data-action="rotation-switch"] { white-space: nowrap; text-align: center; padding: 3px 8px; font-size: 12px; }
 .sw-short { display: none; }
 @media (max-width: 700px) { .sw-full { display: none; } .sw-short { display: inline; font-size: 14px; } .account-actions [data-action="rotation-switch"] { min-width: 40px; padding: 8px 0; } }
 .account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3517,8 +3521,9 @@ select.job-mode-danger {
 .account-identity .rotation-toggle { flex: 1 1 180px; margin: 0; }
 .account-identity .settings-dim { font-size: 11px; }
 /* Which CLI a login belongs to: the row's first column, one width for every CLI so the list reads like a table. */
-.account-cli-tag { flex: 0 0 66px; white-space: nowrap; font-weight: bold; color: var(--accent); }
-.rotation-account:not([data-cli="claude"]) .account-cli-tag { color: var(--text-muted); }
+.account-cli-tag { flex: 0 0 66px; white-space: nowrap; font-weight: bold; color: var(--text-muted); }
+/* The logins of the CLI Agent007 runs on. */
+.rotation-account.is-agent007 .account-cli-tag { color: var(--accent); }
 .account-name { display: flex; align-items: center; gap: 7px; padding-left: 20px; min-height: 24px; color: var(--text); overflow-wrap: anywhere; }
 .account-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 11px; }
 .account-meta .account-state { color: var(--text); }

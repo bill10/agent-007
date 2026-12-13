@@ -532,7 +532,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     res.send(result.audio);
   });
 
-  // Settings → Accounts: the last scan, or a fresh one on POST (Refresh).
+  // Settings → Agent007 & accounts: the last scan, or a fresh one on POST (Refresh).
   app.get('/api/agent-accounts', async (req, res) => res.json(await agentAccounts()));
   app.post('/api/agent-accounts', async (req, res) => res.json(await refreshAgentAccounts()));
 

@@ -2,8 +2,9 @@
 // short label and its control; what needs explaining sits behind an (i)
 // (info.js). "Updates" is this copy first (GET /api/update), then each agent CLI
 // (the server's last scan, GET /api/agent-accounts, with GET /api/cli-updates);
-// Check looks again for all of them. "Accounts" is account.js's list of logins
-// from the same scan; Refresh rescans. "Agent007" is the CLI it runs on, "Voice"
+// Check looks again for all of them. "Agent007 & accounts" is the CLI Agent007 runs
+// on, with the switch to the other, over account.js's list of logins from the same
+// scan, which the CLIs rotate through; Refresh rescans. "Voice" is
 // Kokoro's voice and speed for this browser (and what is not set up yet on the
 // computer running Agent 007), "Telegram" the connected chat, "Office"
 // office-settings.js, "Skills" the one skill store.
@@ -11,7 +12,7 @@
 import { authHeaders, showLogin, escapeHtml } from './auth.js';
 import { send } from './ws.js';
 import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
-import { setScan, homeOf, tilde } from './account.js';
+import { setScan, homeOf, tilde, renderRunningLogin } from './account.js';
 import { agents } from './state.js';
 import { loadOffice } from './office-settings.js';
 import { infoHtml, setupInfo } from './info.js';
@@ -63,7 +64,8 @@ export function renderCliPaths(agents) {
   return agents.map(a => `<span>${escapeHtml(CLI_NAMES[a.cli] || a.cli)}: ${escapeHtml(tilde(a.path, home))}</span>`).join('');
 }
 
-// "Agent007": the CLI it runs on and the switch to the other, a handover
+// The first row of "Agent007 & accounts": the CLI it runs on, that CLI's
+// active login (account.js) and the switch to the other CLI, a handover
 // file then a fresh conversation there (docs/AGENT007.md, "Claude Code or
 // Codex"; server/ws.js billion-switch). Hidden while Agent007 is not running
 // on a known CLI. Repainted with the explorer, on every agent change.
@@ -76,9 +78,10 @@ export function renderBillionSettings() {
   const [now, other, to] = kind === 'codex' ? ['Codex', 'Claude Code', 'claude'] : ['Claude Code', 'Codex', 'codex'];
   if (box.dataset.kind === kind) return;   // unchanged: keep the button (and its focus)
   box.dataset.kind = kind;
-  box.innerHTML = `<div class="settings-section-head"><h2>Agent007</h2>${infoHtml('switching', `Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.`)}</div>
-    <div class="settings-row"><span>Runs on <strong class="settings-version-name">${now}</strong></span>
-    <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button></div>`;
+  box.innerHTML = `<div><div>Runs on <strong class="settings-version-name">${now}</strong>${infoHtml('switching', `Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.`)}</div>
+    <div class="agent007-login" id="billion-login" hidden></div></div>
+    <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button>`;
+  renderRunningLogin();
   box.querySelector('#billion-switch').onclick = () => {
     if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
       send({ type: 'billion-switch', agent: to });
