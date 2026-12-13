@@ -68,12 +68,15 @@ export function drawerHandle(onResize) {
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    // Arrows then fine-tune the width instead of walking my agent; a box being typed in keeps the keyboard.
+    if (!document.activeElement?.matches('input, textarea')) handle.focus({ preventScroll: true });
     drag = { x: e.clientX, from: current(), to: null };
     handle.setPointerCapture?.(e.pointerId);
     // Holds the pty's size until the drag ends (terminal.js fitActiveTerminal).
     document.body.classList.add('office-drawer-dragging');
   });
   handle.addEventListener('pointermove', (e) => {
+    if (drag && !(e.buttons & 1)) return drop();      // let go while the handle was off the page
     if (!drag || (e.clientX === drag.x && drag.to === null)) return;
     drag.to = fit(drag.from + drag.x - e.clientX);
     applyDrawer(drag.to);
@@ -91,6 +94,7 @@ export function drawerHandle(onResize) {
   // The edge moves the way the arrow points; Home and End are narrowest and widest.
   handle.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return e.preventDefault();      // or they walk my agent
     const step = e.shiftKey ? BIG_STEP : STEP;
     const to = { ArrowLeft: () => fit(current() + step), ArrowRight: () => fit(current() - step), Home: () => DRAWER_MIN, End: () => widest(window.innerWidth, roomLeft()), Enter: () => null }[e.key];
     if (!to) return;

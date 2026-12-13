@@ -10,7 +10,7 @@
 /* ---- Layout: the room is the main area; my own pages are a pull-out panel ---- */
 /* clip, not the app's hidden: a panel parked off the right edge must not let a
    focus or scrollIntoView() inside it slide the whole layout sideways. */
-body.in-office .main { position: relative; overflow: clip; }
+body.in-office .main { position: relative; overflow: clip; min-width: 0; min-height: 0; }      /* clip alone would grow it to its content */
 .office-room { position: relative; flex: 1; min-width: 0; overflow: hidden; isolation: isolate; background: #e9c8a2; user-select: none; -webkit-user-select: none; }
 /* A diff from the Projects panel covers the room until it is closed. */
 body.in-office.diff-open .office-room { display: none; }
@@ -57,9 +57,14 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   .office-resize:hover::before, .office-resize:focus-visible::before, body.office-drawer-dragging .office-resize::before { opacity: 1; }
   .office-resize:hover::after, .office-resize:focus-visible::after, body.office-drawer-dragging .office-resize::after { background: var(--accent); }
   .office-resize:focus-visible { outline: none; }      /* the lit edge is the ring */
+  /* The edge does not lie over a terminal's first column. */
+  body.in-office:not(.diff-open) #terminal-panel .terminal-container { left: 4px; }
   body.office-drawer-dragging { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 }
-@media (min-width: 901px) and (pointer: coarse) { body.in-office:not(.diff-open) .office-resize { width: 20px; } }
+@media (min-width: 901px) and (pointer: coarse) {
+  body.in-office:not(.diff-open) .office-resize { width: 20px; }
+  body.in-office:not(.diff-open) #terminal-panel .terminal-container { left: 16px; }
+}
 .ov-name { flex-shrink: 0; max-width: 40%; font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: auto; padding: 0; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
 .ov-close:hover { color: var(--text); border-color: var(--border); }

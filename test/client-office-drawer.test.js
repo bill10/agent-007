@@ -58,7 +58,7 @@ describe('the left edge', () => {
     handle.dispatchEvent(e);
     return e;
   };
-  const point = (type, x) => handle.dispatchEvent(Object.assign(new Event(type), { clientX: x, button: 0, pointerId: 1 }));
+  const point = (type, x, more) => handle.dispatchEvent(Object.assign(new Event(type), { clientX: x, button: 0, buttons: 1, pointerId: 1, ...more }));
 
   beforeEach(() => {
     localStorage.clear();
@@ -121,7 +121,30 @@ describe('the left edge', () => {
     press('Enter');
     expect([width(), localStorage.getItem(DRAWER_KEY)]).toEqual(['', null]);
     expect(fit).toHaveBeenCalledTimes(5);
-    for (const e of [press('Escape'), press('ArrowUp'), press('ArrowLeft', { metaKey: true })]) expect(e.defaultPrevented).toBe(false);
+    for (const e of [press('Escape'), press('ArrowLeft', { metaKey: true })]) expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('up and down are held, so they do not walk the agent', () => {
+    expect([press('ArrowUp').defaultPrevented, press('ArrowDown').defaultPrevented, width()]).toEqual([true, true, '']);
+  });
+
+  it('pressing the edge gives it the keyboard, unless a box is being typed in', () => {
+    point('pointerdown', 432);
+    point('pointerup', 432);
+    expect(document.activeElement).toBe(handle);
+    const box = document.body.appendChild(document.createElement('textarea'));
+    box.focus();
+    point('pointerdown', 432);
+    point('pointerup', 432);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('a button let go out of sight ends the drag instead of following the mouse', () => {
+    point('pointerdown', 432);
+    point('pointermove', 332);
+    point('pointermove', 100, { buttons: 0 });
+    expect(width()).toBe('1108px');
+    expect(document.body.classList.contains('office-drawer-dragging')).toBe(false);
   });
 
   it('a double-click forgets the chosen width', () => {
