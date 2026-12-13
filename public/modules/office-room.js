@@ -30,7 +30,7 @@ import { mountSay, say } from './office-say.js';
 import { setView, billionStatus, waitingItems } from './state.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import {
-  WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
+  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
 } from './office-geometry.js';
 
@@ -252,8 +252,9 @@ function build() {
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
-// chair's back over it. An idle agent has pushed its chair in under the desk
-// and stands in front of it, facing the room.
+// chair's back over it. An idle agent has pushed its chair in: closer to the
+// desk but still in front of it, since we see the room from behind the chairs.
+// The agent stands in front of the chair, facing the room.
 function buildDesk(m, mine, look) {
   // Solo, there is no office to keep a name in: my plate is a plain plate.
   const renames = mine && !solo;
@@ -278,14 +279,19 @@ function buildDesk(m, mine, look) {
   canvas.setAttribute('aria-hidden', 'true');
   box(canvas, SCR.x, SCR.y, SCR.w, SCR.h);
 
-  const chairX = (DESK.w - CHAIR.w) / 2;
-  const shade = el('span', { className: 'or-shade' });
-  box(shade, chairX - 8, STATION_H - 22, CHAIR.w + 16, 22);
+  const chairX = (DESK.w - CHAIR.w) / 2, chairY = idle ? TUCKED_Y : STATION_H - CHAIR.h;
+  // A shadow under the castors and, for an agent on its feet, one under those: it leaves with the agent.
+  const shadeAt = (bottom, cls = '') => {
+    const shade = el('span', { className: `or-shade ${cls}`.trim() });
+    box(shade, chairX - 8, bottom - 22, CHAIR.w + 16, 22);
+    return shade;
+  };
   node.append(bubble);
   if (mine) node.append(art('rug', 'or-rug', (DESK.w - RUG.w) / 2, STATION_H - RUG.h + 14, RUG));
-  node.append(shade);
-  if (idle) node.append(art('chair', 'or-chair', chairX, 68, CHAIR), art('desk', 'or-d', 0, 0, DESK), canvas, person);
-  else node.append(art('desk', 'or-d', 0, 0, DESK), canvas, person, art('chair', 'or-chair', chairX, STATION_H - CHAIR.h, CHAIR));
+  node.append(shadeAt(chairY + CHAIR.h));
+  if (idle) node.append(shadeAt(STATION_H, 'is-feet'));
+  const chair = art('chair', 'or-chair', chairX, chairY, CHAIR);
+  node.append(art('desk', 'or-d', 0, 0, DESK), canvas, ...(idle ? [chair, person] : [person, chair]));
   if (look === 'waiting') {
     const dots = el('span', { className: 'or-dots' }, el('i'), el('i'), el('i'));
     dots.setAttribute('aria-hidden', 'true');
