@@ -81,12 +81,22 @@ describe('where the desks stand', () => {
 });
 
 describe('how big the room is drawn', () => {
-  it('is 22% smaller than would fill the area, centred, with floor for the rest', () => {
+  it('is 22% smaller than would fill the area, centred, with floor beside it', () => {
     const v = roomView(1440, 852);
     expect(v.z).toBeCloseTo(0.78 * 1440 / WW, 5);
     expect(v.left).toBeCloseTo((1440 - WW * v.z) / 2, 5);
     expect([v.w, v.h]).toEqual([1440, 852]);
-    expect(WH * v.z).toBeLessThanOrEqual(852);                  // the lounges are all in view
+    for (const [w, h] of [[1220, 852], [1700, 1032], [700, 800]]) expect(roomView(w, h).z, `${w}x${h}`).toBeCloseTo(0.78 * Math.max(w / WW, h / 1024), 5);
+  });
+
+  it('is all in view down to its bottom edge, which is the area\'s, whatever the window\'s shape', () => {
+    for (const [w, h] of [[1220, 852], [1440, 852], [1700, 1032], [1920, 1032], [1920, 900], [2560, 1392], [3440, 1392], [1060, 672], [700, 800], [390, 700], [800, 1400]]) {
+      const v = roomView(w, h);
+      expect(v.h, `${w}x${h}`).toBeCloseTo(h, 5);
+      expect((WH + v.extra) * v.z).toBeCloseTo(h, 5);
+      expect(v.extra).toBeGreaterThan(-1e-6);
+      expect(v.extra).toBeLessThanOrEqual(1320 - WH);             // the aisle floor room.jpg has for it
+    }
   });
 
   it('a phone stops at the size where names still fit, and scrolls sideways', () => {
@@ -98,11 +108,10 @@ describe('how big the room is drawn', () => {
     expect(roomView(300, 200).z).toBeCloseTo(300 / WW, 5);
   });
 
-  it('the floor round the picture reaches every edge, whatever the window\'s shape', () => {
-    for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [800, 1400]]) {
+  it('the floor beside the picture reaches both edges, whatever the window\'s shape', () => {
+    for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [3840, 800], [800, 1400]]) {
       const v = roomView(w, h);
-      expect(v.left).toBeLessThanOrEqual(220 * v.z);              // surround.jpg: 220u each side
-      expect(v.h).toBeLessThanOrEqual((WH + 164) * v.z);          // and 164u below
+      expect(v.left).toBeLessThanOrEqual(1000 * v.z + 1e-6);      // surround.jpg: 500u each side, and it repeats once
     }
   });
 
@@ -116,6 +125,7 @@ describe('how big the room is drawn', () => {
       expect(Number(floor.style.getPropertyValue('--z'))).toBeCloseTo(v.z, 5);
       expect(parseFloat(floor.style.left)).toBeCloseTo(v.left, 3);
       expect(parseFloat(floor.parentElement.style.width)).toBe(1440);
+      expect(parseFloat(floor.style.height)).toBe(852);
     } finally {
       for (const [k, d] of had) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
     }
@@ -700,11 +710,12 @@ describe('the art', () => {
     const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png',
       'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
-    // The floor plan is in the picture's own pixels: the two are the same size.
-    const jpg = readFileSync(join(dir, 'room.jpg')), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0);
-    expect([jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]).toEqual([WW, WH]);
+    // The floor plan is in the picture's own pixels, and the picture has room for the deepest aisle (roomView).
+    const size = (f) => { const jpg = readFileSync(join(dir, f)), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0); return [jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]; };
+    expect(size('room.jpg')).toEqual([WW, 1320]);
+    expect(size('surround.jpg')).toEqual([WW + 2 * 500, 1320]);
     const total = readdirSync(dir, { recursive: true }).map(f => statSync(join(dir, f))).filter(s => s.isFile()).reduce((n, s) => n + s.size, 0);
-    expect(total).toBeLessThan(1.7 * 1024 * 1024);
+    expect(total).toBeLessThan(1.9 * 1024 * 1024);
   });
 });
 

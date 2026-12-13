@@ -1,0 +1,12 @@
+Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.
+
+The attached image is a pixel-art glass meeting room on a light oak floor, seen from the front and above. Edit it. Keep its pixel-art style, palette, outline weight, shading, pixel size, camera, the 3:2 landscape framing, and the room's overall outline (its left, right, top and bottom edges) exactly where they are.
+
+Change only these things:
+1. The FRONT glass wall (the one nearest the viewer, along the bottom) becomes a LOW glass wall, only about one third of its present height: its top rail runs at about 85 percent of the image height, its bottom rail stays where it is now at the bottom. Plain glass panels with slim dark grey posts, no door in it. The two side walls' top rails slope down to meet it at the two front corners.
+2. So the room's oak floor is open to view from the back wall down to that low front wall. The white rectangular table with its four grey office chairs (two behind it, two in front of it) stands in the exact middle of that visible floor, centred left to right, with clear empty floor between the two front chairs and the front wall, and clear floor between the two back chairs and the back wall. The whole table, its legs and all four chairs with their castors are completely visible: NO rail, post or glass crosses in front of any of them. Draw the table and chairs about 15 percent smaller than now so they fit with floor all round.
+3. The BACK glass wall (the far one, at the top) keeps its double glass door with two handles in its middle, exactly as now, and the small potted plant in each back corner.
+
+Nothing else inside the room. Plain oak planks outside it, as now, and the edges of the two white planters at the left and right borders as now. No people, no text, no watermark. Crisp pixel art, no blur.
+
+Save the image as: meeting.png

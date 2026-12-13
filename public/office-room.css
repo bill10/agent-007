@@ -157,8 +157,10 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-scroller { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; cursor: grab; }
 .or-scroller:active { cursor: grabbing; }
 .or-scroller::-webkit-scrollbar { display: none; }
-.or-ground { position: relative; background: url(assets/office/surround.jpg) no-repeat; }
-.or-floor { position: relative; background: url(assets/office/room.jpg) 0 0 / 100% 100% no-repeat; }
+.or-ground { position: relative; background: url(assets/office/surround.jpg) 0 0 repeat-x; }
+.or-floor { position: relative; background: url(assets/office/room.jpg) 0 0 no-repeat; }
+/* The same picture again from the aisle down, held at the bottom edge: a deeper window shows more floor between the two. */
+.or-low { position: absolute; left: 0; right: 0; bottom: 0; background: inherit; background-position-y: bottom; }
 .or-spacer { position: absolute; top: 0; height: 1px; }
 .or-sky { position: absolute; background: url(assets/office/sky_night.jpg) center bottom / auto 108% repeat-x; pointer-events: none; }
 :root[data-sky="morning"] .or-sky { background-image: url(assets/office/sky_dawn.jpg); }
