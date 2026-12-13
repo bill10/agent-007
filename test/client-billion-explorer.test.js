@@ -104,6 +104,21 @@ describe("Agent007's CLI switch, in Settings", () => {
     expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'claude' });
   });
 
+  it('marks its accounts when it starts and stops, with no account state sent', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="account-panel"><div class="account-body"></div></div>');
+    const own = () => [...document.querySelectorAll('.rotation-account.is-agent007')].map(r => r.dataset.cli);
+    const one = email => ({ enabled: false, active: email, accounts: [{ id: email, email, enabled: true, status: 'Active' }] });
+    renderExplorer();
+    handleAccountState({ type: 'account-state', billionCli: null, rotation: one('a@example.com'), codexRotation: one('c@example.com') });
+    expect(own()).toEqual([]);
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
+    renderExplorer();
+    expect(own()).toEqual(['codex']);
+    agents.delete('b');
+    renderExplorer();
+    expect(own()).toEqual([]);
+  });
+
   it('names the active login of the CLI it runs on, and follows a switch of either', () => {
     const login = () => { const el = document.getElementById('billion-login'); return el.hidden ? null : el.textContent; };
     const reg = (active, ...emails) => ({ enabled: false, active, accounts: emails.map(e => ({ id: e, email: e, enabled: true, status: 'Available' })) });

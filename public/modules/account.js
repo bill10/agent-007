@@ -76,6 +76,14 @@ export function handleAccountState(msg) {
 }
 export function handleAccountError(msg) { lastError = msg.message; renderAccount(); }
 
+// The CLI Agent007 runs on, as the page's agents have it (settings.js): the
+// server sends no account state when Agent007 starts or stops.
+export function setRunningCli(cli) {
+  if ((state.billionCli || null) === cli) return;
+  state = { ...state, billionCli: cli };
+  renderAccount();
+}
+
 // The login under "Runs on …" (settings.js renderBillionSettings): the
 // active one of that CLI. Nothing while it is not known for sure.
 export function renderRunningLogin() {

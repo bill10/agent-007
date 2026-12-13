@@ -151,6 +151,18 @@ describe('the Office section', () => {
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ id: 'm_1', blocked: true });
   });
 
+  it('keeps the watching marks true while a button in the list has the keyboard', async () => {
+    const members = [member({ id: 'm_0', name: 'Sam' }), member({ id: 'm_1', name: 'Mara' }), member({ id: 'm_2', name: 'Priya' })];
+    await open(state({ members, blocked: [], watching: ['m_2'] }));
+    const button = box.querySelector('.office-block[data-member="m_2"]');
+    button.focus();
+    const names = () => [...box.querySelectorAll('.office-member-name')].map(n => n.textContent);
+    setOfficeState(state({ members, blocked: [], watching: ['m_1'] }));
+    setOfficeState(state({ members, blocked: [], watching: ['m_1'] }));
+    expect(names()).toEqual(['Sam (you)', 'Mara · watching', 'Priya']);
+    expect(document.activeElement).toBe(button);
+  });
+
   it('is not there at all with user accounts on', async () => {
     globalThis.fetch = vi.fn(async () => ({ status: 403, json: async () => ({ error: 'no' }) }));
     loadOffice();

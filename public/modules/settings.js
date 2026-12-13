@@ -12,7 +12,7 @@
 import { authHeaders, showLogin, escapeHtml } from './auth.js';
 import { send } from './ws.js';
 import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed, toggleSpeak, speakingMessage, readAloudProblem, onReadAloudChange } from './readaloud.js';
-import { setScan, homeOf, tilde, renderRunningLogin } from './account.js';
+import { setScan, homeOf, tilde, renderRunningLogin, setRunningCli } from './account.js';
 import { agents } from './state.js';
 import { loadOffice } from './office-settings.js';
 import { infoHtml, setupInfo } from './info.js';
@@ -74,6 +74,7 @@ export function renderBillionSettings() {
   if (!box) return;
   const kind = [...agents.values()].find(a => a.isBillion)?.agent;
   box.hidden = kind !== 'claude' && kind !== 'codex';
+  setRunningCli(box.hidden ? null : kind);
   if (box.hidden) { delete box.dataset.kind; box.replaceChildren(); return; }
   const [now, other, to] = kind === 'codex' ? ['Codex', 'Claude Code', 'claude'] : ['Claude Code', 'Codex', 'codex'];
   if (box.dataset.kind === kind) return;   // unchanged: keep the button (and its focus)

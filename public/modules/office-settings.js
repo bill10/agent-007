@@ -184,6 +184,7 @@ function joinedView() {
   ];
 }
 
+const watchingMark = () => el('span', { className: 'office-watching', textContent: ' · watching' });
 function memberRow(m) {
   const { state: kind, text, fallback } = memberLine(m);
   const dot = el('span', { className: 'office-dot' });
@@ -194,7 +195,7 @@ function memberRow(m) {
     dot,
     el('span', { className: 'office-member-name' }, m.name,
       ...(mine ? [el('span', { className: 'office-you', textContent: ' (you)' })] : []),
-      ...(watching ? [el('span', { className: 'office-watching', textContent: ' · watching' })] : []),
+      ...(watching ? [watchingMark()] : []),
       ...(blocked ? [el('span', { className: 'office-you', textContent: ' · blocked' })] : [])),
     el('span', { className: `office-member-line${fallback ? ' is-fallback' : ''}`, textContent: text }),
   );
@@ -210,6 +211,7 @@ function memberRow(m) {
     if (state.hosting) row.append(removeControl(m));
   }
   row.dataset.state = kind;
+  row.dataset.id = m.id;
   return row;
 }
 
@@ -263,6 +265,12 @@ function update() {
   const list = get('office-members');
   // Not while a row's button or question has the keyboard: a status arriving must not take it away.
   if (!list.contains(document.activeElement) || !list.children.length || busy) list.replaceChildren(...present(state.members).map(memberRow));
+  // Who is watching is said only here, so that mark is kept true in the rows as they stand.
+  else for (const row of list.children) {
+    const on = row.dataset.id !== state.you && !!state.watching?.includes(row.dataset.id), mark = row.querySelector('.office-watching');
+    if (on && !mark) row.querySelector('.office-member-name').append(watchingMark());
+    if (!on) mark?.remove();
+  }
   list.hidden = !state.members.length;
   get('office-team-head').hidden = state.members.length < 2;
 }
