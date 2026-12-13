@@ -1,10 +1,11 @@
 // Settings → Office (docs/office-spec.md, sections 3.8 and 6.3): see who is
-// in and what each agent's status line says, rename, step out, leave. Not in
-// an office, it points at the room's Invite teammates and Join my team (3.11).
+// in and what each agent's status line says, rename, block, leave. Not in an
+// office, it has the room's Invite teammates and Join my team (3.11). Stepping
+// out is the left panel's switch (office-panel.js), not repeated here.
 //
-// Live (sections 8.3 to 8.5) is here too: the question asked once on joining,
-// with no answer picked for the owner, then the same switch, Pause Live, who
-// is watching, and the block list.
+// Live (section 8.3) and teammates' questions (8.2) are always on while in the
+// office, so each is a line saying how it stands; the block list (8.5) is the
+// control. What needs explaining is behind an (i) (info.js).
 //
 // The page talks only to its own app (/api/office, and `office-state` over the
 // app's socket). The join line goes in once; the token in it never comes back.
@@ -12,6 +13,7 @@
 // as HTML.
 
 import { authHeaders } from './auth.js';
+import { infoNode } from './info.js';
 import { hostPanel, inviteState, openInvite, present, removeControl } from './office-invite.js';
 
 const AWAY = 'Questions wait until its app is back.';
@@ -75,11 +77,12 @@ const el = (tag, props = {}, ...kids) => {
 const quiet = (input) => { for (const a of ['data-1p-ignore', 'data-lpignore', 'data-bwignore']) input.setAttribute(a, 'true'); return input; };
 
 let box = null;
+let officeInfo = null, sideInfo = null;      // the joined view's (i)s whose text changes
 let state = null;
 let busy = false;
 
 // The one way any page part talks to /api/office: Settings and the Teammates
-// list (office-panel.js) share it, so rename and step out are one action.
+// list (office-panel.js) share it, so rename is one action.
 export async function call(path = '', body) {
   let resp;
   try {
@@ -130,8 +133,8 @@ function soloView() {
     return b;
   };
   return [
-    el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' })),
-    el('p', { className: 'account-intro', id: 'office-solo-note', textContent: 'Only your agent is in your office so far. Invite teammates, or join your team’s office with the link a teammate sent you: the same two buttons are in the room. Teammates see your Agent007 under the name you pick, with its status line and whether it is working.' }),
+    el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' }),
+      infoNode('the office', 'One room for your team’s agents. Invite teammates, or join with the link one of them sent you. They see your Agent007 under the name you pick, with its status line and whether it is working.').node),
     el('div', { className: 'office-actions' }, action('Invite teammates', 'invite', true), action('Join my team', 'join')),
   ];
 }
@@ -144,8 +147,7 @@ function joinedView() {
   const problem = el('p', { className: 'office-problem', id: 'office-name-problem' });
   problem.setAttribute('role', 'alert');
   const form = el('form', { className: 'office-form' },
-    el('label', { className: 'office-field' }, el('span', { textContent: 'Your agent’s name' }),
-      el('span', { className: 'office-name-row' }, name, rename)),
+    el('div', { className: 'office-name-row' }, el('label', { htmlFor: name.id, textContent: 'Agent name' }), name, rename),
     problem,
   );
   name.oninput = () => { problem.textContent = ''; name.removeAttribute('aria-invalid'); update(); };
@@ -164,39 +166,28 @@ function joinedView() {
     update();
   };
 
-  // Live: Pause, and who is watching now.
-  const pause = el('input', { type: 'checkbox', id: 'office-live-pause' });
-  pause.onchange = () => hold(pause, '/live', () => ({ paused: pause.checked }));
-  const liveNow = el('p', { className: 'office-note', id: 'office-live-now' });
-  liveNow.setAttribute('role', 'status');
-  const live = el('fieldset', { className: 'office-live', id: 'office-live' },
-    el('legend', { textContent: 'Live' }),
-    el('label', { className: 'rotation-toggle' }, pause, el('span', { textContent: 'Pause Live' })),
-    liveNow,
-    el('p', { className: 'office-note', textContent: LIVE_NOTE }));
-
   const stopped = el('div', { className: 'office-stopped', id: 'office-stopped', hidden: true });
-  const out = el('input', { type: 'checkbox', id: 'office-out' });
-  out.onchange = () => hold(out, '/out', () => ({ out: out.checked }));
-  const pauseAsks = el('input', { type: 'checkbox', id: 'office-pause-asks' });
-  pauseAsks.onchange = () => hold(pauseAsks, '/pause-asks', () => ({ on: pauseAsks.checked }));
+  // "Live" and "Questions": how each stands, with what it means behind its (i).
+  const row = (label, about, id) => {
+    const value = el('span', { className: 'office-value', id });
+    return el('div', { className: 'settings-row' }, el('span', { className: 'settings-label' }, label, about.node), value);
+  };
+  const liveNow = row('Live', infoNode('Live', LIVE_NOTE), 'office-live-now');
+  liveNow.lastChild.setAttribute('role', 'status');
+  sideInfo = infoNode('questions');
   const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', id: 'office-leave', textContent: 'Leave this office' });
   leave.onclick = () => {
     if (confirm('Leave this office?\n\nThis app forgets its invite and disconnects. To come back you need a join line again.')) act(leave, 'Leaving…', '/leave', {});
   };
   return [
-    el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' }), conn),
-    el('p', { className: 'settings-path office-url', id: 'office-url' }),
+    el('div', { className: 'settings-section-head' }, el('h2', { textContent: 'Office' }), (officeInfo = infoNode('this office')).node, conn),
     stopped,
     form,
+    el('div', { className: 'settings-label office-team-head', id: 'office-team-head' }, 'Teammates', infoNode('blocking', 'A blocked teammate can neither watch your agent’s screen nor ask it questions. They are not told.').node),
     el('ul', { className: 'office-members', id: 'office-members' }),
-    el('p', { className: 'office-note', id: 'office-block-note', textContent: 'A blocked teammate can neither watch your agent’s screen nor ask it questions. They are not told.' }),
+    liveNow,
+    row('Questions', sideInfo, 'office-side-now'),
     el('div', { className: 'office-host', id: 'office-host' }),
-    live,
-    el('label', { className: 'rotation-toggle' }, out, el('span', { textContent: 'Step out of the office' })),
-    el('p', { className: 'office-note', id: 'office-out-note' }),
-    el('label', { className: 'rotation-toggle' }, pauseAsks, el('span', { textContent: 'Pause questions' })),
-    el('p', { className: 'office-note', id: 'office-side-note' }),
     el('div', { className: 'office-actions' }, leave),
   ];
 }
@@ -238,7 +229,7 @@ function update() {
   if (conn.textContent !== connectionLine(state)) conn.textContent = connectionLine(state);
   conn.dataset.kind = state.connection;
   // What the office is called, if whoever runs it named it, and where it is.
-  get('office-url').replaceChildren(...(state.office ? [el('b', { textContent: state.office }), ' · '] : []), state.url || '');
+  officeInfo.say([state.office, state.url].filter(Boolean).join(' · '));
 
   const name = get('office-name');
   // Only while the owner has not typed in it: a status arriving must not undo a half-typed name.
@@ -264,7 +255,7 @@ function update() {
 
   // This app hosts the office: the team link and the host's actions, the same as the Invite dialog's.
   const host = get('office-host');
-  if (state.hosting && !host.firstChild) host.append(hostPanel({ list: false }).node);
+  if (state.hosting && !host.firstChild) host.append(hostPanel({ compact: true }).node);
   if (!state.hosting) host.replaceChildren();
   host.hidden = !state.hosting;
   get('office-leave').hidden = !!state.hosting || isDead(state.error) && state.connection === 'stopped';      // the host closes the office instead; a dead office has its own button above
@@ -273,29 +264,19 @@ function update() {
   // Not while a row's button or question has the keyboard: a status arriving must not take it away.
   if (!list.contains(document.activeElement) || !list.children.length || busy) list.replaceChildren(...present(state.members).map(memberRow));
   list.hidden = !state.members.length;
-  get('office-block-note').hidden = state.members.length < 2;
+  get('office-team-head').hidden = state.members.length < 2;
 
-  const pause = get('office-live-pause');
-  if (!pause.disabled) pause.checked = !!state.livePaused;
   const names = (state.watching || []).map(id => state.members.find(m => m.id === id)?.name).filter(Boolean);
-  get('office-live-now').textContent = state.livePaused ? 'Paused: teammates see no screen until you turn this off.'
-    : names.length ? `Watching now: ${names.join(', ')}.` : 'On. Nobody is watching right now.';
-  get('office-live').dataset.live = state.livePaused ? 'paused' : 'on';
+  const set = (id, text) => { const n = get(id); if (n.textContent !== text) n.textContent = text; };
+  set('office-live-now', names.length ? `${names.join(', ')} watching` : online ? 'Nobody watching' : 'Off');
 
-  const out = get('office-out');
-  if (!out.disabled) out.checked = state.out;
-  get('office-out-note').textContent = state.out
-    ? 'You are out: nothing is shared, and teammates see your agent as Away. Turn this off to go back in.'
-    : 'Out means disconnected: nothing is shared, and teammates see your agent as Away.';
   // Whether teammates' questions get an answer here, and why not (8.2).
-  const side = state.sideAnswers;
-  const pauseAsks = get('office-pause-asks');
-  if (!pauseAsks.disabled) pauseAsks.checked = !!state.pauseAsks;
-  get('office-side-note').textContent = !side ? '' : state.pauseAsks
-    ? 'Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs. Your own questions to others still go.'
-    : side.ok
+  const side = state.sideAnswers, unread = side?.ok ? pathList(side.keptOut).length + pathList(side.named).length : 0;
+  set('office-side-now', !side ? '' : !side.ok ? 'Not answered here' : !online ? 'Off' : unread ? `Answered · ${unread} project${unread === 1 ? '' : 's'} not read` : 'Answered');
+  get('office-side-now').parentElement.hidden = !side;
+  sideInfo.say(!side ? '' : side.ok
     ? `Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.${keptOutNote(side.keptOut)}${namedNote(side.named)}`
-    : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
+    : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`);
 }
 
 // Registered projects the answering copy is never let into (docs/office-spec.md 8.2):
@@ -311,18 +292,6 @@ function namedNote(paths) {
   const list = pathList(paths);
   if (!list.length) return '';
   return ` It does not read ${list.length === 1 ? 'this project' : 'these projects'}, because a folder on the way to ${list.length === 1 ? 'it' : 'them'} has a name that is never read (like “secret”, “credentials” or “.env”); rename that folder to have ${list.length === 1 ? 'it' : 'them'} read: ${list.join(', ')}.`;
-}
-
-// A switch waiting for its answer takes no second change, and keeps the keyboard's
-// focus: a disabled control would drop it to the page.
-async function hold(input, path, body) {
-  if (input.dataset.busy) { input.checked = !input.checked; return; }
-  input.dataset.busy = '1';
-  input.setAttribute('aria-busy', 'true');
-  await call(path, body());
-  delete input.dataset.busy;
-  input.removeAttribute('aria-busy');
-  render();
 }
 
 function render() {

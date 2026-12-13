@@ -10,6 +10,7 @@
 // Names come from teammates' apps: text nodes only.
 
 import { call, setOfficeState } from './office-settings.js';
+import { infoNode } from './info.js';
 
 const DOCS = 'https://github.com/bill10/agent-007/blob/main/docs/REMOTE.md#the-quick-way-your-app-hosts-it';
 
@@ -111,7 +112,12 @@ export function removeControl(m) {
 }
 
 // The host part: the link, the notices, who is in, Reset link and Close office.
-export function hostPanel({ list: withList = true } = {}) {
+// `compact` is Settings → Office's: the members are its own list, and the
+// sentences sit behind an (i), with a word in view for a link to be careful with.
+const SEND = 'Send it to your teammates. Anyone with it can join, so send it only to them.';
+const WORDS = { local: 'Works on this machine only', plain: 'Not encrypted' };
+export function hostPanel({ compact = false } = {}) {
+  const about = compact ? infoNode('the team link', SEND) : null;
   const field = quiet(el('input', { type: 'text', className: 'office-input oi-link', readOnly: true, autocomplete: 'off', spellcheck: false }));
   field.id = `oi-link-${Math.random().toString(36).slice(2)}`;
   field.onfocus = () => field.select();
@@ -145,12 +151,12 @@ export function hostPanel({ list: withList = true } = {}) {
     onYes: async () => { const r = await call('/close', {}); if (r && !r.error && dlg?.open) dlg.close(); return r; },
   });
   const node = el('div', { className: 'oi-host' },
-    el('label', { className: 'office-field', htmlFor: field.id }, el('span', { textContent: 'Team link' })),
+    el('div', { className: 'settings-label' }, el('label', { className: 'office-field', htmlFor: field.id }, el('span', { textContent: 'Team link' })), ...(compact ? [about.node, seats] : [])),
     el('div', { className: 'office-name-row' }, field, copy),
     copied,
-    el('p', { className: 'office-note oi-send', textContent: 'Send it to your teammates. Anyone with it can join, so send it only to them.' }),
+    ...(compact ? [] : [el('p', { className: 'office-note oi-send', textContent: SEND })]),
     notes,
-    ...(withList ? [el('div', { className: 'oi-members-head' }, el('h3', { textContent: 'Who is in' }), seats), list] : [el('p', { className: 'office-note oi-seats-line' }, seats)]),
+    ...(compact ? [] : [el('div', { className: 'oi-members-head' }, el('h3', { textContent: 'Who is in' }), seats), list]),
     el('div', { className: 'office-actions oi-actions' }, reset, close),
   );
 
@@ -169,7 +175,11 @@ export function hostPanel({ list: withList = true } = {}) {
   function update(s) {
     if (!s?.hosting) return;
     if (s.link && field.value !== s.link) field.value = s.link;
-    notes.replaceChildren(...notices(s).map(([kind, text, words, code]) => {
+    const said = notices(s);
+    if (compact) {
+      about.say([SEND, ...said.map(([, text, , code]) => `${text}${code || ''}`.trim())].join(' '));
+      notes.replaceChildren(...said.filter(([kind]) => WORDS[kind]).map(([kind]) => el('p', { className: `oi-notice is-${kind}`, textContent: WORDS[kind] })));
+    } else notes.replaceChildren(...said.map(([kind, text, words, code]) => {
       const p = el('p', { className: `oi-notice is-${kind}` }, text);
       if (code) p.append(el('code', { textContent: code }));
       if (words) p.append(el('a', { href: DOCS, target: '_blank', rel: 'noopener noreferrer', textContent: words }));
@@ -178,7 +188,7 @@ export function hostPanel({ list: withList = true } = {}) {
     const who = present(s.members);
     seats.textContent = s.seats ? `${s.seats.taken} of ${s.seats.limit} seats` : '';
     // Not while a question is open in the list: its answer redraws it.
-    if (!withList || list.querySelector('.oi-confirm')) return;
+    if (compact || list.querySelector('.oi-confirm')) return;
     const had = list.contains(document.activeElement) ? document.activeElement.dataset.member : null;
     list.replaceChildren(...who.map(row));
     if (had) (list.querySelector(`[data-member="${CSS.escape(had)}"]`) || copy).focus();

@@ -167,7 +167,7 @@ export function createOfficeHost({
           o.hostId = seat.member.id;      // the one member Remove never takes
           return seat.token;
         }));
-        writeOfficeFile({ url: readOffice(path).url, token, name, out: false, livePaused: false, blocked: [] }, file);
+        writeOfficeFile({ url: readOffice(path).url, token, name, out: false, blocked: [] }, file);
         await startRelay();
       } catch (err) {
         // Nothing half made stays behind: no member list, no office.json.

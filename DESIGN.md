@@ -391,7 +391,7 @@ One look per state, never colour alone:
   box is the chat's own (`.chat-control`), focus shown by the accent border.
 - **Live**: the terminal's screen as text in the terminal's own palette for
   the theme, a red dot and "Live" while frames arrive, a sentence when
-  paused, off or blocked. Read-only: it takes no focus and no keys.
+  off or blocked. Read-only: it takes no focus and no keys.
 - **Teammates list**: a row per member in seat order, mine first marked
   "you": state dot, name, where they stand ("at your desk"), worker count,
   the full status line, the unread count of what they asked my agent. The
@@ -413,8 +413,21 @@ One look per state, never colour alone:
   or stops watching my screen, an answer or a refusal, a new question to my
   agent. Status lines and walking past are not announced. The chat log itself
   is `aria-live="off"` so nothing is read twice.
-- Switches in Settings stay enabled while they save (`aria-busy`), since a
-  disabled control drops the focus.
+
+## Settings window
+
+- Every section is the same (`.settings-section`): a hairline above, a head row
+  (title, info icon, at most one button at the right), then rows of a short
+  label and its control (`.settings-row`). Order: Updates, Accounts, Agent007,
+  Voice, Telegram, Office, Skills.
+- **No paragraphs.** A row says what the setting is, with at most a few words of
+  state ("Not connected", "1 project not read"). Why, how and consequences go
+  behind the info icon (`info.js`, `.info`): a 14px drawn "i" in a 24px button
+  (44px tall on phones), `aria-label` "About …", described by its text. Hover
+  shows it, a click or Enter keeps it, Esc closes it and not the window. What
+  needs doing now (an error, a setup command, "Not encrypted") stays in view.
+- **Updates** is one list: "Version x" for the app, 13px bold with the only
+  filled button, then one quieter row per agent CLI. The app is not named.
 
 ## Job Board
 

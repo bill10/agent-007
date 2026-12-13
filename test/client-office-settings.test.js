@@ -48,7 +48,8 @@ describe('the Office section', () => {
     expect(box.hidden).toBe(false);
     expect(box.querySelector('input')).toBeNull();
     expect(box.querySelector('#office-members')).toBeNull();
-    expect(box.querySelector('#office-solo-note').textContent).toContain('the same two buttons are in the room');
+    expect(box.querySelector('p')).toBeNull();
+    expect(box.querySelector('.info-tip').textContent).toContain('Invite teammates, or join');
     const asked = [];
     document.addEventListener('office-action', (e) => asked.push(e.detail.what));
     box.querySelector('[data-office="join"]').click();
@@ -81,9 +82,9 @@ describe('the Office section', () => {
   it('stepped out or unreachable shows no members, and a refusal says why', async () => {
     await open(state({ out: true, connection: 'out' }));
     expect(box.querySelector('#office-members').hidden).toBe(true);
-    expect(box.querySelector('#office-out').checked).toBe(true);
+    expect(box.querySelector('#office-conn').textContent).toBe('Out of the office');
     expect(box.querySelector('#office-name').disabled).toBe(true);
-    expect(box.querySelector('#office-out-note').textContent).toMatch(/^You are out: nothing is shared/);
+    expect(box.querySelector('#office-live-now').textContent).toBe('Off');
     setOfficeState(state({ connection: 'stopped', error: { code: 'replaced', message: 'This member connected from somewhere else.' } }));
     expect(box.querySelector('#office-stopped').textContent).toBe('This member connected from somewhere else.Try again');
     for (const code of ['removed', 'bad-token', 'closed']) {
@@ -98,11 +99,14 @@ describe('the Office section', () => {
     globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => state({ sideAnswers: { ok: true } }) }));
     loadOffice();
     await flush();
-    const note = () => box.querySelector('#office-side-note').textContent;
+    const now = () => box.querySelector('#office-side-now').textContent;
+    const note = () => box.querySelector('#office-side-now').parentElement.querySelector('.info-tip').textContent;
+    expect(now()).toBe('Answered');
     expect(note()).toMatch(/^Teammates can ask your Agent007 questions\. A separate copy answers, and it can only read/);
     // A project registered inside a folder of keys or logins is named as not read (8.2); a value that is not a path list says nothing.
     setOfficeState(state({ sideAnswers: { ok: true, keptOut: ['/home/owner/.ssh/work'] } }));
     expect(note()).toMatch(/your own chat never shows it\..* It does not read this project, because it is inside a folder of keys, logins or the app’s own files, which no answer may read: \/home\/owner\/\.ssh\/work\.$/);
+    expect(now()).toBe('Answered · 1 project not read');
     setOfficeState(state({ sideAnswers: { ok: true, keptOut: ['/a/.aws/x', '/a/.codex/sessions', { toString: () => '<img>' }] } }));
     expect(note()).toMatch(/ It does not read these projects, because they are inside .*: \/a\/\.aws\/x, \/a\/\.codex\/sessions\.$/);
     // And one with a name that is never read in its own path.
@@ -112,39 +116,32 @@ describe('the Office section', () => {
     expect(note()).toMatch(/Teammates list\.$/);
     setOfficeState(state({ sideAnswers: { ok: false, why: 'on Windows there is no sandbox to hold a read-only run to (WSL has one)' } }));
     expect(note()).toBe('Teammates’ questions are not answered here: on Windows there is no sandbox to hold a read-only run to (WSL has one).');
+    expect(now()).toBe('Not answered here');
     setOfficeState(state({ sideAnswers: { ok: false, why: { toString: () => '<img>' } } }));
     expect(note()).toBe('Teammates’ questions are not answered here: this app cannot give read-only answers.');
     setOfficeState(state());
     expect(note()).toBe('');
-    // Pause questions: the switch, and what it means.
-    setOfficeState(state({ sideAnswers: { ok: true }, pauseAsks: true }));
-    expect(box.querySelector('#office-pause-asks').checked).toBe(true);
-    expect(note()).toMatch(/^Paused: a teammate who asks your agent is told it is not taking questions, and nothing runs\./);
-    box.querySelector('#office-pause-asks').click();
-    // Not disabled while it saves: a disabled switch would drop the keyboard's focus.
-    expect(box.querySelector('#office-pause-asks').disabled).toBe(false);
-    expect(box.querySelector('#office-pause-asks').getAttribute('aria-busy')).toBe('true');
-    await flush();
-    expect(box.querySelector('#office-pause-asks').hasAttribute('aria-busy')).toBe(false);
-    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/pause-asks');
-    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ on: false });
+    expect(box.querySelector('#office-side-now').parentElement.hidden).toBe(true);
   });
 
-  it('Live: on with no answer given, then Pause, who is watching, and the block list', async () => {
-    const members = [member({ id: 'm_0', name: 'Sam' }), member({ id: 'm_1', name: 'Mara' }), member({ id: 'm_2', name: 'Priya' })];
-    await open(state({ members, livePaused: false, blocked: [], watching: [] }));
-    const live = box.querySelector('#office-live'), pause = box.querySelector('#office-live-pause');
-    // No on/off switch: Live is on, and only Pause is there.
-    expect(live.querySelector('input[type="radio"]')).toBeNull();
-    expect(live.querySelector('legend').textContent).toBe('Live');
-    expect(pause.disabled).toBe(false);
-    expect(box.querySelector('#office-live-now').textContent).toBe('On. Nobody is watching right now.');
-    // The filter is never said to catch everything.
-    expect(live.textContent).toContain('assume they may see what is on it');
+  it('has no pause and no step out: those are not settings', async () => {
+    await open(state({ members: [member({ id: 'm_0', name: 'Sam' })], sideAnswers: { ok: true } }));
+    expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(box.textContent).not.toMatch(/pause|step out/i);
+    expect(box.querySelector('#office-leave').hidden).toBe(false);
+  });
 
-    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => ({ ok: true, state: state({ members, livePaused: false, blocked: [], watching: [] }) }) }));
-    setOfficeState(state({ members, livePaused: false, blocked: ['m_2'], watching: ['m_1'] }));
-    expect(box.querySelector('#office-live-now').textContent).toBe('Watching now: Mara.');
+  it('Live: who is watching, what it means behind its (i), and the block list', async () => {
+    const members = [member({ id: 'm_0', name: 'Sam' }), member({ id: 'm_1', name: 'Mara' }), member({ id: 'm_2', name: 'Priya' })];
+    await open(state({ members, blocked: [], watching: [] }));
+    const live = box.querySelector('#office-live-now');
+    expect(live.textContent).toBe('Nobody watching');
+    // The filter is never said to catch everything.
+    expect(live.parentElement.querySelector('.info-tip').textContent).toContain('assume they may see what is on it');
+
+    globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => ({ ok: true, state: state({ members, blocked: [], watching: [] }) }) }));
+    setOfficeState(state({ members, blocked: ['m_2'], watching: ['m_1'] }));
+    expect(live.textContent).toBe('Mara watching');
     const rows = [...box.querySelectorAll('.office-member')];
     expect(rows.map(r => r.querySelector('.office-member-name').textContent)).toEqual(['Sam (you)', 'Mara · watching', 'Priya · blocked']);
     expect(rows.map(r => r.querySelector('.office-block')?.textContent)).toEqual([undefined, 'Block', 'Unblock']);
@@ -152,14 +149,6 @@ describe('the Office section', () => {
     await flush(); await flush();
     expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/block');
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ id: 'm_1', blocked: true });
-
-    pause.checked = true;
-    pause.dispatchEvent(new Event('change'));
-    await flush(); await flush();
-    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ paused: true });
-    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/live');
-    setOfficeState(state({ members, livePaused: true, blocked: [], watching: [] }));
-    expect(box.querySelector('#office-live-now').textContent).toBe('Paused: teammates see no screen until you turn this off.');
   });
 
   it('is not there at all with user accounts on', async () => {

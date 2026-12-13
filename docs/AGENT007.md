@@ -1450,8 +1450,8 @@ mic say so in one line with that command and do nothing else.
   time (`POST /api/voice/speak`), Kokoro makes each piece a WAV, and the page
   plays it while it fetches the next: the first piece is a short sentence, so
   the voice starts in well under a second once Kokoro is warm. The voice and
-  speed are picked in the Settings window (the gear, *Voice*: *Agent007's
-  voice* and *Speed*, with *Play sample*), remembered by the browser; until
+  speed are picked in the Settings window (the gear, *Voice*: *Voice*
+  and *Speed*, with *Play sample*), remembered by the browser; until
   then they are `KOKORO_VOICE` and `KOKORO_SPEED` (Heart at normal speed).
 - **Read new messages aloud**: the speaker button in the bar at the top of the tab ("Read aloud" beside it when the tab is wide enough), one tap on and one off, with a brief "Read aloud: on" or "Read aloud: off" to confirm (accent while on; off by
   default, remembered by the browser). While it is on and the tab is showing,

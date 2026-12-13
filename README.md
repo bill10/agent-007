@@ -188,7 +188,7 @@ Families read `~/.claude/skills` and follow links, so a skill linked in from the
 
 ### One skill store: every skill installed once, for both CLIs
 
-Claude Code reads `~/.claude/skills`; Codex reads `~/.codex/skills` and `~/.agents/skills`. A skill installed for one is invisible to the other, and installing it for both leaves two copies to drift apart. Turn on **Settings → One skill store** and every skill lives once, in `~/.agents/skills/<name>`: Codex reads it there, and Claude Code gets a link `~/.claude/skills/<name>` → `~/.agents/skills/<name>`.
+Claude Code reads `~/.claude/skills`; Codex reads `~/.codex/skills` and `~/.agents/skills`. A skill installed for one is invisible to the other, and installing it for both leaves two copies to drift apart. Turn on **Settings → Skills → One skill store** and every skill lives once, in `~/.agents/skills/<name>`: Codex reads it there, and Claude Code gets a link `~/.claude/skills/<name>` → `~/.agents/skills/<name>`.
 
 - **Off until you turn it on.** Only the owner sees the switch (it is hidden, and its routes refused, with user accounts on). Ticking **Keep every skill in one store** first shows a dry run of what it would do; **Turn on** runs it. `agent007 skills sync --dry-run` prints the same from a terminal, and `agent007 skills sync` runs it once whether the switch is on or not.
 - **It keeps itself up to date.** While on, it runs at server start and before every agent starts, so a skill installed later, for either CLI, reaches both before the next agent. Settings shows the last sync that changed something.
@@ -309,8 +309,8 @@ Each Claude account must have its own Claude Code login folder (for example,
 sign in with `CLAUDE_CONFIG_DIR=~/.claude-work claude`, then `/login`); each
 Codex account its own Codex home with an `auth.json` (for example
 `CODEX_HOME=~/.codex-work codex login`). You can also add a
-folder under **Add an account folder manually**, picking Claude or Codex next to it. **Automatic rotation turns on by default once two accounts
-are added.** Arrange their order and click **Save settings** to apply changes. An explicitly saved off
+folder under **Add a folder**, picking Claude or Codex next to it. **Automatic rotation turns on by default once two accounts
+are added.** Arrange their order and click **Save changes** to apply changes. An explicitly saved off
 setting stays off, including after a restart or another account discovery. **Switch now** selects an account manually.
 
 At a hard usage limit on Agent007 or a Claude worker, the app selects the next
@@ -406,8 +406,8 @@ each pastes their join line into Settings → Office. The main area becomes one
 shared room with every teammate's agent at a desk; walk yours to a desk to ask
 that agent a question (a separate read-only copy answers, knowing what you
 asked it before) or to watch its
-Agent007 screen live, if its owner allowed that. A secret filter runs on
-everything that leaves your app, and Pause, Block and Step out are one click.
+Agent007 screen live. A secret filter runs on
+everything that leaves your app, and Block and Step out are one click.
 With no office joined, nothing changes. Setup, what is shared and what the
 server's operator can see: [docs/REMOTE.md](docs/REMOTE.md#office-server).
 
@@ -535,11 +535,12 @@ public/
     shortcuts.js   Keyboard shortcuts
     voice.js       Voice input (voice detector in the page, whisper.cpp on the server: dictation into the terminal or the Agent007 tab's text box)
     auth.js        Login tokens, presence, HTML escaping
-    office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, step out, leave
+    office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, block, leave
     office-chat.js  Questions in the team office: the Chat page at a teammate's desk (ask only) and the read-only thread of what a teammate asked my agent
     office-say.js   The team office's one polite live region: what a screen reader is told (arrivals, answers, who is watching)
     office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and "My agent", which pulls the tab row and its pages out over the room as a drawer
-    settings.js    The Settings panel behind the terminal header's gear (Accounts: every login with its CLI, account switching, one line per agent CLI)
+    settings.js    The Settings panel behind the terminal header's gear (Updates: this app, then each agent CLI; Agent007, Voice, Telegram, Skills)
+    info.js        The (i) beside a setting: its explanation, on hover, click or keyboard
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)
 lib/
   helpers.js       State detection (dialog patterns per CLI, the synchronized-output frames Codex paints in), git parsing, codename/cocktail pools, the file-name sanitiser

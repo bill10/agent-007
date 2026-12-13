@@ -16,8 +16,8 @@
 // Stepped out, nothing leaves: the connection is closed.
 //
 // The host's app decides who watches, not the office server: every
-// `view-open` is checked here against the last `moved` this app saw, the Live
-// switch, Pause and the block list, and what fails gets no frame.
+// `view-open` is checked here against the last `moved` this app saw and
+// the block list, and what fails gets no frame.
 //
 // Nothing the office sends is trusted: every member and status is cut down to
 // plain text of a known size (cleanMember) before a browser sees it, and no
@@ -39,7 +39,7 @@ import { createAsks } from './office-ask.js';
 const MEMBER_ID = /^[\w-]{1,40}$/;
 const MAX_MEMBERS = 200;      // more than any office seats; a wild server cannot fill memory
 
-// { url, token, name, out, livePaused, blocked }. The token is the app's key
+// { url, token, name, out, blocked }. The token is the app's key
 // to the office: the file is owner-only, and the token is never logged or
 // sent to a browser. `blocked` is member ids. A `live` left by an older app
 // is ignored: Live is on for every joined app (the owner's decision of 12/10).
@@ -55,8 +55,6 @@ export function readOfficeFile(file = officeFile()) {
     if (!url || typeof o?.token !== 'string' || !o.token.startsWith(TOKEN_PREFIX)) return null;
     return {
       url, token: o.token, name: typeof o.name === 'string' ? o.name : '', out: o.out === true,
-      livePaused: o.livePaused === true,
-      ...(o.pauseAsks === true ? { pauseAsks: true } : {}),
       blocked: Array.isArray(o.blocked) ? [...new Set(o.blocked.filter(id => typeof id === 'string' && MEMBER_ID.test(id)))].slice(0, MAX_MEMBERS) : [],
     };
   } catch { return null; }
@@ -207,8 +205,8 @@ export function createOfficeClient({
     link: { send: (m) => send(m), you: () => you, member: (id) => members.get(id), online: () => connection === 'online' },
     known: () => [...known(), config?.token].filter(Boolean),
     onChange: () => changed(),
-    // 8.5: Pause questions, and the block list (a blocked member may neither watch nor ask).
-    paused: (asker) => !!config?.pauseAsks || !!config?.blocked?.includes(asker),
+    // 8.5: a blocked member may neither watch nor ask.
+    blocked: (asker) => !!config?.blocked?.includes(asker),
     saveMs: threadSaveMs,
   });
   asks.setOffice(config?.url || null);
@@ -228,14 +226,12 @@ export function createOfficeClient({
       office: config ? officeName : '',
       name: members.get(you)?.name || config?.name || '',
       out: !!config?.out,
-      pauseAsks: !!config?.pauseAsks,
       connection, error, you, limit,
       // What each teammate asked my agent: how many, how many unread (3.4). And whether mine answers at all.
       asks: config ? asks.counts() : {},
       sideAnswers: config ? sideAnswers() : null,
       // Live (section 8.3): on for every joined app (the owner's decision of
-      // 12/10). Pause, the block list, and who is watching right now.
-      livePaused: !!config?.livePaused,
+      // 12/10). The block list, and who is watching right now.
       blocked: config?.blocked || [],
       watching: [...viewers],
       members: [...members.values()].sort((a, b) => own(a) - own(b) || a.seat - b.seat)
@@ -277,7 +273,6 @@ export function createOfficeClient({
   // who stands where.
   function refusal(id) {
     if (!config || config.blocked.includes(id)) return 'off';      // a blocked member is told no more than that
-    if (config.livePaused) return 'paused';
     if (!liveHost?.running()) return 'not-running';
     return null;
   }
@@ -287,8 +282,8 @@ export function createOfficeClient({
     if (!liveHost) return;
     if (!viewers.size) return liveHost.stop();
     liveHost.start({
-      // Checked again where a frame leaves: only while connected, on, not paused, and watched.
-      send: (frame) => { if (viewers.size && connection === 'online' && config && !config.livePaused) send({ type: 'view-frame', to: [...viewers], ...frame }); },
+      // Checked again where a frame leaves: only while connected, on and watched.
+      send: (frame) => { if (viewers.size && connection === 'online' && config) send({ type: 'view-frame', to: [...viewers], ...frame }); },
       gone: (reason) => unwatchAll(reason),
       // The same known values the status line is filtered with.
       known: () => [...known(), config?.token],
@@ -568,7 +563,7 @@ export function createOfficeClient({
       // A team link makes a new member: it needs a name, and the office has none to give it.
       if (!name && parsed.token.startsWith(TEAM_PREFIX)) return Promise.resolve({ error: `Give your agent a name to join (1 to ${NAME_MAX} characters).`, code: 'name-invalid' });
       return new Promise((done) => {
-        joining = { config: { ...parsed, name, out: false, livePaused: false, blocked: [] }, done };
+        joining = { config: { ...parsed, name, out: false, blocked: [] }, done };
         joining.timer = setTimeout(() => {
           const waiting = joining;
           drop();
@@ -615,29 +610,8 @@ export function createOfficeClient({
     thread(dir, member) { return config ? asks.thread(dir === 'in' ? 'in' : 'out', member) : []; },
     readThread(member) { return config ? asks.read(member) : { ok: true }; },
 
-    // Pause questions (8.5): teammates' questions are refused with a sentence, nothing runs; it survives a restart.
-    setPauseAsks(on) {
-      if (!config) return { error: 'This app is in no office.' };
-      const next = { ...config, pauseAsks: !!on };
-      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
-      config = next;
-      changed();
-      return { ok: true };
-    },
     // ---- Live ----
 
-    // Pause Live (section 8.3). Saved first, so a switch that could not be
-    // saved is not shown as set; pausing stops the stream before this returns.
-    setLive({ paused } = {}) {
-      if (!config) return { error: 'This app is in no office.' };
-      if (typeof paused !== 'boolean') return { error: 'Send {"paused": true|false}.' };
-      const next = { ...config, livePaused: paused };
-      try { writeOfficeFile(next, file); } catch (err) { return saveError(err); }
-      config = next;
-      recheckViewers();
-      changed();
-      return { ok: true };
-    },
     // The block list (section 8.5): a blocked member may neither watch nor ask.
     setBlocked(id, blocked) {
       if (!config) return { error: 'This app is in no office.' };

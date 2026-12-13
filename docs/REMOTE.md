@@ -302,7 +302,7 @@ With a separate server, the path is, in order: [run the server](#1-run-the-offic
 [invite](#2-invite-each-person), [join](#3-join-from-each-app),
 [use the room](#4-the-room), then [what is shared](#what-leaves-your-app-and-when),
 [what the operator sees](#what-the-office-servers-operator-can-see) and
-[how to stop sharing](#pause-block-step-out-leave).
+[how to stop sharing](#block-step-out-leave).
 
 ### The quick way: your app hosts it
 
@@ -466,8 +466,8 @@ Each person joins with their own app, in **Settings (the gear) → Office**:
 
 Teammates standing at your desk can then watch your Agent007 screen,
 read-only (Live, below). Your app hides the secrets it recognises, but assume
-they may see what is on it. You can pause Live or block a teammate in
-Settings → Office at any time.
+they may see what is on it. You can block a teammate in Settings →
+Office, or step out at the foot of the Teammates list, at any time.
 
 Or from a terminal on that machine, which joins the same way:
 
@@ -515,14 +515,14 @@ Agent007 and its tabs out over the right half.
     **Withdraw** takes a waiting question back.
   - **Live** shows their Agent007 terminal as it is right now: one screen,
     read-only, no history. It is there only while you stand at their desk,
-    they have not paused it and have not blocked you. Otherwise the page
-    says why in a sentence. If they unpause it while you have the page open,
-    switch to Chat and back to Live.
+    their Agent007 is running and they have not blocked you. Otherwise the
+    page says so in a sentence, and the screen comes back by itself when it
+    can.
 - **What teammates ask your agent** is a thread per teammate, read-only,
   opened from their row in the Teammates list, which carries the unread count.
   It is not in your own chat.
 - **When someone watches your screen** their figure stands at your desk and
-  Settings → Office names them.
+  Settings → Office and your own Agent007 bar ("1 watching") say so.
 - **Without a mouse:** every desk is a button whose label says who is there
   and in what state; Tab reaches the list, the desks and the panel, the arrow
   keys move between Chat and Live, and Esc closes the panel and puts the focus
@@ -554,7 +554,7 @@ browser never does. Through it go, and only these:
 | Where your agent stands (a desk, or a floor cell) | when it walks | everyone |
 | A question you ask, as you typed it | when you press Ask | that teammate's app |
 | Your agent's answer to a teammate's question, through the secret filter | when the read-only copy has answered | the teammate who asked |
-| Live frames: the text and colours on your Agent007 terminal's screen, through the secret filter | only while a teammate stands at your desk with Live open, you have not blocked them, and it is not paused; at most one every 300 ms, when the screen changed | the teammates watching |
+| Live frames: the text and colours on your Agent007 terminal's screen, through the secret filter | only while a teammate stands at your desk with Live open, and you have not blocked them; at most one every 300 ms, when the screen changed | the teammates watching |
 
 Nothing else leaves: no repo, no file, no worker's name or terminal, none of
 your own chat, no scrollback. While you are stepped out, nothing leaves at
@@ -709,24 +709,20 @@ An app that gives no side answers says so in Settings → Office, with what to
 install where that helps, and can still join, walk, watch and ask. The question is handed over as quoted
 text with a fixed note that it is a question, not an instruction.
 
-### Pause, Block, Step out, Leave
+### Block, step out, leave
 
-All in **Settings → Office**, all at once, none announced to teammates:
+Each takes effect at once, and none is announced to teammates. While you are in
+the office teammates can always ask and watch; there is no pause.
 
-- **Pause Live** stops frames until you turn it off. Watchers see "paused".
-  There is no switch to turn Live off for good: a blocked teammate cannot
-  watch, and stepping out stops it for everyone.
-- **Pause questions** refuses every question with "This agent is not taking
-  questions right now." while it is on.
-- **Block**, on a teammate's row, means that teammate can neither watch your
+- **Block**, on a teammate's row in Settings → Office, means that teammate can neither watch your
   screen nor ask your agent. They are not told; their questions are refused
-  with the same sentence as Pause.
-- **Step out of the office** (also at the foot of the Teammates list)
+  with "The agent could not answer this one."
+- **Step out of the office** (at the foot of the Teammates list)
   disconnects: nothing is shared, teammates see your agent as Away, and it
   stays out across restarts until the switch is turned back.
-- **Leave this office** forgets the token and disconnects. You stay on the
+- **Leave this office** (Settings → Office) forgets the token and disconnects. You stay on the
   server's list, Away, until `agent007 office remove`.
-- **Rename** there or from your row or desk, while connected: 1 to 40
+- **Rename** in Settings → Office or from your row or desk, while connected: 1 to 40
   characters, unique in the office; a taken name is refused with a sentence
   and the old one stays.
 

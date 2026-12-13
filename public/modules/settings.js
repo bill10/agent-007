@@ -1,12 +1,12 @@
-// The Settings panel behind the gear in the terminal header. "Accounts" is
-// the server's last scan of installed agent CLIs and their login folders (GET
-// /api/agent-accounts; Refresh rescans with POST): account.js lists the
-// logins, and below them each CLI gets one line with its version, path and
-// Update. "Telegram" shows the connected chat, with Change. "Voice" says
-// whether whisper.cpp and Kokoro are set up on the computer running Agent 007
-// (one line each on how when not) and picks Kokoro's voice and speed for this
-// browser (Read aloud and Talk to Agent007). On top, this copy's version and,
-// when npm has a newer one, Update.
+// The Settings panel behind the gear in the terminal header. Every setting is a
+// short label and its control; what needs explaining sits behind an (i)
+// (info.js). "Updates" is this copy first (GET /api/update), then each agent CLI
+// (the server's last scan, GET /api/agent-accounts, with GET /api/cli-updates);
+// Check looks again for all of them. "Accounts" is account.js's list of logins
+// from the same scan; Refresh rescans. "Agent007" is the CLI it runs on, "Voice"
+// Kokoro's voice and speed for this browser (and what is not set up yet on the
+// computer running Agent 007), "Telegram" the connected chat, "Office"
+// office-settings.js, "Skills" the one skill store.
 
 import { authHeaders, showLogin, escapeHtml } from './auth.js';
 import { send } from './ws.js';
@@ -14,6 +14,7 @@ import { loadVoiceState, voiceState, savedVoice, setVoice, savedSpeed, setSpeed,
 import { setScan, homeOf, tilde } from './account.js';
 import { agents } from './state.js';
 import { loadOffice } from './office-settings.js';
+import { infoHtml, setupInfo } from './info.js';
 
 // The two Agent007 and the board run on: named even when missing, with where
 // to get them (server/command-path.js has the same hints).
@@ -22,40 +23,44 @@ const WANTED = {
   codex: 'Install Codex: npm install -g @openai/codex',
 };
 
-// One line per agent CLI: its name, version and path, and for Claude Code and
-// Codex (GET /api/cli-updates, server/cli-update.js, the owner's pages only)
-// Update when npm has a newer one, which runs the CLI's own `<cli> update`.
-// Running agents keep the old one until their next Restart, so it says so.
+// One row per agent CLI under the app's own: its name and version, and for
+// Claude Code and Codex (GET /api/cli-updates, server/cli-update.js, the
+// owner's pages only) Update when npm has a newer one, which runs the CLI's own
+// `<cli> update`. Running agents keep the old one until their next Restart.
 const newer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
 export const CLI_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
-const RESTART_NOTE = 'Running agents pick it up on their next Restart.';
+// An update row: what, its version, and on the right what can be done or is going on.
+const updateRow = (cls, name, version, act, note = '') => `<div class="update-row ${cls}">${name ? `<span class="settings-version-name">${escapeHtml(name)}</span>` : ''}`
+  + `<span class="update-version">${version}</span><span class="update-act">${act}</span>${note ? `<div class="update-note">${note}</div>` : ''}</div>`;
+const CHECK_FAILED = '<div class="settings-version-error">Could not reach the npm registry. Try again.</div>';
+const failedNote = (log, cmd) => `<div class="settings-version-error">${escapeHtml(log || 'It stopped without saying why.')}</div><div>Run <code>${escapeHtml(cmd)}</code> in a terminal instead.</div>`;
+
 export function renderClis(agents, updates = {}) {
-  const home = homeOf(agents);
-  const lines = agents.map(a => {
+  const rows = agents.map(a => {
     const name = CLI_NAMES[a.cli] || a.cli, u = updates[a.cli] || {};
-    const bits = [`<span class="settings-version-name">${escapeHtml(name)}</span> ${escapeHtml(u.version || a.version || '(version unknown)')}`,
-      `<span class="settings-path" title="${escapeHtml(a.path)}">${escapeHtml(tilde(a.path, home))}</span>`];
-    const more = [];
-    if (u.updating) bits.push('Updating…');
-    else if (u.finished?.code === 0) more.push(`<div class="settings-version-new">Updated. ${RESTART_NOTE}</div>`);
-    else if (u.finished) {
-      more.push('<div>The update failed:</div>', `<div class="settings-version-error">${escapeHtml(u.finished.log || 'It stopped without saying why.')}</div>`,
-        `<div>Run it in a terminal instead: <code>${escapeHtml(a.cli)} update</code></div>`);
-    } else if (u.latest && u.version && newer(u.latest, u.version)) {
-      bits.push(`<button type="button" class="settings-link" data-cli-update="${escapeHtml(a.cli)}" title="Runs ${escapeHtml(a.cli)} update. ${RESTART_NOTE}" aria-label="Update ${escapeHtml(name)} to ${escapeHtml(u.latest)}">Update to ${escapeHtml(u.latest)}</button>`);
-    }
-    return `<div class="settings-cli"><div>${bits.join(' · ')}</div>${more.join('')}</div>`;
+    let act = '', note = '';
+    if (u.updating) act = 'Updating…';
+    else if (u.finished?.code === 0) act = 'Updated · Restart agents to use it';
+    else if (u.finished) { act = '<span class="settings-status out">Update failed</span>'; note = failedNote(u.finished.log, `${a.cli} update`); }
+    else if (u.latest && u.version && newer(u.latest, u.version)) {
+      act = `<button type="button" class="settings-refresh" data-cli-update="${escapeHtml(a.cli)}" aria-label="Update ${escapeHtml(name)} to ${escapeHtml(u.latest)}">Update to ${escapeHtml(u.latest)}</button>`;
+    } else if (u.latest && u.version && !u.checkFailed) act = 'Up to date';
+    if (u.checkFailed && !note) note = CHECK_FAILED;
+    return updateRow('settings-cli', name, escapeHtml(u.version || a.version || 'version unknown'), act, note);
   });
-  // The two Agent007 and the board run on: named even when missing, with where
-  // to get them (server/command-path.js has the same hints).
   for (const [cli, hint] of Object.entries(WANTED)) {
-    if (!agents.some(a => a.cli === cli)) lines.push(`<div class="settings-cli"><div><span class="settings-version-name">${CLI_NAMES[cli]}</span> · <span class="settings-status out">not installed</span></div><div class="settings-path">${escapeHtml(hint)}, then restart Agent 007</div></div>`);
+    if (!agents.some(a => a.cli === cli)) rows.push(updateRow('settings-cli', CLI_NAMES[cli], '', `<span class="settings-status out">Not installed</span>${infoHtml(`installing ${CLI_NAMES[cli]}`, `${escapeHtml(hint)}, then restart Agent 007.`)}`));
   }
-  return `${agents.length ? '' : '<p class="settings-empty">No agent CLIs found on the PATH.</p>'}${lines.join('')}`;
+  return rows.join('');
+}
+// Where each CLI is installed, for the section's (i).
+export function renderCliPaths(agents) {
+  const home = homeOf(agents);
+  return agents.map(a => `<span>${escapeHtml(CLI_NAMES[a.cli] || a.cli)}: ${escapeHtml(tilde(a.path, home))}</span>`).join('');
 }
 
 // "Agent007": the CLI it runs on and the switch to the other, a handover
@@ -71,10 +76,9 @@ export function renderBillionSettings() {
   const [now, other, to] = kind === 'codex' ? ['Codex', 'Claude Code', 'claude'] : ['Claude Code', 'Codex', 'codex'];
   if (box.dataset.kind === kind) return;   // unchanged: keep the button (and its focus)
   box.dataset.kind = kind;
-  box.innerHTML = `<div class="settings-section-head"><h2>Agent007</h2></div>
-    <div class="billion-settings-row"><span>Agent007 runs on <strong class="settings-version-name">${now}</strong></span>
-    <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button></div>
-    <p class="settings-dim billion-settings-note">Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.</p>`;
+  box.innerHTML = `<div class="settings-section-head"><h2>Agent007</h2>${infoHtml('switching', `Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.`)}</div>
+    <div class="settings-row"><span>Runs on <strong class="settings-version-name">${now}</strong></span>
+    <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button></div>`;
   box.querySelector('#billion-switch').onclick = () => {
     if (confirm(`Switch Agent007 to ${other}?\n\nIt stops, the end of its conversation goes into HANDOVER.md, and ${other} starts a new conversation that reads STATE.md and HANDOVER.md first.`)) {
       send({ type: 'billion-switch', agent: to });
@@ -90,25 +94,28 @@ export function renderTelegramSettings(state) {
   if (!box) return;
   box.hidden = false;
   const chat = state.chat;
-  const line = !state.on ? 'Off. Put a bot token from @BotFather in ~/.agent-007/.env as TELEGRAM_BOT_TOKEN (agent007 init creates that file) and restart.'
-    : !chat ? 'Not connected. 1. Message your bot, or add it to your group. 2. Press "Use this chat" in the Agent007 tab.'
-    : `Connected to ${chat.name ? `${chat.name} (chat ${chat.chatId})` : `chat ${chat.chatId}`}${chat.fromEnv ? ', set by TELEGRAM_CHAT_ID' : ''}.`;
-  box.innerHTML = `<div class="settings-section-head"><h2>Telegram</h2></div><p class="settings-telegram"></p>`;
-  const p = box.querySelector('.settings-telegram');
-  p.textContent = line;
+  // The state comes again with every change elsewhere: the same one is not drawn again.
+  const key = JSON.stringify([!!state.on, chat]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const [line, about] = !state.on ? ['Off', 'To turn it on, put a bot token from @BotFather in ~/.agent-007/.env as TELEGRAM_BOT_TOKEN (agent007 init creates that file), then restart.']
+    : !chat ? ['Not connected', '1. Message your bot, or add it to your group. 2. Press "Use this chat" in the Agent007 tab.']
+    : [chat.name || `Chat ${chat.chatId}`, chat.fromEnv ? `Chat ${chat.chatId}, set by TELEGRAM_CHAT_ID.` : `Chat ${chat.chatId}. Change forgets it; the next chat to message the bot is offered in the Agent007 tab.`];
+  box.innerHTML = `<div class="settings-section-head"><h2>Telegram</h2>${infoHtml('Telegram', escapeHtml(about))}</div><div class="settings-row"><span class="settings-telegram"></span></div>`;
+  box.querySelector('.settings-telegram').textContent = line;
   if (chat && !chat.fromEnv) {
     const change = document.createElement('button');
     change.type = 'button';
     change.className = 'settings-refresh';
     change.textContent = 'Change';
-    change.title = 'Forget this chat; the next chat to message the bot is offered in the Agent007 tab';
+    change.setAttribute('aria-label', 'Change the Telegram chat');
     change.onclick = () => send({ type: 'telegram-forget' });
-    box.querySelector('.settings-section-head').appendChild(change);
+    box.querySelector('.settings-row').appendChild(change);
   }
 }
 
-// "Voice": one line on what is set up (or, for each missing half, the line
-// that says how), then Kokoro's voice and speed for this browser and a sample.
+// "Voice": Kokoro's voice and speed for this browser and a sample. Above them, a
+// half that is not set up and the command for it; the whole sentence is in the (i).
 const SAMPLE_ID = '__voice-sample__';
 const SAMPLE_TEXT = 'Hi, I am Agent007. This is how I will sound when I read to you and talk with you.';
 const speedLabel = (n) => `${n}×`;
@@ -123,6 +130,16 @@ export function joinMissing(lines) {
   return `${parts[0][1]}, and ${second}, on the computer running Agent 007: ${parts[0][2]}`;
 }
 
+// "Voice input is not set up. Run `…`." for the halves that are missing, or
+// null when a line is not the setup sentence and has to be shown as it came.
+export function shortMissing({ sttMissing, ttsMissing }) {
+  const lines = [sttMissing, ttsMissing].filter(Boolean);
+  const commands = new Set(lines.map(l => l.match(/ on the computer running Agent 007: run `([^`]+)` there\.$/)?.[1]));
+  const [command] = commands;
+  if (commands.size !== 1 || !command) return null;
+  return `${lines.length > 1 ? 'Voice' : sttMissing ? 'Voice input' : 'Speaking'} is not set up. Run \`${command}\`.`;
+}
+
 export function renderVoiceSettings(state = voiceState()) {
   const box = document.getElementById('voice-settings');
   const line = document.getElementById('voice-setup-line');
@@ -132,14 +149,16 @@ export function renderVoiceSettings(state = voiceState()) {
   if (!state) return;
   const missing = [state.sttMissing, state.ttsMissing].filter(Boolean);
   const problem = readAloudProblem();
-  line.textContent = missing.length ? joinMissing(missing)
-    : problem || `Heard by whisper.cpp and spoken by ${state.ttsModel || 'Kokoro-82M'}, both on the computer running Agent 007.`;
+  line.textContent = missing.length ? shortMissing(state) || joinMissing(missing) : problem || '';
+  const about = document.getElementById('voice-about');
+  if (about) about.textContent = missing.length ? joinMissing(missing)
+    : `Heard by whisper.cpp and spoken by ${state.ttsModel || 'Kokoro-82M'}, both on the computer running Agent 007.`;
   line.classList.toggle('settings-voice-missing', missing.length > 0 || !!problem);
-  controls.hidden = !state.tts;
+  const sample = document.getElementById('voice-sample');
+  controls.hidden = sample.hidden = !state.tts;
   if (!state.tts) return;
   const pick = document.getElementById('voice-pick');
   const speed = document.getElementById('voice-speed');
-  const sample = document.getElementById('voice-sample');
   const voices = Array.isArray(state.voices) ? state.voices : [];
   const speeds = Array.isArray(state.speeds) ? state.speeds : [];
   const key = `${voices.map(v => v.id).join('|')}#${speeds.join('|')}#${state.defaultVoice}#${state.defaultSpeed}`;
@@ -175,54 +194,42 @@ export function renderVoiceSettings(state = voiceState()) {
 export function renderSkillStore(view) {
   if (view.error) return `<div class="account-error">${escapeHtml(view.error)}</div>`;
   if (view.preview) {
-    return `<div><span class="settings-dim">Dry run, nothing changed yet:</span> ${escapeHtml(view.preview.summary)}</div>`
-      + '<div class="settings-dim">Every folder it replaces goes to ~/.agent-007/skill-backup first.</div>'
+    return `<div><span class="settings-dim">Nothing changed yet:</span> ${escapeHtml(view.preview.summary)}</div>`
       + '<div class="skill-store-actions"><button type="button" class="settings-refresh settings-primary" data-store="confirm">Turn on</button>'
       + '<button type="button" class="settings-refresh" data-store="cancel">Cancel</button></div>';
   }
   if (!view.last) return view.enabled ? '<div>No sync yet.</div>' : '';
   const when = new Date(view.last.at);
-  return `<div><span class="settings-dim">Last sync${Number.isNaN(when.getTime()) ? '' : ` ${escapeHtml(when.toLocaleString())}`}:</span> ${escapeHtml(view.summary)}</div>`
-    + (view.last.backup ? `<div class="settings-dim" title="${escapeHtml(view.last.backup)}">Backup: ${escapeHtml(tilde(view.last.backup, view.home))}</div>` : '');
+  // The backup's path is long and rarely wanted: behind an (i) of its own.
+  return `<div><span class="settings-dim">Synced${Number.isNaN(when.getTime()) ? '' : ` ${escapeHtml(when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}`}:</span> ${escapeHtml(view.summary)}`
+    + `${view.last.backup ? infoHtml('the last backup', `Backup: ${escapeHtml(tilde(view.last.backup, view.home))}`) : ''}</div>`;
 }
 
-// The version line (GET /api/update, server/self-update.js) and where an
-// update started from it has got to. step: null, 'updating', 'restarting',
-// 'done' or 'failed'. check: null, 'checking' or 'checked' (the Check for updates button).
+// This copy's row (GET /api/update, server/self-update.js), first in Updates, and
+// where an update started from it has got to. step: null, 'updating',
+// 'restarting', 'done' or 'failed'. check: null, 'checking' or 'checked' (Check,
+// in the section's head).
 const UPDATE_CMD = 'agent007 update';
 export function renderVersion(info, step = null, check = null) {
-  const lines = [`<div><span class="settings-version-name">Agent 007</span> ${escapeHtml(info.version)}</div>`];
-  // Who Cloudflare Access let in (server/proxy.js): its header, not verified here.
-  if (info.accessEmail) lines.push(`<div class="settings-dim">Signed in through Cloudflare Access as ${escapeHtml(info.accessEmail)}</div>`);
-  if (step === 'done') {
-    lines.push(`<div class="settings-version-new">Updated to ${escapeHtml(info.version)}. Reload the page to use it.</div>`,
-      '<button type="button" class="settings-refresh" data-update="reload">Reload</button>');
-  } else if (step === 'failed') {
-    const log = info.finished?.log || 'The update stopped without saying why.';
-    lines.push('<div>The update failed:</div>', `<div class="settings-version-error">${escapeHtml(log)}</div>`,
-      `<div>Run it in a terminal instead: <code>${UPDATE_CMD}</code></div>`);
-  } else if (step === 'restarting') {
-    lines.push('<div>Restarting…</div>');
-  } else if (step === 'updating') {
+  const version = `Version ${escapeHtml(info.version)}`;
+  const row = (act, note) => updateRow('is-app', '', version, act, note);
+  if (step === 'done') return row('<button type="button" class="settings-refresh settings-primary" data-update="reload">Reload to finish</button>');
+  if (step === 'failed') return row('<span class="settings-status out">Update failed</span>', failedNote(info.finished?.log, UPDATE_CMD));
+  if (step === 'restarting') return row('Restarting…');
+  if (step === 'updating') {
     const n = info.updating?.waiting;
-    lines.push(`<div>${n ? `Waiting for ${n} busy worker${n === 1 ? '' : 's'}…` : 'Updating…'}</div>`);
-  } else if (info.finished?.code === 0) {
-    lines.push(`<div>${escapeHtml(info.finished.log.split('\n').at(-1) || 'Up to date.')}</div>`);
-  } else if (info.kind === 'npx') {
-    lines.push('<div class="settings-dim">npx runs the latest each start.</div>');
+    return row(n ? `Waiting for ${n} busy worker${n === 1 ? '' : 's'}…` : 'Updating…');
   }
-  if (!step && info.kind !== 'npx') {
-    if (check === 'checked' && info.checkFailed) lines.push('<div class="settings-version-error">The check failed: could not reach the npm registry.</div>');
-    if (info.latest) {
-      lines.push(`<div class="settings-version-new">Version ${escapeHtml(info.latest)} is available · <button type="button" class="settings-link" data-update="notes" aria-haspopup="dialog">What’s new</button></div>`,
-        `<button type="button" class="settings-refresh settings-primary" data-update="start" title="Runs ${UPDATE_CMD}: ${info.kind === 'checkout' ? 'git pull' : 'npm install -g'}, then a restart once busy workers finish">Update</button>`);
-    } else if (check === 'checked') {
-      if (!info.checkFailed) lines.push(`<div>Up to date (version ${escapeHtml(info.version)})</div>`);
-    }
-    if (check === 'checking') lines.push('<div class="settings-dim">Checking…</div>');
-    else lines.push('<button type="button" class="settings-refresh" data-update="check">Check for updates</button>');
+  if (info.kind === 'npx') return row('npx runs the latest each start');
+  // What the last update said (it found nothing newer, say).
+  const said = info.finished?.code === 0 ? escapeHtml(info.finished.log.split('\n').at(-1) || 'Up to date') : '';
+  const failed = check === 'checked' && info.checkFailed ? CHECK_FAILED : '';
+  if (check === 'checking') return row('Checking…', said);
+  if (info.latest) {
+    return row(`<button type="button" class="settings-link" data-update="notes" aria-haspopup="dialog">What’s new</button>`
+      + `<button type="button" class="settings-refresh settings-primary" data-update="start">Update to ${escapeHtml(info.latest)}</button>`, said + failed);
   }
-  return lines.join('');
+  return row(check === 'checked' && !info.checkFailed ? 'Up to date' : '', said + failed);
 }
 
 // The CHANGELOG's markdown, as much of it as it uses: ## and ### headings,
@@ -280,6 +287,8 @@ export function setupSettings() {
   const panel = document.getElementById('settings-panel');
   const list = document.getElementById('settings-agents');
   const refresh = document.getElementById('settings-refresh');
+  const checkBtn = document.getElementById('settings-check');
+  setupInfo();
 
   // The CLI lines, from the last scan and the last update check.
   let agents = null;
@@ -287,6 +296,7 @@ export function setupSettings() {
   const renderList = () => {
     if (!agents) return;
     list.innerHTML = renderClis(agents, updates);
+    document.getElementById('settings-cli-paths').innerHTML = renderCliPaths(agents);
     for (const b of list.querySelectorAll('[data-cli-update]')) b.onclick = () => updateCli(b.dataset.cliUpdate, b);
   };
   async function load(method = 'GET') {
@@ -330,7 +340,7 @@ export function setupSettings() {
   async function loadVersion(fresh = false) {
     let resp;
     try { resp = await fetch(fresh ? '/api/update?fresh=1' : '/api/update', { headers: authHeaders() }); } catch { resp = null; }
-    if (resp?.status === 403) { box.hidden = true; return null; }
+    if (resp?.status === 403) { box.hidden = checkBtn.hidden = true; return null; }
     if (!resp?.ok) return null;
     const info = await resp.json();
     box.hidden = false;
@@ -339,8 +349,9 @@ export function setupSettings() {
   }
   const show = (info) => {
     box.innerHTML = renderVersion(info, step, check);
-    const chk = box.querySelector('[data-update="check"]');
-    if (chk) chk.onclick = checkNow;
+    const access = document.getElementById('settings-access');
+    access.hidden = !info.accessEmail;
+    access.textContent = info.accessEmail ? `Signed in through Cloudflare Access as ${info.accessEmail}` : '';
     const start = box.querySelector('[data-update="start"]');
     if (start) start.onclick = update;
     const notes = box.querySelector('[data-update="notes"]');
@@ -350,13 +361,18 @@ export function setupSettings() {
   };
   let last = null;
   let check = null;
+  // Check: this copy, and the CLIs with it. Versions only: a rescan (Refresh)
+  // also enrols new logins for switching, which nobody asked for here.
   async function checkNow() {
-    check = 'checking';
-    show(last);
-    const info = await loadVersion(true);
+    checkBtn.disabled = true;
+    if (step === 'failed') step = null;
+    if (last && !step) { check = 'checking'; show(last); }
+    const [info] = await Promise.all([loadVersion(true), loadCli(true)]);
+    checkBtn.disabled = false;
     check = 'checked';
-    show(last = info || { ...last, checkFailed: true });
+    if (info || last) { last = info || { ...last, checkFailed: true }; show(last); }
   }
+  checkBtn.onclick = checkNow;
   async function refreshVersion() {
     const info = await loadVersion();
     if (!info) return;
@@ -397,9 +413,9 @@ export function setupSettings() {
 
   // The agent CLIs' Update, polled every 2s while one runs.
   let cliPolling = false;
-  async function loadCli() {
+  async function loadCli(fresh = false) {
     let resp;
-    try { resp = await fetch('/api/cli-updates', { headers: authHeaders() }); } catch { resp = null; }
+    try { resp = await fetch(fresh ? '/api/cli-updates?fresh=1' : '/api/cli-updates', { headers: authHeaders() }); } catch { resp = null; }
     updates = resp?.ok ? await resp.json() : {};
     renderList();
     return resp?.ok ? updates : null;
@@ -417,14 +433,16 @@ export function setupSettings() {
     loadCli();
   }
   async function updateCli(cli, b) {
+    const was = b.textContent;
     b.disabled = true;
     b.textContent = 'Updating…';
+    b.closest('.update-row').querySelector('.update-note')?.remove();
     const resp = await fetch(`/api/cli-updates/${encodeURIComponent(cli)}`, { method: 'POST', headers: authHeaders() }).catch(() => null);
     if (!resp?.ok) {
       const err = (await resp?.json().catch(() => ({})))?.error || 'Could not start the update.';
-      b.insertAdjacentHTML('afterend', `<div class="settings-version-error">${escapeHtml(err)}</div>`);
+      b.closest('.update-row').insertAdjacentHTML('beforeend', `<div class="update-note settings-version-error" role="alert">${escapeHtml(err)}</div>`);
       b.disabled = false;
-      b.textContent = 'Update';
+      b.textContent = was;
       return;
     }
     pollCli();
@@ -435,13 +453,14 @@ export function setupSettings() {
   const storeBox = document.getElementById('skill-store-settings');
   const storeOn = document.getElementById('skill-store-on');
   const storeBody = document.getElementById('skill-store-body');
-  let storeHtml = null;
+  let storeKey = null;
   const showStore = (view) => {
     storeOn.checked = !!view.enabled;
     storeOn.disabled = false;
     // Unchanged on a reopen, so the live region does not read it out again.
-    const html = renderSkillStore(view);
-    if (html !== storeHtml) storeBody.innerHTML = storeHtml = html;
+    // (An (i) gets a new id each time it is drawn: not a change.)
+    const html = renderSkillStore(view), key = html.replace(/"info-\d+"/g, '""');
+    if (key !== storeKey) { storeBody.innerHTML = html; storeKey = key; }
     for (const b of storeBody.querySelectorAll('button')) b.disabled = false;
     const confirmBtn = storeBody.querySelector('[data-store="confirm"]');
     if (confirmBtn) { confirmBtn.onclick = async () => { await storeCall('/api/skill-store', { enabled: true }); storeOn.focus(); }; confirmBtn.focus(); }

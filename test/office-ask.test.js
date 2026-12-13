@@ -242,23 +242,24 @@ describe('the app\'s own check of a question', () => {
   let dir;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'a007-office-asks-')); });
   afterEach(() => removeTempDir(dir));
-  function make({ answer = async () => ({ text: 'ok' }), paused = () => false } = {}) {
+  function make({ answer = async () => ({ text: 'ok' }), blocked = () => false } = {}) {
     const sent = [], clock = { t: Date.parse('2026-01-05T10:00:00Z') };
     const members = new Map([['me', { id: 'me', name: 'Me', online: true, position: { desk: 'me' } }], ['sam', { id: 'sam', name: 'Sam', online: true, position: { desk: 'sam' } }]]);
-    const asks = createAsks({ file: join(dir, 'threads.json'), answer, paused, now: () => clock.t,
+    const asks = createAsks({ file: join(dir, 'threads.json'), answer, blocked, now: () => clock.t,
       link: { send: m => sent.push(m), you: () => 'me', member: id => members.get(id), online: () => true } });
     asks.setOffice('ws://office.example/');
     return { asks, sent, clock, members };
   }
   const q = (n, extra = {}) => ({ type: 'ask', from: 'sam', id: `question-${n}`, text: `Question ${n}`, ...extra });
 
-  it('paused, a question is refused with a sentence and nothing runs', async () => {
+  it('a blocked member\'s question is refused, nothing runs, and it is not told why; unblocked, it is answered', async () => {
     let on = true, runs = 0;
-    const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, paused: () => on });
+    const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, blocked: (asker) => on && asker === 'sam' });
     members.get('sam').position = { desk: 'me' };
     asks.received(q(1));
-    expect(sent).toEqual([{ type: 'answer', to: 'sam', id: 'question-1', refused: 'paused', message: 'This agent is not taking questions right now.' }]);
-    expect(asks.thread('in', 'sam')).toMatchObject([{ state: 'refused', refused: 'paused' }]);      // the owner still sees it was asked
+    // The same words as an answer that failed: nothing in it says "blocked".
+    expect(sent).toEqual([{ type: 'answer', to: 'sam', id: 'question-1', refused: 'failed', message: 'The agent could not answer this one.' }]);
+    expect(asks.thread('in', 'sam')).toMatchObject([{ state: 'refused', refused: 'failed' }]);      // the owner still sees it was asked
     on = false;
     asks.received(q(2));
     await until(() => sent.length === 2);
@@ -284,15 +285,6 @@ describe('the app\'s own check of a question', () => {
     asks.received(q(5));
     await until(() => sent.length === 5);
     expect(seen.at(-1)).toEqual([]);
-  });
-
-  it('a blocked member is refused the same way: the check is given who asks', async () => {
-    let runs = 0;
-    const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, paused: (asker) => asker === 'sam' });
-    members.get('sam').position = { desk: 'me' };
-    asks.received(q(1));
-    expect(sent).toMatchObject([{ to: 'sam', refused: 'paused' }]);
-    expect(runs).toBe(0);
   });
 
   it('a hostile office server cannot grow the store or the spending without end', async () => {

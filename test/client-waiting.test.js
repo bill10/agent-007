@@ -1244,17 +1244,23 @@ describe('Telegram in Settings', async () => {
   it('names the connected chat, and Change forgets it', () => {
     renderTelegramSettings({ on: true, connected: true, chat: { chatId: '-5', name: 'Team', fromEnv: false } });
     expect(box().hidden).toBe(false);
-    expect(box().querySelector('.settings-telegram').textContent).toBe('Connected to Team (chat -5).');
+    expect(box().querySelector('.settings-telegram').textContent).toBe('Team');
+    expect(box().querySelector('.info-tip').textContent).toContain('Chat -5.');
     [...box().querySelectorAll('button')].find(b => b.textContent === 'Change').click();
     expect(send).toHaveBeenCalledWith({ type: 'telegram-forget' });
   });
 
   it('has no Change for a chat set by TELEGRAM_CHAT_ID, and gives the steps when none is connected', () => {
     renderTelegramSettings({ on: true, connected: true, chat: { chatId: '42', name: '', fromEnv: true } });
-    expect(box().textContent).toContain('Connected to chat 42, set by TELEGRAM_CHAT_ID.');
-    expect(box().querySelector('button')).toBeNull();
+    expect(box().querySelector('.settings-telegram').textContent).toBe('Chat 42');
+    expect(box().querySelector('.info-tip').textContent).toBe('Chat 42, set by TELEGRAM_CHAT_ID.');
+    expect(box().querySelector('.settings-refresh')).toBeNull();
     renderTelegramSettings({ on: true, connected: false, offers: [] });
-    expect(box().textContent).toContain('Press "Use this chat" in the Agent007 tab');
+    expect(box().querySelector('.settings-telegram').textContent).toBe('Not connected');
+    expect(box().querySelector('.info-tip').textContent).toContain('Press "Use this chat" in the Agent007 tab');
+    renderTelegramSettings({ on: false });
+    expect(box().querySelector('.settings-telegram').textContent).toBe('Off');
+    expect(box().querySelector('.info-tip').textContent).toContain('TELEGRAM_BOT_TOKEN');
   });
 });
 
