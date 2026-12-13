@@ -17,9 +17,9 @@ it. Edit into your own words.
 your own machine, and talk to them from your phone.
 
 - Self-hosted: one `npm` install, runs as a LaunchAgent or a systemd user unit
-  (`agent007 install`), binds to 127.0.0.1. `agent007 install --remote` serves
+  (`agent007 start`), binds to 127.0.0.1. `agent007 start --remote` serves
   it on your tailnet with `tailscale serve`, never the public internet.
-- Voice can be fully local: with whisper.cpp installed (`agent007 install --voice`)
+- Voice can be fully local: with whisper.cpp installed (`agent007 start --voice`)
   it transcribes on the host and `say` speaks the replies; without it the
   browser's own speech recognition is used, after a notice.
 - State lives on disk and in a git repo; no account, no cloud service of ours.

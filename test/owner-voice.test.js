@@ -247,8 +247,8 @@ describe('when the owner speaks', () => {
     tools.available.add('whisper-cli');
     expect(await handleUpdate(voiceUpdate(42), { env: { ...ENV, WHISPER_MODEL: '/no/such/model.bin' } })).toBe('no-whisper');
     const replies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).text);
-    expect(replies[0]).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there. Send text instead.');
-    expect(replies[1]).toBe('Voice input needs a whisper.cpp model on the computer running Agent 007: run `agent007 install --voice` there. Send text instead.');
+    expect(replies[0]).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there. Send text instead.');
+    expect(replies[1]).toBe('Voice input needs a whisper.cpp model on the computer running Agent 007: run `agent007 start --voice` there. Send text instead.');
     expect(methods()).toEqual(['sendMessage', 'sendMessage']);
     expect(b.pty.write).not.toHaveBeenCalled();
     expect(tools.calls).toEqual([]);

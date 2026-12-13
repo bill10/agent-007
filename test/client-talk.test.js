@@ -264,7 +264,7 @@ describe('a turn', () => {
   });
 
   it('without whisper.cpp or Kokoro on the server, says so in one line with the setup command and starts nothing', async () => {
-    const stt = 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    const stt = 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.';
     routes['/api/talk'] = () => response({ stt: null, sttMissing: stt, tts: 'kokoro' });
     await startTalk();
     await flush();
@@ -272,7 +272,7 @@ describe('a turn', () => {
     expect(bar().querySelector('.talk-detail').textContent).toBe(stt);
     expect(bar().querySelector('.talk-detail a')).toBeNull();
     expect(window.vad.MicVAD.new).not.toHaveBeenCalled();
-    const tts = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const tts = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     routes['/api/talk'] = () => response({ stt: 'whisper', tts: null, ttsMissing: tts });
     await startTalk();
     await flush();
@@ -285,7 +285,7 @@ describe('a turn', () => {
   it('a reply the server cannot speak (Kokoro gone mid-call) says why in one line; no other voice speaks it', async () => {
     await talking();
     await utterance();
-    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     routes.audio = () => response({ error: line, noTts: true }, { status: 503 });
     talkHeard(reply('r1', 'm1', 'All **green**. Merging now.'));
     await flush(10);

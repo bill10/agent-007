@@ -1,4 +1,4 @@
-// `agent007 install --voice`: everything Agent 007's voice runs on, all of it
+// `agent007 start --voice`: everything Agent 007's voice runs on, all of it
 // on this computer (docs/AGENT007.md, "Voice"). To hear the owner: whisper.cpp,
 // ffmpeg and a ggml speech model (the mic, Talk to Agent007, Telegram voice
 // notes). To speak: the Kokoro-82M voice model in ~/.agent-007/models/kokoro/
@@ -146,7 +146,7 @@ async function model(ctx, dir) {
     ctx.log(`✓ Downloaded to ${tilde(dest)}: ${await download(ctx, modelUrl(pick.file), dest, await published(ctx, pick.file))}.`);
     return dest;
   } catch (err) {
-    ctx.err(`✗ Download failed: ${err.message}. Nothing was kept; run ${ctx.cmd('install --voice')} again.`);
+    ctx.err(`✗ Download failed: ${err.message}. Nothing was kept; run ${ctx.cmd('start --voice')} again.`);
     return null;
   }
 }
@@ -222,7 +222,7 @@ async function kokoroModel(ctx) {
     ctx.log(`✓ Downloaded to ${tilde(dir)}: ${how}.`);
     return pick;
   } catch (err) {
-    ctx.err(`✗ The Kokoro download failed: ${err.message}. Nothing broken was kept; run ${ctx.cmd('install --voice')} again.`);
+    ctx.err(`✗ The Kokoro download failed: ${err.message}. Nothing broken was kept; run ${ctx.cmd('start --voice')} again.`);
     return null;
   }
 }
@@ -252,7 +252,7 @@ async function verifyKokoro(ctx) {
     ctx.log(`✓ Kokoro ran the model: ${seconds.toFixed(1)} s of speech in ${(r.ms / 1000).toFixed(1)} s (loaded in ${(r.loadMs / 1000).toFixed(1)} s).`);
     return r.wav;
   } catch (err) {
-    ctx.err(`✗ Kokoro could not run the model: ${err.message}. Delete ${tilde(kokoroModelDir(ctx.env))} and run ${ctx.cmd('install --voice')} again.`);
+    ctx.err(`✗ Kokoro could not run the model: ${err.message}. Delete ${tilde(kokoroModelDir(ctx.env))} and run ${ctx.cmd('start --voice')} again.`);
     return null;
   }
 }
@@ -279,7 +279,7 @@ async function verifyWhisper(ctx, bin, modelPath, spoken) {
     ctx.log(`✓ whisper.cpp ran the model${said ? ` and heard Kokoro say: "${text}"` : ' (on a silent test clip, so no words expected)'}.`);
     return true;
   } catch (err) {
-    ctx.err(`✗ whisper.cpp could not run the model: ${err.message}. Check the model file is a complete ggml .bin (delete it and run ${ctx.cmd('install --voice')} again) and that ${bin} runs by itself.`);
+    ctx.err(`✗ whisper.cpp could not run the model: ${err.message}. Check the model file is a complete ggml .bin (delete it and run ${ctx.cmd('start --voice')} again) and that ${bin} runs by itself.`);
     return false;
   } finally { for (const f of [silent, heard, raw]) rmSync(f, { force: true }); }
 }
@@ -299,16 +299,16 @@ export async function setupVoice(ctx, server = {}) {
     if ((newModel = setEnvLine(join(configDir(ctx.env), '.env'), 'WHISPER_MODEL', path))) ctx.log(`✓ Set WHISPER_MODEL=${tilde(path)} in ${tilde(join(configDir(ctx.env), '.env'))}.`);
     else ctx.log('✓ WHISPER_MODEL is already set to it; skipping.');
   } else {
-    ctx.err(`! Hearing is not set up yet: no whisper.cpp model. Run ${ctx.cmd('install --voice')} again.`);
+    ctx.err(`! Hearing is not set up yet: no whisper.cpp model. Run ${ctx.cmd('start --voice')} again.`);
     code = 1;
   }
   const spoken = (await kokoroRuntime(ctx)) && (await kokoroModel(ctx)) ? await verifyKokoro(ctx) : null;
   if (!spoken) {
-    ctx.err(`! Speaking is not set up yet: no working Kokoro voice model. Run ${ctx.cmd('install --voice')} again.`);
+    ctx.err(`! Speaking is not set up yet: no working Kokoro voice model. Run ${ctx.cmd('start --voice')} again.`);
     code = 1;
   }
   if (path && !bin) {
-    ctx.err(`✗ Hearing is not working yet: whisper.cpp is not installed (see above). The model and setting are in place; run ${ctx.cmd('install --voice')} again after installing it.`);
+    ctx.err(`✗ Hearing is not working yet: whisper.cpp is not installed (see above). The model and setting are in place; run ${ctx.cmd('start --voice')} again after installing it.`);
     code = 1;
   } else if (path && !(await verifyWhisper(ctx, bin, path, spoken))) code = 1;
   else if (path) hears = true;

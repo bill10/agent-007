@@ -15,7 +15,7 @@ reach it from another machine *without* exposing it to the public internet.
 
 Three ways in, all of which leave the server on `127.0.0.1`:
 
-- **(a) [Tailscale](#recommended-tailscale)**: `agent007 install --remote`. Your
+- **(a) [Tailscale](#recommended-tailscale)**: `agent007 start --remote`. Your
   devices join a private network; nothing is public.
 - **(b) [Cloudflare Tunnel + Access](#cloudflare-tunnel--access)**: a real
   `https://agent.example.com` that Cloudflare signs people into (email code or
@@ -25,7 +25,7 @@ Three ways in, all of which leave the server on `127.0.0.1`:
   your own WireGuard network, with caddy or nginx terminating https on the
   WireGuard address.
 
-(b) and (c) put a reverse proxy in front: `agent007 install --public-url <url>`
+(b) and (c) put a reverse proxy in front: `agent007 start --public-url <url>`
 sets that up (see [Behind a reverse proxy](#behind-a-reverse-proxy-public_url)).
 
 ### Security notes
@@ -40,20 +40,23 @@ sets that up (see [Behind a reverse proxy](#behind-a-reverse-proxy-public_url)).
 - The origin check (`ALLOWED_ORIGINS`, `PUBLIC_URL`) only stops other websites
   driving your browser; it is not access control.
 
-## One command: `agent007 install --remote`
+## One command: `agent007 start --remote`
 
-With [Tailscale](https://tailscale.com/download) installed and logged in on the
-host and on your phone or laptop (same tailnet):
+This starts Agent 007 as a service if it is not running yet, and adds remote
+access. With [Tailscale](https://tailscale.com/download) installed and logged in
+on the host and on your phone or laptop (same tailnet):
 
 ```bash
-agent007 install --remote          # npm start -- install --remote in a clone
+agent007 start --remote          # npm start -- start --remote in a clone
 ```
 
-Then open `https://<host>.<tailnet>.ts.net` on any device in your tailnet. It:
+Then open `https://<host>.<tailnet>.ts.net` on any device in your tailnet; it
+prints that address and the local one. Once the service runs, it:
 
 1. finds the `tailscale` CLI (on `PATH`, else inside `/Applications/Tailscale.app`
    on macOS) and checks it is running and logged in. If not, it says what to do
-   (install it, or `tailscale up`) and changes nothing;
+   (install it, or `tailscale up`) and leaves Agent 007 running on this
+   computer only;
 2. reads `tailscale serve status`: a port already served is kept, and another
    site on the HTTPS port (443) is never replaced: Agent 007 takes the next free
    HTTPS port (8443, then 10000) and you open `https://<name>:8443`. If all
@@ -63,11 +66,11 @@ Then open `https://<host>.<tailnet>.ts.net` on any device in your tailnet. It:
    enable it;
 4. adds the host's ts.net name to `ALLOWED_ORIGINS` in `~/.agent-007/.env`,
    keeping any entries already there;
-5. restarts Agent 007 if it is running, so the new setting takes effect.
+5. restarts Agent 007, so the new setting takes effect.
 
-`--dry-run` prints the changes instead of making them. `agent007 install --all`
-does it after the service and voice, and plain `agent007 install` offers it when
-Tailscale is installed. `agent007 doctor` checks the result. The rest of this
+`--dry-run` prints the changes instead of making them. `agent007 start --all`
+does it after the service and voice. Already started with plain `agent007 start`?
+`agent007 start --remote` only adds the remote access. `agent007 doctor` checks the result. The rest of this
 page is what it automates, and the other options.
 
 ## Recommended: Tailscale
@@ -100,9 +103,9 @@ port-forwarding can't work — use Tailscale.
    the cross-origin check rejects the remote browser.
 4. From the client, open `http://mac-mini.tailXXXX.ts.net:7007`.
 
-As a service (`agent007 install`), put these in `~/.agent-007/.env`: the
+As a service (`agent007 start`), put these in `~/.agent-007/.env`: the
 service reads only that file, not the `.env` of the folder you used to start it
-from. `agent007 install` copies keys that file lacks from the current folder's
+from. `agent007 start` copies keys that file lacks from the current folder's
 `.env`, and `agent007 doctor` flags a `tailscale serve` hostname missing from
 `ALLOWED_ORIGINS`.
 
@@ -145,12 +148,12 @@ as long as it passes WebSocket upgrades (the terminals, the board and Talk all
 run over one WebSocket). Tell Agent 007 the address the browser uses:
 
 ```bash
-agent007 install --public-url https://agent.example.com   # the service, with PUBLIC_URL; no Tailscale
+agent007 start --public-url https://agent.example.com   # the service, with PUBLIC_URL; no Tailscale
 # or, in a terminal:  PUBLIC_URL=https://agent.example.com agent007   (or --public-url)
 ```
 
-`install --public-url` writes `PUBLIC_URL` to `~/.agent-007/.env`, then installs
-and (re)starts the service bound to `127.0.0.1`. It warns if `HOST` is
+`start --public-url` writes `PUBLIC_URL` to `~/.agent-007/.env`, then starts
+(or restarts) the service, bound to `127.0.0.1`. It warns if `HOST` is
 `0.0.0.0`, if the URL is not https, or if a `PUBLIC_URL` set elsewhere would
 win. With `--all` it takes the place of the Tailscale step. With `PUBLIC_URL`
 set, the server:
@@ -216,7 +219,7 @@ Zero Trust free plan covers up to 50 users. You need a domain on Cloudflare.
    Google under *Settings → Authentication → Login methods*. Leave no
    *Everyone* rule: that would hand a shell to anyone with an email address.
 
-4. On the host: `agent007 install --public-url https://agent.example.com`.
+4. On the host: `agent007 start --public-url https://agent.example.com`.
 
 With Access in front, every request carries `Cf-Access-Authenticated-User-Email`.
 Agent 007 logs each email the first time it sees it, `agent007 status` shows
@@ -276,7 +279,7 @@ server {
 }
 ```
 
-Then `agent007 install --public-url https://agent.wg.example`.
+Then `agent007 start --public-url https://agent.wg.example`.
 
 ## Not recommended: router port-forwarding
 
@@ -306,8 +309,8 @@ With a separate server, the path is, in order: [run the server](#1-run-the-offic
 One always-on machine on the team runs Agent 007 and hosts the office; there
 is no second server to run and no second port.
 
-1. On that machine, set up remote access once (`agent007 install --remote`, the
-   [Tailscale path above](#one-command-agent007-install---remote)), so
+1. On that machine, set up remote access once (`agent007 start --remote`, the
+   [Tailscale path above](#one-command-agent007-start---remote)), so
    teammates' machines reach its app. Each teammate needs to be in the same
    tailnet (or have the machine shared with them).
 2. On that machine open Settings → Office and press **Invite teammates**.

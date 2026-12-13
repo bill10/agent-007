@@ -1,5 +1,5 @@
 // The Tailscale CLI and `tailscale serve`'s config, shared by `agent007 doctor`
-// (server/doctor.js, checkRemote) and `agent007 install --remote`
+// (server/doctor.js, checkRemote) and `agent007 start --remote`
 // (server/remote-setup.js).
 
 import { existsSync } from 'fs';

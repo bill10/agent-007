@@ -80,7 +80,7 @@ async function inTempDir(fn) {
 export function speechUnavailable(env = process.env, speaker = tts()) {
   const kokoro = speaker.setup(env);
   if (kokoro.missing) return kokoro.missing;
-  if (!commandExists('ffmpeg', env)) return 'ffmpeg is not installed (`agent007 install --voice`, or brew install ffmpeg)';
+  if (!commandExists('ffmpeg', env)) return 'ffmpeg is not installed (`agent007 start --voice`, or brew install ffmpeg)';
   return null;
 }
 

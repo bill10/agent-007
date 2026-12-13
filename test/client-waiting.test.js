@@ -701,7 +701,7 @@ describe('read aloud and dictation in the tab', () => {
   });
 
   it('without Kokoro on the server, a tap says so in one line with the setup command, and nothing plays', async () => {
-    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     voiceState = { stt: 'whisper', tts: null, ttsMissing: line };
     setChatMessages([billion('m1', 'Merged.')]);
     renderWaiting();
@@ -881,7 +881,7 @@ describe('read aloud and dictation in the tab', () => {
   });
 
   it('without whisper.cpp on the server, the mic says so in one line with the setup command and never opens', async () => {
-    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.';
     voiceState = { stt: null, sttMissing: line, tts: 'kokoro' };
     const mic = document.getElementById('chat-mic');
     mic.click();

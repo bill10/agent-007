@@ -62,7 +62,7 @@ function probes(over = {}) {
     settingsLine: 'Settings: ~/.agent-007/.env',
     service: () => null,
     whichIn: () => null,
-    installCommand: 'agent007 install',
+    startCommand: 'agent007 start',
     tailscaleServe: async () => null,
     settingsFile: '/home/.agent-007/.env',
     npmLatest: async () => '0.40.0',
@@ -201,7 +201,7 @@ describe('doctor checks', () => {
     expect(lines.map(l => l.status)).toEqual(['fail', 'fail']);
     expect(lines[0].text).toBe('the service runs node from /n/node, which is gone');
     expect(lines[1].text).toBe('the service cannot find gh: /bin/gh is not on its PATH');
-    expect(lines[1].fix).toMatch(/^agent007 install/);
+    expect(lines[1].fix).toMatch(/^agent007 stop, then agent007 start/);
     const good = checkService(svc({ exists: () => true, whichIn: (cmd) => `/svc/${cmd}` }));
     expect(good).toEqual([{ status: 'ok', text: 'service /h/Library/LaunchAgents/x.plist runs /n/node and finds what this shell finds' }]);
   });
@@ -243,7 +243,7 @@ describe('doctor checks', () => {
   });
 
   it('whisper: – with the one line on how when not set up; ✓ when it is (the mic, Talk and voice notes)', () => {
-    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.';
     const notSet = checkWhisper(probes({ env: {} }), { whisperSetupFn: () => ({ missing: line }) })[0];
     expect(notSet.status).toBe('na');
     expect(notSet.text).toContain(line);
@@ -253,7 +253,7 @@ describe('doctor checks', () => {
   });
 
   it('kokoro: – with the one line on how when not set up; ✓ naming the model when it is', () => {
-    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     const notSet = checkKokoro(probes({ env: {} }), { kokoroSetupFn: () => ({ missing: line }) })[0];
     expect(notSet.status).toBe('na');
     expect(notSet.text).toContain(line);

@@ -68,7 +68,7 @@ import { createLiveHost } from './server/office-live.js';
 import { sideAnswer, sideFolders, sideSupport } from './server/side-answer.js';
 import { waitingOn } from './server/asks.js';
 import { waitingItems } from './server/owner.js';
-import { authEnabled } from './server/auth.js';
+import { authEnabled, USERS_PATH } from './server/auth.js';
 import { receiveHook, noteIdle, billionStarted, setHookToken, hookConfigPath, hookSpoolDir, currentTurn } from './server/billion-turns.js';
 import { billionHookSettings, writeHookConfig } from './server/billion-hook.js';
 import { billionCodexHooks } from './server/billion-codex-hooks.js';
@@ -174,7 +174,7 @@ function dispatchStatus() {
 controlRoutes(app, {
   token: controlToken,
   checkOrigin,
-  status: () => ({ pid: process.pid, version: VERSION, port: Number(PORT), service: process.env.AGENT007_SERVICE || null, uptime: Math.round(process.uptime()), sessions: sessions.size, workers: busyWorkers(sessions), dispatch: dispatchStatus(), publicUrl: PUBLIC_URL, proxy: proxySeen() }),
+  status: () => ({ pid: process.pid, version: VERSION, port: Number(PORT), service: process.env.AGENT007_SERVICE || null, uptime: Math.round(process.uptime()), sessions: sessions.size, workers: busyWorkers(sessions), dispatch: dispatchStatus(), publicUrl: PUBLIC_URL, usersPath: authEnabled() ? USERS_PATH : null, proxy: proxySeen() }),
   restart: () => gracefulShutdown({ restart: true }),
   // `agent007 office join` wrote office.json: read it and connect.
   officeReload: () => office.start(),

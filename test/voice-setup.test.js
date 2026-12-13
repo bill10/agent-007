@@ -5,7 +5,7 @@ import { join } from 'path';
 import { createHash } from 'crypto';
 import { setupVoice, setEnvLine } from '../server/voice-setup.js';
 import { KOKORO_FILES, kokoroModelDir } from '../server/tts.js';
-import { runCommand } from '../server/service.js';
+import { FOREGROUND, runCommand } from '../server/service.js';
 import { removeTempDir } from './temp-dir.js';
 
 const BODY = Buffer.from('fake ggml model bytes');
@@ -83,7 +83,7 @@ describe('setupVoice', () => {
     expect(kokoro(bad)).not.toContain('onnx/model.onnx');
     const broken = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, speak: async () => { throw new Error('protobuf parsing failed'); } });
     expect(await setupVoice(broken)).toBe(1);
-    expect(text(broken)).toMatch(/✗ Kokoro could not run the model: protobuf parsing failed\. Delete .*models[\\/]kokoro.* and run agent007 install --voice again/);
+    expect(text(broken)).toMatch(/✗ Kokoro could not run the model: protobuf parsing failed\. Delete .*models[\\/]kokoro.* and run agent007 start --voice again/);
     // Hearing still works on its own, on a silent clip.
     expect(text(broken)).toMatch(/silent test clip/);
     const nopkg = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], yes: true, pkg: null });
@@ -265,17 +265,22 @@ describe('setEnvLine', () => {
 });
 
 describe('install modes', () => {
-  const base = (over) => fakeCtx({ present: ['whisper-cli', 'ffmpeg'], root: '/opt/app', bin: '/opt/app/bin/agent-007.js', execPath: '/opt/node', port: 7007, host: '127.0.0.1',
-    uid: 501, user: 'ada', portState: async () => 'free', readServer: () => null, callServer: async () => null, sleep: async () => {}, now: (() => { let t = 0; return () => (t += 1000); })(), version: () => '1', tailscaleBin: () => null, ...over });
+  // systemctl restart brings the fake server up.
+  const base = (over) => { const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], root: '/opt/app', bin: '/opt/app/bin/agent-007.js', execPath: '/opt/node', port: 7007, host: '127.0.0.1',
+    uid: 501, user: 'ada', portState: async () => 'free', readServer: () => null, callServer: async () => ({ pid: process.pid, port: 7007, service: 'systemd', version: '1', workers: 0 }), sleep: async () => {}, now: (() => { let t = 0; return () => (t += 1000); })(), version: () => '1', tailscaleBin: () => null, ...over });
+    c.readServer = () => (c.calls.some(x => x.startsWith('systemctl --user restart')) ? { pid: process.pid, token: 't' } : null);
+    return c; };
 
-  it('--voice never touches the service', async () => {
-    const c = base({ yes: false });
-    const code = await runCommand('install', { voice: true, yes: true }, c);
-    expect(code).toBe(0);
-    expect(c.calls.filter(x => /launchctl|systemctl|loginctl/.test(x))).toEqual([]);
-    expect(existsSync(join(c.home, 'Library', 'LaunchAgents'))).toBe(false);
-    expect(existsSync(join(c.home, '.config', 'systemd'))).toBe(false);
-    removeTempDir(c.home);
+  it('--voice starts the service, then sets voice up; an npx copy, which has none, only gets voice', async () => {
+    const c = base({ platform: 'linux' });
+    expect(await runCommand('start', { voice: true, yes: true }, c)).toBe(0);
+    expect(existsSync(join(c.home, '.config', 'systemd', 'user'))).toBe(true);
+    expect(models(c)).toEqual(['ggml-base.en.bin']);
+    const npx = base({ platform: 'linux', root: '/h/_npx/abc/node_modules/@bill10/agent-007' });
+    expect(await runCommand('start', { voice: true, yes: true }, npx)).toBe(FOREGROUND);
+    expect(models(npx)).toEqual(['ggml-base.en.bin']);
+    expect(npx.calls.filter(x => /launchctl|systemctl|loginctl/.test(x))).toEqual([]);
+    removeTempDir(c.home); removeTempDir(npx.home);
   });
 
   it('--voice and --all together are refused', async () => {
@@ -284,40 +289,14 @@ describe('install modes', () => {
     removeTempDir(c.home);
   });
 
-  it('plain install asks only with a TTY; "n" or no TTY installs no voice', async () => {
-    const quiet = base({ platform: 'linux', tty: false, run: async (cmd, args) => { quiet.calls.push([cmd, ...args].join(' ')); return { code: 0, stdout: '', stderr: '' }; } });
-    await runCommand('install', {}, quiet);
-    expect(quiet.asked).toEqual([]);
-    const no = base({ platform: 'linux', answers: ['n'] });
-    await runCommand('install', {}, no);
-    expect(no.asked).toHaveLength(1);
-    expect(no.asked[0]).toBe('Set up voice too? Downloads whisper.cpp, a ~150 MB speech model and the ~330 MB Kokoro voice, asking before each. [y/N] ');
-    expect(models(no)).toEqual([]);
-    removeTempDir(quiet.home); removeTempDir(no.home);
-  });
-
-  it('plain install: "y" sets voice up; --all does both without the question', async () => {
-    const y = base({ platform: 'linux', answers: ['y', '', '', '', ''] });
-    await runCommand('install', {}, y);
-    expect(models(y)).toEqual(['ggml-base.en.bin']);
+  it('--all sets up the service and voice without a question, then goes on to remote access', async () => {
     const all = base({ platform: 'linux' });
     await runCommand('install', { all: true, yes: true }, all);
     expect(all.asked).toEqual([]);
     expect(models(all)).toEqual(['ggml-base.en.bin']);
     expect(all.calls.some(x => x.startsWith('systemctl'))).toBe(true);
-    // --all goes on to remote access, which says what to do without Tailscale.
+    // Which says what to do without Tailscale.
     expect(text(all)).toMatch(/Tailscale is not installed/);
-    removeTempDir(y.home); removeTempDir(all.home);
-  });
-
-  it('plain install offers remote access only where Tailscale is installed', async () => {
-    const ts = base({ platform: 'linux', answers: ['n', 'n'], tailscaleBin: () => '/usr/bin/tailscale' });
-    await runCommand('install', {}, ts);
-    expect(ts.asked[1]).toMatch(/^Set up remote access with Tailscale too\? .*\[y\/N\] $/);
-    expect(ts.calls.some(x => x.includes('tailscale'))).toBe(false);
-    const none = base({ platform: 'linux', answers: ['n', 'n'] });
-    await runCommand('install', {}, none);
-    expect(none.asked).toHaveLength(1);
-    removeTempDir(ts.home); removeTempDir(none.home);
+    removeTempDir(all.home);
   });
 });

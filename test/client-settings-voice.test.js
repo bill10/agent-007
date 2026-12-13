@@ -20,8 +20,8 @@ const VOICES = [
   { id: 'bm_george', name: 'George', accent: 'British', gender: 'male' },
 ];
 const READY = { stt: 'whisper', tts: 'kokoro', ttsModel: 'Kokoro-82M fp32', voices: VOICES, defaultVoice: 'af_heart', speeds: [0.9, 1, 1.2], defaultSpeed: 1 };
-const STT_LINE = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.';
-const TTS_LINE = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+const STT_LINE = 'Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.';
+const TTS_LINE = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
 
 beforeEach(() => {
   localStorage.clear();
@@ -59,7 +59,7 @@ describe('the Settings voice section', () => {
 
   it('each missing half is said with the setup command, once when both are; without Kokoro there is nothing to pick', () => {
     renderVoiceSettings({ stt: null, sttMissing: STT_LINE, tts: null, ttsMissing: TTS_LINE, voices: VOICES });
-    expect(line().textContent).toBe('Voice input needs whisper.cpp, and speaking needs the Kokoro voice model, on the computer running Agent 007: run `agent007 install --voice` there.');
+    expect(line().textContent).toBe('Voice input needs whisper.cpp, and speaking needs the Kokoro voice model, on the computer running Agent 007: run `agent007 start --voice` there.');
     expect(line().classList.contains('settings-voice-missing')).toBe(true);
     expect(document.getElementById('voice-controls').hidden).toBe(true);
     renderVoiceSettings({ ...READY, stt: null, sttMissing: STT_LINE });

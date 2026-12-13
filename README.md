@@ -14,7 +14,7 @@ The operations layer for Claude Code and Codex: agents take work from a board, o
 - **A job board your agents work from.** Each card gets its own git worktree, a Claude Code or Codex worker and a real terminal you can type into, and ends as a pull request (or a summary, for work that isn't code). No GitHub? Jobs in a repo without one run as **local jobs**, merged on your machine.
 - **One manager agent, Agent007.** Give it a goal: it posts the cards, reviews the diffs, merges the PRs, and brings you only what needs a person (money, access, security, anything irreversible) in a briefing twice a day.
 - **Agents that find the right skill.** Claude Code fits every installed skill's description into about 1% of its context window; past a hundred or so skills most show as a bare name and get missed. Agent 007 groups them into [skill families](#skill-families-every-agent-sees-a-short-index-and-a-card-picks-what-it-needs): its agents see one line per family, and each card lists in full the families its job needs.
-- **Talk to it from your phone.** Open it in your phone's browser over Tailscale (`agent007 install --remote`), tap Talk to Agent007, and hear progress spoken back. One command installs it as a service; Settings has an Update button, with a What's new window listing the changes first.
+- **Talk to it from your phone.** Open it in your phone's browser over Tailscale (`agent007 start --remote`), tap Talk to Agent007, and hear progress spoken back. One command installs it as a service; Settings has an Update button, with a What's new window listing the changes first.
 
 ### The Agent007 tab
 
@@ -45,22 +45,19 @@ To try it:
 npx @bill10/agent-007
 ```
 
-For daily use, install it and run it as a service, so it starts at login and keeps running after you close the terminal:
+For daily use, install it and start it. It keeps running after you close the terminal, and starts again when you log in:
 
 ```bash
 npm i -g @bill10/agent-007
-agent007 install
+agent007 start            # on this computer only
+agent007 start --remote   # or: on this computer and your other devices, over Tailscale
 ```
 
-Or run `agent007` in a terminal (`agent-007`, the older name, works too). See [Run it as a service](#run-it-as-a-service).
+`start --remote` needs [Tailscale](https://tailscale.com/download) installed and logged in; it prints the `https://<this machine>.<tailnet>.ts.net` address to open on your phone or another machine. Started without it? Run it later and it only adds the remote access. `agent007 stop` stops it. See [Run it as a service](#run-it-as-a-service).
 
-To reach it from your phone or another machine, with [Tailscale](https://tailscale.com/download) installed and logged in:
+Plain `agent007` runs it in the terminal instead, until you close it (`agent-007`, the older name, works too). On Windows `agent007 start` does the same: there is no service there yet.
 
-```bash
-agent007 install --remote   # then open https://<this machine>.<tailnet>.ts.net on any device in your tailnet
-```
-
-On a VM behind Cloudflare Tunnel + Access, caddy or nginx instead: `agent007 install --public-url https://agent.example.com`. See [remote access](docs/REMOTE.md).
+On a VM behind Cloudflare Tunnel + Access, caddy or nginx instead: `agent007 start --public-url https://agent.example.com`. See [remote access](docs/REMOTE.md).
 
 Or run it from a clone:
 
@@ -84,27 +81,29 @@ One line per check (Node and node-pty, `claude` and `codex` installed and logged
 
 ### Run it as a service
 
-In a terminal, Agent 007 and every agent it runs stop when the terminal closes. On macOS and Linux, `agent007 install` (`npm start -- install` in a clone) registers a per-user service that starts it at login and brings it back if it stops: a LaunchAgent in `~/Library/LaunchAgents` on macOS, a systemd `--user` unit on Linux. It runs the copy you installed from, with the absolute path of your `node` and the `PATH` of your login shell captured at install time. `--dry-run` prints what it would write. In a terminal, `install` then asks whether to set up voice too, and remote access when Tailscale is installed.
+In a terminal, Agent 007 and every agent it runs stop when the terminal closes. On macOS and Linux, `agent007 start` (`npm start -- start` in a clone) registers a per-user service, starts it, starts it again at each login and brings it back if it stops: a LaunchAgent in `~/Library/LaunchAgents` on macOS, a systemd `--user` unit on Linux. It runs the copy you installed from, with the absolute path of your `node` and the `PATH` of your login shell captured at that moment. It asks nothing. Already running, it says where; a copy running in a terminal is stopped, once board workers finish their step, and the service takes its place. `--dry-run` prints what it would do.
 
 ```bash
-agent007 install           # the service, then asks: set up voice too? remote access? [y/N] (no question without a terminal)
-agent007 install --voice   # voice only: never touches the service; works on Windows too
-agent007 install --remote  # remote access over Tailscale only (see docs/REMOTE.md); --dry-run prints what it would do
-agent007 install --public-url https://agent.example.com  # the service behind your own reverse proxy or tunnel, no Tailscale
-agent007 install --all     # the service, voice and remote access (--yes also accepts the default model's download)
+agent007 start           # the service
+agent007 start --remote  # the service and remote access over Tailscale (see docs/REMOTE.md)
+agent007 start --voice   # the service and voice; asks before each download
+agent007 start --public-url https://agent.example.com  # the service behind your own reverse proxy or tunnel, no Tailscale
+agent007 start --all     # the service, voice and remote access (--yes also accepts the default model's download)
 ```
 
-Voice runs only on models downloaded to the computer running Agent 007: nothing is sent to a cloud service, and there is no browser fallback. **Hearing** is whisper.cpp, ffmpeg and a speech model, for the mic, Talk to Agent007 and Telegram voice notes. **Speaking** is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (open weights, Apache 2.0), for Read aloud, Talk's replies and Telegram's spoken messages. `install --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which speech model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB), installs kokoro-js (Kokoro's runtime, an optional dependency npm leaves out where onnxruntime's install fails, as it can on Linux) if it is missing, and asks which Kokoro model (full precision, about 330 MB, or 8-bit, about 90 MB), downloads each to `~/.agent-007/whisper/` and `~/.agent-007/models/kokoro/` after you confirm, checks each against the size and sha256 Hugging Face publishes, sets `WHISPER_MODEL` in `~/.agent-007/.env`, then has Kokoro say a test sentence and whisper.cpp transcribe it. Steps already done are skipped. From a clone, `npm start -- install --voice`. Until it has run, the mic, Talk and Read aloud say so in one line with that command.
+Already running, each flag only adds its part. `agent007 install` and `agent007 uninstall` are other names for `start` and `stop`, with the same flags.
+
+Voice runs only on models downloaded to the computer running Agent 007: nothing is sent to a cloud service, and there is no browser fallback. **Hearing** is whisper.cpp, ffmpeg and a speech model, for the mic, Talk to Agent007 and Telegram voice notes. **Speaking** is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (open weights, Apache 2.0), for Read aloud, Talk's replies and Telegram's spoken messages. `start --voice` runs `brew install whisper-cpp ffmpeg` on macOS (Linux and Windows: it prints the steps), asks which speech model (`ggml-base.en`, about 150 MB, or `ggml-small`, about 500 MB), installs kokoro-js (Kokoro's runtime, an optional dependency npm leaves out where onnxruntime's install fails, as it can on Linux) if it is missing, and asks which Kokoro model (full precision, about 330 MB, or 8-bit, about 90 MB), downloads each to `~/.agent-007/whisper/` and `~/.agent-007/models/kokoro/` after you confirm, checks each against the size and sha256 Hugging Face publishes, sets `WHISPER_MODEL` in `~/.agent-007/.env`, then has Kokoro say a test sentence and whisper.cpp transcribe it. Steps already done are skipped. From a clone, `npm start -- start --voice`. Until it has run, the mic, Talk and Read aloud say so in one line with that command.
 
 ```bash
 agent007 status      # running or not, as a service or in a terminal, pid, version, port, uptime, workers, remote access
 agent007 restart     # waits for board workers mid-step to finish it (--now: don't wait)
 agent007 logs -f     # ~/.agent-007/logs/server.log, kept to 5 MB plus one older copy
 agent007 update      # git pull --ff-only in a clone, npm install -g in an install; then restart
-agent007 uninstall   # removes the service; ~/.agent-007 is kept
+agent007 stop        # stops and removes the service; ~/.agent-007 is kept
 ```
 
-`status`, `restart` and `update` work on a server started in a terminal too: `restart` asks it to restart itself in the same terminal. Workers come back after a restart, but lose the step they were on. Windows has no service yet; run it in a terminal there.
+`status`, `restart` and `update` work on a server started in a terminal too: `restart` asks it to restart itself in the same terminal. Workers come back after a restart, but lose the step they were on. Windows has no service yet: `agent007 start` runs it in the terminal there, after setting up what its flags ask for, as it does on Linux in a container or a shell without a systemd user session.
 
 ### Settings
 
@@ -129,7 +128,7 @@ Uncomment what you want, then restart. The ones people change:
 Highest wins: command-line flags (`--port`), then environment variables, then
 a `.env` in the directory you start it from, then `~/.agent-007/.env`. The full
 list is in [Configuration](#configuration) and `--help`.
-The service from `agent007 install` reads only `~/.agent-007/.env` (install
+The service from `agent007 start` reads only `~/.agent-007/.env` (start
 copies over what the current folder's `.env` has and that file lacks).
 
 The details and caveats of every feature -- phone layout, voice input, themes and more -- are in [docs/FEATURES.md](docs/FEATURES.md).
@@ -455,7 +454,7 @@ Start with `agent007 doctor` (`npx @bill10/agent-007 doctor`, or `npm start -- d
 
 **An agent will not start: `"claude" is not installed, or not on the PATH Agent 007 was started with.`** The CLI the agent runs (`claude`, `codex` or `gemini`) was not found, and the message says how to install it. If it is installed, Agent 007 was started from somewhere with a shorter `PATH` than your shell (a launcher or a service manager, say); start it from a terminal where `which claude` finds it. Agent007 runs on Claude Code too, so without it the Agent007 chat says what to do instead: install Claude Code and press **Start Agent007**, or restart with `AGENT007=0` to turn Agent007 off. Installed but not logged in, Claude Code opens on its sign-in in Agent007's terminal, and the chat says so with a button that opens it; your messages reach Agent007 once you have signed in there.
 
-**Running as a service, an agent cannot find `claude`, `codex`, `gh` or `node`.** A service does not start from your shell, so it gets none of what `.zshrc` or `.bashrc` adds to `PATH` (nvm, `~/.local/bin`, Homebrew). `agent007 install` captures your login shell's `PATH` into the service when it runs, so a CLI installed or moved since, or a new nvm node, is not on it. `agent007 doctor` says so (✗ the service cannot find ...); run `agent007 install` again to capture it anew.
+**Running as a service, an agent cannot find `claude`, `codex`, `gh` or `node`.** A service does not start from your shell, so it gets none of what `.zshrc` or `.bashrc` adds to `PATH` (nvm, `~/.local/bin`, Homebrew). `agent007 start` captures your login shell's `PATH` into the service when it sets it up, so a CLI installed or moved since, or a new nvm node, is not on it. `agent007 doctor` says so (✗ the service cannot find ...); run `agent007 stop`, then `agent007 start`, to capture it anew.
 
 **Where are the logs?** As a service: `~/.agent-007/logs/server.log` (`agent007 logs -f`); it is cut back to empty past 5 MB, with the previous 5 MB kept as `server.log.1`. In a terminal: that terminal. `agent007 status` says which.
 
@@ -473,7 +472,7 @@ server/
   state.js         Shared mutable state (sessions, orphans, pools, config)
   settings.js      Config dir and the settings files (./.env, ~/.agent-007/.env)
   doctor.js        `agent007 doctor` and the start's quick check (report only, never changes anything)
-  service.js       `agent007 install/uninstall/status/restart/logs/update`: the LaunchAgent / systemd unit
+  service.js       `agent007 start/stop/status/restart/logs/update`: the LaunchAgent / systemd unit
   control.js       server.json and the token-checked /control routes status and restart call
   config.js        Config persistence (load, save, crash recovery)
   direct-run.js    Entry-point detection (symlink/space-safe `npm start` guard)

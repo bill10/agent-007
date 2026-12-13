@@ -35,7 +35,7 @@ export const present = (list) => (list || []).filter(m => !removed.has(m.id));
 export function notices(s) {
   const out = [];
   if (!s?.hosting || !s.link) return out;
-  if (s.localOnly) out.push(['local', 'This link only works on this machine. For teammates elsewhere, set up remote access: ', null, 'agent007 install --remote']);
+  if (s.localOnly) out.push(['local', 'This link only works on this machine. For teammates elsewhere, set up remote access: ', null, 'agent007 start --remote']);
   else if (/^http:\/\//i.test(s.link)) out.push(['plain', 'This link is not encrypted: anyone on the network between you and a teammate can read it. Use it only inside a private network, such as your tailnet.']);
   if (!s.localOnly && s.lock) {
     const who = (s.lock.owners || []).filter(o => typeof o === 'string').slice(0, 5).map(o => o.slice(0, 80));

@@ -227,7 +227,7 @@ describe('the speaker', () => {
   });
 
   it('without Kokoro on the server: one line with the setup command, nothing asked for, nothing played', async () => {
-    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     _setVoiceState({ stt: 'whisper', tts: null, ttsMissing: line });
     toggleSpeak('m1', 'Hello.');
     await flush();
@@ -270,7 +270,7 @@ describe('the speaker', () => {
   });
 
   it('a server that loses Kokoro mid-way says so too, and stops', async () => {
-    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     fetch.mockImplementationOnce(async () => ({ ok: false, status: 503, json: async () => ({ error: line, noTts: true }) }));
     toggleSpeak('m1', 'Hello.');
     await flush();

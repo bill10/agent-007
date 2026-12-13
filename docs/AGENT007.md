@@ -1437,7 +1437,7 @@ For the car, or anywhere reading a wall of text is not an option. All of it
 runs on models downloaded to the computer running Agent 007 (see
 [Voice](#voice)): Kokoro-82M speaks, whisper.cpp hears. No audio or text goes
 to a cloud service or to the browser's maker, and there is no browser
-fallback: until `agent007 install --voice` has run there, the speaker and the
+fallback: until `agent007 start --voice` has run there, the speaker and the
 mic say so in one line with that command and do nothing else.
 
 - **Read aloud**: every message from Agent007 in the thread (questions,
@@ -1527,7 +1527,7 @@ the loudspeaker and the earpiece mid-call.
   computer running Agent 007 by whisper.cpp, and the reply is spoken there by
   Kokoro; the bar says so. Set both up as in [Voice](#voice). Without either,
   tapping Talk to Agent007 says so in one line with the setup command
-  (`agent007 install --voice`) and no conversation starts: there is no
+  (`agent007 start --voice`) and no conversation starts: there is no
   browser fallback for hearing or speaking.
 - **Only its own replies are spoken**: each turn is a message of its own,
   typed into Agent007 as `[Owner via app, voice #3f9a0c1e] ...`, and Agent007
@@ -1583,19 +1583,18 @@ is no browser speech, no macOS speech command and no paid cloud voice. Two halve
 one command:
 
 ```bash
-agent007 install --voice   # voice only, no service (npm start -- install --voice in a clone)
-agent007 install           # the service, then asks whether to set up voice too
-agent007 install --all     # both, no questions (--yes accepts the default models' downloads)
+agent007 start --voice   # Agent 007 as a service, and voice (npm start -- start --voice in a clone)
+agent007 start --all     # the service, voice and remote access (--yes accepts the default models' downloads)
 ```
 
 - **Hearing: whisper.cpp** (the terminal and text-box mics, Talk to Agent007,
-  Telegram voice notes). `install --voice` installs whisper.cpp and ffmpeg
+  Telegram voice notes). `start --voice` installs whisper.cpp and ffmpeg
   (Homebrew on macOS; on Linux and Windows it prints the steps), asks which
   speech model, downloads it to `~/.agent-007/whisper/` after you confirm and
   sets `WHISPER_MODEL`.
 - **Speaking: Kokoro-82M** (Read aloud, Talk's replies, Telegram's spoken
   messages), open weights under Apache 2.0, run through the kokoro-js package
-  (transformers.js on onnxruntime-node). `install --voice` asks which model
+  (transformers.js on onnxruntime-node). `start --voice` asks which model
   (full precision, about 330 MB, the faster one on Apple Silicon; or 8-bit,
   about 90 MB), shows its size, downloads it from Hugging Face at a pinned
   revision to `~/.agent-007/models/kokoro/` after you confirm, and checks
@@ -1605,7 +1604,7 @@ agent007 install --all     # both, no questions (--yes accepts the default model
   a failed install of its onnxruntime-node (whose install script downloads
   CUDA binaries from GitHub on Linux x64, and fails where that download does)
   never blocks installing Agent 007: npm leaves it out, and voice then says it
-  needs Kokoro's runtime. `install --voice` installs it into Agent 007's folder
+  needs Kokoro's runtime. `start --voice` installs it into Agent 007's folder
   (it asks first; about 380 MB with onnxruntime) with
   `ONNXRUNTIME_NODE_INSTALL_CUDA=skip`, since Kokoro runs on the CPU runtime
   the package ships.
@@ -1627,7 +1626,7 @@ agent007 install --all     # both, no questions (--yes accepts the default model
   `1`, `1.1`, `1.2`, `1.3` or `1.5`; default `1`) in `~/.agent-007/.env` are
   what Telegram speaks with and the default until a browser picks its own.
 - **Until it is set up**: the mic, Talk to Agent007, Read aloud and Telegram
-  voice notes each say so in one line with `agent007 install --voice`, and do
+  voice notes each say so in one line with `agent007 start --voice`, and do
   nothing else. Telegram's spoken messages go as text, and the server log
   says once why.
 - **Agent007 speaks on Telegram**: Kokoro reads the message, ffmpeg encodes it
@@ -1640,7 +1639,7 @@ agent007 install --all     # both, no questions (--yes accepts the default model
   then typed into Agent007's terminal as `[Owner via Telegram, voice] <transcript>`.
   A caption you type on the note follows as `(caption: ...)`. Whisper's
   markers like `[BLANK_AUDIO]` are dropped, and a note with no words left
-  gets a reply asking you to send it again. `agent007 install --voice` sets
+  gets a reply asking you to send it again. `agent007 start --voice` sets
   it up (above); or whisper.cpp by hand:
 
   ```bash
