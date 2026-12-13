@@ -130,6 +130,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-scroller { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; cursor: grab; }
 .or-scroller:active { cursor: grabbing; }
 .or-scroller::-webkit-scrollbar { display: none; }
+.or-ground { position: relative; background: url(assets/office/surround.jpg) no-repeat; }
 .or-floor { position: relative; background: url(assets/office/room.jpg) 0 0 / 100% 100% no-repeat; }
 .or-spacer { position: absolute; top: 0; height: 1px; }
 .or-sky { position: absolute; background: url(assets/office/sky_night.jpg) center bottom / auto 108% repeat-x; pointer-events: none; }
@@ -169,16 +170,20 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-desk > .or-plate { z-index: 4000; }
 .or-tag { position: absolute; z-index: 4100; left: calc(var(--x) * 1px * var(--z)); top: calc((var(--y) - 110) * 1px * var(--z) - 1px); transform: translate(-50%, -100%); max-width: 150px; padding: 0 5px; font-size: 11px; line-height: 16px; color: var(--sky-ink); background: var(--sky-plate); border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .or-tag.is-me { color: #f1e3b8; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.5); }
-/* Standing at a desk (3.5). Beside the seat: over the head, and kept to that
-   side of the desk, clear of the host's head and of the next desk's visitor.
-   Behind the chair: on the floor under the host's name plate (--plate is the
-   plate's line), the middle one centred and the outer two kept to their sides,
-   so three names sit side by side inside the desk's width. */
-.or-tag[data-at="right"] { transform: translate(calc(-42px * var(--z)), -100%); max-width: calc(74px * var(--z)); }
-.or-tag[data-at="left"] { transform: translate(calc(-100% + 42px * var(--z)), -100%); max-width: calc(74px * var(--z)); }
-.or-tag[data-at^="behind"] { top: calc(var(--plate) * 1px * var(--z) + 20px); transform: translateX(-50%); max-width: calc(86px * var(--z)); }
-.or-tag[data-at="behind-l"] { transform: translateX(calc(-100% + 20px * var(--z))); max-width: calc(56px * var(--z)); }
-.or-tag[data-at="behind-r"] { transform: translateX(calc(-20px * var(--z))); max-width: calc(56px * var(--z)); }
+/* Standing at a desk (3.5). Beside the seat: over the head, kept to that side
+   of the desk and inside its width, clear of the next desk's visitor. Behind
+   the chair: on the floor under the host's name plate (--plate is the plate's
+   line), the outer two with half the desk's width each, the middle one on a
+   line of its own below them: at 11px three do not fit on one line. The outer
+   edge is as far from the feet as at the click spots' desk edge, since the
+   arrow keys can stop someone in the gap between desks. */
+.or-tag[data-at] { box-sizing: border-box; padding: 0 4px; }
+.or-tag[data-at="right"] { transform: translate(calc(-52px * var(--z)), -100%); max-width: calc(84px * var(--z)); }
+.or-tag[data-at="left"] { transform: translate(calc(-100% + 64px * var(--z)), -100%); max-width: calc(95px * var(--z)); }
+.or-tag[data-at^="behind"] { top: calc(var(--plate) * 1px * var(--z) + 18px); transform: translateX(-50%); max-width: calc(190px * var(--z)); }
+.or-tag[data-at="behind-l"] { transform: translateX(calc(-100% + 64px * var(--z))); max-width: calc(100px * var(--z)); }
+.or-tag[data-at="behind-r"] { transform: translateX(calc(-64px * var(--z))); max-width: calc(100px * var(--z)); }
+.or-tag[data-at="behind"] { top: calc(var(--plate) * 1px * var(--z) + 35px); }
 /* A refusal with nowhere else to be said, written at the foot of the room for a few seconds. */
 .or-notice { position: absolute; left: 50%; bottom: 14px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; max-width: min(46ch, calc(100% - 24px)); margin: 0; padding: 7px 12px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; line-height: 1.45; text-align: center; text-wrap: balance; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
 .or-notice[hidden] { display: none; }
@@ -188,14 +193,14 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 /* Away: the app is not connected. The agent is still at its desk, greyed and asleep. */
 .or-desk.is-away .or-furn, .or-desk.is-away .or-person { filter: grayscale(0.9) brightness(0.78); }
 /* Waiting on its owner: a "…" bubble over the agent's head, under the monitor, so the prompt on the screen stays clear. */
-.or-dots { position: absolute; left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); display: flex; gap: 3px; padding: 6px 7px; border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); pointer-events: none; }
-.or-dots i { width: 4px; height: 4px; border-radius: 50%; background: #b8862a; }
+.or-dots { position: absolute; left: calc(101px * var(--z)); top: calc(62px * var(--z)); transform: translate(2px, -100%); display: flex; gap: calc(4px * var(--z)); padding: calc(6.5px * var(--z)) calc(8px * var(--z)); border-radius: 9px 9px 9px 2px; background: #fffdf5; box-shadow: 0 0 0 1.5px #3c301e, 0 2px 0 1.5px rgba(60, 48, 30, 0.25); pointer-events: none; }
+.or-dots i { width: calc(5px * var(--z)); height: calc(5px * var(--z)); border-radius: 50%; background: #b8862a; }
 /* Away: z's at the monitor's top right corner. */
 .or-zz { position: absolute; left: calc(150px * var(--z)); top: calc(2px * var(--z)); font: 700 13px/1 'SF Mono', 'Consolas', monospace; color: #3c301e; text-shadow: 1px 1px 0 #fffdf5, -1px -1px 0 #fffdf5, 1px -1px 0 #fffdf5, -1px 1px 0 #fffdf5; pointer-events: none; }
 .or-zz b:last-child { position: relative; top: -9px; left: 2px; font-size: 17px; }
 
-/* Labels are text, not art: dark plates with light text, never scaled. */
-.or-plate { position: absolute; left: 50%; top: calc(180px * var(--z)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(190px * var(--z)); margin: 0; padding: 0 6px; font: inherit; line-height: 18px; color: var(--sky-ink); background: var(--sky-plate); border: 0; border-radius: 3px; white-space: nowrap; }
+/* Labels are text, not art: dark plates with light text, never scaled and never under 11px. */
+.or-plate { position: absolute; left: 50%; top: calc(180px * var(--z)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc((190px + var(--gap, 0) * 1px) * var(--z)); margin: 0; padding: 0 6px; font: inherit; font-size: 11px; line-height: 16px; color: var(--sky-ink); background: var(--sky-plate); border: 0; border-radius: 3px; white-space: nowrap; }
 .or-plate[hidden] { display: none; }
 .or-plate-name { overflow: hidden; text-overflow: ellipsis; }
 .or-desk.is-you .or-plate { color: #f1e3b8; font-weight: 600; cursor: text; }
@@ -213,7 +218,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-bubble { display: none; position: absolute; left: 50%; top: -7px; transform: translate(calc(-50% + var(--shift, 0px)), -100%); grid-template-columns: 6px auto; align-items: baseline; column-gap: 6px; width: calc(29ch + 26px); padding: 3px 8px 4px; border-radius: 3px; background: #06080e; color: var(--sky-ink); font-size: 11px; line-height: 16px; text-align: left; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.35), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
 .or-bubble::after { content: ''; position: absolute; left: calc(50% - 2px - var(--shift, 0px)); top: 100%; width: 4px; height: 4px; background: #06080e; clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%); }
 /* Under the desk's own name plate, pointing up: a second-row desk, whose bubble above it would cover the first row's plates. */
-.or-desk.is-low .or-bubble { top: calc(180px * var(--z) + 26px); transform: translate(calc(-50% + var(--shift, 0px)), 0); }
+.or-desk.is-low .or-bubble { top: calc(180px * var(--z) + 24px); transform: translate(calc(-50% + var(--shift, 0px)), 0); }
 .or-desk.is-low .or-bubble::after { top: auto; bottom: 100%; transform: scaleY(-1); }
 .or-bubble.is-fallback { color: var(--sky-ink-dim); }
 .or-bubble-full { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
