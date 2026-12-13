@@ -45,6 +45,7 @@ const FILL_H = 1024;                              // the height that scale is re
 const PICTURE_H = 1320;                           // room.jpg: the room with the most extra aisle floor a window can show (roomView, `extra`)
 const SEAM = 777;                                 // the line between two rows of planks where that floor comes in
 const MIN_ZOOM = 0.55;                            // in a small window, no smaller than this: names still fit their desks
+const MEETING_Y = 793;                            // the top of the meeting room in the picture
 const SURROUND = { w: 2536, x: 500 };             // the floor and wall past the picture's sides, as deep as it; the picture starts at x, and it repeats sideways
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
@@ -892,7 +893,8 @@ function syncTicker() {
 
 // How big the room is drawn in an area of rw by rh, and where. The one scale is
 // SHRINK of what would fill the area with a picture WW by FILL_H, or less where
-// the room would not fit the height: its bottom edge is always in view. A
+// the room would not fit the height: its bottom edge is in view, unless the
+// area is too short even at MIN_ZOOM (under 637px), where the room scrolls. A
 // deeper area shows more of the aisle's floor (`extra`, in u), so the lounges
 // and the meeting room stand at its bottom edge. Where the room is narrower
 // than the area it is centred, with more floor and wall each side, twice
@@ -918,6 +920,8 @@ function layout() {
   Object.assign(dom.ground.style, side, { width: `${view.w}px`, height: `${view.h}px` });
   Object.assign(dom.groundLow.style, side);
   for (const low of [dom.groundLow, dom.floorLow]) low.style.top = `${SEAM * zoom}px`;
+  // The solo card stands in the open aisle, clear of the meeting room; in a very short window, at the room's foot.
+  dom.soloCard.style.bottom = `${Math.round(Math.max(20, rh - (MEETING_Y + extra) * zoom + 12))}px`;
   follow(true);
 }
 

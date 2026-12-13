@@ -107,7 +107,7 @@ person is about 70u wide and 108u tall; a desk is 202u wide.
 that is **78% of what would cover the room area** with a 3:2 picture (the larger
 of width ÷ 1536 and height ÷ 1024): covering it, everything was too big
 (owner). The room is 1158u deep, and where that would not fit the height at this
-scale it is drawn just small enough to fit, so its bottom edge is always in view. In a small window the scale stops at 0.55, where names still fit
+scale it is drawn just small enough to fit, so its bottom edge is in view. In a small window the scale stops at 0.55, where names still fit
 their desks. Where the area is deeper than the room, **the aisle between the
 desks and the lounges is drawn longer** (up to 155u; `room.jpg` holds 162u of
 floor for it), so the lounges and the meeting room stand against the window's
@@ -127,6 +127,7 @@ has the same room.
 | 1920×1080, left panel open | 1700×1032 | 0.86 | Nothing |
 | 1920×1080, left panel hidden | 1920×1032 | 0.89 (to fit the height) | Nothing |
 | 1280×720, left panel open | 1060×672 | 0.55 | Nothing |
+| 1366×768 laptop, browser bars on, left panel hidden | 1366×577 | 0.55 | Scrolls down 60px |
 | Phone, 390 wide | 390×about 700 | 0.55 | Scrolls sideways |
 
 - What does not fit **scrolls** (drag, wheel or touch), and the view follows my
@@ -482,8 +483,8 @@ with only me in it"). Code: `office-room.js` (the room), `office-onboard.js`
   arrow keys and a click on its desk, and its panel pulls out as in the joined
   room. There is no server and no connection: walking goes nowhere, and the
   plate does not rename (there is no office to keep a name in).
-- **The two ways in.** A sky plate at the room's foot, centred in what the
-  panel leaves and clear of my desk: "Just you so far", **Invite teammates**
+- **The two ways in.** A sky plate in the aisle, centred in what the
+  panel leaves and clear of my desk and the meeting room: "Just you so far", **Invite teammates**
   and **Join my team**. Both are buttons, reachable by Tab after the desk.
   Settings → Office, not joined, says the same in a sentence and has the same
   two buttons, which open the same dialogs: there is one join form.

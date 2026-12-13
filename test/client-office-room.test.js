@@ -89,14 +89,21 @@ describe('how big the room is drawn', () => {
     for (const [w, h] of [[1220, 852], [1700, 1032], [700, 800]]) expect(roomView(w, h).z, `${w}x${h}`).toBeCloseTo(0.78 * Math.max(w / WW, h / 1024), 5);
   });
 
-  it('is all in view down to its bottom edge, which is the area\'s, whatever the window\'s shape', () => {
-    for (const [w, h] of [[1220, 852], [1440, 852], [1700, 1032], [1920, 1032], [1920, 900], [2560, 1392], [3440, 1392], [1060, 672], [700, 800], [390, 700], [800, 1400]]) {
+  it('is all in view down to its bottom edge, which is the area\'s, from 637px high up', () => {
+    for (const [w, h] of [[1220, 852], [1440, 852], [1700, 1032], [1920, 1032], [1920, 900], [2560, 1392], [3440, 1392], [1060, 672], [1366, 637], [700, 800], [390, 700], [800, 1400]]) {
       const v = roomView(w, h);
       expect(v.h, `${w}x${h}`).toBeCloseTo(h, 5);
       expect((WH + v.extra) * v.z).toBeCloseTo(h, 5);
       expect(v.extra).toBeGreaterThan(-1e-6);
       expect(v.extra).toBeLessThanOrEqual(1320 - WH);             // the aisle floor room.jpg has for it
     }
+  });
+
+  it('a shorter window keeps names fitting their desks and scrolls down to the rest', () => {
+    const v = roomView(1366, 577);
+    expect(v.z).toBe(0.55);
+    expect(v.h).toBeCloseTo(WH * 0.55, 5);
+    expect(v.extra).toBeCloseTo(0, 5);
   });
 
   it('a phone stops at the size where names still fit, and scrolls sideways', () => {
@@ -126,6 +133,8 @@ describe('how big the room is drawn', () => {
       expect(parseFloat(floor.style.left)).toBeCloseTo(v.left, 3);
       expect(parseFloat(floor.parentElement.style.width)).toBe(1440);
       expect(parseFloat(floor.style.height)).toBe(852);
+      // The solo card ends above the meeting room (its top is y 793).
+      expect(852 - parseFloat(document.querySelector('.or-solo').style.bottom)).toBeLessThan((793 + v.extra) * v.z);
     } finally {
       for (const [k, d] of had) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
     }

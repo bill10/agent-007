@@ -299,7 +299,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 @media (max-width: 700px) { .or-invite { height: 40px; padding: 0 14px; } }
 
 /* ---- The solo room (3.11): no office yet, my own desk and the two ways in ---- */
-/* A sky plate at the room's foot, like the notice: centred in what the panel leaves, clear of my desk. */
+/* A sky plate in the aisle, like the notice: centred in what the panel leaves, clear of my desk and of the meeting room (its bottom is set by layout() in office-room.js). */
 .or-solo { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 20px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100% - var(--covered, 0px) - 16px)); padding: 14px 12px 16px; border-radius: 6px; background: #06080e; color: var(--sky-ink); text-align: center; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 10px 24px rgba(0, 0, 0, 0.4); user-select: text; -webkit-user-select: text; }
 .or-solo[hidden] { display: none; }
 .or-solo h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #f1e3b8; }

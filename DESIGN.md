@@ -315,8 +315,8 @@ server), `office-panel.js`, `office-chat.js`, `office-live.js`,
   number for the whole room: 78% of what would cover the room area with a
   1536×1024 picture, less where the room would then not fit the height, and at
   least 0.55 (a phone). A deeper area shows more floor in the aisle, never below
-  the furniture: the lounges and the meeting room always stand whole against the
-  bottom wall. `surround.jpg` carries the floor and wall on past the picture's
+  the furniture: the lounges and the meeting room stand whole against the
+  bottom wall (an area under 637px high scrolls down to them). `surround.jpg` carries the floor and wall on past the picture's
   sides; the room scrolls and follows
   my agent when it does not fit. Names are 11px at every scale. A desk is
   202×139 u, a person's cell 84×114 u, a planter 78×165 u; desk rows start at
@@ -335,7 +335,7 @@ server), `office-panel.js`, `office-chat.js`, `office-live.js`,
 
 ### The solo room
 
-- One desk, mine, and a **sky plate at the room's foot** (`.or-solo`, the
+- One desk, mine, and a **sky plate in the aisle** (`.or-solo`, the
   notice's look: `#06080e`, a gold hairline ring): "Just you so far" in the
   plate's light gold, one dim line, then **Invite teammates** (filled
   `--sky-gold`, dark text) and **Join my team** (gold outline). Centred in the
