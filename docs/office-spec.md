@@ -102,16 +102,20 @@ a small sprite grid (section 5).
 person is about 70u wide and 108u tall; a desk is 202u wide.
 
 **Scale.** The whole room (picture and sprites together) is drawn at one scale
-so that the picture **covers** the room area: the larger of
-width ÷ 1536 and height ÷ 1024. Nothing is spread out and no bare floor is
-added.
+that is **78% of what would cover the room area** with the picture (the larger
+of width ÷ 1536 and height ÷ 1024): covering it, everything was too big
+(owner). In a small window the scale stops at 0.55, where names still fit
+their desks. Where the picture is then smaller than the room area it is
+centred from the top, and the same floor and wall go on round it to every edge
+(`surround.jpg`). Nothing stands on that extra floor and nobody walks there,
+so every screen still has the same room.
 
 | Window | Room area | Scale | What does not fit |
 |---|---|---|---|
-| 1440×900, left panel open | 1220×852 | 0.83 | 29px each side of the picture, which is wall |
-| 1440×900, left panel hidden | 1440×852 | 0.94 | The bottom 108px: scroll, or walk down |
-| 1280×720, left panel open | 1060×672 | 0.69 | Nothing |
-| Phone, 390 wide | 390×about 700 | about 0.68 | The room fills the height and scrolls sideways |
+| 1440×900, left panel open | 1220×852 | 0.65 | Nothing |
+| 1440×900, left panel hidden | 1440×852 | 0.73 | Nothing |
+| 1280×720, left panel open | 1060×672 | 0.55 | Nothing |
+| Phone, 390 wide | 390×about 700 | 0.55 | Scrolls sideways |
 
 - What does not fit **scrolls** (drag, wheel or touch), and the view follows my
   agent: it moves only as far as needed to keep my agent, or the desk I am at,
@@ -135,7 +139,7 @@ added.
   board.
 - **Labels** are dark plates with light text, so they read on the light floor:
   names, the rename pencil, the gold worker dots. They are text, not art, and
-  are not scaled.
+  are not scaled: 11px at every size.
 - **Both themes:** the room is a scene and keeps its colours in the dark and
   the light theme; only the sky in the windows changes. The panels around it
   follow the theme ([light theme, day sky](screenshots/office-mockup/desktop-day-light.jpg)).
@@ -602,6 +606,7 @@ How it was made, so it can be redone or extended:
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
 | `room.jpg` | 1536×1024 | 441,073 | The empty room, one piece |
+| `surround.jpg` | 1976×1314 | 135,630 | The floor and wall past the picture's edges, made from `room.jpg` by `src/surround.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
@@ -610,7 +615,7 @@ How it was made, so it can be redone or extended:
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
 | `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
 
-Sixteen files, about 1.5 MB, in `public/assets/office/`, where the app and the
+Seventeen files, about 1.6 MB, in `public/assets/office/`, where the app and the
 mockup both load them. The prompts and the cutting script are in
 `public/assets/office/src/`. The
 generated source images (1.4 to 2 MB each) are not in the repo; the prompts

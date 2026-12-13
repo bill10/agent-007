@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { WW, DESK, SEATS, deskLayout, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
+import { WW, DESK, SEATS, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
 import { setBillionStatus, setWaitingItems } from '../public/modules/state.js';
-import { homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
+import { WH, homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
 // index.html; these are the ones the room module touches.
@@ -65,6 +65,47 @@ describe('where the desks stand', () => {
       expect(Math.abs(desks[0].x + (desks[cols - 1].x + DESK.w) - WW)).toBeLessThanOrEqual(1);
     }
     expect(deskLayout(13).desks).toHaveLength(12);
+  });
+});
+
+describe('how big the room is drawn', () => {
+  it('is 22% smaller than would fill the area, centred, with floor for the rest', () => {
+    const v = roomView(1440, 852);
+    expect(v.z).toBeCloseTo(0.78 * 1440 / WW, 5);
+    expect(v.left).toBeCloseTo((1440 - WW * v.z) / 2, 5);
+    expect([v.w, v.h]).toEqual([1440, 852]);
+  });
+
+  it('a phone stops at the size where names still fit, and scrolls sideways', () => {
+    const v = roomView(390, 700);
+    expect(v.z).toBe(0.55);
+    expect(v.left).toBe(0);
+    expect(v.w).toBeCloseTo(WW * 0.55, 5);
+    // Never bigger than what fills the area, however small that is.
+    expect(roomView(300, 200).z).toBeCloseTo(300 / WW, 5);
+  });
+
+  it('the floor round the picture reaches every edge, whatever the window\'s shape', () => {
+    for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [800, 1400]]) {
+      const v = roomView(w, h);
+      expect(v.left).toBeLessThanOrEqual(220 * v.z);              // surround.jpg: 220u each side
+      expect(v.h).toBeLessThanOrEqual((WH + 290) * v.z);          // and 290u below
+    }
+  });
+
+  it('draws the desks and the ground round them at that one scale', () => {
+    const size = (k, n) => Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => n });
+    const had = ['clientWidth', 'clientHeight'].map(k => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+    size('clientWidth', 1440); size('clientHeight', 852);
+    try {
+      setRoomState(office([member('me', 'Sam', 'idle')]));
+      const floor = document.querySelector('.or-floor'), v = roomView(1440, 852);
+      expect(Number(floor.style.getPropertyValue('--z'))).toBeCloseTo(v.z, 5);
+      expect(parseFloat(floor.style.left)).toBeCloseTo(v.left, 3);
+      expect(parseFloat(floor.parentElement.style.width)).toBe(1440);
+    } finally {
+      for (const [k, d] of had) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
+    }
   });
 });
 
@@ -616,7 +657,7 @@ describe('My agent', () => {
 describe('the art', () => {
   const dir = join(__dirname, '..', 'public', 'assets', 'office');
   it('has every file the room draws, and stays small enough to ship', () => {
-    const files = ['room.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png',
+    const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png',
       'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
     const total = readdirSync(dir, { recursive: true }).map(f => statSync(join(dir, f))).filter(s => s.isFile()).reduce((n, s) => n + s.size, 0);

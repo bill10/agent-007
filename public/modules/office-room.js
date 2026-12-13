@@ -37,8 +37,11 @@ import {
 export { WW, DESK, SEATS, deskLayout };
 
 // Everything is placed in the room picture's own pixels ("u") and drawn at one
-// scale, --z CSS px per u, chosen so the picture covers the room area.
+// scale, --z CSS px per u (roomView below).
 const ART = 'assets/office/';
+const SHRINK = 0.78;                              // how big the room is drawn, of the scale at which its picture fills the area
+const MIN_ZOOM = 0.55;                            // in a small window, no smaller than this: names still fit their desks
+const SURROUND = { w: 1976, h: 1314, x: 220 };    // the floor and wall past the picture's edges; the picture starts at x
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
@@ -145,7 +148,7 @@ let joinLink = null;     // a team link handed over in the address, waiting for 
 let lostAt = null, fallbackTimer = null;
 let panelOpen = false;
 let dom = null;          // { room, scroller, floor, spacer, mine, close, navOffice }
-let zoom = 1;
+let zoom = 1, left0 = 0;  // CSS px per u, and where the picture's left edge is on the ground
 let ticker = null;
 let renaming = false;
 let entered = false, collapsedLeft = false;
@@ -168,7 +171,8 @@ function build() {
   box(sky, WIN.x, WIN.y, WIN.w, WIN.h);
   const spacer = el('i', { className: 'or-spacer' });
   const floor = el('div', { className: 'or-floor' }, sky, art('window', 'or-win', WIN.x, WIN.y, WIN), spacer);
-  const scroller = el('div', { className: 'or-scroller' }, floor);
+  const ground = el('div', { className: 'or-ground' }, floor);
+  const scroller = el('div', { className: 'or-scroller' }, ground);
   const room = el('div', { className: 'office-room', id: 'office-room' }, scroller);
   room.setAttribute('role', 'region');
   room.setAttribute('aria-label', 'The office');
@@ -244,7 +248,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
+  return { room, scroller, ground, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -414,6 +418,7 @@ function render() {
   // means the same place on every screen (spec 4).
   order = [...members].sort((a, b) => a.seat - b.seat).slice(0, SEATS);
   plan = roomPlan(order.length);
+  dom.floor.style.setProperty('--gap', plan.gap);      // a name plate may use the planter's width too
   const key = `${order.length}`;
   const moved = key !== planterKey;
   if (moved) {
@@ -870,16 +875,29 @@ function syncTicker() {
   else if (!run && ticker) { clearInterval(ticker); ticker = null; }
 }
 
-// Cover: the picture fills the room area at one scale; what does not fit scrolls.
+// How big the room is drawn in an area of rw by rh, and where. The one scale is
+// SHRINK of what would fill the area with the picture. Where the picture is
+// then smaller than the area it is centred, from the top, and the ground round
+// it goes on as more floor and wall; what does not fit scrolls.
+export function roomView(rw, rh) {
+  const cover = Math.max(rw / WW, rh / WH), z = Math.min(cover, Math.max(cover * SHRINK, MIN_ZOOM));
+  const w = Math.max(rw, WW * z), h = Math.max(rh, WH * z);
+  return { z, w, h, left: (w - WW * z) / 2 };
+}
 function layout() {
   if (!shown) return;
   const rw = dom.room.clientWidth, rh = dom.room.clientHeight;
   // The panel covers the room from the room's own left edge in a narrow window.
   document.body.style.setProperty('--office-left', `${dom.room.offsetLeft}px`);
   if (!rw || !rh) return;
-  zoom = Math.max(rw / WW, rh / WH);
+  const view = roomView(rw, rh);
+  zoom = view.z; left0 = view.left;
   dom.floor.style.setProperty('--z', zoom);
-  Object.assign(dom.floor.style, { width: `${WW * zoom}px`, height: `${WH * zoom}px` });
+  Object.assign(dom.floor.style, { left: `${left0}px`, width: `${WW * zoom}px`, height: `${WH * zoom}px` });
+  Object.assign(dom.ground.style, {
+    width: `${view.w}px`, height: `${view.h}px`,
+    backgroundPosition: `${left0 - SURROUND.x * zoom}px 0`, backgroundSize: `${SURROUND.w * zoom}px ${SURROUND.h * zoom}px`,
+  });
   follow(true);
 }
 
@@ -894,14 +912,14 @@ function coveredRight() {
 function follow(jump = false) {
   if (!shown || !dom.room.clientWidth) return;
   const pw = coveredRight();
-  Object.assign(dom.spacer.style, { left: `${WW * zoom}px`, width: `${pw}px` });
+  Object.assign(dom.spacer.style, { left: `${WW * zoom + left0}px`, width: `${pw}px` });
   dom.room.style.setProperty('--covered', `${pw}px`);      // the solo card centres in what is left
   const at = plan.desks[me.at && !me.to ? slotOf(me.at) : -1], w = walkers.get(state?.you);
   const p = at ? { x: at.x + DESK.w / 2, y: at.y + 90 } : w ? w.pos : { x: WW / 2, y: 0 };
   const vw = dom.room.clientWidth - pw, vh = dom.room.clientHeight;
-  const maxL = Math.max(0, WW * zoom - vw), maxT = Math.max(0, WH * zoom - vh), m = Math.min(110 * zoom, vw / 3);
+  const px = left0 + p.x * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, WH * zoom - vh), m = Math.min(110 * zoom, vw / 3);
   const fit = (c, lo, hi, max) => Math.max(0, Math.min(max, Math.max(hi, Math.min(lo, c))));
-  const left = fit(maxL / 2, p.x * zoom - m, p.x * zoom + m - vw, maxL), top = fit(0, p.y * zoom - m, p.y * zoom + m - vh, maxT);
+  const left = fit(maxL / 2, px - m, px + m - vw, maxL), top = fit(0, p.y * zoom - m, p.y * zoom + m - vh, maxT);
   dom.scroller.scrollTo?.({ left, top, behavior: jump || still() ? 'auto' : 'smooth' });
 }
 
