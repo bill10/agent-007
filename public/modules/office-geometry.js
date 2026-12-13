@@ -46,7 +46,7 @@ const SOLID = [
 // six across have a hand's width between them and none.
 export function deskLayout(count) {
   const n = Math.max(0, Math.min(SEATS, count));
-  const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols < 2 ? 0 : Math.min(GAP, Math.floor((SPREAD - cols * DESK.w) / (cols - 1)));
+  const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols < 2 ? GAP : Math.min(GAP, Math.floor((SPREAD - cols * DESK.w) / (cols - 1)));
   const x0 = Math.round((WW - (cols * DESK.w + (cols - 1) * gap)) / 2);
   const desks = Array.from({ length: n }, (_, i) => ({ x: x0 + (i % cols) * (DESK.w + gap), y: ROW_Y[Math.floor(i / cols)] }));
   const planters = [];

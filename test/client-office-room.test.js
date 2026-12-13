@@ -59,6 +59,7 @@ describe('where the desks stand', () => {
       for (const p of planters) for (const d of desks) if (d.y === p.y) expect(p.x + PLANT.w <= d.x + 2 || p.x >= d.x + DESK.w - 2).toBe(true);
     }
     expect(deskLayout(6).gap).toBe(170);
+    expect(deskLayout(1).gap).toBe(170);      // alone there is floor on both sides: the name plate may use it
   });
 
   it('twelve sit six across with a little air between them, no planters, inside the picture', () => {
