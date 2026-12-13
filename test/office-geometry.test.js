@@ -201,6 +201,26 @@ describe('what blocks a step', () => {
     }
   });
 
+  it('from above a lounge the Up key reaches the desks: the floor\'s edge comes in, and the agent with it', () => {
+    const plan = roomPlan(6);
+    for (const view of [{ side: 0, extra: 0 }, { side: 216, extra: 8 }, { side: 309, extra: 0 }, { side: 1000, extra: 155 }]) {
+      for (const x of [24, 60, 200, 300, WW - 300, WW - 200, WW - 60, WW - 24]) {
+        let s = { pos: { x, y: 800 } };
+        for (let i = 0; i < 9 && s.pos.y >= 712; i++) { s = keyStep(plan, s.pos, 0, -1, -1, view); expect(s.blocked, JSON.stringify([view, x, s.pos])).toBe(false); }
+        expect(s.pos.y).toBeLessThan(712);
+        // The side itself still blocks.
+        expect(keyStep(plan, { x: 24, y: 800 }, -1, 0, -1, view).blocked).toBe(true);
+      }
+    }
+  });
+
+  it('a key that takes over in the middle of a walk stops on a floor cell, also where the step is blocked', () => {
+    const plan = roomPlan(6), d = plan.desks[1], from = { x: d.x + 170, y: d.y + 150.4 };
+    const s = keyStep(plan, from, 0, -1, 0);
+    expect(s).toMatchObject({ blocked: true, pos: { x: d.x + 170, y: d.y + 150 } });
+    expect(cleanCell([s.pos.x, s.pos.y])).toEqual(s.pos);
+  });
+
   it('a floor cell is two whole numbers inside the picture', () => {
     expect(cleanCell([400, 500])).toEqual({ x: 400, y: 500 });
     for (const bad of [null, [1], [1, 2, 3], [1.5, 2], ['1', 2], [-1, 5], [5, WH + 1], [WW + 1, 5], [NaN, 1], { 0: 1, 1: 2, length: 2 }]) expect(cleanCell(bad)).toBe(null);

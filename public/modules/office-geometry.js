@@ -23,6 +23,7 @@ export const REACH = 33;                                 // how far past a desk'
 export const SEATS = 12;
 export const STEP = 32;                           // one arrow press: a floor cell
 const FLOOR_Y = 262;                              // where the wall ends and the floor begins
+const EDGE = 24;                                  // how near the room's sides feet may come
 const WALL = 14;                                  // the top of the low wall along the bottom edge
 const AISLE = STATION_H + 30;                     // where feet walk under a row, from the desk's top
 // The standing area at a desk, from its top: y 145 down to the aisle. The
@@ -124,7 +125,7 @@ export const spotFacing = (n) => (n === 0 ? 'left' : n === 1 ? 'right' : 'up');
 // picture's furniture block; `own` is the walker's own desk, whose chair does
 // not (that is where it sits down).
 export function feetBlocked(plan, f, own = -1) {
-  if (!(f.x >= 24 && f.x <= WW - 24 && f.y >= FLOOR_Y + 8 && f.y <= WH - WALL - 4)) return true;
+  if (!(f.x >= EDGE && f.x <= WW - EDGE && f.y >= FLOOR_Y + 8 && f.y <= WH - WALL - 4)) return true;
   for (let i = 0; i < plan.desks.length; i++) {
     const d = plan.desks[i];
     if (f.x > d.x && f.x < d.x + DESK.w && f.y > d.y + 50 && f.y < d.y + AREA.top) return true;
@@ -171,8 +172,10 @@ export function freeSpot(taken) {
 // STEP as this window draws the room (`view`: its `side` and `extra`), so it is
 // as long, and as straight, where the floor is drawn wider or deeper.
 export function keyStep(plan, from, dx, dy, own = -1, view = { side: 0, extra: 0 }) {
+  from = { x: Math.round(from.x), y: Math.round(from.y) };      // a key can take over in the middle of a walk; a floor cell is whole numbers
   const p = placeAt(drawnX(from.x, from.y, view.side) + dx * STEP, drawnY(from.y, view.extra) + dy * STEP, view);
-  const to = { x: Math.round(p.x), y: Math.round(p.y) };
+  // The floor comes in from the lounges up to the desks: going up along its edge slides in with it.
+  const to = { x: Math.round(dx ? p.x : Math.max(EDGE, Math.min(WW - EDGE, p.x))), y: Math.round(p.y) };
   if (feetBlocked(plan, to, own)) return { pos: from, blocked: true, at: deskAt(plan, from, own) };
   return { pos: to, blocked: false, at: deskAt(plan, to, own) };
 }
