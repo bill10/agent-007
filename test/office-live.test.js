@@ -297,6 +297,7 @@ describe('Live between two apps', () => {
     await serve();
   });
   afterEach(async () => {
+    vi.useRealTimers();
     for (const c of clients) c.stop();
     await server?.close();
     server = null;
@@ -505,28 +506,27 @@ describe('Live between two apps', () => {
     // From here the clock is the test's: it moves 10 ms at a time, and not
     // before every frame sent has arrived, however slow the machine is.
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-    try {
-      const fromHost = () => sent('view-frame').filter(m => !m.includes('"from"')).length;
-      const sentAt = [];
-      let n = 0;
-      const step = async () => {
-        mara.session.emit(`\r\nline ${n++}`);
-        await vi.advanceTimersByTimeAsync(10);
-        while (sentAt.length < fromHost()) sentAt.push(Date.now());
-        await untilIO(() => sam.frames().length + sent('error').length >= sentAt.length, 'the frame to arrive');
-      };
-      sam.client.watch(sam.page, true);
-      await untilIO(() => mara.host.watching, 'the stream to start');
-      for (let i = 0; i < 300; i++) await step();      // 3 seconds
+    const fromHost = () => sent('view-frame').filter(m => !m.includes('"from"')).length;
+    const sentAt = [];
+    let n = 0;
+    const step = async () => {
+      mara.session.emit(`\r\nline ${n++}`);
+      await vi.advanceTimersByTimeAsync(10);
+      while (sentAt.length < fromHost()) {
+        sentAt.push(Date.now());
+        // Checked as each leaves: the server does not report every frame it drops.
+        expect(sentAt.filter(t => t > Date.now() - 1000).length, 'frames in one second').toBeLessThanOrEqual(4);
+      }
+      await untilIO(() => sam.frames().length + sent('error').length >= sentAt.length, 'the frame to arrive');
+    };
+    sam.client.watch(sam.page, true);
+    await untilIO(() => mara.host.watching, 'the stream to start');
+    for (let i = 0; i < 300; i++) await step();      // 3 seconds
 
-      for (const t of sentAt) expect(sentAt.filter(u => u >= t && u < t + 1000).length).toBeLessThanOrEqual(4);
-      expect(sentAt.length).toBeGreaterThanOrEqual(9);      // and they do flow
-      expect(sam.frames().length).toBe(sentAt.length);   // none dropped by the office server's limit
-      expect(sent('error')).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    expect(sentAt.length).toBeGreaterThanOrEqual(9);      // and they do flow
+    expect(sam.frames().length).toBe(sentAt.length);   // none dropped by the office server's limit
+    expect(sent('error')).toEqual([]);
+  }, 15_000);
 });
 
 // The office server against a member that is not an honest app.
@@ -558,6 +558,7 @@ describe('the office server relays frames and keeps none', () => {
     port = server.port;
   });
   afterEach(async () => {
+    vi.useRealTimers();
     for (const ws of sockets) ws.terminate();
     await server.close();
     removeTempDir(dir);
@@ -644,43 +645,44 @@ describe('the office server relays frames and keeps none', () => {
     // The server's rate limits read the clock, so the test holds it still and
     // moves it by hand. A pong comes back after everything sent before it.
     vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      const pong = (m) => new Promise(r => { m.ws.once('pong', r); m.ws.ping(); });
-      const relayed = async () => { await pong(host); await pong(visitor); };
-      const later = (ms) => vi.setSystemTime(Date.now() + ms);
+    const pong = async (m) => {
+      let back = false;
+      m.ws.once('pong', () => { back = true; });
+      m.ws.ping();
+      await untilIO(() => back, 'a pong');
+    };
+    const relayed = async () => { await pong(host); await pong(visitor); };
+    const later = (ms) => vi.setSystemTime(Date.now() + ms);
 
-      // Wrong shapes, and one over 64 KB: none arrives.
-      for (const bad of [
-        { type: 'view-frame', to: [visitor.id], cols: 20, rows: 2, lines: [['only one line']] },
-        { type: 'view-frame', to: [visitor.id], cols: 20, rows: 1, lines: [['x', [1, 'red;background:url(//evil)', -1, 0]]] },
-        { type: 'view-frame', to: [visitor.id], cols: 500, rows: 200, lines: Array.from({ length: 200 }, () => ['x'.repeat(400)]) },
-      ]) {
-        later(1000);      // so it is the frame that is refused, not the rate
-        host.say(bad);
-        await relayed();
-      }
-      expect(visitor.frames()).toEqual([]);
-      // The connection is still there, and the size limit is the spec's.
-      expect(FRAME_MAX_BYTES).toBe(64 * 1024);
-
-      later(1000);      // a new second for the rate limit
-      // Escape codes and markup arrive as blanks and plain text.
-      host.say(frame('\x1b[31m<b onclick=x>\x07', [visitor.id]));
+    // Wrong shapes, and one over 64 KB: none arrives.
+    for (const bad of [
+      { type: 'view-frame', to: [visitor.id], cols: 20, rows: 2, lines: [['only one line']] },
+      { type: 'view-frame', to: [visitor.id], cols: 20, rows: 1, lines: [['x', [1, 'red;background:url(//evil)', -1, 0]]] },
+      { type: 'view-frame', to: [visitor.id], cols: 500, rows: 200, lines: Array.from({ length: 200 }, () => ['x'.repeat(400)]) },
+    ]) {
+      later(1000);      // so it is the frame that is refused, not the rate
+      host.say(bad);
       await relayed();
-      expect(visitor.frames()).toHaveLength(1);
-      expect(visitor.frames()[0].lines[0][0]).toBe(' [31m<b onclick=x> ');
-      expect(JSON.stringify(visitor.frames()[0])).not.toMatch(/\\u001b|\\u0007/);
-
-      // Twenty at once: one gets through; then one every FRAME_GAP_MS, at most 4 in a second.
-      later(1000);
-      for (let i = 0; i < 20; i++) host.say(frame(`burst ${i}`, [visitor.id]));
-      await relayed();
-      const burst = () => visitor.frames().filter(f => f.lines[0][0].startsWith('burst'));
-      expect(burst()).toHaveLength(1);      // and no two closer than FRAME_GAP_MS
-      expect(host.got.some(x => x.type === 'error' && x.code === 'rate-limited')).toBe(true);
-    } finally {
-      vi.useRealTimers();
     }
+    expect(visitor.frames()).toEqual([]);
+    // The connection is still there, and the size limit is the spec's.
+    expect(FRAME_MAX_BYTES).toBe(64 * 1024);
+
+    later(1000);      // a new second for the rate limit
+    // Escape codes and markup arrive as blanks and plain text.
+    host.say(frame('\x1b[31m<b onclick=x>\x07', [visitor.id]));
+    await relayed();
+    expect(visitor.frames()).toHaveLength(1);
+    expect(visitor.frames()[0].lines[0][0]).toBe(' [31m<b onclick=x> ');
+    expect(JSON.stringify(visitor.frames()[0])).not.toMatch(/\\u001b|\\u0007/);
+
+    // Twenty at once: one gets through; then one every FRAME_GAP_MS, at most 4 in a second.
+    later(1000);
+    for (let i = 0; i < 20; i++) host.say(frame(`burst ${i}`, [visitor.id]));
+    await relayed();
+    const burst = () => visitor.frames().filter(f => f.lines[0][0].startsWith('burst'));
+    expect(burst()).toHaveLength(1);      // and no two closer than FRAME_GAP_MS
+    expect(host.got.some(x => x.type === 'error' && x.code === 'rate-limited')).toBe(true);
   }, 15_000);
 });
 
