@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { WW, DESK, SEATS, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
@@ -105,6 +105,26 @@ describe('how big the room is drawn', () => {
       expect(parseFloat(floor.parentElement.style.width)).toBe(1440);
     } finally {
       for (const [k, d] of had) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
+    }
+  });
+});
+
+describe('visitors\' names at a desk', () => {
+  // Where each tag may reach, in u from the desk's left edge, read from the stylesheet.
+  const css = readFileSync(join(__dirname, '..', 'public', 'office-room.css'), 'utf8');
+  const span = (at, spot) => {
+    const rule = css.split('\n').find(l => l.startsWith(`.or-tag[data-at="${at}"]`));
+    const x = spotPoint({ x: 0, y: 0 }, spot).x, width = Number(/max-width: calc\((\d+)px/.exec(rule)[1]);
+    const right = /-100% \+ (\d+)px/.exec(rule), left = /calc\(-(\d+)px/.exec(rule);
+    return right ? [x + Number(right[1]) - width, x + Number(right[1])] : [x - Number(left[1]), x - Number(left[1]) + width];
+  };
+
+  it('stay inside the desk\'s width, the two on a line clear of each other, and wide enough to read in a small room', () => {
+    for (const [l, r] of [[span('left', 1), span('right', 0)], [span('behind-l', 2), span('behind-r', 3)]]) {
+      expect(l[0]).toBeGreaterThanOrEqual(0);
+      expect(l[1]).toBeLessThanOrEqual(r[0]);
+      expect(r[1]).toBeLessThanOrEqual(DESK.w);
+      for (const [a, b] of [l, r]) expect((b - a) * 0.55).toBeGreaterThanOrEqual(45);
     }
   });
 });
