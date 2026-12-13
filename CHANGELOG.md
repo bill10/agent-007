@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.104.2.0] - 2026-12-13
+
+### Fixed
+
+- **The team link's page says how to start the app and where to paste the link.** Step 2 is now `agent007 start`, and the line under the button names Settings → Office → Join my team instead of blaming the port.
+
 ## [0.104.1.0] - 2026-12-11
 
 ### Fixed
