@@ -3,7 +3,7 @@ import { execFile, spawn } from 'child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { createServer } from 'net';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import {
   plist, systemdUnit, parseServiceFile, parseServiceState, serviceDefinition, loginShellPath, mergePath,
   checkoutDecision, waitForIdle, runCommand, capLog, formatUptime, serviceFilePath, LABEL, UNIT, FOREGROUND,
@@ -341,9 +341,10 @@ describe('start / stop', () => {
   });
 
   it("a terminal copy's HOST and login file go to the service; a lost PUBLIC_URL is said", async () => {
-    const m = machine({ host: '0.0.0.0', usersPath: '/srv/a007/users.json', publicUrl: 'https://agent.example.com' });
+    const usersPath = join(tmpdir(), 'a007-elsewhere', 'users.json'); // absolute on every OS, so no drive is added
+    const m = machine({ host: '0.0.0.0', usersPath, publicUrl: 'https://agent.example.com' });
     expect(await runCommand('start', { remote: true }, m.ctx)).toBe(0);
-    expect(m.server()).toMatchObject({ host: '0.0.0.0', usersPath: resolve('/srv/a007/users.json'), service: 'systemd' });
+    expect(m.server()).toMatchObject({ host: '0.0.0.0', usersPath, service: 'systemd' });
     expect(m.text()).toContain('Login is on');
     expect(m.text()).toContain('agent007 start --public-url https://agent.example.com');
   });
