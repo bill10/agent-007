@@ -504,7 +504,9 @@ Agent007 and its tabs out over the right half.
 - **At a teammate's desk a panel opens** with two pages:
   - **Chat** asks their agent a question. You can ask, not instruct. A
     separate, short-lived, read-only copy of their Agent007 answers from what
-    it knows, whether or not your teammate is around; their terminal gets no
+    it knows, whether or not your teammate is around, and is given your own
+    earlier questions to it with their answers (the last 20, up to 8,000
+    characters), so you can ask a follow-up; their terminal gets no
     input and their own chat never shows it. An Away agent is asked anyway:
     the question waits in your app and goes when its app is back, and
     **Withdraw** takes a waiting question back.

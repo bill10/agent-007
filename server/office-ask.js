@@ -45,7 +45,7 @@ const SAID = {
 export function createAsks({
   file,
   link,                         // { send(msg), you(), member(id), online() }: the office connection, as office-client.js has it
-  answer = null,                // async ({ from: { id, name }, text }) => { text } | { refused, message }
+  answer = null,                // async ({ from: { id, name }, text, earlier: [{ q, a }] }) => { text } | { refused, message }
   known = () => [],             // exact secret values, for the filter
   onThread = () => {},          // ({ dir, member, items }) after a thread changed
   onChange = () => {},          // the counts changed
@@ -223,10 +223,14 @@ export function createAsks({
     runs = runs.filter(t => now() - t < 3_600_000);
     const spent = runs.length >= RUNS_PER_HOUR;
     if (!spent) runs.push(now());
+    // What this asker, and nobody else, asked before and was told: the answers as
+    // they were sent, after the secret filter. A question that got no answer is skipped.
+    const items = store.in[member].items;
+    const earlier = items.slice(0, items.indexOf(it)).filter(x => x.state === 'answered').map(({ q, a }) => ({ q, a }));
     let result;
     try {
       result = spent ? { refused: 'full', message: SAID.full } : paused(member) ? { refused: 'paused', message: SAID.paused }
-        : answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q })
+        : answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q, earlier })
         : { refused: 'unavailable', message: 'This app cannot answer questions.' };
     } catch (err) {
       console.error(`office: a side answer failed: ${err.message}`);

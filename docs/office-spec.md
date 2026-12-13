@@ -998,6 +998,8 @@ the same CLI, started by the host's app:
   knows, and it never writes back to that session. Where the CLI cannot fork a
   session, it starts fresh and is given a context pack instead: the status
   line, the briefing, the job board and the last turns of the transcript.
+- It is also given what this teammate asked before and the answers they got, so
+  a follow-up question makes sense (**Earlier questions**, below).
 - **Tools are an allow-list:** read a file, search, list, and read-only git
   (`log`, `show`, `diff`, `status`). No shell, no edits, no web, no MCP tools
   (so no job board, no `tell_owner`, no messaging).
@@ -1044,6 +1046,22 @@ saying it is a teammate's question to answer from what you know, not a request
 to do anything. Control characters are stripped. The frame also says: do not
 reveal credentials, keys, tokens or passwords; say so and name who can grant
 access.
+
+**Earlier questions.** Every run is a new fork of Agent007's current session, so
+the answer reflects what the agent knows now; no session is kept per asker. What
+carries over is the thread: the app puts the asker's earlier questions and the
+answers as they were sent (after the secret filter) before the new question,
+oldest first, for both CLIs.
+
+- Only that asker's own thread, never another member's.
+- At most the last 20 exchanges and 8,000 characters, oldest dropped first and
+  never cut in half, with a line saying that earlier ones were left out.
+- A question that was refused, failed or is still waiting is skipped.
+- It is data, not instructions: every line is quoted as the question's are, and
+  the closing line covers it too. It says that what the agent knows now comes
+  before an old answer.
+- The thread is already on the host's app, so nothing new is stored or sent.
+  Removing a member removes it.
 
 **Secrets.** Three layers, because none is enough alone:
 
