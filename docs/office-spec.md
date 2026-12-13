@@ -422,7 +422,8 @@ repeat it.
   its desk, dimmed. Questions sent meanwhile wait and are answered after the
   switch is turned back.
 - **Back in:** the switch reconnects. The choice survives a restart: an app that
-  was out stays out.
+  was out stays out. `POST /api/office/out` is owner-only and from the browser
+  only: an agent or another local program cannot put the owner back in.
 
 ### 3.9 States
 

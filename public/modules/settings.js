@@ -36,6 +36,7 @@ export const CLI_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemin
 // An update row: what, its version, and on the right what can be done or is going on.
 const updateRow = (cls, name, version, act, note = '') => `<div class="update-row ${cls}">${name ? `<span class="settings-version-name">${escapeHtml(name)}</span>` : ''}`
   + `<span class="update-version">${version}</span><span class="update-act">${act}</span>${note ? `<div class="update-note">${note}</div>` : ''}</div>`;
+const CHECK_FAILED = '<div class="settings-version-error">Could not reach the npm registry. Try again.</div>';
 const failedNote = (log, cmd) => `<div class="settings-version-error">${escapeHtml(log || 'It stopped without saying why.')}</div><div>Run <code>${escapeHtml(cmd)}</code> in a terminal instead.</div>`;
 
 export function renderClis(agents, updates = {}) {
@@ -47,7 +48,8 @@ export function renderClis(agents, updates = {}) {
     else if (u.finished) { act = '<span class="settings-status out">Update failed</span>'; note = failedNote(u.finished.log, `${a.cli} update`); }
     else if (u.latest && u.version && newer(u.latest, u.version)) {
       act = `<button type="button" class="settings-refresh" data-cli-update="${escapeHtml(a.cli)}" aria-label="Update ${escapeHtml(name)} to ${escapeHtml(u.latest)}">Update to ${escapeHtml(u.latest)}</button>`;
-    } else if (u.latest && u.version) act = 'Up to date';
+    } else if (u.latest && u.version && !u.checkFailed) act = 'Up to date';
+    if (u.checkFailed && !note) note = CHECK_FAILED;
     return updateRow('settings-cli', name, escapeHtml(u.version || a.version || 'version unknown'), act, note);
   });
   for (const [cli, hint] of Object.entries(WANTED)) {
@@ -221,7 +223,7 @@ export function renderVersion(info, step = null, check = null) {
   if (info.kind === 'npx') return row('npx runs the latest each start');
   // What the last update said (it found nothing newer, say).
   const said = info.finished?.code === 0 ? escapeHtml(info.finished.log.split('\n').at(-1) || 'Up to date') : '';
-  const failed = check === 'checked' && info.checkFailed ? '<div class="settings-version-error">Could not reach the npm registry. Try again.</div>' : '';
+  const failed = check === 'checked' && info.checkFailed ? CHECK_FAILED : '';
   if (check === 'checking') return row('Checking…', said);
   if (info.latest) {
     return row(`<button type="button" class="settings-link" data-update="notes" aria-haspopup="dialog">What’s new</button>`
@@ -359,11 +361,13 @@ export function setupSettings() {
   };
   let last = null;
   let check = null;
-  // Check: this copy, and the CLIs with it.
+  // Check: this copy, and the CLIs with it. Versions only: a rescan (Refresh)
+  // also enrols new logins for switching, which nobody asked for here.
   async function checkNow() {
     checkBtn.disabled = true;
+    if (step === 'failed') step = null;
     if (last && !step) { check = 'checking'; show(last); }
-    const [info] = await Promise.all([loadVersion(true), load('POST').then(() => loadCli(true))]);
+    const [info] = await Promise.all([loadVersion(true), loadCli(true)]);
     checkBtn.disabled = false;
     check = 'checked';
     if (info || last) { last = info || { ...last, checkFailed: true }; show(last); }
@@ -449,13 +453,14 @@ export function setupSettings() {
   const storeBox = document.getElementById('skill-store-settings');
   const storeOn = document.getElementById('skill-store-on');
   const storeBody = document.getElementById('skill-store-body');
-  let storeHtml = null;
+  let storeKey = null;
   const showStore = (view) => {
     storeOn.checked = !!view.enabled;
     storeOn.disabled = false;
     // Unchanged on a reopen, so the live region does not read it out again.
-    const html = renderSkillStore(view);
-    if (html !== storeHtml) storeBody.innerHTML = storeHtml = html;
+    // (An (i) gets a new id each time it is drawn: not a change.)
+    const html = renderSkillStore(view), key = html.replace(/"info-\d+"/g, '""');
+    if (key !== storeKey) { storeBody.innerHTML = html; storeKey = key; }
     for (const b of storeBody.querySelectorAll('button')) b.disabled = false;
     const confirmBtn = storeBody.querySelector('[data-store="confirm"]');
     if (confirmBtn) { confirmBtn.onclick = async () => { await storeCall('/api/skill-store', { enabled: true }); storeOn.focus(); }; confirmBtn.focus(); }

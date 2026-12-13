@@ -28,21 +28,24 @@ async function npmVersion(pkg) {
   } catch { return null; }
 }
 
-// `fresh` (Settings' Check) asks npm again whatever the last answer's age.
-// Per installed CLI: { version, latest, updating?, finished?: { code, log } }.
+// `fresh` (Settings' Check) asks npm again whatever the last answer's age; no
+// answer keeps the last one and says checkFailed.
+// Per installed CLI: { version, latest, checkFailed?, updating?, finished?: { code, log } }.
 export async function cliUpdates(agents, { fetchLatest = npmVersion, now = Date.now(), fresh = false } = {}) {
   const out = {};
   await Promise.all(Object.keys(CLI_PACKAGES).map(async (cli) => {
     const a = agents.find(x => x.cli === cli);
     if (!a) return;
-    let c = latestCache.get(cli);
+    let c = latestCache.get(cli), checkFailed = false;
     if (fresh || !c || now - c.at > LATEST_MS) {
-      c = { at: now, version: await fetchLatest(CLI_PACKAGES[cli]) };
-      latestCache.set(cli, c);
+      const latest = await fetchLatest(CLI_PACKAGES[cli]);
+      checkFailed = fresh && !latest;
+      if (!checkFailed) latestCache.set(cli, c = { at: now, version: latest });
     }
     const run = runs.get(cli);
     out[cli] = {
-      version: versionOf(a.version), latest: c.version,
+      version: versionOf(a.version), latest: c?.version ?? null,
+      ...(checkFailed ? { checkFailed } : {}),
       ...(run && !run.done ? { updating: true } : {}),
       ...(run?.done ? { finished: { code: run.code, log: run.log } } : {}),
     };

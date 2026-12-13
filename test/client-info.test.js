@@ -55,6 +55,31 @@ describe('the info icon', () => {
     expect(tip().hidden).toBe(true);
   });
 
+  it('a press on its text keeps it, so it can be copied; focus moving on closes it', () => {
+    const out = (relatedTarget) => btn().dispatchEvent(Object.assign(new Event('focusout', { bubbles: true }), { relatedTarget }));
+    btn().click();
+    tip().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    out(null);
+    expect(tip().hidden).toBe(false);
+    out(document.getElementById('other'));
+    expect(tip().hidden).toBe(true);
+  });
+
+  it('drawn again while open, it does not hold on to Esc or hover', () => {
+    btn().click();
+    box.innerHTML = infoHtml('Live', 'New');
+    over(btn());
+    expect(tip().hidden).toBe(false);
+    btn().click();
+    box.innerHTML = infoHtml('Live', 'Newer');
+    let heard = 0;
+    const window_ = () => { heard++; };
+    document.addEventListener('keydown', window_);
+    esc();
+    document.removeEventListener('keydown', window_);
+    expect(heard).toBe(1);
+  });
+
   it('as a node, is not there without text, and takes it as text', () => {
     const i = infoNode('questions');
     expect(i.node.hidden).toBe(true);

@@ -601,7 +601,8 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     // The block list (spec 8.5): who may neither watch nor ask.
     app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setBlocked(req.body?.id, req.body?.blocked)));
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(req, res, await office.rename(req.body?.name)));
-    app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
+    // The page's alone: out is how the owner stops everyone watching and asking, so nothing else may undo it.
+    app.post('/api/office/out', ownerOnly, pageOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(req, res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });

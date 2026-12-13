@@ -30,6 +30,8 @@ export function infoNode(about, text = '') {
 
 let open = null;      // the .info that is showing
 let pinned = false;   // by a click, not only a hover
+// A section drawn again takes its open one with it: that one is closed.
+const isOpen = () => { if (open && !open.isConnected) { open = null; pinned = false; } return !!open; };
 
 function close() {
   if (!open) return;
@@ -66,19 +68,20 @@ export function setupInfo() {
     if (!btn) return;
     e.preventDefault();      // inside a <label>, it must not flip the switch
     const info = btn.parentElement;
-    if (open === info && pinned) return close();
+    if (isOpen() && open === info && pinned) return close();
     show(info);
     pinned = true;
   });
-  document.addEventListener('pointerdown', (e) => { if (open && infoOf(e) !== open) close(); });
+  document.addEventListener('pointerdown', (e) => { if (isOpen() && infoOf(e) !== open) close(); });
   document.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'mouse' || pinned) return;
+    if (e.pointerType !== 'mouse' || (isOpen() && pinned)) return;
     const info = infoOf(e);
     if (info) { if (info !== open) show(info); } else close();
   });
-  document.addEventListener('focusout', (e) => { if (open && pinned && !open.contains(e.relatedTarget)) close(); });
+  // Focus gone nowhere is a press on the text itself, to select it: pointerdown has the presses elsewhere.
+  document.addEventListener('focusout', (e) => { if (isOpen() && pinned && e.relatedTarget && !open.contains(e.relatedTarget)) close(); });
   // Esc puts the explanation away and leaves the window behind it open.
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); close(); } }, true);
-  document.addEventListener('scroll', (e) => { if (open && e.target?.contains?.(open)) close(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) { e.stopPropagation(); e.preventDefault(); close(); } }, true);
+  document.addEventListener('scroll', (e) => { if (isOpen() && e.target?.contains?.(open)) close(); }, true);
   window.addEventListener('resize', close);
 }

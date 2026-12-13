@@ -731,7 +731,7 @@ describe('a host against an office server that lies', () => {
 });
 
 // The block list is the owner's, set in the page. There is no route to pause Live or questions.
-describe('the block route', () => {
+describe('the block and step-out routes', () => {
   it('answer the owner’s own page, and neither an agent with its token nor another local program', async () => {
     const { default: express } = await import('express');
     const { setupRoutes } = await import('../server/http.js');
@@ -739,6 +739,7 @@ describe('the block route', () => {
     const calls = [];
     const office = {
       view: () => ({}), setBlocked: (...a) => { calls.push(['block', ...a]); return { ok: true }; },
+      setOut: (b) => { calls.push(['out', b]); return { ok: true }; },
       join: (...a) => { calls.push(['join', ...a]); return { ok: true }; },
     };
     const token = 'a007a_' + 'x'.repeat(40);
@@ -754,6 +755,10 @@ describe('the block route', () => {
       expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
       expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { origin: 'https://evil.example' })).toBe(403);
       expect(calls).toEqual([]);
+      // Stepping out is the one way to stop everyone: only the page may undo it.
+      expect(await post('/api/office/out', { out: false })).toBe(403);
+      expect(await post('/api/office/out', { out: false }, { authorization: `Bearer ${token}` })).toBe(403);
+      expect(calls).toEqual([]);
       // Joining is the owner's page's too: a shared team link must not enrol this app by an agent's hand.
       expect(await post('/api/office/join', { line: 'x', name: 'y' })).toBe(403);
       expect(await post('/api/office/join', { line: 'x', name: 'y' }, { authorization: `Bearer ${token}` })).toBe(403);
@@ -762,7 +767,8 @@ describe('the block route', () => {
       await post('/api/office/join', { line: 'x', name: 'y', live: false }, { origin: url });
       expect(calls).toEqual([['join', 'x', 'y']]);
       expect(await post('/api/office/block', { id: 'm_1', blocked: true }, { origin: url })).toBe(200);
-      expect(calls.slice(1)).toEqual([['block', 'm_1', true]]);
+      expect(await post('/api/office/out', { out: true }, { origin: url })).toBe(200);
+      expect(calls.slice(1)).toEqual([['block', 'm_1', true], ['out', true]]);
     } finally { sessions.delete('live-route-worker'); server.close(); }
   });
 });

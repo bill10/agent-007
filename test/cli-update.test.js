@@ -37,6 +37,15 @@ describe('agent CLI updates', () => {
     expect(asked).toBe(4);
   });
 
+  it('a fresh check npm does not answer keeps the last version and says so', async () => {
+    await cliUpdates(agents, { fetchLatest });
+    const off = async () => null;
+    expect((await cliUpdates(agents, { fetchLatest: off, fresh: true })).claude).toEqual({ version: '2.1.295', latest: '2.1.300', checkFailed: true });
+    expect((await cliUpdates(agents, { fetchLatest: off })).claude).toEqual({ version: '2.1.295', latest: '2.1.300' });
+    resetCliUpdates();
+    expect((await cliUpdates(agents, { fetchLatest: off, fresh: true })).claude).toEqual({ version: '2.1.295', latest: null, checkFailed: true });
+  });
+
   it('runs the CLI\'s own `update`, one at a time, and reports how it ended', async () => {
     let done;
     const calls = [];

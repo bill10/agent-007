@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
-import { renderVersion, renderNotes, renderNotesBody, renderSkillStore } from '../public/modules/settings.js';
+import { setupSettings, renderVersion, renderNotes, renderNotesBody, renderSkillStore } from '../public/modules/settings.js';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -130,6 +130,9 @@ describe('Settings agent CLI versions', () => {
     expect(d.querySelector('[data-cli-update]').getAttribute('aria-label')).toBe('Update Claude Code to 2.1.300');
     expect([...d.querySelectorAll('[data-cli-update]')].map(b => b.dataset.cliUpdate)).toEqual(['claude']);
     const codex = [agents[1]];
+    const unreached = text(renderClis(codex, { codex: { version: '0.157.0', latest: '0.157.0', checkFailed: true } }));
+    expect(act(unreached)).toBe('');
+    expect(unreached.querySelector('.settings-version-error').textContent).toBe('Could not reach the npm registry. Try again.');
     expect(text(renderClis(codex, { codex: { version: '0.157.0', updating: true } })).textContent).toContain('Updating…');
     expect(text(renderClis(codex, { codex: { version: '0.158.0', finished: { code: 0, log: '' } } })).textContent).toContain('Updated · Restart agents to use it');
     const failed = text(renderClis(codex, { codex: { version: '0.157.0', finished: { code: 1, log: '<b>EACCES</b>' } } }));
@@ -153,5 +156,45 @@ describe('Settings One skill store', () => {
     expect(renderSkillStore({ enabled: false, last: null })).toBe('');
     expect(text(renderSkillStore({ enabled: true, last: null })).textContent).toBe('No sync yet.');
     expect(text(renderSkillStore({ error: '<i>nope</i>' })).textContent).toBe('<i>nope</i>');
+  });
+});
+
+// The window itself, from the real index.html, against a stand-in for the server.
+describe('the Settings window at work', () => {
+  it('Check clears a failed update and never rescans logins; a reopen leaves the skill store\'s region alone', async () => {
+    document.body.innerHTML = readFileSync(join(__dirname, '../public/index.html'), 'utf8').match(/<button[^>]*id="settings-btn"[\s\S]*?<\/button>|<div class="settings-panel"[\s\S]*?(?=<button class="icon-btn" id="theme-toggle")/g).join('');
+    const calls = [];
+    const answers = {
+      '/api/update': { version: '1.0.0.0', kind: 'npm', latest: '2.0.0.0' }, '/api/cli-updates': {}, '/api/agent-accounts': { agents: [] },
+      '/api/skill-store': { enabled: true, home: '/h', summary: 'Moved 1 skill.', last: { at: '2026-10-09T12:00:00Z', backup: '/h/b' } },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url, { method = 'GET' } = {}) => {
+      calls.push(`${method} ${url}`);
+      if (method === 'POST' && url === '/api/update') return { ok: false, status: 409, json: async () => ({ error: 'An update is already running.' }) };
+      const body = answers[url.split('?')[0]];
+      return { ok: !!body, status: body ? 200 : 404, json: async () => body || {} };
+    }));
+    const settle = () => new Promise(r => setTimeout(r, 20));
+    const app = () => document.getElementById('settings-version');
+    setupSettings();
+    document.getElementById('settings-btn').click();
+    await settle();
+    const synced = document.getElementById('skill-store-body').firstChild;
+    expect(synced.textContent).toContain('Moved 1 skill.');
+
+    app().querySelector('[data-update="start"]').click();
+    await settle();
+    expect(app().textContent).toContain('An update is already running.');
+    calls.length = 0;
+    document.getElementById('settings-check').click();
+    await settle();
+    expect(app().querySelector('[data-update="start"]').textContent).toBe('Update to 2.0.0.0');
+    expect(calls.sort()).toEqual(['GET /api/cli-updates?fresh=1', 'GET /api/update?fresh=1']);
+
+    document.getElementById('settings-btn').click();
+    document.getElementById('settings-btn').click();
+    await settle();
+    expect(document.getElementById('skill-store-body').firstChild).toBe(synced);
+    vi.unstubAllGlobals();
   });
 });
