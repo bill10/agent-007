@@ -702,7 +702,7 @@ ol{color:#6e6e73;padding-left:1.2rem;margin-top:1.5rem}#other{font-size:.9rem;ma
 @media(prefers-color-scheme:dark){body{background:#1d1d1f;color:#f5f5f7}.k,ol{color:#a1a1a6}a.b{background:#f5f5f7;color:#1d1d1f}code{background:#2c2c2e}#other button{color:#f5f5f7;border-color:#48484a}}</style></head>
 <body><main>${officeName ? `<p class="k">Agent 007 team office</p><h1>${name}</h1>
 <a class="b" id="open" href="http://localhost:7007/">Open in Agent 007</a>
-<ol><li>No Agent 007 yet? <code>npm i -g @bill10/agent-007</code></li><li>Run <code>agent007</code></li><li>Click the button again.</li></ol>
-<p class="k" id="other">Button not opening your app? It runs on another port. Copy this page's link and paste it in the app under Join my team. <button type="button" id="copy">Copy link</button></p>
+<ol><li>No Agent 007 yet? <code>npm i -g @bill10/agent-007</code></li><li>Run <code>agent007 start</code></li><li>Click the button again.</li></ol>
+<p class="k" id="other">Button didn't open your app? Copy this link, then in Agent 007 open Settings → Office → Join my team and paste it. <button type="button" id="copy">Copy link</button></p>
 <script src="/office-join.js"></script>` : '<h1>No office is open here.</h1><p class="k">Ask whoever shared the link for a new one.</p>'}</main></body></html>`);
 }

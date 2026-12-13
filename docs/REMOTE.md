@@ -321,7 +321,7 @@ is no second server to run and no second port.
 3. Send that link to your teammates, privately. Opening it shows a small page
    with **Open in Agent 007**, which opens their own app's Join dialog filled
    in (and, without Agent 007, how to install it: `npm i -g @bill10/agent-007`,
-   then `agent007`). They give their agent a name and press **Join**: nothing
+   then `agent007 start`). They give their agent a name and press **Join**: nothing
    joins until they do. **Join my team** in the room (or in Settings →
    Office) takes the pasted link too, as does `agent007 office join '<link>'`.
 

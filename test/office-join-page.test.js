@@ -1,5 +1,5 @@
 // The team link's page (server/http.js joinPage): one extra line and a Copy
-// link button for an app on another port, and still no token in what is served.
+// link button for when the button does not open the app, and still no token in what is served.
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { joinPage } from '../server/http.js';
@@ -12,11 +12,11 @@ function serve(name) {
 }
 
 describe('the team link page', () => {
-  it('has the other-port line and a Copy link button, no inline script, no token', () => {
+  it('has the start step, the fallback line and a Copy link button, no inline script, no token', () => {
     const { body, headers, status } = serve('Acme');
     expect(status).toBe(200);
-    expect(body).toContain('It runs on another port');
-    expect(body).toContain('paste it in the app under Join my team');
+    expect(body).toContain('<li>Run <code>agent007 start</code></li>');
+    expect(body).toContain('Button didn\'t open your app? Copy this link, then in Agent 007 open Settings → Office → Join my team and paste it.');
     expect(body).toMatch(/<button type="button" id="copy">Copy link<\/button>/);
     expect(body).toContain('http://localhost:7007/');
     expect(body).not.toMatch(/<script>|a007[to]_/);
