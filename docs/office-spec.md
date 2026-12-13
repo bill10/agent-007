@@ -487,8 +487,8 @@ with only me in it"). Code: `office-room.js` (the room), `office-onboard.js`
   press but Close (leaving is in Settings → Office).
 - **The link page and another port.** The page's button assumes the default
   port 7007 (a web page cannot find the app's port). Under the install steps
-  one line says so: if the button does not open your app, copy this page's link
-  and paste it in the app under Join my team, with a **Copy link** button that
+  one line says so: if the button didn't open your app, copy this link, then in
+  Agent 007 open Settings → Office → Join my team and paste it, with a **Copy link** button that
   puts `location.href` on the clipboard (nowhere else; where the clipboard is
   not offered, the link is shown selected in a read-only field). The page's
   HTML still holds no token; it exists only in the fragment.
