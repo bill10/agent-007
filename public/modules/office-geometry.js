@@ -10,7 +10,7 @@
 // Desks are in seat order, the same for every member. A floor cell means one
 // place only if every screen draws the same room.
 
-export const WW = 1536, WH = 1150;
+export const WW = 1536, WH = 1158;
 export const DESK = { w: 202, h: 139 };
 export const CELL = { w: 84, h: 114 }, PLANT = { w: 78, h: 165 };
 export const ROW_Y = [252, 496];                  // the top of each desk row (its monitors)
@@ -23,6 +23,7 @@ export const REACH = 33;                                 // how far past a desk'
 export const SEATS = 12;
 export const STEP = 32;                           // one arrow press: a floor cell
 const FLOOR_Y = 262;                              // where the wall ends and the floor begins
+const WALL = 14;                                  // the top of the low wall along the bottom edge
 const AISLE = STATION_H + 30;                     // where feet walk under a row, from the desk's top
 // The standing area at a desk, from its top: y 145 down to the aisle. The
 // spec's 206 left 24u behind the chair, which a 32u step can pass over; up to
@@ -35,10 +36,18 @@ const CHAIR = { x0: 67, x1: 134, bottom: STATION_H - 2 };   // the chair's footp
 // What stands on the floor in the picture: [x0, y0, x1, y1]. Feet cannot enter.
 const SOLID = [
   [130, 150, 395, 280], [1145, 150, 1405, 280], [30, 225, 100, 300], [1436, 225, 1506, 300],        // bookshelves, corner plants
-  [95, 816, 340, 926], [15, 836, 135, 1006], [145, 916, 295, 1006], [60, 996, 180, 1081],              // the left lounge
-  [1196, 816, 1441, 926], [1401, 836, 1521, 1006], [1241, 916, 1391, 1006], [1356, 996, 1476, 1081],   // the right lounge
-  [395, 976, 470, 1076], [1066, 976, 1141, 1076], [480, 871, 1055, 1144],                             // planters, the meeting room
+  [95, 829, 340, 939], [15, 849, 135, 1019], [145, 929, 295, 1019], [60, 1009, 180, 1094],              // the left lounge
+  [1196, 829, 1441, 939], [1401, 849, 1521, 1019], [1241, 929, 1391, 1019], [1356, 1009, 1476, 1094],   // the right lounge
+  [395, 976, 470, 1076], [1066, 976, 1141, 1076], [480, 798, 1055, WH],                                // planters, the meeting room (from its back wall's top rail: the door is in that wall, and nobody stands against the glass)
 ];
+
+// A window deeper than the room shows more floor between the desks and the
+// lounges, so the lounges and the meeting room are at its bottom edge and the
+// desks stay where they are. This is only how it is drawn: where everyone
+// stands is the same on every screen. A place in the open aisle is drawn as far
+// down the longer aisle as it is down this one; below it everything moves as one.
+const OPEN = [712, 796];                          // the open aisle: under the desks' own walking lane, above the lounges and the meeting room
+export const drawnY = (y, extra) => y + extra * Math.max(0, Math.min(1, (y - OPEN[0]) / (OPEN[1] - OPEN[0])));
 
 // Where n desks stand: two rows on the open floor, every desk facing the wall.
 // One to three members are one row. The desks stand as far apart as the row has
@@ -97,7 +106,7 @@ export const spotFacing = (n) => (n === 0 ? 'left' : n === 1 ? 'right' : 'up');
 // picture's furniture block; `own` is the walker's own desk, whose chair does
 // not (that is where it sits down).
 export function feetBlocked(plan, f, own = -1) {
-  if (!(f.x >= 24 && f.x <= WW - 24 && f.y >= FLOOR_Y + 8 && f.y <= WH - 6)) return true;
+  if (!(f.x >= 24 && f.x <= WW - 24 && f.y >= FLOOR_Y + 8 && f.y <= WH - WALL - 4)) return true;
   for (let i = 0; i < plan.desks.length; i++) {
     const d = plan.desks[i];
     if (f.x > d.x && f.x < d.x + DESK.w && f.y > d.y + 50 && f.y < d.y + AREA.top) return true;

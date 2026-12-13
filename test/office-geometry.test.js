@@ -3,7 +3,7 @@
 // there. Every desk, from every side, at every size of office.
 import { describe, it, expect } from 'vitest';
 import {
-  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
+  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
   spotFacing, spotNear, spotPoint,
 } from '../public/modules/office-geometry.js';
 
@@ -128,7 +128,7 @@ describe('what blocks a step', () => {
     for (const f of [{ x: 10, y: 600 }, { x: WW - 10, y: 600 }, { x: 700, y: 262 }, { x: 700, y: WH - 2 }]) expect(feetBlocked(plan, f), `wall ${f.x},${f.y}`).toBe(true);
     for (const d of plan.desks) expect(feetBlocked(plan, { x: d.x + 100, y: d.y + 100 })).toBe(true);
     for (const p of plan.planters) expect(feetBlocked(plan, { x: p.x + 39, y: p.y + 120 })).toBe(true);
-    for (const f of [{ x: 760, y: 1026 }, { x: 200, y: 876 }, { x: 1300, y: 876 }, { x: 250, y: 200 }]) expect(feetBlocked(plan, f), `furniture ${f.x},${f.y}`).toBe(true);
+    for (const f of [{ x: 760, y: 1026 }, { x: 760, y: WH - 20 }, { x: 300, y: WH - 16 }, { x: 200, y: 889 }, { x: 1300, y: 889 }, { x: 250, y: 200 }]) expect(feetBlocked(plan, f), `furniture ${f.x},${f.y}`).toBe(true);
     for (const y of plan.aisles) for (let x = 60; x < WW - 60; x += 16) expect(feetBlocked(plan, { x, y }), `aisle ${x},${y}`).toBe(false);
     expect(feetBlocked(plan, { x: NaN, y: 500 })).toBe(true);
   });
@@ -136,8 +136,29 @@ describe('what blocks a step', () => {
   it('a clear aisle between the desks and the lounges, from wall to wall, at every size of office', () => {
     for (const n of COUNTS) {
       const plan = roomPlan(n), from = Math.max(...plan.desks.map(d => d.y)) + STATION_H + 2;
-      for (let y = from; y <= 792; y += 8) for (let x = 40; x < WW - 40; x += 16) expect(feetBlocked(plan, { x, y }), `${n}: ${x},${y}`).toBe(false);
+      for (let y = from; y <= 798; y += 8) for (let x = 40; x < WW - 40; x += 16) expect(feetBlocked(plan, { x, y }), `${n}: ${x},${y}`).toBe(false);
     }
+  });
+
+  it('the meeting room\'s door, in its top wall, is reached from every desk', () => {
+    const door = { x: 767, y: 796 };
+    for (const n of COUNTS) {
+      const plan = roomPlan(n);
+      expect(feetBlocked(plan, door)).toBe(false);
+      expect(feetBlocked(plan, { x: door.x, y: door.y + 8 })).toBe(true);        // the glass itself
+      plan.desks.forEach((d, own) => {
+        const pts = route(plan, homePoint(d), door, own);
+        expect(pts[pts.length - 1]).toEqual(door);
+        expect(blockedOn(plan, pts, own), `${n}: desk ${own}`).toBe(null);
+      });
+    }
+  });
+
+  it('a deeper window draws more floor in the aisle: the desks stay, the lounges and the meeting room move down as one', () => {
+    for (const n of COUNTS) for (const d of roomPlan(n).desks) for (let s = 0; s < 9; s++) expect(drawnY(spotPoint(d, s).y, 155)).toBe(spotPoint(d, s).y);
+    for (const y of [796, 829, 1000, WH]) expect(drawnY(y, 155)).toBe(y + 155);      // beside the lounges, at the door
+    for (let y = 700; y < 840; y++) expect(drawnY(y + 1, 155)).toBeGreaterThan(drawnY(y, 155));
+    for (const y of [300, 770, 1000]) expect(drawnY(y, 0)).toBe(y);
   });
 
   it('a floor cell is two whole numbers inside the picture', () => {

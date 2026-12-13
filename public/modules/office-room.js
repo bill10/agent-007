@@ -31,7 +31,7 @@ import { setView, billionStatus, waitingItems } from './state.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
-  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
+  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
 } from './office-geometry.js';
 
@@ -42,8 +42,11 @@ export { WW, DESK, SEATS, deskLayout };
 const ART = 'assets/office/';
 const SHRINK = 0.78;                              // how big the room is drawn, of the scale at which its picture fills the area
 const FILL_H = 1024;                              // the height that scale is reckoned from; the room is deeper (WH)
+const PICTURE_H = 1320;                           // room.jpg: the room with the most extra aisle floor a window can show (roomView, `extra`)
+const SEAM = 777;                                 // the line between two rows of planks where that floor comes in
 const MIN_ZOOM = 0.55;                            // in a small window, no smaller than this: names still fit their desks
-const SURROUND = { w: 1976, h: 1314, x: 220 };    // the floor and wall past the picture's edges; the picture starts at x
+const MEETING_Y = 793;                            // the top of the meeting room in the picture
+const SURROUND = { w: 2536, x: 500 };             // the floor and wall past the picture's sides, as deep as it; the picture starts at x, and it repeats sideways
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
@@ -150,7 +153,7 @@ let joinLink = null;     // a team link handed over in the address, waiting for 
 let lostAt = null, fallbackTimer = null;
 let panelOpen = false;
 let dom = null;          // { room, scroller, floor, spacer, mine, close, navOffice }
-let zoom = 1, left0 = 0;  // CSS px per u, and where the picture's left edge is on the ground
+let zoom = 1, left0 = 0, extra = 0;  // CSS px per u, where the picture's left edge is on the ground, and the aisle's extra floor in u
 let ticker = null;
 let renaming = false;
 let entered = false, collapsedLeft = false;
@@ -172,8 +175,10 @@ function build() {
   const sky = el('div', { className: 'or-sky' });
   box(sky, WIN.x, WIN.y, WIN.w, WIN.h);
   const spacer = el('i', { className: 'or-spacer' });
-  const floor = el('div', { className: 'or-floor' }, sky, art('window', 'or-win', WIN.x, WIN.y, WIN), spacer);
-  const ground = el('div', { className: 'or-ground' }, floor);
+  // Everything from the aisle down hangs from the bottom edge (layout below).
+  const floorLow = el('div', { className: 'or-low' }), groundLow = el('div', { className: 'or-low' });
+  const floor = el('div', { className: 'or-floor' }, floorLow, sky, art('window', 'or-win', WIN.x, WIN.y, WIN), spacer);
+  const ground = el('div', { className: 'or-ground' }, groundLow, floor);
   const scroller = el('div', { className: 'or-scroller' }, ground);
   const room = el('div', { className: 'office-room', id: 'office-room' }, scroller);
   room.setAttribute('role', 'region');
@@ -253,7 +258,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, ground, floor, spacer, mine, close, grip, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
+  return { room, scroller, ground, groundLow, floor, floorLow, spacer, mine, close, grip, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -487,7 +492,7 @@ const pose = (sprite, col, face) => { sprite.style.backgroundPosition = `calc(${
 // Feet are the cell's bottom centre; whoever stands lower on the floor is drawn in front.
 function place(w, p) {
   w.pos = { x: p.x, y: p.y };
-  for (const node of [w.el, w.tag]) { node.style.setProperty('--x', p.x); node.style.setProperty('--y', p.y); }
+  for (const node of [w.el, w.tag]) { node.style.setProperty('--x', p.x); node.style.setProperty('--y', drawnY(p.y, extra)); }
   w.el.style.zIndex = Math.round(p.y) + 1;
 }
 // A held arrow slides the agent from cell to cell; its name goes with it.
@@ -887,13 +892,18 @@ function syncTicker() {
 }
 
 // How big the room is drawn in an area of rw by rh, and where. The one scale is
-// SHRINK of what would fill the area with a picture WW by FILL_H. Where the picture is
-// then smaller than the area it is centred, from the top, and the ground round
-// it goes on as more floor and wall; what does not fit scrolls.
+// SHRINK of what would fill the area with a picture WW by FILL_H, or less where
+// the room would not fit the height: its bottom edge is in view, unless the
+// area is too short even at MIN_ZOOM (under 637px), where the room scrolls. A
+// deeper area shows more of the aisle's floor (`extra`, in u), so the lounges
+// and the meeting room stand at its bottom edge. Where the room is narrower
+// than the area it is centred, with more floor and wall each side, twice
+// SURROUND's at most (it repeats); what does not fit scrolls.
 export function roomView(rw, rh) {
-  const cover = Math.max(rw / WW, rh / FILL_H), z = Math.min(cover, Math.max(cover * SHRINK, MIN_ZOOM));
+  const cover = Math.max(rw / WW, rh / FILL_H);
+  const z = Math.min(cover, Math.max(Math.min(cover * SHRINK, rh / WH), rw / (WW + 4 * SURROUND.x), MIN_ZOOM));
   const w = Math.max(rw, WW * z), h = Math.max(rh, WH * z);
-  return { z, w, h, left: (w - WW * z) / 2 };
+  return { z, w, h, left: (w - WW * z) / 2, extra: h / z - WH };
 }
 function layout() {
   if (!shown) return;
@@ -903,12 +913,15 @@ function layout() {
   if (!rw || !rh) return;
   const view = roomView(rw, rh);
   zoom = view.z; left0 = view.left;
+  if (extra !== view.extra) { extra = view.extra; for (const w of walkers.values()) place(w, w.pos); }
   dom.floor.style.setProperty('--z', zoom);
-  Object.assign(dom.floor.style, { left: `${left0}px`, width: `${WW * zoom}px`, height: `${WH * zoom}px` });
-  Object.assign(dom.ground.style, {
-    width: `${view.w}px`, height: `${view.h}px`,
-    backgroundPosition: `${left0 - SURROUND.x * zoom}px 0`, backgroundSize: `${SURROUND.w * zoom}px ${SURROUND.h * zoom}px`,
-  });
+  Object.assign(dom.floor.style, { left: `${left0}px`, width: `${WW * zoom}px`, height: `${view.h}px`, backgroundSize: `${WW * zoom}px ${PICTURE_H * zoom}px` });
+  const side = { backgroundPositionX: `${left0 - SURROUND.x * zoom}px`, backgroundSize: `${SURROUND.w * zoom}px ${PICTURE_H * zoom}px` };
+  Object.assign(dom.ground.style, side, { width: `${view.w}px`, height: `${view.h}px` });
+  Object.assign(dom.groundLow.style, side);
+  for (const low of [dom.groundLow, dom.floorLow]) low.style.top = `${SEAM * zoom}px`;
+  // The solo card stands in the open aisle, clear of the meeting room; in a very short window, at the room's foot.
+  dom.soloCard.style.bottom = `${Math.round(Math.max(20, rh - (MEETING_Y + extra) * zoom + 12))}px`;
   follow(true);
 }
 
@@ -928,9 +941,9 @@ function follow(jump = false) {
   const at = plan.desks[me.at && !me.to ? slotOf(me.at) : -1], w = walkers.get(state?.you);
   const p = at ? { x: at.x + DESK.w / 2, y: at.y + 90 } : w ? w.pos : { x: WW / 2, y: 0 };
   const vw = dom.room.clientWidth - pw, vh = dom.room.clientHeight;
-  const px = left0 + p.x * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, WH * zoom - vh), m = Math.min(110 * zoom, vw / 3);
+  const px = left0 + p.x * zoom, y = drawnY(p.y, extra) * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, (WH + extra) * zoom - vh), m = Math.min(110 * zoom, vw / 3);
   const fit = (c, lo, hi, max) => Math.max(0, Math.min(max, Math.max(hi, Math.min(lo, c))));
-  const left = fit(maxL / 2, px - m, px + m - vw, maxL), top = fit(0, p.y * zoom - m, p.y * zoom + m - vh, maxT);
+  const left = fit(maxL / 2, px - m, px + m - vw, maxL), top = fit(0, y - m, y + m - vh, maxT);
   dom.scroller.scrollTo?.({ left, top, behavior: jump || still() ? 'auto' : 'smooth' });
 }
 
