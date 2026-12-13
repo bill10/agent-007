@@ -144,7 +144,7 @@ function sideKeptOut() {
 // A teammate's question (docs/office-spec.md 8.2): answered by a separate
 // read-only run forked from Agent007's conversation (server/side-answer.js).
 // Agent007's terminal gets no input and its session is only read.
-function officeAnswer({ from, text }) {
+function officeAnswer({ from, text, earlier }) {
   const billion = liveBillion();
   if (!billion || !billionRuns()) return { refused: 'unavailable', message: 'This agent is not running, so it cannot answer.' };
   const agent = billion.agent || billionAgent();
@@ -157,7 +157,7 @@ function officeAnswer({ from, text }) {
   const view = office.view(), mine = view.members?.find(m => m.id === view.you);
   const extra = sessionId ? '' : `[This agent has no conversation yet to answer from; answer from the files in its folder.${mine?.status?.line ? ` Its status line reads: ${JSON.stringify(mine.status.line)}.` : ''}]`;
   return sideAnswer({
-    agent, cwd: billion.cwd, configDir: CONFIG_DIR, asker: from.name, question: text, sessionId, extra,
+    agent, cwd: billion.cwd, configDir: CONFIG_DIR, asker: from.name, question: text, earlier, sessionId, extra,
     dirs: sideProjects(),
   });
 }

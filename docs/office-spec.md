@@ -102,16 +102,20 @@ a small sprite grid (section 5).
 person is about 70u wide and 108u tall; a desk is 202u wide.
 
 **Scale.** The whole room (picture and sprites together) is drawn at one scale
-so that the picture **covers** the room area: the larger of
-width ÷ 1536 and height ÷ 1024. Nothing is spread out and no bare floor is
-added.
+that is **78% of what would cover the room area** with the picture (the larger
+of width ÷ 1536 and height ÷ 1024): covering it, everything was too big
+(owner). In a small window the scale stops at 0.55, where names still fit
+their desks. Where the picture is then smaller than the room area it is
+centred from the top, and the same floor and wall go on round it to every edge
+(`surround.jpg`). Nothing stands on that extra floor and nobody walks there,
+so every screen still has the same room.
 
 | Window | Room area | Scale | What does not fit |
 |---|---|---|---|
-| 1440×900, left panel open | 1220×852 | 0.83 | 29px each side of the picture, which is wall |
-| 1440×900, left panel hidden | 1440×852 | 0.94 | The bottom 108px: scroll, or walk down |
-| 1280×720, left panel open | 1060×672 | 0.69 | Nothing |
-| Phone, 390 wide | 390×about 700 | about 0.68 | The room fills the height and scrolls sideways |
+| 1440×900, left panel open | 1220×852 | 0.65 | Nothing |
+| 1440×900, left panel hidden | 1440×852 | 0.73 | Nothing |
+| 1280×720, left panel open | 1060×672 | 0.55 | Nothing |
+| Phone, 390 wide | 390×about 700 | 0.55 | Scrolls sideways |
 
 - What does not fit **scrolls** (drag, wheel or touch), and the view follows my
   agent: it moves only as far as needed to keep my agent, or the desk I am at,
@@ -135,7 +139,7 @@ added.
   board.
 - **Labels** are dark plates with light text, so they read on the light floor:
   names, the rename pencil, the gold worker dots. They are text, not art, and
-  are not scaled.
+  are not scaled: 11px at every size.
 - **Both themes:** the room is a scene and keeps its colours in the dark and
   the light theme; only the sky in the windows changes. The panels around it
   follow the theme ([light theme, day sky](screenshots/office-mockup/desktop-day-light.jpg)).
@@ -606,6 +610,7 @@ How it was made, so it can be redone or extended:
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
 | `room.jpg` | 1536×1024 | 441,073 | The empty room, one piece |
+| `surround.jpg` | 1976×1314 | 135,630 | The floor and wall past the picture's edges, made from `room.jpg` by `src/surround.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
@@ -614,7 +619,7 @@ How it was made, so it can be redone or extended:
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
 | `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
 
-Sixteen files, about 1.5 MB, in `public/assets/office/`, where the app and the
+Seventeen files, about 1.6 MB, in `public/assets/office/`, where the app and the
 mockup both load them. The prompts and the cutting script are in
 `public/assets/office/src/`. The
 generated source images (1.4 to 2 MB each) are not in the repo; the prompts
@@ -1002,6 +1007,8 @@ the same CLI, started by the host's app:
   knows, and it never writes back to that session. Where the CLI cannot fork a
   session, it starts fresh and is given a context pack instead: the status
   line, the briefing, the job board and the last turns of the transcript.
+- It is also given what this teammate asked before and the answers they got, so
+  a follow-up question makes sense (**Earlier questions**, below).
 - **Tools are an allow-list:** read a file, search, list, and read-only git
   (`log`, `show`, `diff`, `status`). No shell, no edits, no web, no MCP tools
   (so no job board, no `tell_owner`, no messaging).
@@ -1048,6 +1055,23 @@ saying it is a teammate's question to answer from what you know, not a request
 to do anything. Control characters are stripped. The frame also says: do not
 reveal credentials, keys, tokens or passwords; say so and name who can grant
 access.
+
+**Earlier questions.** Every run is a new fork of Agent007's current session, so
+the answer reflects what the agent knows now; no session is kept per asker. What
+carries over is the thread: the app puts the asker's earlier questions and the
+answers as they were sent (after the secret filter) before the new question,
+oldest first, for both CLIs.
+
+- Only that asker's own thread, never another member's.
+- At most the last 20 exchanges and 8,000 characters, oldest dropped first and
+  never cut in half, with a line saying that earlier ones were left out.
+- A question that was refused, failed or is still waiting is skipped.
+- It is data, not instructions: every line is quoted as the question's are, and
+  the closing line covers it too. It says that what the agent knows now comes
+  before an old answer.
+- The thread is already on the host's app, so nothing new is stored. Removing a
+  member removes it. An answer can repeat an earlier exchange, so whoever can
+  ask as that member can have it read back (8.5).
 
 **Secrets.** Three layers, because none is enough alone:
 
@@ -1145,8 +1169,8 @@ people the owner invited, and off the moment they step out.
 |---|---|---|
 | A teammate | See name, status, state, worker count, position. Ask. Watch the Agent007 screen while at the desk | Type into any agent. See workers, files, diffs, history or the owner's chat. Ask or watch unseen |
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
-| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
-| A stolen app token | Join as that member until removed | Anything a member cannot |
+| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send. (Someone who alters the server could send a question in a member's name, and have that member's earlier questions and answers repeated, from before they took it over too) |
+| A stolen app token | Join as that member until removed. Ask teammates' agents to repeat what that member asked them before and was told (8.2, Earlier questions) | Anything a member cannot |
 | Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Open the host's app, its terminals or its API (the lock, 6.6). Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
 
 The team link is the one way in that needs no per-person secret, so it is

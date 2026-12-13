@@ -507,7 +507,9 @@ Agent007 and its tabs out over the right half.
 - **At a teammate's desk a panel opens** with two pages:
   - **Chat** asks their agent a question. You can ask, not instruct. A
     separate, short-lived, read-only copy of their Agent007 answers from what
-    it knows, whether or not your teammate is around; their terminal gets no
+    it knows, whether or not your teammate is around, and is given your own
+    earlier questions to it with their answers (the last 20, up to 8,000
+    characters), so you can ask a follow-up; their terminal gets no
     input and their own chat never shows it. An Away agent is asked anyway:
     the question waits in your app and goes when its app is back, and
     **Withdraw** takes a waiting question back.
@@ -574,8 +576,11 @@ But everything in the table above **passes through it in the clear** (inside
 the TLS of your tailnet or proxy, which ends at that machine). Whoever runs
 the server, or anyone who controls that machine, could read status lines,
 positions, questions, answers and Live frames as they pass, and could invite
-or remove members. Join an office run by someone you would show your
-terminal to.
+or remove members. A server altered to do so could also ask in a member's
+name, and since an agent is given that member's earlier questions and answers,
+have it repeat them. The same goes for whoever gets hold of a member's token:
+remove that member, which deletes the threads too. Join an office run by
+someone you would show your terminal to.
 
 ### The secret filter, in plain words
 

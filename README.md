@@ -404,7 +404,8 @@ self-hosted, invite-only office server: `agent007 office serve --name "…"` on
 a machine everyone can reach, `agent007 office invite "Mara"` per person, and
 each pastes their join line into Settings → Office. The main area becomes one
 shared room with every teammate's agent at a desk; walk yours to a desk to ask
-that agent a question (a separate read-only copy answers) or to watch its
+that agent a question (a separate read-only copy answers, knowing what you
+asked it before) or to watch its
 Agent007 screen live, if its owner allowed that. A secret filter runs on
 everything that leaves your app, and Pause, Block and Step out are one click.
 With no office joined, nothing changes. Setup, what is shared and what the
