@@ -31,7 +31,7 @@ import { setView, billionStatus, waitingItems } from './state.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
-  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
+  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
 } from './office-geometry.js';
 
@@ -48,6 +48,7 @@ const MIN_ZOOM = 0.55;                            // in a small window, no small
 const MEETING_Y = 793;                            // the top of the meeting room in the picture
 const SURROUND = { w: 2536, x: 500 };             // the floor and wall past the picture's sides, as deep as it; the picture starts at x, and it repeats sideways
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
+const LOUNGE = { x: 13, bottom: 17, w: 368, h: 319 };   // a lounge in its corner: from the window's side, from the room's bottom edge
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
 const SW = 27, SH = 13;                           // the screen canvas: 3u a pixel, the art's own pixel size
@@ -154,6 +155,7 @@ let lostAt = null, fallbackTimer = null;
 let panelOpen = false;
 let dom = null;          // { room, scroller, floor, spacer, mine, close, navOffice }
 let zoom = 1, left0 = 0, extra = 0;  // CSS px per u, where the picture's left edge is on the ground, and the aisle's extra floor in u
+let side = 0;            // the floor beside the picture, each side, in u: how far out the lounges are drawn
 let ticker = null;
 let renaming = false;
 let entered = false, collapsedLeft = false;
@@ -177,7 +179,10 @@ function build() {
   const spacer = el('i', { className: 'or-spacer' });
   // Everything from the aisle down hangs from the bottom edge (layout below).
   const floorLow = el('div', { className: 'or-low' }), groundLow = el('div', { className: 'or-low' });
-  const floor = el('div', { className: 'or-floor' }, floorLow, sky, art('window', 'or-win', WIN.x, WIN.y, WIN), spacer);
+  // The lounges stand in the window's bottom corners (layout below); the right one is the left one, turned round.
+  const lounges = ['or-lounge', 'or-lounge or-flip'].map(cls => art('lounge', cls, 0, 0, LOUNGE));
+  for (const l of lounges) l.style.top = `calc(100% - ${LOUNGE.bottom + LOUNGE.h}px * var(--z))`;
+  const floor = el('div', { className: 'or-floor' }, floorLow, ...lounges, sky, art('window', 'or-win', WIN.x, WIN.y, WIN), spacer);
   const ground = el('div', { className: 'or-ground' }, groundLow, floor);
   const scroller = el('div', { className: 'or-scroller' }, ground);
   const room = el('div', { className: 'office-room', id: 'office-room' }, scroller);
@@ -258,7 +263,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, ground, groundLow, floor, floorLow, spacer, mine, close, grip, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
+  return { room, scroller, ground, groundLow, floor, floorLow, lounges, spacer, mine, close, grip, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -492,7 +497,7 @@ const pose = (sprite, col, face) => { sprite.style.backgroundPosition = `calc(${
 // Feet are the cell's bottom centre; whoever stands lower on the floor is drawn in front.
 function place(w, p) {
   w.pos = { x: p.x, y: p.y };
-  for (const node of [w.el, w.tag]) { node.style.setProperty('--x', p.x); node.style.setProperty('--y', drawnY(p.y, extra)); }
+  for (const node of [w.el, w.tag]) { node.style.setProperty('--x', drawnX(p.x, p.y, side)); node.style.setProperty('--y', drawnY(p.y, extra)); }
   w.el.style.zIndex = Math.round(p.y) + 1;
 }
 // A held arrow slides the agent from cell to cell; its name goes with it.
@@ -547,7 +552,15 @@ function walk(w, pts, done) {
   sliding(w, false);
   seatTag(w);
   const legs = [];
-  for (let i = 1; i < pts.length; i++) legs.push([pts[i - 1], pts[i], Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)]);
+  // In short pieces, each as long as it is drawn: the pace is even where the floor is drawn wider or deeper.
+  const drawn = (p) => [drawnX(p.x, p.y, side), drawnY(p.y, extra)];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 12)), at = (k) => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+    for (let k = 0; k < n; k++) {
+      const p = at(k), q = at(k + 1), [px, py] = drawn(p), [qx, qy] = drawn(q);
+      legs.push([p, q, Math.hypot(qx - px, qy - py)]);
+    }
+  }
   const total = legs.reduce((sum, l) => sum + l[2], 0);
   if (still() || !total || !window.requestAnimationFrame) { place(w, pts[pts.length - 1]); return done(); }
   const speed = Math.max(300, total / 2.4), t0 = performance.now();
@@ -557,7 +570,7 @@ function walk(w, pts, done) {
     let left = Math.min(total, gone), leg = legs[0];
     for (const l of legs) { leg = l; if (left <= l[2]) break; left -= l[2]; }
     const [a, b, len] = leg, k = len ? Math.min(1, left / len) : 1;
-    place(w, { x: Math.round(a.x + (b.x - a.x) * k), y: Math.round(a.y + (b.y - a.y) * k) });
+    place(w, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
     w.face = Math.abs(b.y - a.y) > Math.abs(b.x - a.x) ? (b.y < a.y ? 'up' : 'down') : (b.x < a.x ? 'left' : 'right');
     pose(w.sprite, Math.floor(now / 150) % 3, w.face);
     if (w === walkers.get(state?.you)) follow(true);
@@ -727,7 +740,7 @@ function step(dx, dy) {
   const face = dy < 0 ? 'up' : dy > 0 ? 'down' : dx < 0 ? 'left' : 'right';
   let w = walkers.get(state.you);
   const walking = !!me.to, was = walking ? null : me.at;
-  const s = keyStep(plan, w ? w.pos : homePoint(plan.desks[own]), dx, dy, own);
+  const s = keyStep(plan, w ? w.pos : homePoint(plan.desks[own]), dx, dy, own, { side, extra });
   if (s.blocked && !walking) { if (w) { w.face = face; pose(w.sprite, 1, face); } return; }
   // A key takes over from a click-walk, where the agent is.
   me.to = me.arrive = null;
@@ -913,12 +926,17 @@ function layout() {
   if (!rw || !rh) return;
   const view = roomView(rw, rh);
   zoom = view.z; left0 = view.left;
-  if (extra !== view.extra) { extra = view.extra; for (const w of walkers.values()) place(w, w.pos); }
+  if (extra !== view.extra || side !== left0 / zoom) {
+    extra = view.extra; side = left0 / zoom;
+    for (const w of walkers.values()) place(w, w.pos);
+  }
+  const corner = LOUNGE.x - side;
+  dom.lounges.forEach((l, right) => { l.style.left = `${(right ? WW - corner - LOUNGE.w : corner) * zoom}px`; });
   dom.floor.style.setProperty('--z', zoom);
   Object.assign(dom.floor.style, { left: `${left0}px`, width: `${WW * zoom}px`, height: `${view.h}px`, backgroundSize: `${WW * zoom}px ${PICTURE_H * zoom}px` });
-  const side = { backgroundPositionX: `${left0 - SURROUND.x * zoom}px`, backgroundSize: `${SURROUND.w * zoom}px ${PICTURE_H * zoom}px` };
-  Object.assign(dom.ground.style, side, { width: `${view.w}px`, height: `${view.h}px` });
-  Object.assign(dom.groundLow.style, side);
+  const around = { backgroundPositionX: `${left0 - SURROUND.x * zoom}px`, backgroundSize: `${SURROUND.w * zoom}px ${PICTURE_H * zoom}px` };
+  Object.assign(dom.ground.style, around, { width: `${view.w}px`, height: `${view.h}px` });
+  Object.assign(dom.groundLow.style, around);
   for (const low of [dom.groundLow, dom.floorLow]) low.style.top = `${SEAM * zoom}px`;
   // The solo card stands in the open aisle, clear of the meeting room; in a very short window, at the room's foot.
   dom.soloCard.style.bottom = `${Math.round(Math.max(20, rh - (MEETING_Y + extra) * zoom + 12))}px`;
@@ -941,7 +959,7 @@ function follow(jump = false) {
   const at = plan.desks[me.at && !me.to ? slotOf(me.at) : -1], w = walkers.get(state?.you);
   const p = at ? { x: at.x + DESK.w / 2, y: at.y + 90 } : w ? w.pos : { x: WW / 2, y: 0 };
   const vw = dom.room.clientWidth - pw, vh = dom.room.clientHeight;
-  const px = left0 + p.x * zoom, y = drawnY(p.y, extra) * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, (WH + extra) * zoom - vh), m = Math.min(110 * zoom, vw / 3);
+  const px = left0 + drawnX(p.x, p.y, side) * zoom, y = drawnY(p.y, extra) * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, (WH + extra) * zoom - vh), m = Math.min(110 * zoom, vw / 3);
   const fit = (c, lo, hi, max) => Math.max(0, Math.min(max, Math.max(hi, Math.min(lo, c))));
   const left = fit(maxL / 2, px - m, px + m - vw, maxL), top = fit(0, y - m, y + m - vh, maxT);
   dom.scroller.scrollTo?.({ left, top, behavior: jump || still() ? 'auto' : 'smooth' });

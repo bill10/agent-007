@@ -47,7 +47,25 @@ const SOLID = [
 // stands is the same on every screen. A place in the open aisle is drawn as far
 // down the longer aisle as it is down this one; below it everything moves as one.
 const OPEN = [712, 796];                          // the open aisle: under the desks' own walking lane, above the lounges and the meeting room
-export const drawnY = (y, extra) => y + extra * Math.max(0, Math.min(1, (y - OPEN[0]) / (OPEN[1] - OPEN[0])));
+const low = (y) => Math.max(0, Math.min(1, (y - OPEN[0]) / (OPEN[1] - OPEN[0])));      // 0 at the desks, 1 from the lounges down
+export const drawnY = (y, extra) => y + extra * low(y);
+// A window wider than the room shows `side` more floor at each side, and the
+// lounges stand in its two bottom corners. So beside them the room is drawn
+// wider: what is at a lounge moves out with it, the floor between the lounge
+// and the planter by the meeting room is drawn that much wider, and the
+// meeting room stays. At the desks nothing moves; down the aisle it comes in.
+const BESIDE = [345, 392];                        // that floor, from the left; the right is the same from the other edge
+export const drawnX = (x, y, side) => {
+  const out = (d) => side * low(y) * Math.max(0, Math.min(1, (BESIDE[1] - d) / (BESIDE[1] - BESIDE[0])));
+  return x - out(x) + out(WW - x);
+};
+// The other way: which place in the room is drawn at x, y.
+function placeAt(x, y, { side, extra }) {
+  const deep = OPEN[1] - OPEN[0], py = y <= OPEN[0] ? y : y >= OPEN[1] + extra ? y - extra : OPEN[0] + (y - OPEN[0]) * deep / (deep + extra);
+  const s = side * low(py), [a, b] = BESIDE;
+  const inner = (d) => (d >= b ? d : d <= a - s ? d + s : b - (b - d) * (b - a) / (b - a + s));
+  return { x: x < WW / 2 ? inner(x) : WW - inner(WW - x), y: py };
+}
 
 // Where n desks stand: two rows on the open floor, every desk facing the wall.
 // One to three members are one row. The desks stand as far apart as the row has
@@ -149,9 +167,12 @@ export function freeSpot(taken) {
 }
 
 // One arrow press from `from`: where the feet end up, whether the step was
-// blocked (the agent only turns), and whose desk they are now at.
-export function keyStep(plan, from, dx, dy, own = -1) {
-  const to = { x: from.x + dx * STEP, y: from.y + dy * STEP };
+// blocked (the agent only turns), and whose desk they are now at. A step is
+// STEP as this window draws the room (`view`: its `side` and `extra`), so it is
+// as long, and as straight, where the floor is drawn wider or deeper.
+export function keyStep(plan, from, dx, dy, own = -1, view = { side: 0, extra: 0 }) {
+  const p = placeAt(drawnX(from.x, from.y, view.side) + dx * STEP, drawnY(from.y, view.extra) + dy * STEP, view);
+  const to = { x: Math.round(p.x), y: Math.round(p.y) };
   if (feetBlocked(plan, to, own)) return { pos: from, blocked: true, at: deskAt(plan, from, own) };
   return { pos: to, blocked: false, at: deskAt(plan, to, own) };
 }

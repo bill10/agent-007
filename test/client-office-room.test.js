@@ -133,6 +133,10 @@ describe('how big the room is drawn', () => {
       expect(parseFloat(floor.style.left)).toBeCloseTo(v.left, 3);
       expect(parseFloat(floor.parentElement.style.width)).toBe(1440);
       expect(parseFloat(floor.style.height)).toBe(852);
+      // A lounge in each bottom corner of the area, as far from its side as from the other's.
+      const [left, right] = [...floor.querySelectorAll('.or-lounge')].map(l => parseFloat(l.style.left) + v.left);
+      expect(left).toBeCloseTo(13 * v.z, 3);
+      expect(right + 368 * v.z).toBeCloseTo(1440 - 13 * v.z, 3);
       // The solo card ends above the meeting room (its top is y 793).
       expect(852 - parseFloat(document.querySelector('.or-solo').style.bottom)).toBeLessThan((793 + v.extra) * v.z);
     } finally {
@@ -716,7 +720,7 @@ describe('My agent', () => {
 describe('the art', () => {
   const dir = join(__dirname, '..', 'public', 'assets', 'office');
   it('has every file the room draws, and stays small enough to ship', () => {
-    const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png',
+    const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png', 'lounge.png',
       'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
     // The floor plan is in the picture's own pixels, and the picture has room for the deepest aisle (roomView).
