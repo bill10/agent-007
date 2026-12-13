@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.107.0.1] - 2026-12-13
+
+### Fixed
+
+- **The Live frame-rate tests no longer depend on how fast the machine is.** They now drive their own clock, so a slow CI runner cannot fail them. Tests only; nothing in the app changes.
+
 ## [0.107.0.0] - 2026-12-13
 
 ### Changed
