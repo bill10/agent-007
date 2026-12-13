@@ -356,8 +356,8 @@ describe('office server', () => {
     jonas.say({ type: 'move', desk: ids[1] });
     expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { desk: ids[1] } });
     // An arrow-key walk: a floor cell, as sent. Inside a desk's standing area it is "at" that desk.
-    jonas.say({ type: 'move', cell: [700, 450] });
-    expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { cell: [700, 450] } });
+    jonas.say({ type: 'move', cell: [700, 466] });
+    expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { cell: [700, 466] } });
     jonas.say({ type: 'move', cell: at(0, 0) });
     expect(await mara.next({ type: 'moved' })).toEqual({ type: 'moved', id: ids[1], position: { cell: at(0, 0), desk: ids[0] } });
     // A key-walker standing right of the seat holds that spot against a click.
@@ -376,8 +376,8 @@ describe('office server', () => {
       { cell: [mine.x + 100, mine.y + 100] }, { cell: [5, 500] }, { cell: [mine.x + 101, mine.y + 160] }, { cell: [700, 5000] }, { cell: [700.5, 450] },
       { cell: ['700', 450] }, { cell: null }, { desk: 'm_nobody' }, { desk: { toString: () => ids[0] } }, { desk: ['constructor'] }, {},
     ]) jonas.say({ type: 'move', ...bad });
-    jonas.say({ type: 'move', cell: [704, 450] });
-    expect(await mara.next({ type: 'moved', id: ids[1] })).toEqual({ type: 'moved', id: ids[1], position: { cell: [704, 450] } });
+    jonas.say({ type: 'move', cell: [704, 466] });
+    expect(await mara.next({ type: 'moved', id: ids[1] })).toEqual({ type: 'moved', id: ids[1], position: { cell: [704, 466] } });
 
     // A new connection is told where everyone stands.
     aiko.ws.close();
@@ -385,7 +385,7 @@ describe('office server', () => {
     expect(await mara.next({ type: 'member', event: 'away' })).toMatchObject({ member: { id: ids[3], position: { desk: ids[3] } } });
     const again = await enter(tokens[3]);
     const seen = (await again.next({ type: 'welcome' })).members.map(m => m.position);
-    expect(seen).toEqual([{ desk: ids[0] }, { cell: [704, 450] }, { desk: ids[0], spot: 1 }, { desk: ids[3] }]);
+    expect(seen).toEqual([{ desk: ids[0] }, { cell: [704, 466] }, { desk: ids[0], spot: 1 }, { desk: ids[3] }]);
 
     // The host is removed: its visitor goes home. With a desk fewer the room is
     // another room, so whoever stood on the floor goes home too.

@@ -2,14 +2,14 @@
 the picture's left, right and bottom edges. The room is drawn smaller than its
 area (office-room.js, SHRINK), and this fills what is left.
 
-  python3 surround.py <out dir>     (after build.py)
+  python3 surround.py <out dir>     (after lower.py)
 """
 import sys
 from PIL import Image
 import numpy as np
 
 out = sys.argv[1].rstrip('/') + '/'
-SIDE, FOOT, BASE = 220, 290, 306            # u past each side, u below, where the side walls meet the floor at the edges
+SIDE, FOOT, BASE = 220, 164, 306            # u past each side, u below, where the side walls meet the floor at the edges
 src = np.asarray(Image.open(out + 'room.jpg').convert('RGB')).astype(float)
 H, W = src.shape[:2]
 rng = np.random.default_rng(7)
@@ -17,7 +17,9 @@ rng = np.random.default_rng(7)
 # The floor is rows of planks; these are the dark lines between them. Below the
 # picture they go on at the last rows' pitch.
 LINES = [319, 333, 348, 363, 377, 391, 405, 418, 432, 447, 462, 477, 493, 509, 526, 543, 562, 580, 597, 615, 633, 651]
-rows = [BASE, *LINES, 670, 689, 709, 728, 747, 767, 785, 804, 822, 839, 858, 873, 888, 907, 925, 943, 963, 982, 1002, 1022]
+DOWN = 126                                  # what lower.py laid in after the last of them, seven rows of 18
+rows = [BASE, *LINES, *range(669, 651 + DOWN + 1, 18),
+        *(y + DOWN for y in (670, 689, 709, 728, 747, 767, 785, 804, 822, 839, 858, 873, 888, 907, 925, 943, 963, 982, 1002, 1022))]
 while rows[-1] < H + FOOT: rows.append(rows[-1] + 20)
 
 def planks(w, h):                           # a row of planks cut from the clean middle of the floor, at a row's height

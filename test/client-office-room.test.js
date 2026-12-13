@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { WW, DESK, SEATS, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
 import { setBillionStatus, setWaitingItems } from '../public/modules/state.js';
-import { WH, homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
+import { PLANT, WH, homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
 // index.html; these are the ones the room module touches.
@@ -50,10 +50,21 @@ describe('where the desks stand', () => {
     expect(new Set(six.desks.map(d => d.y)).size).toBe(2);
   });
 
-  it('twelve sit six across as one bench, desks touching, no planters, inside the picture', () => {
+  it('the desks use the width the room has: never touching, and a planter in every gap that holds one', () => {
+    for (let n = 2; n <= SEATS; n++) {
+      const { cols, gap, desks, planters } = deskLayout(n);
+      expect(gap, `${n} members`).toBeGreaterThanOrEqual(20);
+      expect(desks[0].x, `${n} members: a lane at the end`).toBeGreaterThanOrEqual(112);
+      expect(planters.length > 0).toBe(cols < 6);
+      for (const p of planters) for (const d of desks) if (d.y === p.y) expect(p.x + PLANT.w <= d.x + 2 || p.x >= d.x + DESK.w - 2).toBe(true);
+    }
+    expect(deskLayout(6).gap).toBe(170);
+  });
+
+  it('twelve sit six across with a little air between them, no planters, inside the picture', () => {
     const twelve = deskLayout(12);
-    expect(twelve).toMatchObject({ cols: 6, gap: 0, planters: [] });
-    expect(twelve.desks[1].x - twelve.desks[0].x).toBe(DESK.w);
+    expect(twelve).toMatchObject({ cols: 6, gap: 20, planters: [] });
+    expect(twelve.desks[1].x - twelve.desks[0].x).toBe(DESK.w + 20);
     expect(twelve.desks[0].x).toBeGreaterThan(0);
     expect(twelve.desks[5].x + DESK.w).toBeLessThan(WW);
   });
@@ -74,6 +85,7 @@ describe('how big the room is drawn', () => {
     expect(v.z).toBeCloseTo(0.78 * 1440 / WW, 5);
     expect(v.left).toBeCloseTo((1440 - WW * v.z) / 2, 5);
     expect([v.w, v.h]).toEqual([1440, 852]);
+    expect(WH * v.z).toBeLessThanOrEqual(852);                  // the lounges are all in view
   });
 
   it('a phone stops at the size where names still fit, and scrolls sideways', () => {
@@ -89,7 +101,7 @@ describe('how big the room is drawn', () => {
     for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [800, 1400]]) {
       const v = roomView(w, h);
       expect(v.left).toBeLessThanOrEqual(220 * v.z);              // surround.jpg: 220u each side
-      expect(v.h).toBeLessThanOrEqual((WH + 290) * v.z);          // and 290u below
+      expect(v.h).toBeLessThanOrEqual((WH + 164) * v.z);          // and 164u below
     }
   });
 
@@ -449,7 +461,7 @@ describe('walking', () => {
   it('stepping into a teammate\'s standing area opens that teammate\'s panel; the first step out closes it', () => {
     setRoomState(office(three()));
     press('ArrowDown');
-    for (let i = 0; i < 8; i++) press('ArrowRight');
+    for (let i = 0; i < 11; i++) press('ArrowRight');
     expect(visiting()).toBe(null);                               // the aisle runs under the areas
     press('ArrowUp');                                            // behind Mara's chair
     expect(visiting()).toBe('Mara');
@@ -687,6 +699,9 @@ describe('the art', () => {
     const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png',
       'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
+    // The floor plan is in the picture's own pixels: the two are the same size.
+    const jpg = readFileSync(join(dir, 'room.jpg')), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0);
+    expect([jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]).toEqual([WW, WH]);
     const total = readdirSync(dir, { recursive: true }).map(f => statSync(join(dir, f))).filter(s => s.isFile()).reduce((n, s) => n + s.size, 0);
     expect(total).toBeLessThan(1.7 * 1024 * 1024);
   });

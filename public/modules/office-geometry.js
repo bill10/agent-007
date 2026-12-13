@@ -10,13 +10,15 @@
 // Desks are in seat order, the same for every member. A floor cell means one
 // place only if every screen draws the same room.
 
-export const WW = 1536, WH = 1024;
+export const WW = 1536, WH = 1150;
 export const DESK = { w: 202, h: 139 };
 export const CELL = { w: 84, h: 114 }, PLANT = { w: 78, h: 165 };
-export const ROW_Y = [228, 452];                  // the top of each desk row (its monitors)
+export const ROW_Y = [252, 496];                  // the top of each desk row (its monitors)
 export const STATION_H = 184;                     // monitor top to the chair's castors
 export const TUCKED_Y = 88;                       // the top of an idle agent's chair, pushed in: its back over the desktop's front edge, clear of the keyboard
-export const GAP = 66;                            // a planter's width between desks, while there is room for it
+const SPREAD = 1312;                              // how wide a desk row may be: the floor, less a lane to walk at each end
+const GAP = 170;                                  // between two desks of a row, while the row fits in that
+export const REACH = 33;                                 // how far past a desk's side someone is still standing at it
 // ponytail: the picture seats twelve; a bigger office needs a bigger picture (spec 6.3), so later members are not drawn
 export const SEATS = 12;
 export const STEP = 32;                           // one arrow press: a floor cell
@@ -33,21 +35,22 @@ const CHAIR = { x0: 67, x1: 134, bottom: STATION_H - 2 };   // the chair's footp
 // What stands on the floor in the picture: [x0, y0, x1, y1]. Feet cannot enter.
 const SOLID = [
   [130, 150, 395, 280], [1145, 150, 1405, 280], [30, 225, 100, 300], [1436, 225, 1506, 300],        // bookshelves, corner plants
-  [95, 690, 340, 800], [15, 710, 135, 880], [145, 790, 295, 880], [60, 870, 180, 955],              // the left lounge
-  [1196, 690, 1441, 800], [1401, 710, 1521, 880], [1241, 790, 1391, 880], [1356, 870, 1476, 955],   // the right lounge
-  [395, 850, 470, 950], [1066, 850, 1141, 950], [480, 745, 1055, 1018],                             // planters, the meeting room
+  [95, 816, 340, 926], [15, 836, 135, 1006], [145, 916, 295, 1006], [60, 996, 180, 1081],              // the left lounge
+  [1196, 816, 1441, 926], [1401, 836, 1521, 1006], [1241, 916, 1391, 1006], [1356, 996, 1476, 1081],   // the right lounge
+  [395, 976, 470, 1076], [1066, 976, 1141, 1076], [480, 871, 1055, 1144],                             // planters, the meeting room
 ];
 
 // Where n desks stand: two rows on the open floor, every desk facing the wall.
-// One to three members are one row; up to four across there is a planter
-// between desks; five and six across are one bench, desks touching.
+// One to three members are one row. The desks stand as far apart as the row has
+// room for, up to GAP, with a planter in every gap that is wide enough for one:
+// six across have a hand's width between them and none.
 export function deskLayout(count) {
   const n = Math.max(0, Math.min(SEATS, count));
-  const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols <= 4 ? GAP : 0;
+  const cols = n <= 3 ? n : Math.min(6, Math.ceil(n / 2)), gap = cols < 2 ? 0 : Math.min(GAP, Math.floor((SPREAD - cols * DESK.w) / (cols - 1)));
   const x0 = Math.round((WW - (cols * DESK.w + (cols - 1) * gap)) / 2);
   const desks = Array.from({ length: n }, (_, i) => ({ x: x0 + (i % cols) * (DESK.w + gap), y: ROW_Y[Math.floor(i / cols)] }));
   const planters = [];
-  if (gap) for (let r = 0; r * cols < n; r++) for (let c = 1; c < cols; c++) {
+  if (gap >= PLANT.w - 4) for (let r = 0; r * cols < n; r++) for (let c = 1; c < cols; c++) {
     planters.push({ x: x0 + c * (DESK.w + gap) - gap + (gap - PLANT.w) / 2, y: ROW_Y[r], flip: (c + r) % 2 === 1 });
   }
   return { cols, gap, desks, planters };
@@ -104,10 +107,10 @@ export function feetBlocked(plan, f, own = -1) {
 }
 
 // Which desk feet are "at": a teammate's while beside its seat on either side
-// or just behind its chair (the desk's width plus half the gap to each
-// neighbour, from y 145 to just short of the aisle); my own only in my chair. -1 for none.
+// or just behind its chair (the desk's width plus REACH each side, or half the
+// gap to a nearer neighbour, from y 145 to just short of the aisle); my own only in my chair. -1 for none.
 export function deskAt(plan, f, own = -1) {
-  const half = (DESK.w + plan.gap) / 2;
+  const half = DESK.w / 2 + Math.min(plan.gap / 2, REACH);
   for (let i = 0; i < plan.desks.length; i++) {
     const d = plan.desks[i], cx = d.x + DESK.w / 2;
     if (f.y < d.y + AREA.top) continue;
