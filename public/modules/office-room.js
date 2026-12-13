@@ -40,10 +40,8 @@ export { WW, DESK, SEATS, deskLayout };
 // Everything is placed in the room picture's own pixels ("u") and drawn at one
 // scale, --z CSS px per u (roomView below).
 const ART = 'assets/office/';
-const SHRINK = 0.78;                              // how big the room is drawn, of the scale at which its picture fills the area
-const FILL_H = 1024;                              // the height that scale is reckoned from; the room is deeper (WH)
 const MIN_ZOOM = 0.55;                            // in a small window, no smaller than this: names still fit their desks
-const SURROUND = { w: 1976, h: 1314, x: 220 };    // the floor and wall past the picture's edges; the picture starts at x
+const SURROUND = { w: 2536, h: WH, x: 500 };      // the floor and wall past the picture's edges; the picture starts at x
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
@@ -886,12 +884,14 @@ function syncTicker() {
   else if (!run && ticker) { clearInterval(ticker); ticker = null; }
 }
 
-// How big the room is drawn in an area of rw by rh, and where. The one scale is
-// SHRINK of what would fill the area with a picture WW by FILL_H. Where the picture is
-// then smaller than the area it is centred, from the top, and the ground round
-// it goes on as more floor and wall; what does not fit scrolls.
+// How big the room is drawn in an area of rw by rh, and where. The room is
+// as deep as the area, so the lounges and the meeting room stand at its bottom
+// edge. Where it is then narrower than the area it is centred, and the ground
+// beside it goes on as more floor and wall, as far as SURROUND reaches; what
+// does not fit scrolls.
 export function roomView(rw, rh) {
-  const cover = Math.max(rw / WW, rh / FILL_H), z = Math.min(cover, Math.max(cover * SHRINK, MIN_ZOOM));
+  const most = Math.max(rw / WW, rh / 1024);         // in a tiny area MIN_ZOOM gives way: no bigger than a 3:2 picture filling it
+  const z = Math.min(most, Math.max(rh / WH, rw / SURROUND.w, MIN_ZOOM));
   const w = Math.max(rw, WW * z), h = Math.max(rh, WH * z);
   return { z, w, h, left: (w - WW * z) / 2 };
 }

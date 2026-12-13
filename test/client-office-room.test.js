@@ -81,16 +81,19 @@ describe('where the desks stand', () => {
 });
 
 describe('how big the room is drawn', () => {
-  it('is 22% smaller than would fill the area, centred, with floor for the rest', () => {
+  it('is as deep as the area, so the lounges and the meeting room stand at its bottom edge; centred, with floor beside it', () => {
+    for (const [w, h] of [[1220, 852], [1440, 852], [1695, 1032], [1060, 672], [700, 800], [390, 700]]) {
+      const v = roomView(w, h);
+      expect(v.z * WH, `${w}x${h}`).toBeCloseTo(h, 5);
+      expect(v.h).toBeCloseTo(h, 5);
+    }
     const v = roomView(1440, 852);
-    expect(v.z).toBeCloseTo(0.78 * 1440 / WW, 5);
     expect(v.left).toBeCloseTo((1440 - WW * v.z) / 2, 5);
-    expect([v.w, v.h]).toEqual([1440, 852]);
-    expect(WH * v.z).toBeLessThanOrEqual(852);                  // the lounges are all in view
+    expect(v.w).toBe(1440);
   });
 
   it('a phone stops at the size where names still fit, and scrolls sideways', () => {
-    const v = roomView(390, 700);
+    const v = roomView(390, 600);
     expect(v.z).toBe(0.55);
     expect(v.left).toBe(0);
     expect(v.w).toBeCloseTo(WW * 0.55, 5);
@@ -101,8 +104,8 @@ describe('how big the room is drawn', () => {
   it('the floor round the picture reaches every edge, whatever the window\'s shape', () => {
     for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [800, 1400]]) {
       const v = roomView(w, h);
-      expect(v.left).toBeLessThanOrEqual(220 * v.z);              // surround.jpg: 220u each side
-      expect(v.h).toBeLessThanOrEqual((WH + 164) * v.z);          // and 164u below
+      expect(v.left).toBeLessThanOrEqual(500 * v.z + 1e-6);       // surround.jpg: 500u each side
+      expect(v.h).toBeLessThanOrEqual(WH * v.z + 1e-6);           // and nothing below
     }
   });
 
@@ -701,8 +704,9 @@ describe('the art', () => {
       'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
     // The floor plan is in the picture's own pixels: the two are the same size.
-    const jpg = readFileSync(join(dir, 'room.jpg')), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0);
-    expect([jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]).toEqual([WW, WH]);
+    const size = (f) => { const jpg = readFileSync(join(dir, f)), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0); return [jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]; };
+    expect(size('room.jpg')).toEqual([WW, WH]);
+    expect(size('surround.jpg')).toEqual([WW + 2 * 500, WH]);
     const total = readdirSync(dir, { recursive: true }).map(f => statSync(join(dir, f))).filter(s => s.isFile()).reduce((n, s) => n + s.size, 0);
     expect(total).toBeLessThan(1.7 * 1024 * 1024);
   });

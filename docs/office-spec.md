@@ -82,12 +82,13 @@ a small sprite grid (section 5).
 
 **One picture, with sprites over it.**
 
-- **The room picture** (1536×1150) is the empty room as one piece: the pale
+- **The room picture** (1536×1212) is the empty room as one piece: the pale
   back wall and side walls, one wide band of windows, low bookshelves with
   trailing plants under the windows at both ends, tall plants in the corners,
-  the light oak floor, and across the bottom a lounge in each corner with the
-  **glass-walled meeting room** between them and a tall plant each side of the
-  glass. A lounge is a grey and teal L-shaped sofa, a low wood coffee table and
+  the light oak floor, and against the bottom edge a lounge in each corner with
+  the **glass-walled meeting room** between them and a tall plant each side of
+  the glass. The meeting room's double door is in its top wall, facing the
+  desks; its table with four chairs stands in the middle. A lounge is a grey and teal L-shaped sofa, a low wood coffee table and
   a teal pouf on a round cream rug. Shadows are part of the picture.
 - **Over it, as separate sprites** at the same scale and camera: the desks,
   their chairs, the planters between desks, a small rug under my own chair,
@@ -101,22 +102,21 @@ a small sprite grid (section 5).
 **Units.** Positions are in the picture's own pixels, written "u". A standing
 person is about 70u wide and 108u tall; a desk is 202u wide.
 
-**Scale.** The whole room (picture and sprites together) is drawn at one scale
-that is **78% of what would cover the room area** with a 3:2 picture (the larger
-of width ÷ 1536 and height ÷ 1024; the room itself is 1150 deep, so the lounges
-stand low in the window and still fit): covering it, everything was too big
-(owner). In a small window the scale stops at 0.55, where names still fit
-their desks. Where the picture is then smaller than the room area it is
-centred from the top, and the same floor and wall go on round it to every edge
-(`surround.jpg`). Nothing stands on that extra floor and nobody walks there,
+**Scale.** The whole room (picture and sprites together) is drawn at one scale,
+**the room area's height ÷ 1212**: the room is exactly as deep as the window, so
+the lounges and the meeting room always stand at its bottom edge (owner). In a
+small window the scale stops at 0.55, where names still fit their desks. Where
+the picture is then narrower than the room area it is centred, and the same
+floor and wall go on beside it to both edges (`surround.jpg`, 500u a side; an
+area wider than that reaches is drawn larger and scrolls down). Nothing stands on that extra floor and nobody walks there,
 so every screen still has the same room.
 
 | Window | Room area | Scale | What does not fit |
 |---|---|---|---|
-| 1440×900, left panel open | 1220×852 | 0.65 | Nothing |
-| 1440×900, left panel hidden | 1440×852 | 0.73 | Nothing |
+| 1440×900, left panel open | 1220×852 | 0.70 | Nothing |
+| 1440×900, left panel hidden | 1440×852 | 0.70 | Nothing |
 | 1280×720, left panel open | 1060×672 | 0.55 | Nothing |
-| Phone, 390 wide | 390×about 700 | 0.55 | Scrolls sideways |
+| Phone, 390 wide | 390×about 700 | 0.58 | Scrolls sideways |
 
 - What does not fit **scrolls** (drag, wheel or touch), and the view follows my
   agent: it moves only as far as needed to keep my agent, or the desk I am at,
@@ -133,7 +133,7 @@ so every screen still has the same room.
     (75u), each with **a planter between desks**.
   - Eleven and twelve sit **six across**, 20u apart, with no planters. From
     four across, the outer monitors stand in front of the bookshelves.
-  - A clear aisle, 100u deep, runs from wall to wall between the last desk row
+  - A clear aisle, 180u deep, runs from wall to wall between the last desk row
     and the lounges.
   - One to three members are one row. Twelve is the room's limit and the office's default limit (section 6.3).
 
@@ -592,9 +592,12 @@ How it was made, so it can be redone or extended:
 1. **The room picture:** the concept redrawn as an empty room (no people, no
    desks), with every window pane filled flat magenta. A second pass, with the
    first as reference, made the room deeper (3:2) so two desk rows fit above
-   the meeting room. A script (`lower.py`) then lays seven more rows of the
-   picture's own floor above the lounges and the meeting room, which moves them
-   126u down, pixel for pixel.
+   the meeting room. Two scripts then work on that picture's own pixels.
+   `meeting.py` rebuilds the meeting room: the front wall's door panels, at the
+   back wall's size, go in the back wall, a plain panel takes their place, and
+   the table and chairs move to the middle. `lower.py` lays eleven more rows of
+   the floor above the lounges and the meeting room and ends the picture where
+   they end, so they stand on its bottom edge.
 2. **The window frame** is cut from that picture with the panes made
    transparent, and laid back over it; the sky shows through from behind.
 3. **The skies:** one image of four skyline strips (dawn, day, evening,
@@ -618,8 +621,8 @@ How it was made, so it can be redone or extended:
 
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
-| `room.jpg` | 1536×1150 | 519,323 | The empty room, one piece |
-| `surround.jpg` | 1976×1314 | 111,560 | The floor and wall past the picture's edges, made from `room.jpg` by `src/surround.py` |
+| `room.jpg` | 1536×1212 | 549,344 | The empty room, one piece |
+| `surround.jpg` | 2536×1212 | 123,735 | The floor and wall past the picture's sides, made from `room.jpg` by `src/surround.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |

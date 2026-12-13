@@ -10,7 +10,7 @@
 // Desks are in seat order, the same for every member. A floor cell means one
 // place only if every screen draws the same room.
 
-export const WW = 1536, WH = 1150;
+export const WW = 1536, WH = 1212;
 export const DESK = { w: 202, h: 139 };
 export const CELL = { w: 84, h: 114 }, PLANT = { w: 78, h: 165 };
 export const ROW_Y = [252, 496];                  // the top of each desk row (its monitors)
@@ -35,9 +35,9 @@ const CHAIR = { x0: 67, x1: 134, bottom: STATION_H - 2 };   // the chair's footp
 // What stands on the floor in the picture: [x0, y0, x1, y1]. Feet cannot enter.
 const SOLID = [
   [130, 150, 395, 280], [1145, 150, 1405, 280], [30, 225, 100, 300], [1436, 225, 1506, 300],        // bookshelves, corner plants
-  [95, 816, 340, 926], [15, 836, 135, 1006], [145, 916, 295, 1006], [60, 996, 180, 1081],              // the left lounge
-  [1196, 816, 1441, 926], [1401, 836, 1521, 1006], [1241, 916, 1391, 1006], [1356, 996, 1476, 1081],   // the right lounge
-  [395, 976, 470, 1076], [1066, 976, 1141, 1076], [480, 871, 1055, 1144],                             // planters, the meeting room
+  [95, 901, 340, 1011], [15, 921, 135, 1091], [145, 1001, 295, 1091], [60, 1081, 180, 1166],           // the left lounge
+  [1196, 901, 1441, 1011], [1401, 921, 1521, 1091], [1241, 1001, 1391, 1091], [1356, 1081, 1476, 1166],   // the right lounge
+  [395, 1048, 470, 1148], [1066, 1048, 1141, 1148], [480, 943, 1055, 1212],                              // planters, the meeting room (its door is in the side facing the desks)
 ];
 
 // Where n desks stand: two rows on the open floor, every desk facing the wall.

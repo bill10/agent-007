@@ -305,16 +305,16 @@ server), `office-panel.js`, `office-chat.js`, `office-live.js`,
 
 ### The room: one picture, its own colours
 
-- **One generated picture**, `public/assets/office/room.jpg`, 1536×1150 "u".
+- **One generated picture**, `public/assets/office/room.jpg`, 1536×1212 "u".
   Desks, chairs, planters, the rug and six people are sprites over it
   (`desk.png`, `chair.png`, `plant.png`, `rug.png`, `person_0..5.png`), from
   the same generation, with the prompts and build script in
   `public/assets/office/src/`. The sky behind the window frame changes with
   the time of day (`sky_dawn`, `sky_day`, `sky_evening`, `sky_night`).
 - **Scale.** Everything is placed in u and drawn at `--z` CSS px per u, one
-  number for the whole room: 78% of what would cover the room area with a
-  1536×1024 picture, and at least 0.55 (a phone). `surround.jpg` carries the floor and
-  wall on past the picture to the area's edges; the room scrolls and follows
+  number for the whole room: the room area's height ÷ 1212, so the lounges and
+  the meeting room stand at its bottom edge, and at least 0.55 (a small
+  window). `surround.jpg` carries the floor and wall on past the picture's sides; the room scrolls and follows
   my agent when it does not fit. Names are 11px at every scale. A desk is
   202×139 u, a person's cell 84×114 u, a planter 78×165 u; desk rows start at
   y 252 and 496; three desks across up to six members, six across up to
