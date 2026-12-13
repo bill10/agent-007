@@ -548,7 +548,7 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     res.status(result.error ? 409 : 202).json(result);
   });
   // The agent CLIs' versions and Update, next to Agent 007's (server/cli-update.js).
-  app.get('/api/cli-updates', ownerOnly, async (req, res) => res.json(await cliUpdates((await agentAccounts()).agents)));
+  app.get('/api/cli-updates', ownerOnly, async (req, res) => res.json(await cliUpdates((await agentAccounts()).agents, { fresh: req.query.fresh === '1' })));
   app.post('/api/cli-updates/:cli', ownerOnly, async (req, res) => {
     const result = startCliUpdate(req.params.cli, (await agentAccounts()).agents);
     res.status(result.error ? 409 : 202).json(result);
@@ -598,14 +598,11 @@ export function setupRoutes(app, staticDir, { broadcast, killSession, respawnAge
     // Joining is the owner's act in the page (the Join dialog): a team link is shared widely, and an agent or
     // another local program that sees one must not enrol this app in that office (section 6.6).
     app.post('/api/office/join', ownerOnly, pageOnly, async (req, res) => answer(req, res, await office.join(req.body?.line, req.body?.name)));
-    // Live (spec 8.3 and 8.5): the owner's switch, Pause, and the block list.
-    app.post('/api/office/live', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setLive(req.body || {})));
+    // The block list (spec 8.5): who may neither watch nor ask.
     app.post('/api/office/block', ownerOnly, pageOnly, (req, res) => answer(req, res, office.setBlocked(req.body?.id, req.body?.blocked)));
     app.post('/api/office/name', ownerOnly, async (req, res) => answer(req, res, await office.rename(req.body?.name)));
     app.post('/api/office/out', ownerOnly, (req, res) => (typeof req.body?.out === 'boolean'
       ? answer(req, res, office.setOut(req.body.out)) : res.status(400).json({ error: 'Send {"out": true} or false.' })));
-    app.post('/api/office/pause-asks', ownerOnly, pageOnly, (req, res) => (typeof req.body?.on === 'boolean'
-      ? answer(req, res, office.setPauseAsks(req.body.on)) : res.status(400).json({ error: 'Send {"on": true} or false.' })));
     // Walking (section 4): answered at once, without the state; `office-state` brings where everyone is.
     app.post('/api/office/move', ownerOnly, (req, res) => { const result = office.move(req.body); res.status(result.error ? 409 : 200).json(result); });
     // Questions (3.6, 3.7): my thread with a teammate's agent, and what a teammate asked mine.

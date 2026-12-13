@@ -378,8 +378,7 @@ member's Agent007 terminal screen right now.
 - Anything the host's app hid shows as a grey "hidden by Mara's app" mark.
 - The host's column count is kept and the text is scaled down to fit, so lines
   break where they break for the host.
-- If the host has paused Live or their Agent007 is not running, the page says
-  so in one sentence.
+- If the host's Agent007 is not running, the page says so in one sentence.
 
 ### 3.7 Teammates asking my agent
 
@@ -412,7 +411,8 @@ to ask in; this one is in my panel, with no box.
 
 ### 3.8 Step out of the office
 
-A switch at the bottom of the left panel, and the same switch in Settings.
+A switch at the bottom of the left panel, and nowhere else: Settings does not
+repeat it.
 
 - **Out:** the app closes its connection to the office server. Nothing is
   shared while out: no presence, no status, no screen, no answers. Questions
@@ -486,8 +486,8 @@ with only me in it"). Code: `office-room.js` (the room), `office-onboard.js`
 - **The two ways in.** A sky plate in the aisle, centred in what the
   panel leaves and clear of my desk and the meeting room: "Just you so far", **Invite teammates**
   and **Join my team**. Both are buttons, reachable by Tab after the desk.
-  Settings → Office, not joined, says the same in a sentence and has the same
-  two buttons, which open the same dialogs: there is one join form.
+  Settings → Office, not joined, has the same two buttons (the sentence is
+  behind its info icon), which open the same dialogs: there is one join form.
 - **Join my team** is a modal dialog: the team link, the office's address read
   from it ("Office at mac.tail1234.ts.net", before Join, so the owner sees
   where they are going), "Your agent's name", the Live sentence, Cancel and
@@ -788,8 +788,8 @@ Rules the server enforces, whatever an app sends:
   It is visibility, not consent: the host is not asked before each visit
   (open question 12).
 - The host's app does not rely on the server for this. It checks every `ask`
-  and `view-open` itself against the last `moved` it saw, its own pause
-  switches and its own block list (section 8.5), and drops what fails.
+  and `view-open` itself against the last `moved` it saw and its own block
+  list (section 8.5), and drops what fails.
 - Rate limits per sender: 1 question in flight per host, 20 an hour per host,
   5 waiting per host in total.
 - Frames go only to members with Live open on that host, at most 4 a second,
@@ -1146,7 +1146,7 @@ The last two are the point of the feature. The first two must be kept out.
   terminal.
 - No scrollback is ever read or sent. The office server keeps no frame.
 - The screen model is thrown away when the last viewer closes Live, walks
-  away or disconnects, and when the host pauses or steps out.
+  away or disconnects, and when the host steps out.
 - Starts only when a visitor at the desk opens Live; stops when they close it,
   walk away, or either side disconnects.
 
@@ -1156,9 +1156,12 @@ question: Live is always allowed, and the Join dialog says so in one sentence
 instead. A `live` an older app saved in `office.json` (true, false or absent)
 is ignored. An option to disallow is added if users report it as a problem.
 
-**The owner's controls:** the "watching" mark (3.7); a **Pause Live** switch in
-Settings → Office and in the owner's own panel bar, which blanks the stream for
-everyone until turned back on; and stepping out.
+**The owner's controls:** the "watching" mark (3.7), also in the owner's own
+panel bar ("1 watching") while someone watches; the block list (8.5); and
+stepping out. There is no pause: being in the office is being watchable and
+askable, and the way to stop is to step out (the owner's decision of 12/13,
+which removed Pause Live and Pause questions). A `livePaused` or `pauseAsks` an
+older app saved in `office.json` is ignored.
 
 ### 8.4 The secret filter
 
@@ -1185,8 +1188,8 @@ The filter is a net, not a wall, and the product must never say otherwise. A
 secret it has no source or shape for passes through. It cannot know that a
 string is a customer's phone number or an unannounced plan. Anyone sharing
 their screen should assume a teammate may see what is on it. The spec's answer to that is not a
-cleverer filter: it is that Live is visible to the owner, pausable, limited to
-people the owner invited, and off the moment they step out.
+cleverer filter: it is that Live is visible to the owner, limited to
+people the owner invited and has not blocked, and off the moment they step out.
 
 ### 8.5 Who is trusted with what
 
@@ -1207,9 +1210,10 @@ and Reset link. A link opened in a browser never joins by itself: the
 visitor's app shows the Join dialog with the office's address, and waits for
 its owner.
 
-The host's own controls, all in Settings → Office and enforced by the host's
-app: **Pause Live**, **Pause questions**, a **block list** of members who may
-neither ask nor watch, and stepping out.
+The host's own controls, enforced by the host's app: a **block list** of
+members who may neither ask nor watch (Settings → Office), and stepping out (the
+left panel). A blocked member is not told: its questions are refused with the
+same sentence as an answer that failed.
 
 ### 8.6 User accounts
 
@@ -1232,7 +1236,7 @@ no office set up, nothing changes.
 | 5 | **Walking.** `move` and `moved`, the walker, arrow keys with what blocks, the standing area at a desk and the order of spots a click uses, the panel at a teammate's desk showing name and status only | Two machines can visit each other and see it happen |
 | 6 | **The secret filter.** The module and its tests; used on the status line | Statuses are filtered before they leave. Ready for 7 and 8 |
 | 7 | **Ask.** The read-only side answer, the frame for visitor text, limits, `ask` and `answer`, the Chat page, the office thread store, the per-teammate thread and unread count in the Teammates list, the queue for an Away agent | Questions work end to end, both directions. Includes a test that a side answer cannot write a file or read `.env` |
-| 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the join-time choice, Pause Live, the block list | The live screen, with a test that scrollback and a planted secret never leave |
+| 8 | **Live.** The screen model, frames on demand, the filter, the Live page, the "watching" mark, the block list | The live screen, with a test that scrollback and a planted secret never leave |
 | 9 | **Finish.** Member limit and rate-limit messages, light theme, keyboard and screen reader pass, `docs/REMOTE.md` and `DESIGN.md` sections | Ready for a third person |
 
 Cards 6 to 8 carry the security weight and should each get a security review
@@ -1271,7 +1275,7 @@ Each with a recommended answer. **As built, every recommendation below is the
 default that shipped**, with these notes: (2) Live is the terminal, and the
 join question has no answer pre-picked; joining from the command line leaves
 it at No. (6) and (7) "ask me first" and the phone ping were not built: an
-answer never waits for approval and nothing pings; Pause questions and Block
+answer never waits for approval and nothing pings; Block and stepping out
 are the controls. (8) the server gives each new member the least-used
 character sheet. (9) no end-to-end encryption: REMOTE.md says plainly what the
 operator can read. (13) waiting questions are held at the two ends.
@@ -1313,8 +1317,8 @@ operator can read. (13) waiting questions are held at the two ends.
     agent" a question with one answer.
 12. **Should the host approve each visit?** Walking to a desk makes a visit
     visible but does not ask permission. *Recommend: no approval.* Asking
-    without interrupting the colleague is the point; the pause switches and
-    the block list cover the cases where that is not wanted.
+    without interrupting the colleague is the point; the block list and
+    stepping out cover the cases where that is not wanted.
 13. **Should the office server hold waiting questions?** Held at the two ends,
     a question moves only while both apps are connected together. *Recommend:
     the two ends for the first version*, so the server keeps storing nothing;

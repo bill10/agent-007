@@ -28,14 +28,15 @@ async function npmVersion(pkg) {
   } catch { return null; }
 }
 
+// `fresh` (Settings' Check) asks npm again whatever the last answer's age.
 // Per installed CLI: { version, latest, updating?, finished?: { code, log } }.
-export async function cliUpdates(agents, { fetchLatest = npmVersion, now = Date.now() } = {}) {
+export async function cliUpdates(agents, { fetchLatest = npmVersion, now = Date.now(), fresh = false } = {}) {
   const out = {};
   await Promise.all(Object.keys(CLI_PACKAGES).map(async (cli) => {
     const a = agents.find(x => x.cli === cli);
     if (!a) return;
     let c = latestCache.get(cli);
-    if (!c || now - c.at > LATEST_MS) {
+    if (fresh || !c || now - c.at > LATEST_MS) {
       c = { at: now, version: await fetchLatest(CLI_PACKAGES[cli]) };
       latestCache.set(cli, c);
     }

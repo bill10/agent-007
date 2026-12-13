@@ -21,7 +21,7 @@ const PAGE = `
   </div>
   <nav class="mobile-nav" id="mobile-nav"><button data-view="files"></button><button data-view="terminal"></button></nav>`;
 const member = (id, name, extra = {}) => ({ id, name, seat: 0, character: 1, online: true, lastSeen: null, position: { desk: id }, status: { line: 'Idle', by: 'server', state: 'idle', workers: 0, at: null }, ...extra });
-const office = (extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', out: false, livePaused: false, blocked: [], watching: [],
+const office = (extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', out: false, blocked: [], watching: [],
   members: [member('me', 'Sam', { position: { desk: 'mara', spot: 0 } }), member('mara', 'Mara')], ...extra });
 const set = (s) => { setRoomState(s); setOfficeState(s); };
 const panel = () => document.getElementById('office-visit');
@@ -37,7 +37,7 @@ beforeEach(() => {
   window.innerWidth = 1440;
   sent.length = 0;
   globalThis.fetch = vi.fn(async () => ({ status: 200, json: async () => ({ ok: true }) }));
-  setupOfficeLive();      // adds the page once; the Pause button each time, into this test's bar
+  setupOfficeLive();      // adds the page once; the "watching" mark each time, into this test's bar
   ready = true;
   set(office());          // I am standing at Mara's desk: her panel is out
 });
@@ -152,7 +152,7 @@ describe('the Live page', () => {
     tab('Live').click();
     const page = panel().querySelector('.ol-page'), note = page.querySelector('.ol-note');
     onLiveMessage({ type: 'office-live', from: 'mara', frame: frame([['secret-looking text']]) });
-    for (const [off, says] of [['off', 'Mara is not sharing their Agent007 screen.'], ['paused', 'Mara has paused Live.'], ['not-running', 'Mara’s Agent007 is not running.'], ['<b>x', 'Mara is not sharing their Agent007 screen.']]) {
+    for (const [off, says] of [['off', 'Mara is not sharing their Agent007 screen.'], ['not-running', 'Mara’s Agent007 is not running.'], ['<b>x', 'Mara is not sharing their Agent007 screen.']]) {
       onLiveMessage({ type: 'office-live', from: 'mara', off });
       expect(note.textContent).toBe(says);
       expect(note.hidden).toBe(false);
@@ -201,23 +201,18 @@ describe('the host’s side', () => {
     expect([...document.querySelectorAll('.or-tag')].map(t => t.textContent).filter(t => t !== 'You')).toEqual(['Mara']);
   });
 
-  it('Pause Live is in my own bar while joined and in, and says who it is for', async () => {
-    const pause = document.getElementById('live-pause');
-    set(office());                                      // joined: Live is on, no answer needed
-    expect(pause.hidden).toBe(false);
-    expect(pause.textContent).toBe('Pause Live');
-    expect(pause.getAttribute('aria-pressed')).toBe('false');
-    set(office({ watching: ['mara'] }));
-    expect(pause.textContent).toBe('Pause Live · 1 watching');
-    pause.click();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/office/live');
-    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ paused: true });
-    set(office({ livePaused: true }));
-    expect(pause.textContent).toBe('Live paused');
-    expect(pause.getAttribute('aria-pressed')).toBe('true');
-    set(office({ out: true }));
-    expect(pause.hidden).toBe(true);
+  it('my own bar says how many watch, only while someone does, with no way to pause', () => {
+    const mark = document.getElementById('live-watched');
+    const members = [member('me', 'Sam'), member('mara', 'Mara', { position: { desk: 'me', spot: 0 } })];
+    set(office({ members }));
+    expect(mark.hidden).toBe(true);
+    set(office({ members, watching: ['mara'] }));
+    expect(mark.hidden).toBe(false);
+    expect(mark.textContent).toBe('1 watching');
+    expect(mark.title).toBe('Watching this screen: Mara');
+    expect(document.querySelector('#billion-bar button')).toBeNull();
+    set(office({ members, watching: ['mara'], out: true }));
+    expect(mark.hidden).toBe(true);
   });
 });
 

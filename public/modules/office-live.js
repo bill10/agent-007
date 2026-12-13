@@ -10,10 +10,10 @@
 // Nothing in a frame is ever read as HTML, CSS or an escape code: a hostile
 // host can make the screen look odd and nothing else.
 //
-// As host: the Pause Live button in my own Agent007 bar (section 8.3).
+// As host: who is watching, in my own Agent007 bar (section 3.7).
 
 import { send } from './ws.js';
-import { call, onOfficeState } from './office-settings.js';
+import { onOfficeState } from './office-settings.js';
 import { addVisitPage } from './office-room.js';
 import { getTerminalTheme } from './terminal.js';
 import { F_BOLD, F_DIM, F_HIDDEN, F_INVERSE, F_ITALIC, F_STRIKE, F_UNDERLINE, cleanFrame } from './office-frame.js';
@@ -33,7 +33,6 @@ export function liveSentence(reason, name) {
   return {
     away: `${name}’s app is not connected, so there is no screen to show.`,
     off: `${name} is not sharing their Agent007 screen.`,      // blocked: told no more than that
-    paused: `${name} has paused Live.`,
     'not-running': `${name}’s Agent007 is not running.`,
     'too-big': `${name}’s Agent007 screen is too large to show.`,
     disconnected: 'The office is not connected.',
@@ -202,8 +201,8 @@ function show(m) {
   say('opening');
   ask();
   clearInterval(retry);
-  // Paused, blocked, not running: asked again while the page is open, so the
-  // screen comes back when the host unpauses or unblocks.
+  // Blocked, not running: asked again while the page is open, so the screen
+  // comes back when the host unblocks or starts its agent.
   retry = setInterval(() => { if (host && !got) ask(); }, RETRY_MS);
   clearTimeout(quiet);
   quiet = setTimeout(() => { if (host && !got && reason === 'opening') say('quiet'); }, QUIET_MS);
@@ -239,26 +238,20 @@ export function onLiveMessage(msg) {
 // The page's socket came back: my app forgot this page had Live open.
 export function liveReconnected() { if (host) ask(); }
 
-// ---- As host: Pause Live in my own Agent007 bar ----
-let pause = null;
-function paintPause(s) {
-  if (!pause) return;
-  pause.hidden = !(s.joined && !s.out);
-  if (pause.hidden) return;
-  const n = s.watching?.length || 0;
-  pause.setAttribute('aria-pressed', String(!!s.livePaused));
-  pause.textContent = s.livePaused ? 'Live paused' : n ? `Pause Live · ${n} watching` : 'Pause Live';
-  pause.title = s.livePaused
-    ? 'Teammates see no screen. Click to let them watch again.'
-    : 'Teammates at your desk can open Live to watch this agent’s screen. Click to blank it for everyone.';
-  pause.dataset.watched = n && !s.livePaused ? '1' : '';
-  pause.onclick = async () => { pause.disabled = true; await call('/live', { paused: !s.livePaused }); pause.disabled = false; };
+// ---- As host: who is watching, in my own Agent007 bar ----
+let watched = null;
+function paintWatched(s) {
+  const names = s.joined && !s.out ? (s.watching || []).map(id => s.members.find(m => m.id === id)?.name).filter(Boolean) : [];
+  watched.hidden = !names.length;
+  watched.textContent = names.length ? `${names.length} watching` : '';
+  watched.title = names.length ? `Watching this screen: ${names.join(', ')}` : '';
 }
 
 export function setupOfficeLive() {
   page ||= build();
   addVisitPage({ id: 'live', label: 'Live', node: page.node, show, hide, update });
-  pause = el('button', { type: 'button', className: 'live-pause', id: 'live-pause', hidden: true });
-  document.getElementById('billion-cli')?.before(pause);
-  onOfficeState(paintPause);
+  // Not a live region: the room already says who starts and stops watching.
+  watched = el('span', { className: 'live-watched', id: 'live-watched', hidden: true });
+  document.getElementById('billion-cli')?.before(watched);
+  onOfficeState(paintWatched);
 }

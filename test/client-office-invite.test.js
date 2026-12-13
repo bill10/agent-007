@@ -253,6 +253,9 @@ describe('Settings → Office', () => {
     setOfficeState(hosting());
     expect(settings().querySelector('#office-host .oi-link').value).toBe(LINK);
     expect(settings().querySelectorAll('#office-host .oi-actions > button').length).toBe(2);
+    // Terse here: the warning in a few words, the sentences behind the (i).
+    expect([...settings().querySelectorAll('#office-host .oi-notice')].map(n => n.textContent)).toEqual(['Works on this machine only']);
+    expect(settings().querySelector('#office-host .info-tip').textContent).toMatch(/^Send it to your teammates\..*agent007 start --remote$/);
     expect([...settings().querySelectorAll('#office-members .oi-remove')].map(b => b.dataset.member)).toEqual(['m_11111111', 'm_22222222']);
     expect(settings().querySelector('#office-leave').hidden).toBe(true);
   });

@@ -354,7 +354,7 @@ export function startOfficeServer({
       }
       case 'view-close': {
         // A visitor closed the page; or, with `to`, a host shows that viewer
-        // no screen, and says why (Live off or paused, Agent007 not running).
+        // no screen, and says why (blocked, Agent007 not running).
         if (typeof msg.to !== 'string') { unwatch(ws.memberId); break; }
         const set = viewers.get(ws.memberId);
         if (!set?.delete(msg.to)) break;

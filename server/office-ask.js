@@ -38,7 +38,7 @@ const SAID = {
   dropped: `Not delivered: it waited ${WAITING_DAYS} days.`,
   busy: 'This agent has too many questions waiting. Ask again later.',
   limit: `That is ${ASKS_PER_HOUR} questions in an hour. Ask again later.`,
-  paused: 'This agent is not taking questions right now.',
+  failed: 'The agent could not answer this one.',      // and all a blocked member is told: it must not read as a block
   full: 'This agent has answered as many questions as it does in an hour. Ask again later.',
 };
 
@@ -49,7 +49,7 @@ export function createAsks({
   known = () => [],             // exact secret values, for the filter
   onThread = () => {},          // ({ dir, member, items }) after a thread changed
   onChange = () => {},          // the counts changed
-  paused = () => false,         // paused(asker): the owner's Pause questions switch, or the asker is blocked (8.5)
+  blocked = () => false,        // blocked(asker): on the owner's block list (8.5)
   now = () => Date.now(),
   saveMs = 0,                   // writes within this long are one write; 0 writes at once
 } = {}) {
@@ -197,7 +197,7 @@ export function createAsks({
     const item = { id: msg.id, q: text, at: new Date(t).toISOString(), state: 'pending' };
     const hour = thread.items.filter(it => t - Date.parse(it.at) < 3_600_000).length;
     const pending = thread.items.filter(it => it.state === 'pending').length;
-    const no = paused(msg.from) ? 'paused' : hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
+    const no = blocked(msg.from) ? 'failed' : hour >= ASKS_PER_HOUR ? 'limit' : pending >= WAITING_MAX ? 'busy' : null;
     if (no) Object.assign(item, { state: 'refused', refused: no, message: SAID[no], aAt: item.at });
     thread.items.push(item);
     cap(thread.items);
@@ -229,12 +229,12 @@ export function createAsks({
     const earlier = items.slice(0, items.indexOf(it)).filter(x => x.state === 'answered').map(({ q, a }) => ({ q, a }));
     let result;
     try {
-      result = spent ? { refused: 'full', message: SAID.full } : paused(member) ? { refused: 'paused', message: SAID.paused }
+      result = spent ? { refused: 'full', message: SAID.full } : blocked(member) ? { refused: 'failed', message: SAID.failed }
         : answer ? await answer({ from: { id: member, name: link.member(member)?.name || 'A teammate' }, text: it.q, earlier })
         : { refused: 'unavailable', message: 'This app cannot answer questions.' };
     } catch (err) {
       console.error(`office: a side answer failed: ${err.message}`);
-      result = { refused: 'failed', message: 'The agent could not answer this one.' };
+      result = { refused: 'failed', message: SAID.failed };
     }
     running = false;
     if (store !== mine) return;       // left the office, or joined another, meanwhile: that answer goes nowhere
@@ -242,7 +242,7 @@ export function createAsks({
     // Invisible characters go first, so one inside a secret does not hide it.
     const text = result?.refused ? '' : cleanText(filterSecrets(String(result?.text ?? '').replace(/\p{Cf}/gu, ''), known()), ANSWER_MAX);
     Object.assign(it, text ? { state: 'answered', a: text }
-      : { state: 'refused', refused: cleanLine(result?.refused, 40) || 'failed', message: cleanLine(filterSecrets(String(result?.message ?? ''), known()), 300) || 'The agent could not answer this one.' },
+      : { state: 'refused', refused: cleanLine(result?.refused, 40) || 'failed', message: cleanLine(filterSecrets(String(result?.message ?? ''), known()), 300) || SAID.failed },
     { aAt: new Date(now()).toISOString(), held: true });
     reply(member, it);
     changed('in', member);

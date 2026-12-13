@@ -39,7 +39,7 @@ export function scanLogins(agents) {
 }
 let scanned = null;   // the last scan's agents, null until one arrives
 export function setScan(agents) { scanned = agents; renderAccount(); }
-const blank = () => ({ enabled: false, defaultSettings: true, accounts: [] });
+const blank = () => ({ enabled: false, accounts: [] });
 let state = {};
 // Unsaved edits survive a state update: they are laid over the fresh state.
 let dirty = false;
@@ -49,7 +49,7 @@ function combine(msg) {
   const accounts = regs.flatMap(({ cli, r }) => r.accounts.map(a => ({ ...a, cli })))
     .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));   // stable: Claude first among the unranked
   return {
-    enabled: regs.some(({ r }) => r.enabled), defaultSettings: regs.every(({ r }) => r.defaultSettings), accounts,
+    enabled: regs.some(({ r }) => r.enabled), accounts,
     active: Object.fromEntries(regs.map(({ cli, r }) => [cli, r.active])),
     blocked: regs.filter(({ r }) => r.pending || r.damaged), regs,
   };
@@ -137,19 +137,17 @@ function render(body) {
     if (r.resumePending) button(body, `Retry paused ${name} conversations`, 'rotation-resume', () => transmit(body, 'rotation-resume', cliField(cli)));
   }
   const enabledCount = () => draft.accounts.filter(a => a.enabled).length;
-  const auto = checkbox(body, 'Auto-switch accounts at usage limits', draft.enabled, on => { draft.enabled = on; edited(); updateControls(); });
+  const auto = checkbox(body, 'Auto-switch at usage limits', draft.enabled, on => { draft.enabled = on; edited(); updateControls(); });
   auto.id = 'account-auto-switch';
   const hint = text('', 'account-status'); hint.id = 'account-auto-switch-hint'; hint.setAttribute('aria-live', 'polite');
   auto.setAttribute('aria-describedby', hint.id);
   let saveButton;
   function updateControls() {
     auto.disabled = enabledCount() < 2 && !draft.enabled;
-    hint.textContent = draft.accounts.length < 2 ? (draft.defaultSettings
-      ? 'Two logged-in Claude or Codex accounts turn auto-switching on. Log in to another, then Refresh.'
-      : 'Log in to a second Claude or Codex account, then Refresh, to enable auto-switching.')
-      : enabledCount() < 2 ? 'Select at least two accounts to enable automatic switching.'
-      : 'Each CLI cycles through its selected accounts in list order. Agent007 switches to the other CLI only when every selected account of its own CLI is limited, and only if the other CLI has one selected. Save settings to apply changes.';
-    if (saveButton) saveButton.disabled = draft.enabled && enabledCount() < 2;
+    hint.textContent = draft.accounts.length < 2 ? 'Needs two logged-in accounts. Log in, then Refresh.'
+      : enabledCount() < 2 ? 'Tick two accounts to turn it on.' : '';
+    // Save is there only while there is something to save.
+    if (saveButton) { saveButton.disabled = draft.enabled && enabledCount() < 2; saveButton.hidden = !dirty; }
   }
   updateControls();
   // The registries' accounts, in switch order, then the scan's other logins
@@ -179,14 +177,14 @@ function render(body) {
   });
   const manual = document.createElement('details'); manual.className = 'account-manual'; manual.open = manualOpen;
   manual.ontoggle = () => { manualOpen = manual.open; };
-  const summary = document.createElement('summary'); summary.textContent = 'Add an account folder manually'; manual.append(summary); body.append(manual);
+  const summary = document.createElement('summary'); summary.textContent = 'Add a folder'; manual.append(summary); body.append(manual);
   const folderControls = document.createElement('div'); folderControls.className = 'account-folder-controls'; manual.append(folderControls);
   const kind = document.createElement('select'); kind.id = 'account-folder-cli'; kind.className = 'account-folder account-folder-cli'; kind.setAttribute('aria-label', 'CLI of this folder');
   for (const c of CLIS) {
     const option = document.createElement('option'); option.value = c.cli; option.textContent = c.name; kind.append(option);
   }
   kind.value = folderCli;
-  const label = document.createElement('label'); label.htmlFor = 'account-config-folder'; label.textContent = 'Claude config folder or Codex home folder';
+  const label = document.createElement('label'); label.htmlFor = 'account-config-folder'; label.textContent = 'Config folder';
   const input = document.createElement('input'); input.id = 'account-config-folder'; input.className = 'account-folder'; input.value = folderDraft; input.oninput = () => { folderDraft = input.value; };
   const hintFolder = () => { input.placeholder = CLIS.find(c => c.cli === kind.value).example; };
   kind.onchange = () => { folderCli = kind.value; hintFolder(); }; hintFolder();
@@ -195,8 +193,7 @@ function render(body) {
     if (input.value.trim()) transmit(body, 'rotation-add', { ...cliField(kind.value), folder: input.value.trim() });
   }, 'Add account folder');
   if (draft.accounts.length) {
-    text('Close Claude sessions and Codex outside this app before switching. A Codex switch rewrites the default Codex auth.json, so other tools that read it follow it, and restarts Codex’s background server. Avoid using these account folders separately while auto-switching is on.', 'settings-dim');
-    saveButton = button(body, 'Save settings', 'rotation-configure', () => {
+    saveButton = button(body, 'Save changes', 'rotation-configure', () => {
       if (draft.enabled && !combine(state).enabled && !confirm('Enable automatic account switching? When an account hits its usage limit, the app’s sessions on that CLI restart on the next account with their conversations preserved.')) return;
       transmit(body, 'rotation-configure', { enabled: draft.enabled, accounts: draft.accounts.map(({ id, enabled }) => ({ id, enabled })) });
     });
@@ -245,7 +242,7 @@ function renderLogins(body, logins, switching) {
   for (const login of logins) row(login.cli, login, login.email || tilde(login.folder, home), null);
   if (!list.children.length) {
     const empty = document.createElement('p'); empty.className = 'settings-empty';
-    empty.textContent = scanned ? 'No logins found. Log in to Claude Code or Codex, then Refresh.' : 'Scanning…';
+    empty.textContent = scanned ? 'No logins yet. Log in to Claude Code or Codex, then Refresh.' : 'Scanning…';
     list.append(empty);
   }
   return list;

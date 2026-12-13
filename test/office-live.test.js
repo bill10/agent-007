@@ -308,8 +308,8 @@ describe('Live between two apps', () => {
   it('is on for every joined app: a fresh join with no answer can be watched, and a saved live: false is ignored', async () => {
     const mara = await app('Mara');
     const sam = await app('Sam');
-    expect(mara.view()).toMatchObject({ livePaused: false, blocked: [], watching: [] });
-    expect(mara.view()).not.toHaveProperty('live');
+    expect(mara.view()).toMatchObject({ blocked: [], watching: [] });
+    for (const gone of ['live', 'livePaused', 'pauseAsks']) expect(mara.view()).not.toHaveProperty(gone);
     expect(readOfficeFile(mara.file)).not.toHaveProperty('live');
     mara.session.emit('a screen anyone at the desk may see');
     await walk(sam, mara);
@@ -322,6 +322,9 @@ describe('Live between two apps', () => {
       writeFileSync(mara.file, JSON.stringify({ ...JSON.parse(readFileSync(mara.file, 'utf8')), live }));
       expect(readOfficeFile(mara.file)).not.toHaveProperty('live');
     }
+    // Nor does a pause an older app saved: the switches to undo it are gone.
+    writeFileSync(mara.file, JSON.stringify({ ...JSON.parse(readFileSync(mara.file, 'utf8')), livePaused: true, pauseAsks: true }));
+    expect(Object.keys(readOfficeFile(mara.file)).sort()).toEqual(['blocked', 'name', 'out', 'token', 'url']);
   });
 
   it('shows the screen as it is now: scrollback and planted secrets never leave, and the host knows who watches', async () => {
@@ -388,25 +391,12 @@ describe('Live between two apps', () => {
     await until(() => sam.frames().length > before, 'a fresh frame for the second page');
   });
 
-  it('stops within a moment: Pause Live, the page closing, walking away, a block', async () => {
+  it('stops within a moment: the page closing, walking away, a block', async () => {
     const mara = await app('Mara');
     const sam = await app('Sam');
     mara.session.emit('screen one');
     const watch = async () => { sam.got.length = 0; sam.client.watch(sam.page, true); await until(() => sam.frames().length, 'a frame'); };
     await walk(sam, mara);
-
-    await watch();
-    expect(mara.client.setLive({ paused: true })).toEqual({ ok: true });
-    await stopped(mara, 'Pause Live');
-    await until(() => sam.offs().includes('paused'), 'the visitor to be told');
-    expect(mara.view()).toMatchObject({ livePaused: true, watching: [] });
-    expect(readOfficeFile(mara.file).livePaused).toBe(true);      // and it stays paused over a restart
-    // Asking again while paused gets the same answer and no frame.
-    sam.got.length = 0;
-    sam.client.watch(sam.page, true);
-    await until(() => sam.offs().includes('paused'), 'paused again');
-    expect(sam.frames()).toEqual([]);
-    mara.client.setLive({ paused: false });
 
     await watch();
     sam.client.watch(sam.page, false);      // the page closed Live, reloaded or lost its socket
@@ -430,9 +420,6 @@ describe('Live between two apps', () => {
     expect(mara.view().watching).toEqual([]);
     mara.client.setBlocked(sam.id, false);
     expect(readOfficeFile(mara.file).blocked).toEqual([]);
-
-    // There is no switch to turn Live off for good (decided 12/10): only Pause.
-    expect(mara.client.setLive({ live: false })).toEqual({ error: 'Send {"paused": true|false}.' });
   });
 
   it('stops within a moment: stepping out, and either side disconnecting', async () => {
@@ -610,8 +597,8 @@ describe('the office server relays frames and keeps none', () => {
     expect([...host.frames(), ...other.frames()]).toEqual([]);
     expect(visitor.frames()).toHaveLength(1);
 
-    // The host says no (Live paused): that viewer gets why, and no more frames.
-    host.say({ type: 'view-close', to: visitor.id, reason: 'paused<script>' });
+    // The host says no (blocked, say): that viewer gets why, and no more frames.
+    host.say({ type: 'view-close', to: visitor.id, reason: 'off<script>' });
     await until(() => visitor.got.some(x => x.type === 'view-close'), 'the refusal');
     expect(visitor.got.find(x => x.type === 'view-close')).toEqual({ type: 'view-close', from: host.id, reason: 'off' });
     host.say(frame('after the refusal', [visitor.id]));
@@ -743,15 +730,15 @@ describe('a host against an office server that lies', () => {
   });
 });
 
-// Pause Live and the block list are the owner's, set in the page.
-describe('the Live and block routes', () => {
+// The block list is the owner's, set in the page. There is no route to pause Live or questions.
+describe('the block route', () => {
   it('answer the owner’s own page, and neither an agent with its token nor another local program', async () => {
     const { default: express } = await import('express');
     const { setupRoutes } = await import('../server/http.js');
     const { sessions } = await import('../server/state.js');
     const calls = [];
     const office = {
-      view: () => ({}), setLive: (b) => { calls.push(['live', b]); return { ok: true }; }, setBlocked: (...a) => { calls.push(['block', ...a]); return { ok: true }; },
+      view: () => ({}), setBlocked: (...a) => { calls.push(['block', ...a]); return { ok: true }; },
       join: (...a) => { calls.push(['join', ...a]); return { ok: true }; },
     };
     const token = 'a007a_' + 'x'.repeat(40);
@@ -763,13 +750,9 @@ describe('the Live and block routes', () => {
     const url = `http://127.0.0.1:${server.address().port}`;
     const post = (path, body, headers = {}) => fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }).then(r => r.status);
     try {
-      expect(await post('/api/office/live', { paused: false })).toBe(403);                                       // curl
-      expect(await post('/api/office/live', { paused: false }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
-      expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { authorization: `Bearer ${token}` })).toBe(403);
-      expect(await post('/api/office/live', { paused: false }, { origin: 'https://evil.example' })).toBe(403);
-      // Pause questions is the owner's too: an agent cannot turn teammates' questions back on.
-      expect(await post('/api/office/pause-asks', { on: false }, { authorization: `Bearer ${token}` })).toBe(403);
-      expect(await post('/api/office/pause-asks', { on: false })).toBe(403);
+      expect(await post('/api/office/block', { id: 'm_1', blocked: false })).toBe(403);                                       // curl
+      expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { authorization: `Bearer ${token}` })).toBe(403);  // an agent
+      expect(await post('/api/office/block', { id: 'm_1', blocked: false }, { origin: 'https://evil.example' })).toBe(403);
       expect(calls).toEqual([]);
       // Joining is the owner's page's too: a shared team link must not enrol this app by an agent's hand.
       expect(await post('/api/office/join', { line: 'x', name: 'y' })).toBe(403);
@@ -778,9 +761,8 @@ describe('the Live and block routes', () => {
       // From the page it takes a line and a name; there is no question to answer.
       await post('/api/office/join', { line: 'x', name: 'y', live: false }, { origin: url });
       expect(calls).toEqual([['join', 'x', 'y']]);
-      expect(await post('/api/office/live', { paused: true }, { origin: url })).toBe(200);
       expect(await post('/api/office/block', { id: 'm_1', blocked: true }, { origin: url })).toBe(200);
-      expect(calls.slice(1)).toEqual([['live', { paused: true }], ['block', 'm_1', true]]);
+      expect(calls.slice(1)).toEqual([['block', 'm_1', true]]);
     } finally { sessions.delete('live-route-worker'); server.close(); }
   });
 });

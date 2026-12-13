@@ -187,7 +187,17 @@ body {
   font-size: 12px;
 }
 .settings-panel[hidden] { display: none; }
-.settings-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+/* Every section the same: a rule above it, a heading row, then rows of label and control. */
+.settings-section { padding: 12px 0; border-top: 1px solid var(--border); color: var(--text-muted); line-height: 1.4; }
+.settings-panel > .settings-section:first-child { padding-top: 0; border-top: none; }
+.settings-panel > .settings-section:last-child { padding-bottom: 0; }
+.settings-section[hidden], .settings-section [hidden] { display: none; }
+/* The (i) sits against the words it explains; what is after it goes to the right edge. */
+.settings-section-head { display: flex; align-items: center; gap: 4px; min-height: 26px; margin-bottom: 6px; }
+.settings-section-head > :last-child:not(h2, .info) { margin-left: auto; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.settings-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.settings-label { display: flex; align-items: center; gap: 4px; }
 .settings-section-head h2 { font-size: 13px; font-weight: bold; color: var(--text); }
 .settings-refresh {
   background: none; color: var(--text-muted); border: 1px solid var(--border);
@@ -195,25 +205,35 @@ body {
 }
 .settings-refresh:hover:not(:disabled) { color: var(--text); border-color: var(--text-dim); }
 .settings-refresh:disabled { cursor: progress; opacity: 0.7; }
-.settings-dim, .settings-path { color: var(--text-dim); }
-.settings-path { overflow-wrap: anywhere; }
+.settings-dim { color: var(--text-dim); }
 .settings-status.in { color: var(--state-waiting); }
 .settings-status.out { color: var(--state-disconnected); }
 .settings-empty { color: var(--text-dim); }
-/* Version and Update, the panel's first section; the gear's dot says one is out. */
-.settings-version { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); line-height: 1.4; color: var(--text-muted); }
-.settings-version[hidden] { display: none; }
-.billion-settings { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); }
-.billion-settings[hidden] { display: none; }
-.billion-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.billion-settings-note { margin: 6px 0 0; line-height: 1.4; }
-@media (max-width: 700px) { .billion-settings .settings-refresh { min-height: 44px; } }
+/* Updates: this copy first, its button the filled one; the CLIs under it, quieter. The gear's dot says one is out. */
+.update-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; }
+.update-row + .update-row { margin-top: 4px; }
+.update-version { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.update-row.is-app { margin-bottom: 8px; }
+.update-row.is-app .update-version { color: var(--text); font-size: 13px; font-weight: bold; }
+.update-act { display: flex; align-items: center; gap: 4px 12px; margin-left: auto; text-align: right; }
+.update-note { flex: 1 1 100%; color: var(--text-muted); }
+.update-note code { color: var(--text); overflow-wrap: anywhere; }
+.info-paths > span { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 .settings-version-name { color: var(--text); font-weight: bold; }
-.settings-version-new { color: var(--accent); }
-.settings-version-error { color: var(--state-disconnected); white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
-.settings-version code { color: var(--text); overflow-wrap: anywhere; }
-.settings-version .settings-refresh { margin: 6px 8px 0 0; }
-.settings-cli + .settings-cli { margin-top: 8px; }
+.settings-version-error { color: var(--state-disconnected); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
+/* The (i) beside a setting, and its explanation (info.js). */
+.info { display: inline-flex; vertical-align: middle; margin: -4px 0; }
+.info-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; background: none; border: none; border-radius: 50%; color: var(--text-dim); cursor: pointer; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--accent); }
+.info-btn:focus-visible { outline-offset: -2px; }
+.info-tip {
+  position: fixed; z-index: 2; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px;
+  background: var(--bg-dark); color: var(--text); border: 1px solid var(--text-dim); border-radius: 6px;
+  font-size: 12px; font-weight: normal; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: default;
+}
+/* Covers the gap to the icon, so the pointer can cross to the text. */
+.info-tip::before { content: ""; position: absolute; inset: -8px 0; z-index: -1; }
+.info-tip[hidden] { display: none; }
 /* What's new: a link-looking button beside Update, and the modal it opens. */
 .settings-link {
   background: none; border: none; padding: 0; font: inherit;
@@ -743,25 +763,16 @@ body {
 .explorer-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
 /* Settings → Accounts: every login, each with its CLI, then one line per CLI. */
-.account-panel { color: var(--text-muted); }
-.settings-clis { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); line-height: 1.5; overflow-wrap: anywhere; }
-.settings-clis .settings-version-error { margin: 4px 0; }
-.telegram-settings { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
-.telegram-settings[hidden] { display: none; }
-.voice-settings { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
-.voice-settings[hidden] { display: none; }
-.skill-store-settings { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; color: var(--text-muted); }
-.skill-store-settings[hidden] { display: none; }
 .skill-store-body { display: flex; flex-direction: column; gap: 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .skill-store-body:empty { display: none; }
 /* What it did and where the backup is: operational, not placeholder text. */
 .skill-store-settings .settings-dim { color: var(--text-muted); }
+.skill-store-settings .rotation-toggle { margin: 0; min-height: 28px; }
+.settings-section input[type="checkbox"] { accent-color: var(--accent); }
 .skill-store-actions { display: flex; gap: 8px; }
-@media (max-width: 700px) { .skill-store-settings .rotation-toggle, .skill-store-actions .settings-refresh { min-height: 44px; } }
-/* Settings → Office (office-settings.js): the join form, or the name, the members and the step-out switch. */
-.office-settings { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; color: var(--text-muted); }
-.office-settings[hidden], .office-settings [hidden] { display: none; }
-.office-form { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }
+@media (max-width: 700px) { .skill-store-settings .rotation-toggle, .skill-store-actions .settings-refresh, .settings-row .settings-refresh, .settings-section-head > .settings-refresh, .update-act .settings-refresh { min-height: 44px; } .info { margin: -14px 0; } .info-btn { width: 32px; height: 44px; } }
+/* Settings → Office (office-settings.js): invite and join, or the name, Live, questions, the members and leaving. */
+.office-form { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; }
 .office-field { display: flex; flex-direction: column; gap: 4px; }
 .office-input {
   flex: 1 1 auto; min-width: 0; min-height: 28px; padding: 3px 8px;
@@ -772,16 +783,17 @@ body {
 .office-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-input[aria-invalid="true"] { border-color: var(--state-disconnected); }
 .office-input:disabled { color: var(--text-muted); background: none; }
-.office-name-row { display: flex; gap: 8px; }
+.office-name-row { display: flex; align-items: center; gap: 8px; }
 .office-actions { display: flex; gap: 8px; }
 .office-problem { color: var(--state-disconnected); line-height: 1.4; overflow-wrap: anywhere; }
 .office-problem:empty { display: none; }
+.office-name-row label { flex-shrink: 0; }
+.office-value { color: var(--text); text-align: right; overflow-wrap: anywhere; }
 .office-conn { color: var(--text-muted); text-align: right; }
 .office-conn[data-kind="online"] { color: var(--state-waiting); }
 .office-conn[data-kind="stopped"] { color: var(--state-disconnected); }
-.office-url { margin: -6px 0 10px; }
 .office-stopped { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
-.office-members { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 10px 0; border-block: 1px solid var(--border); }
+.office-members { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 0; }
 .office-member { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 8px; align-items: baseline; line-height: 1.4; }
 .office-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state-idle); align-self: center; }
 .office-member[data-state="working"] .office-dot, .team-row[data-state="working"] .office-dot { background: var(--state-working); }
@@ -821,7 +833,7 @@ body {
   /* 16px, or iOS zooms the page when a box is tapped. */
   .office-input, .office-dialog .office-input { font-size: 16px; min-height: 44px; }
   .office-dialog-foot .settings-refresh { flex: 1 1 0; min-height: 44px; }
-  .office-settings .settings-refresh, .office-settings .rotation-toggle, .office-leave { min-height: 44px; }
+  .office-settings .settings-refresh, .office-leave { min-height: 44px; }
 }
 /* The left panel while in an office (office-panel.js, office-spec 3.4): the
    header is a Teammates | Projects switch, and Teammates lists the members.
@@ -912,13 +924,11 @@ body {
 .settings-voice-line { margin: 0 0 10px; line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .settings-voice-line:empty { display: none; }
 .settings-voice-missing { color: var(--text); }
-.settings-voice-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.settings-voice-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .settings-voice-row[hidden] { display: none; }
-.settings-voice-row .settings-voice { flex: 1 1 140px; }
+.settings-voice-row .settings-voice { flex: 1 1 110px; }
 .settings-voice-row .settings-voice-speed { flex: 0 0 auto; }
-.settings-voice-sample { min-height: 32px; }
-@media (max-width: 700px) { .settings-voice-sample { min-height: 44px; } }
-.settings-voice { display: flex; flex-direction: column; gap: 6px; color: var(--text-muted); }
+.settings-voice { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); }
 .settings-voice-pick {
   min-width: 0;
   min-height: 32px;
@@ -933,7 +943,6 @@ body {
 /* 16px, or iOS zooms the page when the picker is tapped. */
 @media (max-width: 700px) { .settings-voice-pick { font-size: 16px; min-height: 44px; } }
 .settings-telegram { line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
-.account-intro { margin-bottom: 8px; line-height: 1.4; }
 .account-body { display: flex; flex-direction: column; gap: 8px; }
 .account-status { line-height: 1.4; overflow-wrap: anywhere; }
 .account-status[data-status="armed"] { color: var(--accent); }
@@ -3491,15 +3500,15 @@ select.job-mode-danger {
   .job-card-btn { min-height: 40px; padding: 8px 12px; font-size: 12px; }
 }
 
-.rotation-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
-.rotation-account { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rotation-accounts { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border-bottom: 1px solid var(--border); }
+.rotation-account { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--border); }
 .rotation-toggle { display: flex; min-width: 0; overflow-wrap: anywhere; align-items: center; gap: 7px; margin: 8px 0; }
 .rotation-toggle input { flex: 0 0 auto; }
 .rotation-account > * { grid-column: 1; }
 .rotation-account .account-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; flex-direction: row; flex-wrap: nowrap; gap: 4px; margin-top: 0; }
 .rotation-account .account-error { grid-column: 1 / -1; }
-.account-actions [data-action="rotation-up"], .account-actions [data-action="rotation-down"] { min-width: 36px; padding: 8px 0; text-align: center; font-size: 14px; }
-.account-actions [data-action="rotation-switch"] { white-space: nowrap; padding: 8px; font-size: 12px; }
+.account-actions [data-action="rotation-up"], .account-actions [data-action="rotation-down"] { min-width: 28px; padding: 3px 0; text-align: center; font-size: 14px; }
+.account-actions [data-action="rotation-switch"] { white-space: nowrap; padding: 3px 8px; font-size: 12px; }
 .sw-short { display: none; }
 @media (max-width: 700px) { .sw-full { display: none; } .sw-short { display: inline; font-size: 14px; } .account-actions [data-action="rotation-switch"] { min-width: 40px; padding: 8px 0; } }
 .account-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3515,14 +3524,16 @@ select.job-mode-danger {
 .account-meta .account-state { color: var(--text); }
 .account-meta > * + *::before { content: '· '; color: var(--text-dim); }
 .account-meta { padding-left: 93px; }
-.account-panel .rotation-toggle { margin: 0; min-height: 36px; }
+.account-panel .rotation-toggle { margin: 0; min-height: 28px; }
+.account-status:empty { display: none; }
+.account-panel .account-email { color: var(--text); }
 .account-panel input[type="checkbox"] { accent-color: var(--accent); }
-.account-panel .account-btn { min-height: 36px; padding: 8px 10px; }
+.account-panel .account-btn { min-height: 28px; padding: 3px 10px; }
 .account-panel .account-btn:disabled { cursor: default; opacity: 0.5; }
 .account-panel .account-btn:focus-visible,
 .account-panel summary:focus-visible,
 .account-panel input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.account-manual summary { cursor: pointer; padding: 8px 0; }
+.account-manual summary { cursor: pointer; padding: 4px 0; }
 .account-folder-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; }
 .account-folder-controls label { grid-column: 1 / -1; }
 .account-folder-controls input { min-width: 0; }
@@ -3579,26 +3590,15 @@ select.job-mode-danger {
   .confirm-btn { min-height: 44px; }
 }
 
-/* ---- The team office's Live (docs/office-spec.md 8.3): the owner's side ---- */
-/* Settings → Office: Pause, who is watching, the block list. */
-.office-live { margin: 4px 0 12px; padding: 10px 12px 2px; border: 1px solid var(--border); border-radius: 4px; min-width: 0; }
-.office-live legend { padding: 0 6px; font-weight: bold; color: var(--text); }
-.office-live .rotation-toggle input { accent-color: var(--accent); }
-.office-live .rotation-toggle { margin: 0 0 6px; }
-.office-live .office-note { margin: 0 0 10px; }
-.office-live[data-live="on"] #office-live-now { color: var(--text); }
+/* ---- Settings → Office's block list, and who watches my screen (docs/office-spec.md 8.3, 8.5) ---- */
 .office-member { grid-template-columns: 8px minmax(0, 1fr) auto; }
 .office-block { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; padding: 3px 10px; }
 .office-watching { color: var(--state-disconnected); font-weight: normal; }
-@media (max-width: 700px) { .office-block, .live-pause { min-height: 44px; } }
-/* Pause Live, in my own Agent007 bar while Live is on. Lit while someone watches. */
-.live-pause { flex-shrink: 0; min-height: calc(var(--bar-control-h) - 2px); padding: 0 10px; font: inherit; font-size: 12px; color: var(--text-muted); background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
-.live-pause[hidden] { display: none; }
-.live-pause:hover { color: var(--text); }
-.live-pause:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.live-pause[data-watched="1"] { color: var(--text); border-color: var(--state-disconnected); }
-.live-pause[data-watched="1"]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--state-disconnected); }
-.live-pause[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+@media (max-width: 700px) { .office-block { min-height: 44px; } }
+/* "1 watching", in my own Agent007 bar while a teammate has Live open on it. */
+.live-watched { flex-shrink: 0; font-size: 12px; color: var(--text); white-space: nowrap; }
+.live-watched[hidden] { display: none; }
+.live-watched::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--state-disconnected); }
 
 /* ---- Invite teammates (office-invite.js, docs/office-spec.md 6.6): hosting the office ---- */
 .office-invite { width: min(520px, calc(100vw - 32px)); }
@@ -3639,8 +3639,14 @@ select.job-mode-danger {
 .settings-refresh.oi-danger:hover:not(:disabled) { color: #fff; background: var(--state-disconnected); border-color: var(--state-disconnected); }
 .oi-or { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .office-host[hidden] { display: none; }
+.office-settings > .office-actions { margin-top: 8px; }
+.office-team-head { margin-bottom: 8px; }
 .office-host .oi-host { margin-bottom: 12px; }
-.oi-seats-line { margin: 0; }
+/* In Settings the host part is rows like the rest: no bars, the seats at the right of "Team link". */
+.office-host .oi-seats { margin-left: auto; }
+.office-host .oi-notice { padding: 0; border: none; background: none; color: var(--state-message); }
+.office-host .oi-copied:empty { display: none; }
+.office-host .oi-actions { margin-top: 2px; padding-top: 0; border-top: none; }
 @media (max-width: 700px) {
   .oi-host .settings-refresh, .oi-confirm .settings-refresh, .oi-or .settings-refresh, .office-member .oi-remove { min-height: 44px; }
   .oi-link { font-size: 16px; min-height: 44px; }

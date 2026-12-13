@@ -100,28 +100,29 @@ describe('scanAgents', () => {
   });
 });
 
-describe('renderClis (Settings → Accounts, one line per CLI)', () => {
+describe('renderClis (Settings → Updates, one row per CLI)', () => {
   it('escapes what it shows and shortens paths under the home dir, for a CLI with no login too', async () => {
-    const { renderClis } = await import('../public/modules/settings.js');
-    const html = renderClis([
+    const { renderClis, renderCliPaths } = await import('../public/modules/settings.js');
+    const agents = [
       { cli: 'claude', version: '1.0', path: '/h/.local/bin/claude', accounts: [{ folder: '/h/.claude', isDefault: true, email: 'a@x', plan: null, org: null, loggedIn: true }] },
-      { cli: 'aider', version: '<b>0.86</b>', path: '/hx/bin/aider', accounts: [] },
-    ]);
-    expect(html).toContain('Claude Code</span> 1.0');
-    expect(html).toContain('~/.local/bin/claude');
-    expect(html).toContain('aider</span> &lt;b&gt;0.86&lt;/b&gt;');
-    expect(html).toContain('>/hx/bin/aider<');
+      { cli: 'aider', version: '<b>0.86</b>', path: '/hx/<i>bin/aider', accounts: [] },
+    ];
+    const html = renderClis(agents), paths = renderCliPaths(agents);
+    expect(html).toContain('Claude Code</span><span class="update-version">1.0<');
+    expect(html).toContain('aider</span><span class="update-version">&lt;b&gt;0.86&lt;/b&gt;<');
+    // The paths are in the section's (i), not on the rows.
+    expect(html).not.toContain('bin/claude');
+    expect(paths).toContain('Claude Code: ~/.local/bin/claude');
+    expect(paths).toContain('aider: /hx/&lt;i&gt;bin/aider');
     expect(html).not.toContain('a@x');
   });
 
   it('names claude and codex when missing, with where to get them', async () => {
     const { renderClis } = await import('../public/modules/settings.js');
-    const none = renderClis([]);
-    expect(none).toContain('No agent CLIs found on the PATH.');
-    expect(none).toMatch(/Claude Code<\/span> · <span class="settings-status out">not installed/);
-    expect(none).toContain('Install Codex: npm install -g @openai/codex, then restart Agent 007');
-    const some = renderClis([{ cli: 'claude', version: '1.0', path: '/h/bin/claude', accounts: [] }]);
-    expect(some).not.toMatch(/Claude Code<\/span> · <span class="settings-status out">not installed/);
-    expect(some).toMatch(/Codex<\/span> · <span class="settings-status out">not installed/);
+    const missing = (html, name) => new RegExp(`${name}</span><span class="update-version"></span><span class="update-act"><span class="settings-status out">Not installed<`).test(html);
+    const none = renderClis([]), some = renderClis([{ cli: 'claude', version: '1.0', path: '/h/bin/claude', accounts: [] }]);
+    expect([missing(none, 'Claude Code'), missing(none, 'Codex')]).toEqual([true, true]);
+    expect(none).toContain('Install Codex: npm install -g @openai/codex, then restart Agent 007.');
+    expect([missing(some, 'Claude Code'), missing(some, 'Codex')]).toEqual([false, true]);
   });
 });

@@ -44,7 +44,7 @@ describe('account rotation settings', () => {
 
   it('shows the disabled auto-switch control before two accounts are found', () => {
     show({ enabled: false, defaultSettings: true, fallback: true, accounts: [] });
-    expect(document.body.textContent).toContain('Two logged-in Claude or Codex accounts turn auto-switching on');
+    expect(document.body.textContent).toContain('Needs two logged-in accounts.');
     expect(document.querySelector('#account-auto-switch').disabled).toBe(true);
     expect(document.querySelector('.account-manual').open).toBe(false);
     expect(send).not.toHaveBeenCalled();
@@ -52,7 +52,7 @@ describe('account rotation settings', () => {
   it('directs a single-account setup to logging in another rather than selecting a missing account', () => {
     show({ enabled: false, defaultSettings: false, accounts: [account('a', 'a@x')] });
     expect(document.querySelector('#account-auto-switch').disabled).toBe(true);
-    expect(document.querySelector('#account-auto-switch-hint').textContent).toContain('Log in to a second Claude or Codex account, then Refresh');
+    expect(document.querySelector('#account-auto-switch-hint').textContent).toContain('Log in, then Refresh');
   });
   it('offers custom folders without enabling rotation, and no Find button', () => {
     show({ enabled: false, fallback: true, accounts: [] });
@@ -89,7 +89,7 @@ describe('account rotation settings', () => {
     show({ enabled: false, accounts: [account('a', 'a@x'), { ...account('b', 'b@x'), enabled: false }] });
     const auto = document.querySelector('#account-auto-switch');
     expect(auto.disabled).toBe(true);
-    expect(document.getElementById(auto.getAttribute('aria-describedby')).textContent).toContain('Select at least two');
+    expect(document.getElementById(auto.getAttribute('aria-describedby')).textContent).toContain('Tick two accounts');
     document.querySelectorAll('.rotation-account input')[1].click();
     expect(auto.disabled).toBe(false);
     auto.click();
@@ -172,7 +172,6 @@ describe('one list of Claude and Codex accounts', () => {
     expect(document.querySelectorAll('#account-auto-switch')).toHaveLength(1);
     expect(document.querySelectorAll('[data-action="rotation-configure"]')).toHaveLength(1);
     expect(document.body.textContent).not.toContain('Fall back');
-    expect(document.body.textContent).toContain('other tools that read it follow it');
     const ranked = (r, ranks) => ({ ...r, accounts: r.accounts.map((a, i) => ({ ...a, rank: ranks[i] })) });
     both(ranked(claude, [0, 2]), ranked(codexState, [1, 3]));
     expect(emails()).toEqual(['a@x', 'c@x', 'b@x', 'd@x']);
@@ -210,7 +209,11 @@ describe('one list of Claude and Codex accounts', () => {
   });
   it('keeps unsaved edits when a state update arrives, and drops them once saved', () => {
     both(claude, codexState);
+    // Save changes shows only while there are some.
+    const save = () => document.querySelector('[data-action="rotation-configure"]');
+    expect(save().hidden).toBe(true);
     document.querySelectorAll('[data-action="rotation-down"]')[1].click();   // b below c
+    expect(save().hidden).toBe(false);
     both(claude, codexState);
     expect(emails()).toEqual(['a@x', 'c@x', 'b@x', 'd@x']);
     click('rotation-configure');

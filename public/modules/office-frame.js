@@ -59,4 +59,4 @@ export function cleanFrame(f) {
 }
 
 // Why a host shows no screen, as the one sentence the page says (section 3.6).
-export const LIVE_REASONS = ['off', 'paused', 'not-running', 'too-big'];
+export const LIVE_REASONS = ['off', 'not-running', 'too-big'];
