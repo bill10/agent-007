@@ -29,6 +29,7 @@ import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
 import { mountSay, say } from './office-say.js';
 import { setView, billionStatus, waitingItems } from './state.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
+import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
   WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, cleanCell, deskAt, deskLayout, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
   roomPlan, route, spotFacing, spotNear, spotPoint,
@@ -225,6 +226,9 @@ function build() {
       el('div', { className: 'billion-status' }, el('span', { className: 'billion-status-dot' }), el('span', { className: 'billion-status-text' })),
       visitClose),
     );
+  // Both panels' left edge; mine is put on the terminal panel by show().
+  visitEl.append(drawerHandle(() => follow()));
+  const grip = drawerHandle(() => follow());
 
   // What does not fit scrolls: wheel and touch natively, and a mouse drag.
   // A drag that ends over a desk is not a click on it.
@@ -244,7 +248,7 @@ function build() {
 
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(room);
   else window.addEventListener('resize', () => layout());
-  return { room, scroller, floor, spacer, mine, close, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
+  return { room, scroller, floor, spacer, mine, close, grip, navOffice, visit: visitEl, hint, notice, invite: hostInvite, soloCard };
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
@@ -930,6 +934,8 @@ function show() {
   document.getElementById('terminal-panel')?.before(dom.room);
   document.getElementById('terminal-panel')?.after(dom.visit);
   document.querySelector('#terminal-panel .tabs-wrap')?.append(dom.close);
+  document.getElementById('terminal-panel')?.append(dom.grip);
+  applyDrawer(savedDrawer());
   // The phone's bar becomes Team | Office | Agents.
   // Solo there is no Teammates list: Projects stays Projects.
   const files = document.querySelector('#mobile-nav [data-view="files"]');
@@ -981,7 +987,9 @@ function hide() {
   collapsedLeft = false;
   document.body.classList.remove('in-office', 'office-panel-open');
   document.body.style.removeProperty('--office-left');
-  dom.mine.remove(); dom.room.remove(); dom.close.remove(); dom.navOffice.remove(); dom.visit.remove();
+  dom.mine.remove(); dom.room.remove(); dom.close.remove(); dom.navOffice.remove(); dom.visit.remove(); dom.grip.remove();
+  applyDrawer(null);
+  document.body.classList.remove('office-drawer-dragging');
   opener = null;
   const files = document.querySelector('#mobile-nav [data-view="files"]');
   if (files && filesLabel !== null) files.innerHTML = filesLabel;

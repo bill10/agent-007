@@ -8,7 +8,9 @@
    (skyline.js sets :root[data-sky]). */
 
 /* ---- Layout: the room is the main area; my own pages are a pull-out panel ---- */
-body.in-office .main { position: relative; }
+/* clip, not the app's hidden: a panel parked off the right edge must not let a
+   focus or scrollIntoView() inside it slide the whole layout sideways. */
+body.in-office .main { position: relative; overflow: clip; }
 .office-room { position: relative; flex: 1; min-width: 0; overflow: hidden; isolation: isolate; background: #e9c8a2; user-select: none; -webkit-user-select: none; }
 /* A diff from the Projects panel covers the room until it is closed. */
 body.in-office.diff-open .office-room { display: none; }
@@ -26,9 +28,10 @@ body.in-office.diff-open .office-room { display: none; }
   body.in-office.office-panel-open.diff-open #diff-viewer, body.in-office.office-visit-open.diff-open #diff-viewer { margin-right: 50vw; }
 }
 
-/* A teammate's panel, out while my agent stands at their desk (3.5): the same
-   half of the window my own panel takes, never both at once. Its name and
-   status line, in the Agent007 bar's own parts. */
+/* A teammate's panel, out while my agent stands at their desk (3.5): as wide as
+   my own panel, never both at once. Its name and status line, in the Agent007
+   bar's own parts. (The 50vw here and above is for 701 to 900px, and beside a
+   diff; the drawer's width is below.) */
 .office-visit {
   position: absolute; top: 0; right: 0; bottom: 0; z-index: 5;
   display: flex; flex-direction: column;
@@ -39,6 +42,24 @@ body.in-office.diff-open .office-room { display: none; }
   transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s 0.34s;
 }
 body.office-visit-open .office-visit { transform: none; visibility: visible; transition-delay: 0s; }
+/* Above 900px either panel is a drawer: 70% of the window, or what its left
+   edge was dragged to (office-drawer.js), never under 480px and always leaving
+   160px of the room. Beside a diff it stays at half, so the diff can be read. */
+.office-resize { display: none; }
+@media (min-width: 901px) {
+  body.in-office:not(.diff-open) #terminal-panel, body.in-office:not(.diff-open) .office-visit {
+    width: clamp(480px, var(--drawer-w, 70vw), calc(100vw - var(--office-left, 0px) - 160px));
+  }
+  body.in-office:not(.diff-open) .office-resize { display: block; position: absolute; top: 0; bottom: 0; left: 0; z-index: 10; width: 8px; cursor: col-resize; touch-action: none; }
+  /* The edge lights as the app's other divider does; the grip says it can be taken. */
+  .office-resize::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); opacity: 0; transition: opacity 0.15s; }
+  .office-resize::after { content: ''; position: absolute; top: 50%; left: 2px; width: 3px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--text-dim); }
+  .office-resize:hover::before, .office-resize:focus-visible::before, body.office-drawer-dragging .office-resize::before { opacity: 1; }
+  .office-resize:hover::after, .office-resize:focus-visible::after, body.office-drawer-dragging .office-resize::after { background: var(--accent); }
+  .office-resize:focus-visible { outline: none; }      /* the lit edge is the ring */
+  body.office-drawer-dragging { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+}
+@media (min-width: 901px) and (pointer: coarse) { body.in-office:not(.diff-open) .office-resize { width: 20px; } }
 .ov-name { flex-shrink: 0; max-width: 40%; font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-close { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: auto; padding: 0; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
 .ov-close:hover { color: var(--text); border-color: var(--border); }
@@ -115,6 +136,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 @media (prefers-reduced-motion: reduce) {
   .office-visit, body.in-office #terminal-panel, .or-walker.is-keys, .or-tag.is-keys { transition: none; }
   .ask-pending-dot { animation: none; }
+  .office-resize::before { transition: none; }
 }
 
 /* "My agent": first in the top bar, pressed while my own panel is out. */
@@ -180,7 +202,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-tag[data-at="behind-l"] { transform: translateX(calc(-100% + 20px * var(--z))); max-width: calc(56px * var(--z)); }
 .or-tag[data-at="behind-r"] { transform: translateX(calc(-20px * var(--z))); max-width: calc(56px * var(--z)); }
 /* A refusal with nowhere else to be said, written at the foot of the room for a few seconds. */
-.or-notice { position: absolute; left: 50%; bottom: 14px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; max-width: min(46ch, calc(100% - 24px)); margin: 0; padding: 7px 12px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; line-height: 1.45; text-align: center; text-wrap: balance; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.or-notice { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 14px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; max-width: min(46ch, calc(100% - var(--covered, 0px) - 24px)); width: max-content; margin: 0; padding: 7px 12px; border-radius: 4px; background: #06080e; color: var(--sky-ink); font-size: 12px; line-height: 1.45; text-align: center; text-wrap: balance; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 8px 20px rgba(0, 0, 0, 0.4); pointer-events: none; }
 .or-notice[hidden] { display: none; }
 .or-desk.is-empty > .or-person, .or-desk.is-empty > .or-dots { display: none; }
 /* The screen's state, drawn in code over the desk sprite's monitor: the one thing that keeps hard pixels. */
@@ -266,7 +288,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 
 /* ---- The solo room (3.11): no office yet, my own desk and the two ways in ---- */
 /* A sky plate at the room's foot, like the notice: centred in what the panel leaves, clear of my desk. */
-.or-solo { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 20px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100% - 32px)); padding: 14px 18px 16px; border-radius: 6px; background: #06080e; color: var(--sky-ink); text-align: center; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 10px 24px rgba(0, 0, 0, 0.4); user-select: text; -webkit-user-select: text; }
+.or-solo { position: absolute; left: calc((100% - var(--covered, 0px)) / 2); bottom: 20px; z-index: 4; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100% - var(--covered, 0px) - 16px)); padding: 14px 12px 16px; border-radius: 6px; background: #06080e; color: var(--sky-ink); text-align: center; box-shadow: 0 0 0 1px rgba(212, 168, 71, 0.45), 0 10px 24px rgba(0, 0, 0, 0.4); user-select: text; -webkit-user-select: text; }
 .or-solo[hidden] { display: none; }
 .or-solo h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #f1e3b8; }
 .or-solo p { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: var(--sky-ink-dim); text-wrap: balance; }
