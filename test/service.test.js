@@ -24,11 +24,14 @@ function fakeCtx(over = {}) {
   const calls = [];
   const out = [];
   let clock = 0;
+  let up = false; // once the fake service manager has started it
   const ctx = {
     calls, out, home,
     run: async (cmd, args, opts) => {
       calls.push([cmd, ...args].join(' '));
-      return { code: 0, stdout: '', stderr: '', ...(await over.answer?.(cmd, args, opts)) };
+      const r = { code: 0, stdout: '', stderr: '', ...(await over.answer?.(cmd, args, opts)) };
+      if (!r.code && (args.includes('bootstrap') || args[1] === 'restart')) up = true;
+      return r;
     },
     platform: 'linux',
     uid: 501,
@@ -44,8 +47,8 @@ function fakeCtx(over = {}) {
     port: 7007,
     host: '127.0.0.1',
     portState: async () => 'free',
-    readServer: () => null,
-    callServer: async () => null,
+    readServer: () => (up ? { pid: NEW_PID, token: 't' } : null),
+    callServer: async () => (up ? { pid: NEW_PID, port: 7007, service: 'systemd', version: '1.0.0.0', workers: 0 } : null),
     version: () => '1.0.0.0',
     sleep: async () => {},
     now: () => (clock += 1000),
@@ -134,7 +137,7 @@ describe('install / uninstall', () => {
     expect(env.PATH).toBe(`/opt/node/bin:${LOGIN_PATH}`);
     expect(env.AGENT007_LOG).toBe(join(ctx.home, '.agent-007', 'logs', 'server.log'));
     expect(ctx.calls.filter(c => !c.startsWith('/bin/zsh'))).toEqual([
-      'systemctl --user daemon-reload', `systemctl --user enable ${UNIT}`, `systemctl --user restart ${UNIT}`, 'loginctl show-user ada -p Linger --value',
+      'systemctl --user show-environment', 'systemctl --user daemon-reload', `systemctl --user enable ${UNIT}`, `systemctl --user restart ${UNIT}`, 'loginctl show-user ada -p Linger --value',
     ]);
     expect(ctx.out.join('\n')).toContain('Installed');
 
@@ -156,7 +159,7 @@ describe('install / uninstall', () => {
     const ctx = fakeCtx({
       platform: 'darwin',
       answer: (cmd, args) => {
-        if (cmd === 'launchctl' && args[0] === 'print') return { code: 113 };
+        if (cmd === 'launchctl' && args[0] === 'print') return { code: args[1].endsWith(LABEL) ? 113 : 0 };
         if (cmd === 'launchctl' && args[0] === 'bootstrap') return { code: ++tries < 3 ? 5 : 0 };
         return loginShell(cmd);
       },
@@ -166,7 +169,7 @@ describe('install / uninstall', () => {
     expect(serviceFilePath('launchd', ctx.home)).toBe(file);
     expect(parseServiceFile(readFileSync(file, 'utf8')).env.AGENT007_SERVICE).toBe('launchd');
     expect(ctx.calls.filter(c => c.startsWith('launchctl bootstrap'))).toHaveLength(3);
-    expect(ctx.calls[1]).toBe(`launchctl bootout gui/501/${LABEL}`);
+    expect(ctx.calls[2]).toBe(`launchctl bootout gui/501/${LABEL}`);
   });
 
   it('--dry-run prints the file and writes nothing', async () => {
@@ -186,7 +189,7 @@ describe('install / uninstall', () => {
 
   it("carries the old folder's ./.env into the config dir's, never overwriting a key and never printing a value", async () => {
     const ctx = fakeCtx({ answer: loginShell });
-    writeFileSync(join(ctx.cwd, '.env'), '# old terminal setup\nALLOWED_ORIGINS=mac-mini.tail1.ts.net\nexport PORT=7010\nTELEGRAM_BOT_TOKEN="123:secret" # bot\nHOST=0.0.0.0\nKEY="multi\nline"\n');
+    writeFileSync(join(ctx.cwd, '.env'), '# old terminal setup\nALLOWED_ORIGINS=mac-mini.tail1.ts.net\nexport PORT=7010\nTELEGRAM_BOT_TOKEN="123:secret" # bot\nHOST=0.0.0.0\nKOKORO_VOICE="multi\nline"\nDATABASE_URL=postgres://example\n');
     const shared = join(ctx.home, '.agent-007', '.env');
     mkdirSync(join(ctx.home, '.agent-007'), { recursive: true });
     writeFileSync(shared, '# HOST=\nHOST=127.0.0.1');
@@ -196,6 +199,7 @@ describe('install / uninstall', () => {
     expect(text).toContain('\nALLOWED_ORIGINS=mac-mini.tail1.ts.net\nexport PORT=7010\nTELEGRAM_BOT_TOKEN="123:secret" # bot\n');
     expect(text).not.toContain('0.0.0.0');
     expect(text).not.toContain('multi');
+    expect(text).not.toContain('DATABASE_URL');
     expect(ctx.out.join('\n')).toContain('Copied ALLOWED_ORIGINS, PORT, TELEGRAM_BOT_TOKEN from');
     expect(ctx.out.join('\n')).not.toContain('secret');
     const made = fakeCtx({ answer: loginShell, cwd: ctx.cwd });
@@ -243,8 +247,8 @@ describe('install / uninstall', () => {
 // systemctl disable take it down, /control/restart gives it a new pid.
 const TS = 'my-machine.example-tailnet.ts.net';
 const unitPath = (ctx) => join(ctx.home, '.config', 'systemd', 'user', UNIT);
-function machine({ pid = process.pid, port = 7007, service = null, workers = [], publicUrl = null, dies = true, ...over } = {}) {
-  let server = pid && { pid, port, service, publicUrl, version: '1.0.0.0', workers: 0 };
+function machine({ pid = process.pid, port = 7007, host = '127.0.0.1', service = null, workers = [], publicUrl = null, usersPath = null, unitEnv = {}, dies = true, ...over } = {}) {
+  let server = pid && { pid, port, host, service, publicUrl, usersPath, version: '1.0.0.0', workers: 0 };
   const killed = [];
   let restarts = 0;
   const serve = {};
@@ -252,7 +256,7 @@ function machine({ pid = process.pid, port = 7007, service = null, workers = [],
     tty: true,
     tailscaleBin: () => '/usr/bin/tailscale',
     stream: async (cmd, args) => { ctx.calls.push([cmd, ...args].join(' ')); return { code: 0, stdout: '', stderr: '' }; },
-    readServer: () => server && { pid: server.pid, token: 't' },
+    readServer: () => server && { pid: server.pid, host: server.host, token: 't' },
     portState: async (p) => (server?.port === p ? 'agent-007' : 'free'),
     kill: (p, signal) => { killed.push([p, signal]); if (dies) server = null; },
     callServer: async (path, { method } = {}) => {
@@ -262,18 +266,21 @@ function machine({ pid = process.pid, port = 7007, service = null, workers = [],
     ...over,
     answer: (cmd, args) => {
       if (cmd.endsWith('tailscale')) return { stdout: args[0] === 'status' ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: `${TS}.` } }) : JSON.stringify(serve) };
-      if (cmd === 'systemctl' && args[1] === 'restart') server = { pid: NEW_PID, port: Number(parseServiceFile(readFileSync(unitPath(ctx), 'utf8')).env.PORT || 7007), service: 'systemd', publicUrl: null, version: '1.0.0.0' };
+      if (cmd === 'systemctl' && args[1] === 'restart') {
+        const { env } = parseServiceFile(readFileSync(unitPath(ctx), 'utf8'));
+        server = { pid: NEW_PID, port: Number(env.PORT || 7007), host: env.HOST || '127.0.0.1', service: 'systemd', publicUrl: null, usersPath: env.AGENT007_USERS_PATH || null, version: '1.0.0.0' };
+      }
       if (cmd === 'systemctl' && args[1] === 'disable') server = null;
       return over.answer?.(cmd, args) ?? loginShell(cmd);
     },
   });
-  if (service) {
+  if (service || Object.keys(unitEnv).length) {
     mkdirSync(join(unitPath(ctx), '..'), { recursive: true });
-    writeFileSync(unitPath(ctx), systemdUnit({ args: [ctx.execPath, '/opt/app/bin/agent-007.js'], env: {}, cwd: '/', log: '/l' }));
+    writeFileSync(unitPath(ctx), systemdUnit({ args: [ctx.execPath, '/opt/app/bin/agent-007.js'], env: { AGENT007_CONFIG_DIR: join(ctx.home, '.agent-007'), ...unitEnv }, cwd: '/', log: '/l' }));
   }
   return { ctx, killed, restarts: () => restarts, server: () => server, text: () => ctx.out.join('\n') };
 }
-const managed = (ctx) => ctx.calls.filter(c => c.startsWith('systemctl'));
+const managed = (ctx) => ctx.calls.filter(c => c.startsWith('systemctl') && !c.endsWith('show-environment'));
 
 describe('start / stop', () => {
   // fakeCtx's ask throws, and tty is true here: any question fails these tests.
@@ -333,6 +340,58 @@ describe('start / stop', () => {
     }
   });
 
+  it("a terminal copy's HOST and login file go to the service; a lost PUBLIC_URL is said", async () => {
+    const m = machine({ host: '0.0.0.0', usersPath: '/srv/a007/users.json', publicUrl: 'https://agent.example.com' });
+    expect(await runCommand('start', { remote: true }, m.ctx)).toBe(0);
+    expect(m.server()).toMatchObject({ host: '0.0.0.0', usersPath: '/srv/a007/users.json', service: 'systemd' });
+    expect(m.text()).toContain('Login is on');
+    expect(m.text()).toContain('agent007 start --public-url https://agent.example.com');
+  });
+
+  it('a HOST asked for moves a running service; a stopped one keeps its port', async () => {
+    const m = machine({ service: 'systemd' });
+    m.ctx.env.HOST = '0.0.0.0';
+    expect(await runCommand('start', {}, m.ctx)).toBe(0);
+    expect(m.server().host).toBe('0.0.0.0');
+    const down = machine({ pid: null, unitEnv: { PORT: '8080' } });
+    expect(await runCommand('start', {}, down.ctx)).toBe(0);
+    expect(down.server().port).toBe(8080);
+    expect(await runCommand('stop', {}, down.ctx)).toBe(0);
+    expect(down.ctx.out.at(-1)).toContain('Start it again with: agent007 start --port 8080');
+  });
+
+  it('no systemd user session: a terminal copy is left alone, else the caller runs it in the terminal', async () => {
+    const noBus = { answer: (cmd) => (cmd === 'systemctl' ? { code: 1, stderr: 'Failed to connect to bus' } : loginShell(cmd)) };
+    const m = machine(noBus);
+    expect(await runCommand('start', { remote: true }, m.ctx)).toBe(0);
+    expect(m.killed).toEqual([]);
+    expect(m.ctx.calls).toContain('/usr/bin/tailscale serve --bg 7007');
+    const none = machine({ pid: null, ...noBus });
+    expect(await runCommand('start', {}, none.ctx)).toBe(FOREGROUND);
+    expect(none.text()).toContain('no systemd user session');
+    for (const x of [m, none]) expect(existsSync(unitPath(x.ctx))).toBe(false);
+  });
+
+  it('a service that never answers is a failure, and remote access is not announced', async () => {
+    const m = machine({ pid: null, callServer: async () => null });
+    expect(await runCommand('start', { remote: true }, m.ctx)).toBe(1);
+    expect(m.text()).toContain('Not answering yet');
+    expect(m.ctx.calls.some(c => c.includes('tailscale'))).toBe(false);
+  });
+
+  it('a just started server is restarted for --remote without waiting for its workers', async () => {
+    const m = machine({ pid: null, workers: [2, 2, 2, 2, 2, 2] });
+    expect(await runCommand('start', { remote: true }, m.ctx)).toBe(0);
+    expect(m.text()).not.toContain('mid-run');
+  });
+
+  it('stop from a terminal inside the app is refused, and the service stays', async () => {
+    const m = machine({ service: 'systemd', answer: (cmd) => (cmd === 'ps' ? { stdout: `${process.pid}\n` } : loginShell(cmd)) });
+    expect(await runCommand('stop', {}, m.ctx)).toBe(1);
+    expect(managed(m.ctx)).toEqual([]);
+    expect(existsSync(unitPath(m.ctx))).toBe(true);
+  });
+
   it.each(['start', 'install'])('%s --remote, fresh: the service and Tailscale in one step, both URLs last', async (name) => {
     const m = machine({ pid: null });
     expect(await runCommand(name, { remote: true }, m.ctx)).toBe(0);
@@ -344,9 +403,7 @@ describe('start / stop', () => {
   });
 
   it('--remote on a running service only adds remote, for the port it is on; with login on, says how to sign in', async () => {
-    const m = machine({ service: 'systemd', port: 8080 });
-    mkdirSync(join(m.ctx.home, '.agent-007'), { recursive: true });
-    writeFileSync(join(m.ctx.home, '.agent-007', 'users.json'), '[]');
+    const m = machine({ service: 'systemd', port: 8080, usersPath: '/home/ada/.agent-007/users.json' });
     expect(await runCommand('start', { remote: true }, m.ctx)).toBe(0);
     expect(managed(m.ctx)).toEqual([]);
     expect(m.ctx.calls).toContain('/usr/bin/tailscale serve --bg 8080');

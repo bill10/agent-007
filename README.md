@@ -103,7 +103,7 @@ agent007 update      # git pull --ff-only in a clone, npm install -g in an insta
 agent007 stop        # stops and removes the service; ~/.agent-007 is kept
 ```
 
-`status`, `restart` and `update` work on a server started in a terminal too: `restart` asks it to restart itself in the same terminal. Workers come back after a restart, but lose the step they were on. Windows has no service yet: `agent007 start` runs it in the terminal there, after setting up what its flags ask for.
+`status`, `restart` and `update` work on a server started in a terminal too: `restart` asks it to restart itself in the same terminal. Workers come back after a restart, but lose the step they were on. Windows has no service yet: `agent007 start` runs it in the terminal there, after setting up what its flags ask for, as it does on Linux in a container or a shell without a systemd user session.
 
 ### Settings
 

@@ -8,7 +8,7 @@
 // server reads or writes resolves from the package or from ~/.agent-007, so it
 // runs the same from node_modules as from a clone.
 
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'fs';
 import { basename, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -251,10 +251,9 @@ async function main() {
   }
   const initCommand = () => ownCommand('init');
 
-  // This same command again in this terminal, reading the settings files anew. Its exit code.
-  const relaunch = (args, env) => spawnSync(process.execPath, [...process.execArgv.filter(a => !a.startsWith('--watch')), process.argv[1], ...args], {
-    stdio: 'inherit', env,
-  }).status ?? 1;
+  // This program again in this terminal, reading the settings files anew. Its exit code.
+  const again = (args) => [...process.execArgv.filter(a => !a.startsWith('--watch')), process.argv[1], ...args];
+  const relaunch = (args, env) => spawnSync(process.execPath, again(args), { stdio: 'inherit', env }).status ?? 1;
 
   if (SERVICE_COMMANDS.includes(positionals[0])) {
     const { runCommand, defaultContext, FOREGROUND } = await import('../server/service.js');
@@ -262,7 +261,14 @@ async function main() {
     if (result !== FOREGROUND) { process.exitCode = result; return; }
     // No service here: run it in this terminal, below. What a flag just wrote
     // to the settings file is only read by a new process.
-    if (values.voice || values.remote || values.all || values['public-url'] !== undefined) { process.exitCode = relaunch([], launchEnv); return; }
+    if (values.voice || values.remote || values.all || values['public-url'] !== undefined) {
+      const child = spawn(process.execPath, again([]), { stdio: 'inherit', env: launchEnv });
+      // Ctrl-C reaches both; a signal sent to this process alone is passed on.
+      process.on('SIGINT', () => {});
+      for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
+      process.exitCode = await new Promise((done) => { child.on('error', () => done(1)); child.on('exit', (code) => done(code ?? 1)); });
+      return;
+    }
     positionals.shift();
   }
 
@@ -290,9 +296,10 @@ async function main() {
   } else if (positionals[0] === 'doctor') {
     const { runDoctor, defaultProbes, formatSection, formatSummary, useColor, failed } = await import('../server/doctor.js');
     const color = useColor(process.stdout, process.env);
-    // Each section prints as it finishes, in a fixed order.
+    // Each section prints as it finishes, in a fixed order. A service's fixes
+    // name the installed command: an npx copy can stop one but not start it.
     const results = await runDoctor({
-      probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), startCommand: ownCommand('start') }),
+      probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), startCommand: ownCommand('start').replace(/^npx @bill10\/agent-007/, 'agent007') }),
       onSection: (section) => process.stdout.write(formatSection(section, { color })),
     });
     // Exit once written (a pipe on macOS is asynchronous), not on its own: a

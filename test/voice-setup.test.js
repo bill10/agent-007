@@ -265,8 +265,11 @@ describe('setEnvLine', () => {
 });
 
 describe('install modes', () => {
-  const base = (over) => fakeCtx({ present: ['whisper-cli', 'ffmpeg'], root: '/opt/app', bin: '/opt/app/bin/agent-007.js', execPath: '/opt/node', port: 7007, host: '127.0.0.1',
-    uid: 501, user: 'ada', portState: async () => 'free', readServer: () => null, callServer: async () => null, sleep: async () => {}, now: (() => { let t = 0; return () => (t += 1000); })(), version: () => '1', tailscaleBin: () => null, ...over });
+  // systemctl restart brings the fake server up.
+  const base = (over) => { const c = fakeCtx({ present: ['whisper-cli', 'ffmpeg'], root: '/opt/app', bin: '/opt/app/bin/agent-007.js', execPath: '/opt/node', port: 7007, host: '127.0.0.1',
+    uid: 501, user: 'ada', portState: async () => 'free', readServer: () => null, callServer: async () => ({ pid: process.pid, port: 7007, service: 'systemd', version: '1', workers: 0 }), sleep: async () => {}, now: (() => { let t = 0; return () => (t += 1000); })(), version: () => '1', tailscaleBin: () => null, ...over });
+    c.readServer = () => (c.calls.some(x => x.startsWith('systemctl --user restart')) ? { pid: process.pid, token: 't' } : null);
+    return c; };
 
   it('--voice starts the service, then sets voice up; an npx copy, which has none, only gets voice', async () => {
     const c = base({ platform: 'linux' });
