@@ -7,9 +7,10 @@ the picture's left and right edges. The room is as deep as its area
 import sys
 from PIL import Image
 import numpy as np
+from wall import BASE as WALL, CLEAN, strip as flat_wall
 
 out = sys.argv[1].rstrip('/') + '/'
-SIDE, BASE = 500, 306                       # u past each side (SURROUND in office-room.js), where the side walls meet the floor at the edges
+SIDE, BASE = 500, 306                       # u past each side (SURROUND in office-room.js), where the rows of planks laid here begin
 src = np.asarray(Image.open(out + 'room.jpg').convert('RGB')).astype(float)
 H, W = src.shape[:2]
 rng = np.random.default_rng(7)
@@ -37,24 +38,16 @@ for a, b in zip(rows, rows[1:]):
         if left: strip[:b2 - a, -12:] = edge * k + strip[:b2 - a, -12:] * (1 - k)
         else: strip[:b2 - a, :12] = edge * (1 - k) + strip[:b2 - a, :12] * k
         full[a:b2, slice(0, SIDE) if left else slice(SIDE + W, None)] = strip[:b2 - a]
-# The side walls go on flat: the colours of the picture's edge, smoothed so no
-# row shows as a streak, with the line the back wall has where it meets the floor.
-g = np.exp(-np.linspace(-2.5, 2.5, 41) ** 2 / 2); g /= g.sum()
-def wall(col):
-    top = col[:24]
-    col = np.pad(col[:BASE - 16], ((20, 36), (0, 0)), 'edge')
-    col = np.stack([np.convolve(col[:, c], g, 'valid') for c in range(3)], 1)
-    k = np.clip((np.arange(24) - 14) / 10, 0, 1)[:, None]; col[:24] = top * (1 - k) + col[:24] * k      # the ceiling's shadow stays sharp
-    col[-4:] = src[249:253, 500:1000].mean(1)
-    return col[:, None]
+# The floor along the wall's foot, with the wall's shadow: the same rows from the middle of the room.
+for x, left in ((0, True), (SIDE + W, False)):
+    foot = src[WALL:BASE, CLEAN][:, :SIDE].copy()
+    k = np.linspace(0, 1, 12)[None, :, None]
+    if left: foot[:, -12:] = src[WALL:BASE, :12][:, ::-1] * k + foot[:, -12:] * (1 - k)
+    else: foot[:, :12] = src[WALL:BASE, -12:][:, ::-1] * (1 - k) + foot[:, :12] * k
+    full[WALL:BASE, x:x + SIDE] = foot
+    full[:WALL, x:x + SIDE] = flat_wall(src, SIDE, 480 if left else 120)      # the back wall goes on, flat
 wall_top = src[-SILL:, 400:400 + SIDE]        # the bottom wall goes on
 full[-SILL:, :SIDE] = wall_top; full[-SILL:, SIDE + W:] = wall_top[:, ::-1]
-# The page repeats this picture sideways, so its two outer edges meet: each wall
-# fades from its own colours to the ones halfway between the two.
-lw, rw = wall(src[:, :3].mean(1)), wall(src[:, -3:].mean(1))
-k = np.linspace(0, 1, SIDE)[None, :, None]
-full[:BASE, :SIDE] = lw * k + (lw + rw) / 2 * (1 - k)
-full[:BASE, SIDE + W:] = rw * (1 - k) + (lw + rw) / 2 * k
 # A little of the picture itself under its edge, so no seam shows between the two at any scale.
 full[:H, SIDE:SIDE + 4] = src[:, :4]; full[:H, SIDE + W - 4:SIDE + W] = src[:, -4:]
 Image.fromarray(full.clip(0, 255).astype(np.uint8)).save(out + 'surround.jpg', quality=74, optimize=True)

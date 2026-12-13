@@ -3,7 +3,7 @@
 // there. Every desk, from every side, at every size of office.
 import { describe, it, expect } from 'vitest';
 import {
-  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
+  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
   spotFacing, spotNear, spotPoint,
 } from '../public/modules/office-geometry.js';
 
@@ -159,6 +159,66 @@ describe('what blocks a step', () => {
     for (const y of [796, 829, 1000, WH]) expect(drawnY(y, 155)).toBe(y + 155);      // beside the lounges, at the door
     for (let y = 700; y < 840; y++) expect(drawnY(y + 1, 155)).toBeGreaterThan(drawnY(y, 155));
     for (const y of [300, 770, 1000]) expect(drawnY(y, 0)).toBe(y);
+  });
+
+  it('a wider window has the lounges in its corners: they move out whole, the desks and the meeting room stay', () => {
+    for (const side of [0, 216, 309, 1000]) {
+      for (const n of COUNTS) for (const d of roomPlan(n).desks) for (let s = 0; s < 9; s++) { const p = spotPoint(d, s); expect(drawnX(p.x, p.y, side)).toBe(p.x); }
+      for (const y of [796, 829, 1094, WH]) {
+        for (const x of [0, 15, 95, 340]) { expect(drawnX(x, y, side)).toBeCloseTo(x - side, 6); expect(drawnX(WW - x, y, side)).toBeCloseTo(WW - x + side, 6); }
+        for (const x of [395, 470, 767, 1066, 1141]) expect(drawnX(x, y, side)).toBe(x);
+      }
+      // Nobody changes places: further right in the room is further right on the screen, at any depth.
+      for (let y = 700; y <= WH; y += 7) for (let x = 0; x < WW; x++) expect(drawnX(x + 1, y, side)).toBeGreaterThan(drawnX(x, y, side));
+    }
+  });
+
+  it('an arrow press is as long and as straight where the floor is drawn wider and deeper, and reaches both lounges', () => {
+    const plan = roomPlan(6);
+    for (const view of [{ side: 216, extra: 8 }, { side: 309, extra: 0 }, { side: 216, extra: 155 }]) {
+      const drawn = (p) => ({ x: drawnX(p.x, p.y, view.side), y: drawnY(p.y, view.extra) });
+      let p = { x: 440, y: 790 };
+      for (const [dx, dy, times] of [[-1, 0, 10], [0, 1, 4], [1, 0, 3], [0, -1, 6]]) for (let i = 0; i < times; i++) {
+        const s = keyStep(plan, p, dx, dy, -1, view);
+        if (s.blocked) continue;
+        const a = drawn(p), b = drawn(s.pos);
+        expect(Number.isInteger(s.pos.x) && Number.isInteger(s.pos.y)).toBe(true);      // a floor cell, as it travels
+        expect(Math.abs(b.x - a.x - dx * STEP), JSON.stringify([view, p, s.pos])).toBeLessThan(5);
+        expect(Math.abs(b.y - a.y - dy * STEP), JSON.stringify([view, p, s.pos])).toBeLessThan(3);
+        p = s.pos;
+      }
+      // From the aisle down between the lounge and the planter, each side, and back to a desk.
+      for (const [from, dx] of [[{ x: 366, y: 780 }, -1], [{ x: WW - 366, y: 780 }, 1]]) {
+        let s = press(plan, from, 0, 1, -1, 0);
+        for (let i = 0; i < 12; i++) { const t = keyStep(plan, s.pos, 0, 1, -1, view); if (!t.blocked) s = t; }
+        expect(s.pos.y).toBeGreaterThan(1094);
+        for (let i = 0; i < 20; i++) { const t = keyStep(plan, s.pos, dx, 0, -1, view); if (!t.blocked) s = t; }
+        expect(dx < 0 ? s.pos.x : WW - s.pos.x).toBeLessThan(60);      // round the ottoman, to the corner
+        const home = homePoint(plan.desks[0]), pts = route(plan, s.pos, home, 0);
+        expect(pts[pts.length - 1]).toEqual(home);
+        expect(blockedOn(plan, pts, 0)).toBe(null);
+      }
+    }
+  });
+
+  it('from above a lounge the Up key reaches the desks: the floor\'s edge comes in, and the agent with it', () => {
+    const plan = roomPlan(6);
+    for (const view of [{ side: 0, extra: 0 }, { side: 216, extra: 8 }, { side: 309, extra: 0 }, { side: 1000, extra: 155 }]) {
+      for (const x of [24, 60, 200, 300, WW - 300, WW - 200, WW - 60, WW - 24]) {
+        let s = { pos: { x, y: 800 } };
+        for (let i = 0; i < 9 && s.pos.y >= 712; i++) { s = keyStep(plan, s.pos, 0, -1, -1, view); expect(s.blocked, JSON.stringify([view, x, s.pos])).toBe(false); }
+        expect(s.pos.y).toBeLessThan(712);
+        // The side itself still blocks.
+        expect(keyStep(plan, { x: 24, y: 800 }, -1, 0, -1, view).blocked).toBe(true);
+      }
+    }
+  });
+
+  it('a key that takes over in the middle of a walk stops on a floor cell, also where the step is blocked', () => {
+    const plan = roomPlan(6), d = plan.desks[1], from = { x: d.x + 170, y: d.y + 150.4 };
+    const s = keyStep(plan, from, 0, -1, 0);
+    expect(s).toMatchObject({ blocked: true, pos: { x: d.x + 170, y: d.y + 150 } });
+    expect(cleanCell([s.pos.x, s.pos.y])).toEqual(s.pos);
   });
 
   it('a floor cell is two whole numbers inside the picture', () => {

@@ -83,14 +83,15 @@ a small sprite grid (section 5).
 **One picture, with sprites over it.**
 
 - **The room picture** (1536×1320) is the empty room as one piece: the pale
-  back wall and side walls, one wide band of windows, low bookshelves with
-  trailing plants under the windows at both ends, tall plants in the corners,
-  the light oak floor, and against the low wall along the bottom edge a lounge
-  in each corner with the **glass-walled meeting room** between them and a tall
-  plant each side of the glass. The meeting room's double door is in its top
+  back wall, flat from edge to edge, one wide band of windows, low bookshelves
+  with trailing plants under the windows at both ends, a tall plant beside each,
+  the light oak floor, and in the middle of the low wall along the bottom edge
+  the **glass-walled meeting room** with a tall plant each side of the glass. The meeting room's double door is in its top
   wall, facing the desks; its bottom wall is low, plain glass, and its table with
-  four chairs stands in the middle with nothing in front of it. A lounge is a grey and teal L-shaped sofa, a low wood coffee table and
-  a teal pouf on a round cream rug. Shadows are part of the picture.
+  four chairs stands in the middle with nothing in front of it. Shadows are part of the picture.
+- **A lounge in each bottom corner of the window** (`lounge.png`, the right one
+  mirrored), however wide the window is: a grey and teal L-shaped sofa, a low wood coffee table and
+  a teal pouf on a round cream rug.
 - **Over it, as separate sprites** at the same scale and camera: the desks,
   their chairs, the planters between desks, a small rug under my own chair,
   and the people.
@@ -117,8 +118,13 @@ drawn as far down the longer aisle as they are down the 1158u one (`drawnY`).
 Where the picture is narrower than the area it is centred, and the same floor and
 wall go on beside it to both edges (`surround.jpg`, 500u a side, repeated
 sideways; an area wider than about 3 to 1 is drawn larger and scrolls down).
-Nothing stands on that extra floor and nobody walks there, so every screen still
-has the same room.
+**The lounges stand at the outer end of that extra floor, in the window's bottom
+corners** (owner); nothing else is on it. Every screen still has the same room:
+in it a lounge is at the picture's own corner, and from the aisle down the floor
+between a lounge and the planter beside the meeting room (x 345 to 392, and the
+same from the right) is drawn that much wider, so a person beside a lounge is
+beside it on every screen (`drawnX`). At the desks nothing moves, and nobody
+walks on the extra floor beside them.
 
 | Window | Room area | Scale | What does not fit |
 |---|---|---|---|
@@ -544,7 +550,8 @@ keys.
 **Arrow keys** (up, down, left, right) walk it by hand:
 
 - **Step:** 32u a press, one floor cell, a little under half a person's width
-  (27px at 1440×900). A held key repeats, capped at 8 steps a second. The walk
+  (27px at 1440×900), and as long on the screen where the floor is drawn wider or
+  deeper (3.1a). A held key repeats, capped at 8 steps a second. The walk
   frame advances one per step and the agent faces the way it steps.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,
   the bottom of the floor); every desk and its chair; the planters between
@@ -604,13 +611,16 @@ How it was made, so it can be redone or extended:
 1. **The room picture:** the concept redrawn as an empty room (no people, no
    desks), with every window pane filled flat magenta. A second pass, with the
    first as reference, made the room deeper (3:2) so two desk rows fit above
-   the meeting room. Two scripts then finish it. `meeting.py` puts in the
+   the meeting room. Three scripts then finish it. `wall.py` paints the flat
+   wall, in the wall's own pixels, over the pillars and the corner walls the
+   picture was drawn with, and keeps the corner plants. `meeting.py` puts in the
    meeting room with its door on top, a low front wall and its table in the
    middle: one more image-generation run (`meeting.txt`) with that piece of the
    picture as its reference, set back in the same place. `lower.py` lays sixteen
-   more rows of the picture's own floor above the lounges and the meeting room
+   more rows of the picture's own floor above the meeting room
    (seven are the room's depth, nine the longer aisle), and ends the picture just
-   under them with a low wall cut from the window sill.
+   under it with a low wall cut from the window sill. It also cuts a lounge out
+   as `lounge.png` and lays bare floor where the two stood.
 2. **The window frame** is cut from that picture with the panes made
    transparent, and laid back over it; the sky shows through from behind.
 3. **The skies:** one image of four skyline strips (dawn, day, evening,
@@ -634,8 +644,9 @@ How it was made, so it can be redone or extended:
 
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
-| `room.jpg` | 1536×1320 | 594,011 | The empty room, one piece, with the longest aisle |
-| `surround.jpg` | 2536×1320 | 138,046 | The floor and wall past the picture's sides, made from `room.jpg` by `src/surround.py` |
+| `room.jpg` | 1536×1320 | 559,915 | The empty room, one piece, with the longest aisle |
+| `surround.jpg` | 2536×1320 | 142,301 | The floor and wall past the picture's sides, made from `room.jpg` by `src/surround.py` |
+| `lounge.png` | 368×319 | 27,414 | A lounge with its rug and shadows, cut from the room picture by `src/lower.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
@@ -644,7 +655,7 @@ How it was made, so it can be redone or extended:
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
 | `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
 
-Seventeen files, about 1.7 MB, in `public/assets/office/`, where the app and the
+Eighteen files, about 1.7 MB, in `public/assets/office/`, where the app and the
 mockup both load them. The prompts and the cutting script are in
 `public/assets/office/src/`. The
 generated source images (1.4 to 2 MB each) are not in the repo; the prompts
