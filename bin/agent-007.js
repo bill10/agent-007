@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // agent007 (or agent-007, the older name) — the command `npx @bill10/agent-007`
-// (or a global install, a service from `agent007 install`, or `npm start` in a
+// (or a global install, a service from `agent007 start`, or `npm start` in a
 // clone) runs.
 //
 // Loads settings (server/settings.js: ./.env, then ~/.agent-007/.env; the real
@@ -16,24 +16,65 @@ import { parseArgs } from 'util';
 import { configDir, loadSettings, settingsLine } from '../server/settings.js';
 
 // Each .env.example setting has a line here; test/cli.test.js checks that.
-const HELP = `Usage: agent007 [start] [--port <n>]
+const HELP = `Usage: agent007 start [--remote | --voice | --public-url <url> | --all [--yes]] [--port <n>] [--dry-run]
+       agent007 stop | status
+       agent007 restart [--now] | logs [-f] [-n <lines>] | update [--now]
+       agent007 [--port <n>]
        agent007 init
        agent007 adduser "Display Name"
        agent007 handover
        agent007 doctor
        agent007 skills sync [--dry-run]
-       agent007 install [--dry-run | --voice | --remote | --public-url <url> | --all [--yes]]
-       agent007 uninstall | status
-       agent007 restart [--now] | logs [-f] [-n <lines>] | update [--now]
        agent007 office serve [--name "Office name"] [--port <n>] [--host <address>] [--limit <n>]
        agent007 office invite "Name" [--url <address>] | remove "Name" | list
        agent007 office join '<join line>' [--name "Name"]
 
-Starts Agent 007 at http://localhost:7007 (or --port). agent-007 is the same
-command under its older name; in a clone, npm start -- <command>.
+agent007 start runs Agent 007 at http://localhost:7007 (or --port) and keeps it
+running; add --remote to reach it from your other devices too. With no command,
+it runs in this terminal until you close it. agent-007 is the same command under
+its older name; in a clone, npm start -- <command>.
 
-Commands:
-  start            Start Agent 007, the same as agent007 with no command
+Run it (macOS and Linux; on Windows, start runs it in the terminal):
+  start            Start Agent 007 now and at every login, and bring it back if
+                   it stops (a LaunchAgent, or a systemd --user unit), with your
+                   login shell's PATH. Asks nothing. Already running, it says
+                   where; a copy running in a terminal is stopped and the
+                   service takes over (once board workers finish their step,
+                   unless --now). After moving node or a CLI: stop, then start.
+                   --dry-run prints what it would do, with any flag below
+  start --remote   The same, plus remote access over Tailscale: tailscale serve
+                   --bg <port> (kept across reboots) and this machine's ts.net
+                   name added to ALLOWED_ORIGINS in ~/.agent-007/.env, then a
+                   restart. Needs Tailscale installed and logged in; never
+                   replaces another site on the HTTPS port. Already started?
+                   It only adds the remote access
+  start --voice    The same, plus voice, all on this computer: whisper.cpp
+                   + ffmpeg (Homebrew on macOS; instructions on Linux and
+                   Windows) and a speech model in ~/.agent-007/whisper to hear
+                   you, the Kokoro-82M voice model in ~/.agent-007/models/kokoro
+                   to speak. Each download shows its size and asks first, and
+                   is checked; WHISPER_MODEL goes in ~/.agent-007/.env
+  start --public-url <url>
+                   The same, reached through a reverse proxy or tunnel you run
+                   (Cloudflare Tunnel + Access, caddy over WireGuard), no
+                   Tailscale: PUBLIC_URL=<url> in ~/.agent-007/.env, and the
+                   service bound to 127.0.0.1. Point the proxy at
+                   http://127.0.0.1:<port>; docs/REMOTE.md. With --all, takes
+                   the place of Tailscale
+  start --all      The service, voice and remote access; --yes accepts the
+                   default model's download
+  stop             Stop and remove the service; ~/.agent-007 is kept
+  install, uninstall
+                   Other names for start and stop, with the same flags
+  status           Running or not, how, pid, version, port, uptime, workers,
+                   remote access (PUBLIC_URL, the proxy's last request)
+  restart          Restart it, in a terminal or as a service. Waits for board
+                   workers mid-run to finish their step unless --now
+  logs             The service's log (~/.agent-007/logs/server.log); -f follows
+  update           git pull (a clone) or npm install -g (an install), then
+                   restart
+
+Other commands:
   init             Create ~/.agent-007/.env, a commented settings template
   adduser          Create a login user and turn on login for the server
   handover         Write Agent007's HANDOVER.md now, from the conversation of
@@ -66,43 +107,6 @@ Team office (docs/office-spec.md, docs/REMOTE.md):
                    you were sent, in quotes, and --name for the name teammates
                    see (else the one on the invite). The same as Settings →
                    Office. The token is kept in ~/.agent-007/office.json
-
-Run it as a service (macOS and Linux):
-  install          Start Agent 007 at login and bring it back if it stops
-                   (a LaunchAgent, or a systemd --user unit), with your login
-                   shell's PATH. Run it again after moving node or a CLI.
-                   --dry-run prints what it would write. In a terminal it then
-                   asks whether to set up voice, and remote access when
-                   Tailscale is installed
-  install --voice  Voice only, no service, all on this computer: whisper.cpp
-                   + ffmpeg (Homebrew on macOS; instructions on Linux and
-                   Windows) and a speech model in ~/.agent-007/whisper to hear
-                   you, the Kokoro-82M voice model in ~/.agent-007/models/kokoro
-                   to speak. Each download shows its size and asks first, and
-                   is checked; WHISPER_MODEL goes in ~/.agent-007/.env
-  install --remote Remote access only, no service: tailscale serve --bg
-                   <port> (kept across reboots) and this machine's ts.net
-                   name added to ALLOWED_ORIGINS in ~/.agent-007/.env, then a
-                   restart. Needs Tailscale installed and logged in; never
-                   replaces another site on the HTTPS port without asking.
-                   --dry-run prints what it would do
-  install --public-url <url>
-                   Remote access through a reverse proxy or tunnel you run
-                   (Cloudflare Tunnel + Access, caddy over WireGuard), no
-                   Tailscale: PUBLIC_URL=<url> in ~/.agent-007/.env, then the
-                   service, bound to 127.0.0.1. Point the proxy at
-                   http://127.0.0.1:<port>; docs/REMOTE.md. With --all, takes
-                   the place of Tailscale
-  install --all    The service, voice and remote access, no questions;
-                   --yes also accepts the default model's download
-  uninstall        Stop and remove the service; ~/.agent-007 is kept
-  status           Running or not, how, pid, version, port, uptime, workers,
-                   remote access (PUBLIC_URL, the proxy's last request)
-  restart          Restart it, in a terminal or as a service. Waits for board
-                   workers mid-run to finish their step unless --now
-  logs             The service's log (~/.agent-007/logs/server.log); -f follows
-  update           git pull (a clone) or npm install -g (an install), then
-                   restart
 
 Options:
   -p, --port <n>   Port to listen on (overrides PORT)
@@ -163,7 +167,7 @@ async function main() {
   // As launched, before any settings file: what a restart or a service starts
   // from, so an edited .env is read again rather than frozen in.
   const launchEnv = { ...process.env };
-  const SERVICE_COMMANDS = ['install', 'uninstall', 'status', 'restart', 'logs', 'update'];
+  const SERVICE_COMMANDS = ['start', 'install', 'stop', 'uninstall', 'status', 'restart', 'logs', 'update'];
 
   let parsed;
   try {
@@ -213,13 +217,18 @@ async function main() {
     process.env.PORT = String(port);
     launchEnv.PORT = String(port);
   }
-  // Starting with it is PUBLIC_URL for this run; install writes it to the settings file instead.
-  if (values['public-url'] !== undefined && positionals[0] !== 'install') {
+  // A server `start` ran in a terminal (Windows, an older version) that restarts itself stays in that terminal.
+  if (['start', 'install'].includes(positionals[0]) && positionals.length === 1 && process.env.AGENT007_RESTARTED) positionals.shift();
+  const starting = ['start', 'install'].includes(positionals[0]);
+  // With no command it is PUBLIC_URL for this run; start writes it to the settings file instead.
+  if (values['public-url'] !== undefined && !starting) {
     process.env.PUBLIC_URL = values['public-url'];
     launchEnv.PUBLIC_URL = values['public-url'];
   }
-  // `start` is no command at all: the same as none.
-  if (positionals[0] === 'start' && positionals.length === 1) positionals.shift();
+  if (starting && positionals.length > 1) {
+    console.error(`${positionals[0]} takes no "${positionals[1]}"\n\n${HELP}`);
+    process.exit(2);
+  }
   if (positionals.length && !['init', 'adduser', 'handover', 'doctor', 'skills', 'office', ...SERVICE_COMMANDS].includes(positionals[0])) {
     console.error(`Unknown command: ${positionals[0]}\n\n${HELP}`);
     process.exit(2);
@@ -241,6 +250,21 @@ async function main() {
     return said.trim().replace(/ --$/, '');
   }
   const initCommand = () => ownCommand('init');
+
+  // This same command again in this terminal, reading the settings files anew. Its exit code.
+  const relaunch = (args, env) => spawnSync(process.execPath, [...process.execArgv.filter(a => !a.startsWith('--watch')), process.argv[1], ...args], {
+    stdio: 'inherit', env,
+  }).status ?? 1;
+
+  if (SERVICE_COMMANDS.includes(positionals[0])) {
+    const { runCommand, defaultContext, FOREGROUND } = await import('../server/service.js');
+    const result = await runCommand(positionals[0], values, defaultContext({ launchEnv, cmd: ownCommand }));
+    if (result !== FOREGROUND) { process.exitCode = result; return; }
+    // No service here: run it in this terminal, below. What a flag just wrote
+    // to the settings file is only read by a new process.
+    if (values.voice || values.remote || values.all || values['public-url'] !== undefined) { process.exitCode = relaunch([], launchEnv); return; }
+    positionals.shift();
+  }
 
   if (positionals[0] === 'init') {
     const file = join(configDir(), '.env');
@@ -268,7 +292,7 @@ async function main() {
     const color = useColor(process.stdout, process.env);
     // Each section prints as it finishes, in a fixed order.
     const results = await runDoctor({
-      probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), installCommand: ownCommand('install') }),
+      probes: defaultProbes({ settingsLine: settingsLine(settingsFiles, initCommand()), startCommand: ownCommand('start') }),
       onSection: (section) => process.stdout.write(formatSection(section, { color })),
     });
     // Exit once written (a pipe on macOS is asynchronous), not on its own: a
@@ -300,9 +324,6 @@ async function main() {
   } else if (positionals[0] === 'office') {
     const { runOffice } = await import('./office.js');
     process.exitCode = await runOffice(positionals.slice(1), values);
-  } else if (SERVICE_COMMANDS.includes(positionals[0])) {
-    const { runCommand, defaultContext } = await import('../server/service.js');
-    process.exitCode = await runCommand(positionals[0], values, defaultContext({ launchEnv, cmd: ownCommand }));
   } else {
     // Said out loud: run from inside another project, its .env (a HOST=0.0.0.0,
     // say) would otherwise change this server without a word.
@@ -330,9 +351,7 @@ async function main() {
       process.on('exit', (code) => {
         let status = code;
         while (status === RESTART_EXIT) {
-          status = spawnSync(process.execPath, [...process.execArgv.filter(a => !a.startsWith('--watch')), ...process.argv.slice(1)], {
-            stdio: 'inherit', env: { ...launchEnv, AGENT007_RESTARTED: '1' },
-          }).status ?? 1;
+          status = relaunch(process.argv.slice(2), { ...launchEnv, AGENT007_RESTARTED: '1' });
         }
         process.exitCode = status;
       });

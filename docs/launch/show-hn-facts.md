@@ -32,8 +32,8 @@ superlatives. The hook above already fits that shape.
 ```bash
 npx @bill10/agent-007          # try it
 npm i -g @bill10/agent-007     # daily use
-agent007 install               # run as a service (LaunchAgent / systemd --user)
-agent007 install --remote      # reach it from your phone over Tailscale
+agent007 start                 # run as a service (LaunchAgent / systemd --user)
+agent007 start --remote        # the same, and reach it from your phone over Tailscale
 ```
 
 Needs Node.js 20.12+, Git, and Claude Code (logged in) for Agent007. Cards that
@@ -142,14 +142,14 @@ pick (up to `bypassPermissions`), on your machine, as you. Branch protection
 and required CI on GitHub are still your job.
 
 **Is it safe to expose it to my phone?**
-It binds to 127.0.0.1 by default. `install --remote` serves it inside your
+It binds to 127.0.0.1 by default. `start --remote` serves it inside your
 tailnet only, through `tailscale serve`; it is never on the public internet.
 Anyone who can reach it can open a shell on the host, so treat a login token
 like an SSH key. Optional per-user login exists, but it gives identity, not
 isolation.
 
 **Does the voice go to a cloud service?**
-Not with whisper.cpp installed (`agent007 install --voice`): the browser finds
+Not with whisper.cpp installed (`agent007 start --voice`): the browser finds
 the end of each utterance, your machine transcribes it, `say` speaks the reply.
 Without whisper.cpp it falls back to the browser's speech recognition and says
 so first (in Chrome that sends audio to Google). The words still go to Claude

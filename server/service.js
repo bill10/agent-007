@@ -1,10 +1,11 @@
-// `agent007 install | uninstall | status | restart | logs | update`.
+// `agent007 start | stop | status | restart | logs | update` (install and
+// uninstall are start's and stop's other names).
 //
-// install writes a per-user service: a LaunchAgent plist on macOS, a systemd
+// start writes a per-user service: a LaunchAgent plist on macOS, a systemd
 // --user unit on Linux. It runs this copy's bin/agent-007.js with an absolute
 // node and the PATH of the person's login shell, captured now: a service
 // starts with a bare PATH, where claude, codex, gh and an nvm node are not.
-// Re-running install re-captures it. Everything that touches the machine goes
+// stop, then start, re-captures it. Everything that touches the machine goes
 // through ctx (defaultContext below), so the tests stub launchctl, systemctl,
 // git and npm and never write outside a temp HOME.
 
@@ -20,6 +21,7 @@ import { fileURLToPath } from 'url';
 import { carryOverEnv, configDir, tilde } from './settings.js';
 import { setupVoice } from './voice-setup.js';
 import { setupRemote, setupProxy } from './remote-setup.js';
+import { parsePublicUrl } from './state.js';
 import { tailscaleBin } from './tailscale.js';
 import { callServer, pidAlive, readServerFile } from './control.js';
 
@@ -259,40 +261,71 @@ export function formatUptime(sec) {
 
 // --- Commands ---
 
-async function install(ctx, { 'dry-run': dryRun } = {}) {
-  const kind = serviceKind(ctx.platform);
-  if (!kind) {
-    ctx.err(`Running Agent 007 as a service is not supported on ${ctx.platform} yet. Run it in a terminal instead: ${ctx.cmd('')}`.trim());
-    return 1;
+// What start returns where there is no service to run it (Windows, an npx
+// copy): bin/agent-007.js then runs the server in this terminal.
+export const FOREGROUND = 'foreground';
+
+const localUrl = (port) => `http://localhost:${port}`;
+
+// Whether this command runs under process `pid` (a terminal inside the app):
+// stopping that server would take this command down before the service is up.
+async function runsUnder(ctx, pid) {
+  for (let p = ctx.pid, i = 0; p > 1 && i < 30; i++) {
+    p = Number((await ctx.run('ps', ['-o', 'ppid=', '-p', String(p)], { timeout: MANAGER_MS })).stdout.trim());
+    if (p === pid) return true;
   }
-  if (installKind({ root: ctx.root, env: ctx.env }) === 'npx') {
-    ctx.err(`An npx copy is temporary, so a service cannot run it. Install it first, then install the service:\n  npm install -g ${PKG_NAME}\n  agent007 install`);
-    return 1;
+  return false;
+}
+
+// Stops a server that runs in a terminal, as Ctrl-C there would. True once its port is free.
+async function stopTerminalCopy(ctx, { pid, port }) {
+  ctx.log(`Agent 007 is running in a terminal (pid ${pid}); stopping it there so the service can take over.`);
+  try { ctx.kill(pid, 'SIGTERM'); } catch (err) { if (err.code !== 'ESRCH') return false; }
+  for (const end = ctx.now() + 20_000; ctx.now() < end; await ctx.sleep(250)) {
+    if (!(await liveServer(ctx)) && (await ctx.portState(port, ctx.host)) === 'free') return true;
+  }
+  return false;
+}
+
+// Registers the service and starts it. `live` is the server running now, if any;
+// ctx.port is the port to run on (see start).
+async function startService(ctx, live, { 'dry-run': dryRun, now } = {}) {
+  const kind = serviceKind(ctx.platform);
+  const file = serviceFilePath(kind, ctx.home);
+  const s = live?.status;
+  if (s?.service && s.port === ctx.port && existsSync(file)) {
+    ctx.log(`Agent 007 is already running as a service at ${localUrl(s.port)} (pid ${s.pid}).`);
+    const bin = parseServiceFile(readFileSync(file, 'utf8')).args[1];
+    if (bin && bin !== ctx.bin) ctx.log(`It runs the copy at ${tilde(bin)}. To run this one instead: ${ctx.cmd('stop')}, then ${ctx.cmd('start')}.`);
+    else if (s.version !== ctx.version()) ctx.log(`It runs version ${s.version}; this copy is ${ctx.version()}. Switch to it with ${ctx.cmd('restart')}.`);
+    return 0;
   }
   if (!dryRun) {
-    const live = await liveServer(ctx);
-    if (live && !live.status.service) {
-      ctx.err(`Agent 007 is already running in a terminal (pid ${live.status.pid}, port ${live.status.port}), and the service would not get the port. Stop it there (Ctrl-C), then run install again.`);
+    if (s && await runsUnder(ctx, s.pid)) {
+      ctx.err(`This terminal runs inside the Agent 007 that would have to stop first (pid ${s.pid}). Run ${ctx.cmd('start')} in a terminal outside the app.`);
       return 1;
     }
-    if (!live) {
+    if (s?.port !== ctx.port) {
       const state = await ctx.portState(ctx.port, ctx.host);
       if (state !== 'free') {
-        ctx.err(`Port ${ctx.port} is in use${state === 'agent-007' ? ' by an Agent 007 this config does not know' : state === 'other' ? ' by another program' : ` (${state})`}, so the service could not start. Stop that first, or install with --port.`);
+        ctx.err(`Port ${ctx.port} is in use${state === 'agent-007' ? ' by an Agent 007 this config does not know' : state === 'other' ? ' by another program' : ` (${state})`}, so the service could not start. Stop that first, or start with --port.`);
         return 1;
       }
     }
   }
   const loginPath = await loginShellPath(ctx.run, ctx.env);
   if (!loginPath) ctx.err(`! Could not read your login shell's PATH (${ctx.env.SHELL || '/bin/sh'}); using this terminal's.`);
-  const def = serviceDefinition({ kind, execPath: ctx.execPath, bin: ctx.bin, root: ctx.root, path: mergePath(ctx.execPath, loginPath || ctx.env.PATH), home: ctx.home, launchEnv: ctx.env });
+  // A terminal copy's --port is the service's too, unless another was asked for.
+  const launchEnv = s && !ctx.env.PORT && ctx.port !== ctx.settingsPort ? { ...ctx.env, PORT: String(ctx.port) } : ctx.env;
+  const def = serviceDefinition({ kind, execPath: ctx.execPath, bin: ctx.bin, root: ctx.root, path: mergePath(ctx.execPath, loginPath || ctx.env.PATH), home: ctx.home, launchEnv });
   const text = kind === 'launchd' ? plist(def) : systemdUnit(def);
-  const file = serviceFilePath(kind, ctx.home);
   if (dryRun) {
+    if (s) ctx.log(`Would stop the Agent 007 running ${s.service ? 'as a service' : 'in a terminal'} now (pid ${s.pid}, port ${s.port}).`);
     ctx.log(`Would write ${file}:\n\n${text}`);
     ctx.log(kind === 'launchd'
       ? `Then: launchctl bootout ${launchdTarget(ctx)}; launchctl bootstrap gui/${ctx.uid} ${file}`
       : `Then: systemctl --user daemon-reload; systemctl --user enable ${UNIT}; systemctl --user restart ${UNIT}; loginctl enable-linger ${ctx.user}`);
+    ctx.log(`Agent 007 would then run at ${localUrl(ctx.port)}.`);
     return 0;
   }
   mkdirSync(dirname(file), { recursive: true });
@@ -304,6 +337,13 @@ async function install(ctx, { 'dry-run': dryRun } = {}) {
     const copied = carryOverEnv(join(ctx.cwd, '.env'), shared);
     if (copied.length) ctx.log(`Copied ${copied.join(', ')} from ${tilde(join(ctx.cwd, '.env'))} to ${tilde(shared)}: the service runs in ${tilde(def.cwd)}, where that .env is not read.`);
   }
+  if (s) {
+    if (!now) await waitForIdle({ getStatus: () => ctx.callServer('/control/status', { info: live.info }), sleep: ctx.sleep, log: ctx.log });
+    if (!s.service && !(await stopTerminalCopy(ctx, s))) {
+      ctx.err(`It did not stop. Stop it in its terminal (Ctrl-C), then run ${ctx.cmd('start')} again.`);
+      return 1;
+    }
+  }
   writeFileSync(file, text);
   try {
     await managerInstall(ctx, kind, file);
@@ -312,23 +352,25 @@ async function install(ctx, { 'dry-run': dryRun } = {}) {
     return 1;
   }
   ctx.log(`Installed ${tilde(file)}.\nAgent 007 now starts when you log in and comes back if it stops.`);
-  const up = await waitForNewServer(ctx, null, 20_000);
-  ctx.log(up ? `Running at http://localhost:${up.port} (pid ${up.pid}).` : `Not answering yet; see ${ctx.cmd('logs')}.`);
-  ctx.log(`Log: ${tilde(def.log)}\nCheck on it with ${ctx.cmd('status')}; remove it with ${ctx.cmd('uninstall')}.`);
+  const up = await waitForNewServer(ctx, s?.pid ?? null, 20_000);
+  ctx.log(up ? `Running at ${localUrl(up.port)} (pid ${up.pid}).` : `Not answering yet at ${localUrl(ctx.port)}; see ${ctx.cmd('logs')}.`);
+  ctx.log(`Log: ${tilde(def.log)}\nCheck on it with ${ctx.cmd('status')}; stop and remove it with ${ctx.cmd('stop')}.`);
   return 0;
 }
 
-async function uninstall(ctx) {
+async function stop(ctx) {
   const kind = serviceKind(ctx.platform);
   const file = serviceFilePath(kind, ctx.home);
   if (!file || !existsSync(file)) {
     ctx.log('No Agent 007 service is installed.');
+    const live = await liveServer(ctx);
+    if (live) ctx.log(`One is running in a terminal (pid ${live.status.pid}); stop it there with Ctrl-C.`);
     return 0;
   }
   await managerUninstall(ctx, kind);
   rmSync(file, { force: true });
   if (kind === 'systemd') await ctx.run('systemctl', ['--user', 'daemon-reload'], { timeout: MANAGER_MS });
-  ctx.log(`Stopped and removed ${tilde(file)}. Your boards, settings and logs in ${tilde(configDir(ctx.env))} are kept.`);
+  ctx.log(`Stopped and removed ${tilde(file)}. Your boards, settings and logs in ${tilde(configDir(ctx.env))} are kept. Start it again with ${ctx.cmd('start')}.`);
   return 0;
 }
 
@@ -358,7 +400,7 @@ async function status(ctx) {
   } else {
     lines.push('Agent 007 is not running.');
   }
-  lines.push(installed ? `  service: installed (${tilde(file)})` : kind ? `  service: not installed (${ctx.cmd('install')} runs it at login)` : '  service: not supported on this platform');
+  lines.push(installed ? `  service: installed (${tilde(file)})` : kind ? `  service: not installed (${ctx.cmd('start')} runs it at login)` : '  service: not supported on this platform');
   lines.push(installed || live?.status.service ? `  log: ${tilde(logPath(ctx.env))}` : '  log: the terminal it runs in');
   ctx.log(lines.join('\n'));
   return live ? 0 : 3;
@@ -491,44 +533,71 @@ async function update(ctx, opts = {}) {
   ctx.log(`Updated ${before} → ${ctx.version()}.`);
   const file = serviceFilePath(serviceKind(ctx.platform), ctx.home);
   if (!(await liveServer(ctx)) && !(file && existsSync(file))) {
-    ctx.log(`Agent 007 is not running; start it with ${ctx.cmd('')}`.trim());
+    ctx.log(`Agent 007 is not running; start it with ${ctx.cmd('start')}.`);
     return 0;
   }
   return restart(ctx, opts);
 }
 
-// install: the service, voice, remote access, or all three (see bin/agent-007.js HELP).
-// --public-url is remote access through the owner's own proxy: PUBLIC_URL,
+// start (and install, the same command): the service, plus what the flags add
+// (see bin/agent-007.js HELP). Asks nothing by itself; only --voice's downloads
+// do. --public-url is remote access through the owner's own proxy: PUBLIC_URL,
 // then the service, and never Tailscale.
-async function installWithExtras(ctx, opts = {}) {
+async function start(ctx, opts = {}) {
   const { voice, remote, all, yes } = opts;
+  const dry = Boolean(opts['dry-run']);
   const proxy = opts['public-url'];
   if ([voice, remote, all].filter(Boolean).length > 1) { ctx.err('Use one of --voice, --remote or --all.'); return 2; }
   if (proxy !== undefined && (voice || remote)) { ctx.err('--public-url sets up remote access through your own proxy; use it alone or with --all, not with --voice or --remote (Tailscale).'); return 2; }
-  const server = { running: async () => Boolean(await liveServer(ctx)), restart: () => restart(ctx, {}) };
-  const setVoice = () => setupVoice({ ...ctx, yes: Boolean(yes) }, server);
-  const setRemote = proxy !== undefined ? async () => 0 : () => setupRemote({ ...ctx, yes: Boolean(yes), tty: ctx.tty && !all, 'dry-run': Boolean(opts['dry-run']) }, server);
-  if (voice) return setVoice();
-  if (remote) return setRemote();
+
+  const live = await liveServer(ctx);
+  const npx = installKind({ root: ctx.root, env: ctx.env }) === 'npx';
+  const canServe = Boolean(serviceKind(ctx.platform)) && !npx;
+  // The port it is already on, unless one was asked for: remote access must point at that one.
+  const port = live && (!canServe || !ctx.env.PORT) ? live.status.port : ctx.port;
+  ctx = { ...ctx, port, settingsPort: ctx.port, yes: Boolean(yes), 'dry-run': dry };
+
   if (proxy !== undefined) {
-    const set = setupProxy({ ...ctx, 'dry-run': Boolean(opts['dry-run']) }, proxy);
-    if (set) return set;
+    const bad = setupProxy(ctx, proxy);
+    if (bad) return bad;
   }
-  let code = await install(ctx, opts);
-  if (opts['dry-run']) return all ? (await setRemote()) || code : code;
-  if (code && !all) return code;
-  if (all) {
-    code = (await setVoice()) || code;
-    return (await setRemote()) || code;
+  if (canServe) {
+    const failed = await startService(ctx, live, opts);
+    if (failed) return failed;
+  } else if (live) {
+    ctx.log(`Agent 007 is already running ${live.status.service ? 'as a service' : 'in a terminal'} at ${localUrl(port)} (pid ${live.status.pid}).`);
   }
-  if (!ctx.tty) return code;
-  if (/^y/i.test((await ctx.ask('Set up voice too? Downloads whisper.cpp, a ~150 MB speech model and the ~330 MB Kokoro voice, asking before each. [y/N] ')).trim())) code = (await setVoice()) || code;
-  // Offered only where Tailscale is installed: without it there is nothing to set up yet.
-  if (proxy === undefined && ctx.tailscaleBin?.() && /^y/i.test((await ctx.ask('Set up remote access with Tailscale too? Serves Agent 007 at https://<this machine>.ts.net to your tailnet. [y/N] ')).trim())) code = (await setRemote()) || code;
-  return code;
+
+  const server = { running: async () => Boolean(await liveServer(ctx)), restart: () => restart(ctx, { now: opts.now }) };
+  let code = 0;
+  // One that was already running read PUBLIC_URL when it started.
+  if (proxy !== undefined && live && !dry) {
+    const up = await liveServer(ctx);
+    if (up && up.status.publicUrl !== parsePublicUrl(proxy)) code = await server.restart();
+  }
+  if (voice || all) {
+    if (dry) ctx.log('Would set up voice: whisper.cpp, ffmpeg, a speech model and the Kokoro voice, asking before each download.');
+    else code = (await setupVoice(ctx, server)) || code;
+  }
+  if (remote || (all && proxy === undefined)) {
+    const failed = await setupRemote(ctx, server);
+    code = failed || code;
+    if (!dry) {
+      ctx.log(`${failed ? 'Remote access is not set up. ' : ''}On this computer: ${localUrl(port)}`);
+      // Only a token's hash is kept, so the link itself cannot be shown again.
+      if (!failed && existsSync(ctx.env.AGENT007_USERS_PATH || join(configDir(ctx.env), 'users.json'))) {
+        ctx.log(`Login is on: on a new device, add the /?token=... from your sign-in link to that address (${ctx.cmd('adduser "Name"')} makes a new one).`);
+      }
+    }
+  }
+  if (canServe || live) return code;
+  ctx.log(npx
+    ? `An npx copy is temporary, so it runs in this terminal, not as a service. For one that starts at login: npm i -g ${PKG_NAME}, then agent007 start.`
+    : `There is no service on ${ctx.platform} yet, so Agent 007 runs in this terminal and stops when it closes.`);
+  return dry ? code : FOREGROUND;
 }
 
-const COMMANDS = { install: installWithExtras, uninstall, status, restart, logs, update };
+const COMMANDS = { start, install: start, stop, uninstall: stop, status, restart, logs, update };
 export const SERVICE_COMMANDS = Object.keys(COMMANDS);
 
 // --- The real machine ---
@@ -575,6 +644,8 @@ export function defaultContext({ launchEnv = process.env, cmd = (sub) => `agent0
     env: launchEnv,
     cwd: process.cwd(),
     execPath: process.execPath,
+    pid: process.pid,
+    kill: (pid, signal) => process.kill(pid, signal),
     root: PKG_ROOT,
     bin: BIN,
     port: Number(process.env.PORT || 7007),

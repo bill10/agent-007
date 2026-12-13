@@ -133,7 +133,7 @@ describe('an utterance', () => {
     tools.available.delete('whisper-cli');
     const none = await voiceUtterance(WAV, { utterance: id(5), env: ENV });
     expect(none).toMatchObject({ noWhisper: true });
-    expect(none.error).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.');
+    expect(none.error).toBe('Voice input needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.');
     tools.available.add('whisper-cli');
     for (let i = 0; i < UTTERANCE_LIMIT; i++) await voiceUtterance(WAV, { utterance: id(100 + i), env: ENV, now: 1 });
     expect((await voiceUtterance(WAV, { utterance: id(999), env: ENV, now: 2 })).error).toMatch(/Too many/);
@@ -272,19 +272,19 @@ describe('a reply\'s audio', () => {
 
   it('without the Kokoro model is a 503 with the one line on how; no fallback voice', async () => {
     const { reply } = await voiceTurnAnswered('Done.');
-    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
-    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
+    const line = 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: line, noTts: true });
     expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: null, ttsMissing: line });
     expect(tools.said).toEqual([]);
     // Without the kokoro-js package itself, it says so: the runtime, not the model.
-    speaker.missing = 'Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.';
-    const pkgLine = 'Talking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.';
+    speaker.missing = 'Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 start --voice` there.';
+    const pkgLine = 'Talking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 start --voice` there.';
     expect(await voiceAudio(reply.id, 0, { env: ENV })).toEqual({ status: 503, error: pkgLine, noTts: true });
     expect(talkSetup(ENV)).toMatchObject({ tts: null, ttsMissing: pkgLine });
     speaker.missing = null;
     expect(talkSetup(ENV)).toMatchObject({ stt: 'whisper', tts: 'kokoro', acks: ACKS, defaultVoice: 'af_heart' });
-    expect(talkSetup({})).toMatchObject({ stt: null, sttMissing: 'Talking needs a whisper.cpp model on the computer running Agent 007: run `agent007 install --voice` there.' });
+    expect(talkSetup({})).toMatchObject({ stt: null, sttMissing: 'Talking needs a whisper.cpp model on the computer running Agent 007: run `agent007 start --voice` there.' });
   });
 
 
@@ -402,7 +402,7 @@ describe('a turn gathered from segments', () => {
     expect(tools.calls.filter(([cmd]) => cmd === 'whisper-cli')).toHaveLength(1);
     tools.delay = 0;
     tools.available.delete('whisper-cli');
-    expect(await voiceSegment(WAV, { segment: id(47), env: ENV })).toMatchObject({ noWhisper: true, error: expect.stringMatching(/^Voice input needs whisper\.cpp .*`agent007 install --voice`/) });
+    expect(await voiceSegment(WAV, { segment: id(47), env: ENV })).toMatchObject({ noWhisper: true, error: expect.stringMatching(/^Voice input needs whisper\.cpp .*`agent007 start --voice`/) });
     tools.available.add('whisper-cli');
     for (let i = 0; i < UTTERANCE_LIMIT; i++) await voiceSegment(WAV, { segment: id(200 + i), env: ENV, now: 1 });
     expect((await voiceSegment(WAV, { segment: id(299), env: ENV, now: 2 })).error).toMatch(/Too many/);
@@ -501,10 +501,10 @@ describe('the routes', () => {
     expect(res.headers.get('X-Pieces')).toBe('1');
     expect(await res.text()).toBe(`WAV:${ACKS[0]}`);
     expect(speaker.asked.at(-1)).toEqual({ text: ACKS[0], voice: 'am_michael', speed: '1.1' });
-    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    speaker.missing = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     const off = await fetch(`${base}/api/talk/audio/ack-2/0`, { headers: H });
     expect(off.status).toBe(503);
-    expect(await off.json()).toEqual({ error: expect.stringMatching(/^Talking needs the Kokoro voice model.*agent007 install --voice/), noTts: true });
+    expect(await off.json()).toEqual({ error: expect.stringMatching(/^Talking needs the Kokoro voice model.*agent007 start --voice/), noTts: true });
     vi.unstubAllEnvs();
   });
 

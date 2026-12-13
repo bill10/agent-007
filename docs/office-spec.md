@@ -827,7 +827,7 @@ keep working as above.)
   the name `tailscale serve` gives this app's port; `HOST` when the app is bound
   to a real address; else this machine's loopback address, and the API says
   `localOnly: true` (the link works on this machine only; for teammates
-  elsewhere, `agent007 install --remote`).
+  elsewhere, `agent007 start --remote`).
 - **Joining with it.** `parseJoinLine` reads the link (the Join my team
   dialog, `agent007 office join`) and turns `…/office/join` into
   `…/office-server`. An app whose hello carries the team token and a name is
@@ -859,7 +859,7 @@ keep working as above.)
   **Close office**. Each of the three asks once, inline (not a browser
   `confirm`): Remove offers "Also reset the link" ticked by default. Under the
   link, each only when it is true: `localOnly` ("This link only works on this
-  machine… `agent007 install --remote`"), an `http://` link that is not
+  machine… `agent007 start --remote`"), an `http://` link that is not
   `localOnly` (not encrypted; use it only inside a private network), and the
   lock (other machines get only the join page and the office connection; the
   app itself opens from another machine only for `lock.owners`, or for nobody

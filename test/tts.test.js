@@ -107,9 +107,9 @@ describe('the Kokoro child process', () => {
 describe('the speaker', () => {
   it('without the model says so in one line with the setup command, and starts nothing', async () => {
     const env = { AGENT007_CONFIG_DIR: mkdtempSync(join(tmpdir(), 'a007-tts-empty-')) };
-    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.';
+    const line = 'Speaking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.';
     expect(kokoroSetup(env, '/pkg')).toEqual({ missing: line });
-    expect(kokoroSetup(env, null).missing).toBe('Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 install --voice` there.');
+    expect(kokoroSetup(env, null).missing).toBe('Speaking needs Kokoro\'s runtime (the kokoro-js package) on the computer running Agent 007: run `agent007 start --voice` there.');
     const t = createTts({ env, pkg: '/pkg', worker: WORKER, log: quiet });
     made.push(t);
     expect(await t.speak('Hello.')).toEqual({ error: line, status: 503, noTts: true });
@@ -203,7 +203,7 @@ describe('the /api/voice routes', () => {
   it('say what is set up: Kokoro with its voices and speeds, and whisper.cpp or the line on how', async () => {
     const state = await fetch(`${base}/api/voice`).then(r => r.json());
     expect(state).toMatchObject({ tts: 'kokoro', voices: VOICES, speeds: SPEEDS, defaultVoice: 'af_heart' });
-    if (!state.stt) expect(state.sttMissing).toMatch(/^Voice input needs .* on the computer running Agent 007: run `agent007 install --voice` there\.$/);
+    if (!state.stt) expect(state.sttMissing).toMatch(/^Voice input needs .* on the computer running Agent 007: run `agent007 start --voice` there\.$/);
   });
 
   it('speak a piece as a WAV, only with the app\'s own header', async () => {

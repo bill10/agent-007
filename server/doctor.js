@@ -93,7 +93,7 @@ export async function npmLatest() {
   } catch { return null; }
 }
 
-export function defaultProbes({ env = process.env, settingsLine = null, installCommand = 'agent007 install' } = {}) {
+export function defaultProbes({ env = process.env, settingsLine = null, startCommand = 'agent007 start' } = {}) {
   return {
     env,
     nodeVersion: process.versions.node,
@@ -134,7 +134,7 @@ export function defaultProbes({ env = process.env, settingsLine = null, installC
     // Swap, disk, macOS's pressure level and the mac-mini-guard file.
     memory: () => readMemory(),
     whichIn: (cmd, PATH) => commandPath(cmd, { PATH }),
-    installCommand,
+    startCommand,
     settingsFile: join(configDir(env), '.env'),
     // `tailscale serve status --json`, or null without tailscale.
     tailscaleServe: () => new Promise((done) => {
@@ -507,14 +507,14 @@ export function checkSkills(p) {
   return lines;
 }
 
-// The service `agent007 install` wrote, if any: its node and bin still
+// The service `agent007 start` wrote, if any: its node and bin still
 // there, and each CLI found here found on its baked-in PATH too (a service
 // starts with none of the login shell's). Nothing when none is installed.
 export function checkService(p) {
   const svc = p.service();
   if (!svc) return [];
   const { args: [node, bin], env } = parseServiceFile(svc.text);
-  const fix = `${p.installCommand} (writes it again, with your login shell's PATH now)`;
+  const fix = `${p.startCommand.replace(/start$/, 'stop')}, then ${p.startCommand} (writes it again, with your login shell's PATH now)`;
   const lines = [];
   for (const [what, file] of [['node', node], ['Agent 007', bin]]) {
     if (!file || !p.exists(file)) lines.push(fail(`the service runs ${what} from ${file ? tilde(file) : 'nowhere'}, which is gone`, fix));
@@ -550,7 +550,7 @@ export async function checkRemote(p) {
   return [...names].map(name => (allowed.includes('*') || allowed.includes(originHost(name))
     ? ok(`tailscale serve sends https://${name} to port ${p.port}, and ALLOWED_ORIGINS lets it in`)
     : fail(`tailscale serve sends https://${name} to port ${p.port}, but ALLOWED_ORIGINS${svc ? ' (as the service reads it)' : ''} does not list ${originHost(name)}: remote browsers are turned away`,
-      `Add ALLOWED_ORIGINS=${[origins, originHost(name)].filter(Boolean).join(',')} to ${tilde(p.settingsFile)}, then ${svc ? p.installCommand.replace(/install$/, 'restart') : 'restart Agent 007'}`))).concat(shown, proxy);
+      `Add ALLOWED_ORIGINS=${[origins, originHost(name)].filter(Boolean).join(',')} to ${tilde(p.settingsFile)}, then ${svc ? p.startCommand.replace(/start$/, 'restart') : 'restart Agent 007'}`))).concat(shown, proxy);
 }
 
 // Reverse-proxy mode (PUBLIC_URL, docs/REMOTE.md): the address, the port kept
@@ -571,7 +571,7 @@ async function checkProxy(p, setting, svc) {
   if (WILDCARD_BIND_HOSTS.includes(host)) lines.push(fail(`HOST=${host}: port ${p.port} is reachable without going through the proxy, which is what signs people in`, `Set HOST=127.0.0.1 (or the WireGuard address) in ${tilde(p.settingsFile)}`));
   const s = await p.serverStatus?.();
   if (!s) lines.push(na('Agent 007 is not running here: proxy headers not checked'));
-  else if (s.publicUrl !== url) lines.push(fail(`the running server has PUBLIC_URL ${s.publicUrl || 'unset'}, not ${url}`, svc ? p.installCommand.replace(/install$/, 'restart') : 'Restart Agent 007'));
+  else if (s.publicUrl !== url) lines.push(fail(`the running server has PUBLIC_URL ${s.publicUrl || 'unset'}, not ${url}`, svc ? p.startCommand.replace(/start$/, 'restart') : 'Restart Agent 007'));
   else if (!s.proxy) lines.push(na(`no request has come through the proxy since the server started: open ${url}, then run doctor again`));
   else if (s.proxy.proto !== 'https') lines.push(fail(`the proxy forwards requests as ${s.proxy.proto}, not https (X-Forwarded-Proto)`, 'Have the proxy send X-Forwarded-Proto: https (cloudflared and caddy do by default)'));
   else lines.push(ok(remoteLines(s, Date.now())[1].trim()));

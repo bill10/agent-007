@@ -2,7 +2,7 @@
 // 2.0) through the kokoro-js package (transformers.js on onnxruntime-node).
 // Read aloud, Talk to Agent007 and Telegram's spoken messages all use it
 // (docs/AGENT007.md, "Voice"). The model is read from
-// ~/.agent-007/models/kokoro/, where `agent007 install --voice` puts it
+// ~/.agent-007/models/kokoro/, where `agent007 start --voice` puts it
 // (server/voice-setup.js); nothing is fetched at runtime, and the voices ship
 // inside kokoro-js. The setup is checked on every ask, so installing it takes
 // effect without a restart.
@@ -23,14 +23,14 @@ const require = createRequire(import.meta.url);
 const APP_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const here = dirname(fileURLToPath(import.meta.url));
 
-export const SETUP_COMMAND = 'agent007 install --voice';
+export const SETUP_COMMAND = 'agent007 start --voice';
 
 // onnx-community's ONNX export of Kokoro-82M v1.0 at a fixed revision, so a
 // download is always the files this code was tried with.
 export const KOKORO_REPO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 export const KOKORO_REVISION = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
 export const KOKORO_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'];
-// What `install --voice` offers, the first the default; the first on disk is
+// What `start --voice` offers, the first the default; the first on disk is
 // used. On Apple Silicon full precision is the faster one: onnxruntime's CPU
 // kernels for 8-bit weights are slower there than plain float32.
 export const KOKORO_MODELS = [
@@ -87,14 +87,14 @@ export function defaultSpeed(env = process.env) {
 export function kokoroPackage() {
   try { return require.resolve('kokoro-js'); } catch {}
   // Node remembers a miss for the life of the process: one installed since
-  // (install --voice, with this server running) is found on disk. The worker
+  // (start --voice, with this server running) is found on disk. The worker
   // is a fresh process, so it loads it.
   const installed = join(APP_ROOT, 'node_modules', 'kokoro-js', 'package.json');
   return existsSync(installed) ? installed : null;
 }
 
 // kokoro-js is an optional dependency: a failed onnxruntime-node install (its
-// Linux CUDA download) never blocks installing Agent 007; install --voice
+// Linux CUDA download) never blocks installing Agent 007; start --voice
 // installs it, with that download skipped.
 export const runtimeLine = (what) => `${what} needs Kokoro's runtime (the kokoro-js package) on the computer running Agent 007: run \`${SETUP_COMMAND}\` there.`;
 export const missingLine = (what) => `${what} needs the Kokoro voice model on the computer running Agent 007: run \`${SETUP_COMMAND}\` there.`;

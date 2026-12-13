@@ -5,7 +5,6 @@ import { join } from 'path';
 import { setupRemote, addOrigin } from '../server/remote-setup.js';
 import { tailscaleBin, serveTargets, MAC_APP_CLI } from '../server/tailscale.js';
 import { originHost } from '../server/state.js';
-import { runCommand } from '../server/service.js';
 import { removeTempDir } from './temp-dir.js';
 
 const NAME = 'mini.tail1.ts.net';
@@ -132,7 +131,7 @@ describe('setupRemote', () => {
     const url = 'https://login.tailscale.com/f/serve?node=abc123';
     const { ctx, server } = fakeCtx({ serveRun: { code: -1, stdout: `Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         ${url}\n`, stderr: '' } });
     expect(await setupRemote(ctx, server)).toBe(1);
-    expect(text(ctx)).toContain(`Serve is not enabled on your tailnet. Enable it here, then run agent007 install --remote again:\n  ${url}`);
+    expect(text(ctx)).toContain(`Serve is not enabled on your tailnet. Enable it here, then run agent007 start --remote again:\n  ${url}`);
     expect(existsSync(envFile(ctx))).toBe(false);
     removeTempDir(ctx.home);
   });
@@ -159,7 +158,7 @@ describe('setupRemote', () => {
     expect(await setupRemote(t.ctx, t.server)).toBe(1);
     expect(text(t.ctx)).toContain('Gave up waiting');
     expect(text(t.ctx)).toContain(url);
-    expect(text(t.ctx)).toContain('agent007 install --remote');
+    expect(text(t.ctx)).toContain('agent007 start --remote');
     const i = fakeCtx({ serveRun: { code: -1, stdout: '', stderr: '', interrupted: true } });
     expect(await setupRemote(i.ctx, i.server)).toBe(130);
     expect(existsSync(envFile(i.ctx))).toBe(false);
@@ -190,16 +189,6 @@ describe('setupRemote', () => {
     ctx.env.ALLOWED_ORIGINS = 'other.example';
     expect(await setupRemote(ctx, server)).toBe(0);
     expect(text(ctx)).toMatch(/also set in your environment.*add mini\.tail1\.ts\.net there too/);
-    removeTempDir(ctx.home);
-  });
-
-  it('is what `install --remote` runs, alone', async () => {
-    const { ctx } = fakeCtx();
-    ctx.callServer = async () => null;
-    ctx.readServer = () => null;
-    expect(await runCommand('install', { remote: true }, ctx)).toBe(0);
-    expect(changes(ctx)).toEqual([`serve --bg ${PORT}`]);
-    expect(await runCommand('install', { remote: true, voice: true }, ctx)).toBe(2);
     removeTempDir(ctx.home);
   });
 });

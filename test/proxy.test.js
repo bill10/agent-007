@@ -96,7 +96,7 @@ describe('forwarded headers (server/proxy.js)', () => {
   });
 });
 
-describe('install --public-url (setupProxy)', () => {
+describe('start --public-url (setupProxy)', () => {
   function ctx(over = {}) {
     const home = mkdtempSync(join(tmpdir(), 'a007-proxy-'));
     const out = [];

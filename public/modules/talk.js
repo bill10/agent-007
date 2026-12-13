@@ -347,8 +347,8 @@ export async function startTalk() {
   }
   if (!current()) return;
   // No fallback: without whisper.cpp or Kokoro there, one line on how.
-  if (setup.stt !== 'whisper') return failStart(setup.sttMissing || 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 install --voice` there.');
-  if (setup.tts !== 'kokoro') return failStart(setup.ttsMissing || 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 install --voice` there.');
+  if (setup.stt !== 'whisper') return failStart(setup.sttMissing || 'Talking needs whisper.cpp on the computer running Agent 007: run `agent007 start --voice` there.');
+  if (setup.tts !== 'kokoro') return failStart(setup.ttsMissing || 'Talking needs the Kokoro voice model on the computer running Agent 007: run `agent007 start --voice` there.');
   loadAcks(setup.acks, gen);
   try {
     await startVad(current);

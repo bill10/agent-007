@@ -182,7 +182,7 @@ describe('the notices', () => {
   it('each only when true', () => {
     const kinds = (over) => notices(hosting(over)).map(n => n[0]);
     expect(kinds({})).toEqual(['local']);
-    expect(notices(hosting())[0].join('')).toBe('localThis link only works on this machine. For teammates elsewhere, set up remote access: agent007 install --remote');
+    expect(notices(hosting())[0].join('')).toBe('localThis link only works on this machine. For teammates elsewhere, set up remote access: agent007 start --remote');
     expect(kinds({ localOnly: false, link: 'https://mac.tail1.ts.net/office/join#a007t_x', lock: { owners: ['me@example.com'], remoteClosed: false } })).toEqual(['lock']);
     expect(kinds({ localOnly: false, link: 'http://192.168.1.2:7007/office/join#a007t_x', lock: { owners: [], remoteClosed: true } })).toEqual(['plain', 'lock']);
     expect(notices({ hosting: false })).toEqual([]);
