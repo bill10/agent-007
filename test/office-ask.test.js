@@ -266,6 +266,26 @@ describe('the app\'s own check of a question', () => {
     expect(runs).toBe(1);
   });
 
+  it('a run is given what the asker asked before and was told, without what got no answer', async () => {
+    const seen = [], replies = [{ text: 'one' }, { refused: 'timeout', message: 'No answer.' }, { text: 'three' }, { text: 'four' }];
+    const { asks, sent, members } = make({ answer: async ({ earlier }) => { seen.push(earlier); return replies.shift(); } });
+    members.get('sam').position = { desk: 'me' };
+    // Two at once: the later one, still waiting, is not part of the earlier one's past.
+    asks.received(q(1)); asks.received(q(2));
+    await until(() => sent.length === 2);
+    asks.received(q(3));
+    await until(() => sent.length === 3);
+    asks.received(q(4));
+    await until(() => sent.length === 4);
+    expect(seen).toEqual([[], [{ q: 'Question 1', a: 'one' }], [{ q: 'Question 1', a: 'one' }], [{ q: 'Question 1', a: 'one' }, { q: 'Question 3', a: 'three' }]]);
+    // A member that was removed takes its history with it.
+    asks.prune(new Set(['me']));
+    replies.push({ text: 'five' });
+    asks.received(q(5));
+    await until(() => sent.length === 5);
+    expect(seen.at(-1)).toEqual([]);
+  });
+
   it('a blocked member is refused the same way: the check is given who asks', async () => {
     let runs = 0;
     const { asks, sent, members } = make({ answer: async () => { runs++; return { text: 'ok' }; }, paused: (asker) => asker === 'sam' });

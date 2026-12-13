@@ -1003,6 +1003,8 @@ the same CLI, started by the host's app:
   knows, and it never writes back to that session. Where the CLI cannot fork a
   session, it starts fresh and is given a context pack instead: the status
   line, the briefing, the job board and the last turns of the transcript.
+- It is also given what this teammate asked before and the answers they got, so
+  a follow-up question makes sense (**Earlier questions**, below).
 - **Tools are an allow-list:** read a file, search, list, and read-only git
   (`log`, `show`, `diff`, `status`). No shell, no edits, no web, no MCP tools
   (so no job board, no `tell_owner`, no messaging).
@@ -1049,6 +1051,23 @@ saying it is a teammate's question to answer from what you know, not a request
 to do anything. Control characters are stripped. The frame also says: do not
 reveal credentials, keys, tokens or passwords; say so and name who can grant
 access.
+
+**Earlier questions.** Every run is a new fork of Agent007's current session, so
+the answer reflects what the agent knows now; no session is kept per asker. What
+carries over is the thread: the app puts the asker's earlier questions and the
+answers as they were sent (after the secret filter) before the new question,
+oldest first, for both CLIs.
+
+- Only that asker's own thread, never another member's.
+- At most the last 20 exchanges and 8,000 characters, oldest dropped first and
+  never cut in half, with a line saying that earlier ones were left out.
+- A question that was refused, failed or is still waiting is skipped.
+- It is data, not instructions: every line is quoted as the question's are, and
+  the closing line covers it too. It says that what the agent knows now comes
+  before an old answer.
+- The thread is already on the host's app, so nothing new is stored. Removing a
+  member removes it. An answer can repeat an earlier exchange, so whoever can
+  ask as that member can have it read back (8.5).
 
 **Secrets.** Three layers, because none is enough alone:
 
@@ -1146,8 +1165,8 @@ people the owner invited, and off the moment they step out.
 |---|---|---|
 | A teammate | See name, status, state, worker count, position. Ask. Watch the Agent007 screen while at the desk | Type into any agent. See workers, files, diffs, history or the owner's chat. Ask or watch unseen |
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
-| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
-| A stolen app token | Join as that member until removed | Anything a member cannot |
+| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send. (Someone who alters the server could send a question in a member's name, and have that member's earlier questions and answers repeated, from before they took it over too) |
+| A stolen app token | Join as that member until removed. Ask teammates' agents to repeat what that member asked them before and was told (8.2, Earlier questions) | Anything a member cannot |
 | Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Open the host's app, its terminals or its API (the lock, 6.6). Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
 
 The team link is the one way in that needs no per-person secret, so it is
