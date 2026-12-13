@@ -3,7 +3,7 @@
 // there. Every desk, from every side, at every size of office.
 import { describe, it, expect } from 'vitest';
 import {
-  DESK, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
+  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
   spotFacing, spotNear, spotPoint,
 } from '../public/modules/office-geometry.js';
 
@@ -34,7 +34,7 @@ describe('arriving at a teammate\'s desk with the arrow keys', () => {
       const plan = roomPlan(n);
       plan.desks.forEach((d, host) => {
         const own = (host + 1) % n === host ? -1 : (host + 1) % n;      // somebody else's desk
-        const half = (DESK.w + plan.gap) / 2, cx = d.x + DESK.w / 2, seatY = d.y + 160;
+        const half = DESK.w / 2 + Math.min(plan.gap / 2, REACH), cx = d.x + DESK.w / 2, seatY = d.y + 160;
 
         // From the right, at the seat's height: one step in is arriving, turned left to the seat.
         const right = keyStep(plan, { x: cx + half + 8, y: seatY }, -1, 0, own);
@@ -82,18 +82,20 @@ describe('arriving at a teammate\'s desk with the arrow keys', () => {
     }
   });
 
-  it('neighbouring areas touch and never overlap: a held arrow along a row visits each desk in turn', () => {
+  it('a held arrow along a row visits each desk in turn; areas touch where desks are close, with open floor between them where they are not', () => {
     for (const n of [6, 12]) {
       const plan = roomPlan(n), own = n - 1;        // my desk is the last one, in the other row
       const first = plan.desks[0];
-      let s = { pos: { x: first.x - plan.gap / 2 - 40, y: first.y + STATION_H + 2 }, at: -1 };
+      let s = { pos: { x: first.x - 80, y: first.y + STATION_H + 2 }, at: -1 };
       const seen = [];
+      let between = 0;
       for (let i = 0; i < 80 && !s.blocked; i++) {
         s = keyStep(plan, s.pos, 1, 0, own);
         if (s.at >= 0 && seen[seen.length - 1] !== s.at) seen.push(s.at);
-        if (s.at < 0 && seen.length && seen.length < plan.cols) throw new Error(`a gap between desks ${seen[seen.length - 1]} and the next, at ${JSON.stringify(s.pos)}`);
+        if (s.at < 0 && seen.length && seen.length < plan.cols) between++;
       }
       expect(seen).toEqual([...Array(plan.cols).keys()]);
+      expect(between > 0, `${n} members`).toBe(plan.gap > 2 * REACH);
     }
   });
 });
@@ -126,9 +128,16 @@ describe('what blocks a step', () => {
     for (const f of [{ x: 10, y: 600 }, { x: WW - 10, y: 600 }, { x: 700, y: 262 }, { x: 700, y: WH - 2 }]) expect(feetBlocked(plan, f), `wall ${f.x},${f.y}`).toBe(true);
     for (const d of plan.desks) expect(feetBlocked(plan, { x: d.x + 100, y: d.y + 100 })).toBe(true);
     for (const p of plan.planters) expect(feetBlocked(plan, { x: p.x + 39, y: p.y + 120 })).toBe(true);
-    for (const f of [{ x: 760, y: 900 }, { x: 200, y: 750 }, { x: 1300, y: 750 }, { x: 250, y: 200 }]) expect(feetBlocked(plan, f), `furniture ${f.x},${f.y}`).toBe(true);
+    for (const f of [{ x: 760, y: 1026 }, { x: 200, y: 876 }, { x: 1300, y: 876 }, { x: 250, y: 200 }]) expect(feetBlocked(plan, f), `furniture ${f.x},${f.y}`).toBe(true);
     for (const y of plan.aisles) for (let x = 60; x < WW - 60; x += 16) expect(feetBlocked(plan, { x, y }), `aisle ${x},${y}`).toBe(false);
     expect(feetBlocked(plan, { x: NaN, y: 500 })).toBe(true);
+  });
+
+  it('a clear aisle between the desks and the lounges, from wall to wall, at every size of office', () => {
+    for (const n of COUNTS) {
+      const plan = roomPlan(n), from = Math.max(...plan.desks.map(d => d.y)) + STATION_H + 2;
+      for (let y = from; y <= 792; y += 8) for (let x = 40; x < WW - 40; x += 16) expect(feetBlocked(plan, { x, y }), `${n}: ${x},${y}`).toBe(false);
+    }
   });
 
   it('a floor cell is two whole numbers inside the picture', () => {

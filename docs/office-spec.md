@@ -82,7 +82,7 @@ a small sprite grid (section 5).
 
 **One picture, with sprites over it.**
 
-- **The room picture** (1536×1024) is the empty room as one piece: the pale
+- **The room picture** (1536×1150) is the empty room as one piece: the pale
   back wall and side walls, one wide band of windows, low bookshelves with
   trailing plants under the windows at both ends, tall plants in the corners,
   the light oak floor, and across the bottom a lounge in each corner with the
@@ -102,8 +102,9 @@ a small sprite grid (section 5).
 person is about 70u wide and 108u tall; a desk is 202u wide.
 
 **Scale.** The whole room (picture and sprites together) is drawn at one scale
-that is **78% of what would cover the room area** with the picture (the larger
-of width ÷ 1536 and height ÷ 1024): covering it, everything was too big
+that is **78% of what would cover the room area** with a 3:2 picture (the larger
+of width ÷ 1536 and height ÷ 1024; the room itself is 1150 deep, so the lounges
+stand low in the window and still fit): covering it, everything was too big
 (owner). In a small window the scale stops at 0.55, where names still fit
 their desks. Where the picture is then smaller than the room area it is
 centred from the top, and the same floor and wall go on round it to every edge
@@ -126,10 +127,14 @@ so every screen still has the same room.
 - **Desks**, top to bottom: the window wall; then **two rows of desks on the
   open floor, every one facing the wall** (section 3.2); then the lounges and
   the meeting room.
-  - Up to six members sit **three across with a planter between desks**, as
-    the concept's bench has.
-  - Seven to twelve sit **up to six across as one bench**, desks touching, no
-    planters; the outer monitors stand in front of the bookshelves.
+  - The desks **spread out**: 170u between two desks, or as much as fits a row
+    of 1312u, which leaves a lane to walk at each end. Up to six members sit
+    three across, seven and eight four across (168u), nine and ten five across
+    (75u), each with **a planter between desks**.
+  - Eleven and twelve sit **six across**, 20u apart, with no planters. From
+    four across, the outer monitors stand in front of the bookshelves.
+  - A clear aisle, 100u deep, runs from wall to wall between the last desk row
+    and the lounges.
   - One to three members are one row. Twelve is the room's limit and the office's default limit (section 6.3).
 
   ![Twelve members](screenshots/office-mockup/desktop-twelve.jpg)
@@ -161,7 +166,7 @@ is drawn in code on its monitor, as `public/modules/stations.js` draws the tab
 row's monitor today. The screen is 81u by 39u: 67×32px at 1440×900. The "…"
 bubble sits over the waiting agent's head, just under the monitor; the z's sit
 at the monitor's top right corner. The name label is
-under the chair. The two rows are 224u apart, so a label never reaches the
+under the chair. The two rows are 244u apart, so a label never reaches the
 monitors of the row below.
 
 There is no mat. **My own desk** is marked as the concept would: a small round
@@ -539,13 +544,15 @@ keys.
 - **Arriving is an area, not one cell.** My agent is "at" a teammate's desk
   while its feet are anywhere in that desk's standing area: beside the seat
   on either side, or just behind the chair. In u from the desk's top-left
-  corner that is the desk's width plus half the gap to each neighbour, from
+  corner that is the desk's width plus 33u each side (or half the gap to a
+  nearer neighbour), from
   y 145 (the desk's front edge) down to the aisle at y 214 (as built: the
   mockup stopped at 206, which left a strip a 32u step could jump). Entering it from any side opens
   the panel, exactly as a click does. The agent stays where it stepped, with
   no snap, and turns to the seat: facing left when right of it, right when
-  left of it, up when behind the chair. Areas of neighbouring desks touch
-  and never overlap, so one step can leave one desk and arrive at the next.
+  left of it, up when behind the chair. Areas of neighbouring desks
+  never overlap. Where the desks stand close they touch, so one step can leave
+  one desk and arrive at the next; where they are spread out there is open floor between.
   The aisle a click-walk uses runs just below the areas, so walking past a
   row opens nothing.
 - **My own desk:** my own chair does not block my agent. Stepping into it
@@ -585,7 +592,9 @@ How it was made, so it can be redone or extended:
 1. **The room picture:** the concept redrawn as an empty room (no people, no
    desks), with every window pane filled flat magenta. A second pass, with the
    first as reference, made the room deeper (3:2) so two desk rows fit above
-   the meeting room.
+   the meeting room. A script (`lower.py`) then lays seven more rows of the
+   picture's own floor above the lounges and the meeting room, which moves them
+   126u down, pixel for pixel.
 2. **The window frame** is cut from that picture with the panes made
    transparent, and laid back over it; the sky shows through from behind.
 3. **The skies:** one image of four skyline strips (dawn, day, evening,
@@ -609,8 +618,8 @@ How it was made, so it can be redone or extended:
 
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
-| `room.jpg` | 1536×1024 | 441,073 | The empty room, one piece |
-| `surround.jpg` | 1976×1314 | 135,630 | The floor and wall past the picture's edges, made from `room.jpg` by `src/surround.py` |
+| `room.jpg` | 1536×1150 | 519,323 | The empty room, one piece |
+| `surround.jpg` | 1976×1314 | 111,560 | The floor and wall past the picture's edges, made from `room.jpg` by `src/surround.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |

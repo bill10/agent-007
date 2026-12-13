@@ -8,6 +8,7 @@ The images come from the prompts here, one Codex image-generation run each
   char.txt (the first person) -> char0.png; char1..5.txt with char0.png as
         second reference -> char1..5.png
 Run in the folder holding those PNGs:  python3 build.py <out dir>
+Then  python3 lower.py <out dir>  and  python3 surround.py <out dir>.
 The kit's item boxes come from `cut.py boxes kit.png`.
 """
 import subprocess, sys

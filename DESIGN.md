@@ -305,20 +305,21 @@ server), `office-panel.js`, `office-chat.js`, `office-live.js`,
 
 ### The room: one picture, its own colours
 
-- **One generated picture**, `public/assets/office/room.jpg`, 1536×1024 "u".
+- **One generated picture**, `public/assets/office/room.jpg`, 1536×1150 "u".
   Desks, chairs, planters, the rug and six people are sprites over it
   (`desk.png`, `chair.png`, `plant.png`, `rug.png`, `person_0..5.png`), from
   the same generation, with the prompts and build script in
   `public/assets/office/src/`. The sky behind the window frame changes with
   the time of day (`sky_dawn`, `sky_day`, `sky_evening`, `sky_night`).
 - **Scale.** Everything is placed in u and drawn at `--z` CSS px per u, one
-  number for the whole room: 78% of what would cover the room area with the
-  picture, and at least 0.55 (a phone). `surround.jpg` carries the floor and
+  number for the whole room: 78% of what would cover the room area with a
+  1536×1024 picture, and at least 0.55 (a phone). `surround.jpg` carries the floor and
   wall on past the picture to the area's edges; the room scrolls and follows
   my agent when it does not fit. Names are 11px at every scale. A desk is
   202×139 u, a person's cell 84×114 u, a planter 78×165 u; desk rows start at
-  y 228 and 452; three desks across up to six members, six across up to
-  twelve, in seat order. Art is drawn with `image-rendering: pixelated`.
+  y 252 and 496; three desks across up to six members, six across up to
+  twelve, in seat order, 170 u apart or as much as a 1312 u row allows, with
+  a planter in every gap that holds one. Art is drawn with `image-rendering: pixelated`.
 - **The room keeps its own colours in both themes** (owner-approved): it is a
   picture, not chrome. What is drawn over it uses the sky tokens, not the
   theme's: name plates and tags are `--sky-ink` on `--sky-plate` (near-black

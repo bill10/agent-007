@@ -41,6 +41,7 @@ export { WW, DESK, SEATS, deskLayout };
 // scale, --z CSS px per u (roomView below).
 const ART = 'assets/office/';
 const SHRINK = 0.78;                              // how big the room is drawn, of the scale at which its picture fills the area
+const FILL_H = 1024;                              // the height that scale is reckoned from; the room is deeper (WH)
 const MIN_ZOOM = 0.55;                            // in a small window, no smaller than this: names still fit their desks
 const SURROUND = { w: 1976, h: 1314, x: 220 };    // the floor and wall past the picture's edges; the picture starts at x
 const WIN = { x: 146, y: 10, w: 1245, h: 136 };   // the window band: the sky shows through its panes
@@ -886,11 +887,11 @@ function syncTicker() {
 }
 
 // How big the room is drawn in an area of rw by rh, and where. The one scale is
-// SHRINK of what would fill the area with the picture. Where the picture is
+// SHRINK of what would fill the area with a picture WW by FILL_H. Where the picture is
 // then smaller than the area it is centred, from the top, and the ground round
 // it goes on as more floor and wall; what does not fit scrolls.
 export function roomView(rw, rh) {
-  const cover = Math.max(rw / WW, rh / WH), z = Math.min(cover, Math.max(cover * SHRINK, MIN_ZOOM));
+  const cover = Math.max(rw / WW, rh / FILL_H), z = Math.min(cover, Math.max(cover * SHRINK, MIN_ZOOM));
   const w = Math.max(rw, WW * z), h = Math.max(rh, WH * z);
   return { z, w, h, left: (w - WW * z) / 2 };
 }
