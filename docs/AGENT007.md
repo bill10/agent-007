@@ -95,7 +95,7 @@ Decided:
    Its terminal has no tab of its own: it is the Agent007 tab's **Terminal**
    view, where the chat notice's *Open Agent007's terminal* lands. The CLI it
    runs on is a label in that tab's bar; the switch to the other is in
-   Settings → Agent007, away from stray clicks.
+   Settings → Agent007 & accounts, away from stray clicks.
 8. **One Agent007 per server.** Messages only flow between agents with the same
    owner; per-user Agent007s wait until someone runs multi-user.
 
@@ -717,7 +717,7 @@ the repo, naming which workflow deploys what), and merges only on a yes.
 ## Claude Code or Codex
 
 Agent007 runs on Claude Code by default, or on Codex with `AGENT007_AGENT=codex`.
-**Switch to …** under Settings → Agent007 switches it to the other one
+**Switch to …** under Settings → Agent007 & accounts switches it to the other one
 (its tab bar only labels the CLI), and the server switches it by itself when the CLI it runs on hits its
 usage limit (below).
 

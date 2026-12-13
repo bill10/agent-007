@@ -4,8 +4,9 @@
 // out is the left panel's switch (office-panel.js), not repeated here.
 //
 // Live (section 8.3) and teammates' questions (8.2) are always on while in the
-// office, so each is a line saying how it stands; the block list (8.5) is the
-// control. What needs explaining is behind an (i) (info.js).
+// office, so neither has a row: the section's (i) (info.js) explains them, a
+// teammate's row says who is watching, and the block list (8.5) is the control.
+// Only an app that cannot answer questions says so in view.
 //
 // The page talks only to its own app (/api/office, and `office-state` over the
 // app's socket). The join line goes in once; the token in it never comes back.
@@ -77,7 +78,7 @@ const el = (tag, props = {}, ...kids) => {
 const quiet = (input) => { for (const a of ['data-1p-ignore', 'data-lpignore', 'data-bwignore']) input.setAttribute(a, 'true'); return input; };
 
 let box = null;
-let officeInfo = null, sideInfo = null;      // the joined view's (i)s whose text changes
+let officeInfo = null;      // the joined view's (i) whose text changes
 let state = null;
 let busy = false;
 
@@ -167,14 +168,6 @@ function joinedView() {
   };
 
   const stopped = el('div', { className: 'office-stopped', id: 'office-stopped', hidden: true });
-  // "Live" and "Questions": how each stands, with what it means behind its (i).
-  const row = (label, about, id) => {
-    const value = el('span', { className: 'office-value', id });
-    return el('div', { className: 'settings-row' }, el('span', { className: 'settings-label' }, label, about.node), value);
-  };
-  const liveNow = row('Live', infoNode('Live', LIVE_NOTE), 'office-live-now');
-  liveNow.lastChild.setAttribute('role', 'status');
-  sideInfo = infoNode('questions');
   const leave = el('button', { type: 'button', className: 'settings-refresh office-leave', id: 'office-leave', textContent: 'Leave this office' });
   leave.onclick = () => {
     if (confirm('Leave this office?\n\nThis app forgets its invite and disconnects. To come back you need a join line again.')) act(leave, 'Leaving…', '/leave', {});
@@ -185,13 +178,13 @@ function joinedView() {
     form,
     el('div', { className: 'settings-label office-team-head', id: 'office-team-head' }, 'Teammates', infoNode('blocking', 'A blocked teammate can neither watch your agent’s screen nor ask it questions. They are not told.').node),
     el('ul', { className: 'office-members', id: 'office-members' }),
-    liveNow,
-    row('Questions', sideInfo, 'office-side-now'),
+    el('p', { className: 'office-unanswered', id: 'office-unanswered', hidden: true }),
     el('div', { className: 'office-host', id: 'office-host' }),
     el('div', { className: 'office-actions' }, leave),
   ];
 }
 
+const watchingMark = () => el('span', { className: 'office-watching', textContent: ' · watching' });
 function memberRow(m) {
   const { state: kind, text, fallback } = memberLine(m);
   const dot = el('span', { className: 'office-dot' });
@@ -202,7 +195,7 @@ function memberRow(m) {
     dot,
     el('span', { className: 'office-member-name' }, m.name,
       ...(mine ? [el('span', { className: 'office-you', textContent: ' (you)' })] : []),
-      ...(watching ? [el('span', { className: 'office-watching', textContent: ' · watching' })] : []),
+      ...(watching ? [watchingMark()] : []),
       ...(blocked ? [el('span', { className: 'office-you', textContent: ' · blocked' })] : [])),
     el('span', { className: `office-member-line${fallback ? ' is-fallback' : ''}`, textContent: text }),
   );
@@ -218,6 +211,7 @@ function memberRow(m) {
     if (state.hosting) row.append(removeControl(m));
   }
   row.dataset.state = kind;
+  row.dataset.id = m.id;
   return row;
 }
 
@@ -228,8 +222,16 @@ function update() {
   const conn = get('office-conn');
   if (conn.textContent !== connectionLine(state)) conn.textContent = connectionLine(state);
   conn.dataset.kind = state.connection;
-  // What the office is called, if whoever runs it named it, and where it is.
-  officeInfo.say([state.office, state.url].filter(Boolean).join(' · '));
+  // Whether teammates' questions get an answer here, and why not (8.2).
+  const side = state.sideAnswers, unanswered = get('office-unanswered');
+  unanswered.hidden = !side || !!side.ok;
+  unanswered.textContent = unanswered.hidden ? '' : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`;
+  // What the office is called, if whoever runs it named it, and where it is; then what teammates can do.
+  officeInfo.say([
+    [state.office, state.url].filter(Boolean).join(' · '),
+    LIVE_NOTE,
+    side?.ok && `Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.${keptOutNote(side.keptOut)}${namedNote(side.named)}`,
+  ].filter(Boolean).join('\n\n'));
 
   const name = get('office-name');
   // Only while the owner has not typed in it: a status arriving must not undo a half-typed name.
@@ -263,20 +265,14 @@ function update() {
   const list = get('office-members');
   // Not while a row's button or question has the keyboard: a status arriving must not take it away.
   if (!list.contains(document.activeElement) || !list.children.length || busy) list.replaceChildren(...present(state.members).map(memberRow));
+  // Who is watching is said only here, so that mark is kept true in the rows as they stand.
+  else for (const row of list.children) {
+    const on = row.dataset.id !== state.you && !!state.watching?.includes(row.dataset.id), mark = row.querySelector('.office-watching');
+    if (on && !mark) row.querySelector('.office-member-name').append(watchingMark());
+    if (!on) mark?.remove();
+  }
   list.hidden = !state.members.length;
   get('office-team-head').hidden = state.members.length < 2;
-
-  const names = (state.watching || []).map(id => state.members.find(m => m.id === id)?.name).filter(Boolean);
-  const set = (id, text) => { const n = get(id); if (n.textContent !== text) n.textContent = text; };
-  set('office-live-now', names.length ? `${names.join(', ')} watching` : online ? 'Nobody watching' : 'Off');
-
-  // Whether teammates' questions get an answer here, and why not (8.2).
-  const side = state.sideAnswers, unread = side?.ok ? pathList(side.keptOut).length + pathList(side.named).length : 0;
-  set('office-side-now', !side ? '' : !side.ok ? 'Not answered here' : !online ? 'Off' : unread ? `Answered · ${unread} project${unread === 1 ? '' : 's'} not read` : 'Answered');
-  get('office-side-now').parentElement.hidden = !side;
-  sideInfo.say(!side ? '' : side.ok
-    ? `Teammates can ask your Agent007 questions. A separate copy answers, and it can only read: it cannot change anything or go online, and your own chat never shows it. You read each teammate’s thread from their row in the Teammates list.${keptOutNote(side.keptOut)}${namedNote(side.named)}`
-    : `Teammates’ questions are not answered here: ${typeof side.why === 'string' ? side.why.slice(0, 200) : 'this app cannot give read-only answers'}.`);
 }
 
 // Registered projects the answering copy is never let into (docs/office-spec.md 8.2):

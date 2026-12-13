@@ -10,6 +10,7 @@ import { send } from '../public/modules/ws.js';
 import { switchToSession } from '../public/modules/terminal.js';
 import { agents, repos, orphans, setActiveSession, setBillionEnabled } from '../public/modules/state.js';
 import { renderExplorer } from '../public/modules/explorer.js';
+import { handleAccountState } from '../public/modules/account.js';
 
 const content = () => document.getElementById('explorer-content');
 const cli = () => document.getElementById('billion-cli');
@@ -101,5 +102,38 @@ describe("Agent007's CLI switch, in Settings", () => {
     globalThis.confirm = vi.fn(() => true);
     switchBtn().click();
     expect(send).toHaveBeenCalledWith({ type: 'billion-switch', agent: 'claude' });
+  });
+
+  it('marks its accounts when it starts and stops, with no account state sent', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="account-panel"><div class="account-body"></div></div>');
+    const own = () => [...document.querySelectorAll('.rotation-account.is-agent007')].map(r => r.dataset.cli);
+    const one = email => ({ enabled: false, active: email, accounts: [{ id: email, email, enabled: true, status: 'Active' }] });
+    renderExplorer();
+    handleAccountState({ type: 'account-state', billionCli: null, rotation: one('a@example.com'), codexRotation: one('c@example.com') });
+    expect(own()).toEqual([]);
+    agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
+    renderExplorer();
+    expect(own()).toEqual(['codex']);
+    agents.delete('b');
+    renderExplorer();
+    expect(own()).toEqual([]);
+  });
+
+  it('names the active login of the CLI it runs on, and follows a switch of either', () => {
+    const login = () => { const el = document.getElementById('billion-login'); return el.hidden ? null : el.textContent; };
+    const reg = (active, ...emails) => ({ enabled: false, active, accounts: emails.map(e => ({ id: e, email: e, enabled: true, status: 'Available' })) });
+    const on = agent => { agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent }); renderExplorer(); };
+    handleAccountState({ type: 'account-state' });
+    on('claude');
+    expect(login()).toBeNull();      // not known yet: no empty line
+    handleAccountState({ type: 'account-state', rotation: reg('a@example.com', 'a@example.com', 'b@example.com'), codexRotation: reg('c@example.com', 'c@example.com') });
+    expect(login()).toBe('a@example.com');
+    handleAccountState({ type: 'account-state', rotation: reg('b@example.com', 'a@example.com', 'b@example.com'), codexRotation: reg('c@example.com', 'c@example.com') });
+    expect(login()).toBe('b@example.com');
+    on('codex');
+    expect(login()).toBe('c@example.com');
+    // An interrupted switch: which login is in place is not certain.
+    handleAccountState({ type: 'account-state', codexRotation: { ...reg('c@example.com', 'c@example.com'), pending: true } });
+    expect(login()).toBeNull();
   });
 });

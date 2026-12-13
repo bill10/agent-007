@@ -90,17 +90,17 @@
           </div>
         </div>
       </dialog>
-      <!-- Every login, each with its CLI (account.js); the switch controls only on the owner's pages. -->
+      <!-- What Agent007 runs on and the switch to the other CLI (settings.js renderBillionSettings), then
+           every login, each with its CLI (account.js); the switch controls only on the owner's pages. -->
       <section class="settings-section account-panel" id="account-panel">
         <div class="settings-section-head">
-          <h2>Accounts</h2>
+          <h2 id="account-title">Agent007 &amp; accounts</h2>
           <span data-info="Accounts">Auto-switch moves a CLI to its next ticked account, in list order, when one hits its usage limit. Agent007 changes CLI only when every ticked account of its own is limited and the other CLI has one ticked.<br><br>Before switching, close Claude and Codex sessions outside this app, and do not use these folders elsewhere while auto-switch is on. A Codex switch rewrites the default auth.json, so other tools that read it follow, and restarts Codex’s background server.</span>
           <button class="settings-refresh" id="settings-refresh" type="button" title="Look for logins again">Refresh</button>
         </div>
+        <div class="settings-row agent007-runs" id="billion-settings" hidden></div>
         <div class="account-body"></div>
       </section>
-      <!-- The CLI Agent007 runs on, and the switch to the other (settings.js renderBillionSettings). -->
-      <section class="settings-section" id="billion-settings" hidden></section>
       <!-- Agent007's voice (settings.js renderVoiceSettings): what is missing on
            the computer running Agent 007, and Kokoro's voice and speed for this browser. -->
       <section class="settings-section" id="voice-settings" hidden>

@@ -1,4 +1,4 @@
-// Settings → Accounts: one list of every login on this machine, each row
+// Settings → Agent007 & accounts: one list of every login on this machine, each row
 // tagged with its CLI. The rows come from the server's scan of the agent CLIs
 // (settings.js hands it over with setScan) and, for Claude and Codex, from
 // the owner's account-switching registries, whose order is the switch order.
@@ -76,13 +76,36 @@ export function handleAccountState(msg) {
 }
 export function handleAccountError(msg) { lastError = msg.message; renderAccount(); }
 
+// The CLI Agent007 runs on, as the page's agents have it (settings.js): the
+// server sends no account state when Agent007 starts or stops.
+export function setRunningCli(cli) {
+  if ((state.billionCli || null) === cli) return;
+  state = { ...state, billionCli: cli };
+  renderAccount();
+}
+
+// The login under "Runs on …" (settings.js renderBillionSettings): the
+// active one of that CLI. Nothing while it is not known for sure.
+export function renderRunningLogin() {
+  const el = document.getElementById('billion-login');
+  if (!el) return;
+  const cli = document.getElementById('billion-settings').dataset.kind;
+  const email = !readOnly() && !draft.blocked.length && draft.accounts.find(a => a.cli === cli && a.id === draft.active[cli])?.email;
+  el.textContent = el.title = email || '';
+  el.hidden = !email;
+}
+
+// The switch controls are only where the owner may act (the server sends no state elsewhere).
+const readOnly = () => authEnabled || !billionEnabled;
 export function renderAccount() {
+  renderRunningLogin();
   const panel = document.getElementById('account-panel');
   if (!panel) return;
   const body = panel.querySelector('.account-body');
   body.replaceChildren();
-  // The switch controls only where the owner may act (the server sends no state elsewhere).
-  if (authEnabled || !billionEnabled) return renderLogins(body, scanned ? scanLogins(scanned) : [], []);
+  const title = document.getElementById('account-title');
+  if (title) title.textContent = readOnly() ? 'Accounts' : 'Agent007 & accounts';
+  if (readOnly()) return renderLogins(body, scanned ? scanLogins(scanned) : [], []);
   render(body);
   // Recover an unfinished switch made by an older app version. The migration
   // controls are replaced; its backup remains usable until recovery is done.
@@ -209,6 +232,7 @@ function renderLogins(body, logins, switching) {
   const home = scanned ? homeOf(scanned) : null;
   const row = (cli, login, name, a, index) => {
     const el = document.createElement('div'); el.className = 'rotation-account'; el.dataset.cli = cli; list.append(el);
+    el.classList.toggle('is-agent007', cli === state.billionCli);      // a login Agent007's CLI can use
     const identity = document.createElement('div'); identity.className = 'account-identity'; el.append(identity);
     const tag = document.createElement('span'); tag.className = 'account-cli-tag'; tag.textContent = NAME[cli] || cli;
     const caption = document.createElement('span'); caption.textContent = name; caption.className = 'account-email';
