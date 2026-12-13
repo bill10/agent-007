@@ -175,7 +175,7 @@ over a head.
 |---|---|---|
 | Working | Seated, facing its computer, still. The agent does not move; the only motion is on the screen | Code lines, scrolling |
 | Waiting on its owner | Seated, facing its computer, still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
-| Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in under the desk behind it | Dark, one drifting dot |
+| Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in behind it: 23u closer to the desk, still in front of it, the chair's back over the desktop's front edge and clear of the keyboard | Dark, one drifting dot |
 | **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
 Today's tab row turns the chair to the viewer for "waiting". The room does not:

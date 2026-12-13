@@ -246,10 +246,17 @@ describe('desks and people', () => {
     expect(away.classList.contains('is-away')).toBe(true);
     expect(away.querySelector('.or-person')).not.toBeNull();
     expect(away.querySelector('.or-zz')).not.toBeNull();
-    // An idle agent's chair is pushed in behind the desk; a seated one's is in front of it.
+    // We see the room from behind the chairs: every chair is in front of its desk, and an idle agent stands in front of its own.
     const order = (d) => [...d.children].map(n => n.className).filter(c => /or-chair|or-d\b|or-person/.test(c)).map(c => c.split(' ').pop());
-    expect(order(desk('Aiko'))).toEqual(['or-chair', 'or-d', 'or-person']);
-    expect(order(mine)).toEqual(['or-d', 'or-person', 'or-chair']);
+    expect(order(desk('Aiko'))).toEqual(['or-d', 'or-chair', 'or-person']);
+    for (const name of ['Sam', 'Mara', 'Jonas']) expect(order(desk(name))).toEqual(['or-d', 'or-person', 'or-chair']);
+  });
+
+  it('an idle agent has a shadow of its own, marked to leave with it; the chair keeps its own', () => {
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'working')]));
+    const shades = (name) => [...desk(name).querySelectorAll('.or-shade')].map(n => n.classList.contains('is-feet'));
+    expect(shades('Sam')).toEqual([false, true]);
+    expect(shades('Mara')).toEqual([false]);
   });
 
   it('a name or a status line with markup in it stays text', () => {
