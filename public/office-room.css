@@ -157,7 +157,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-scroller { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; cursor: grab; }
 .or-scroller:active { cursor: grabbing; }
 .or-scroller::-webkit-scrollbar { display: none; }
-.or-ground { position: relative; background: url(assets/office/surround.jpg) no-repeat; }
+.or-ground { position: relative; background: url(assets/office/surround.jpg) repeat-x; }
 .or-floor { position: relative; background: url(assets/office/room.jpg) 0 0 / 100% 100% no-repeat; }
 .or-spacer { position: absolute; top: 0; height: 1px; }
 .or-sky { position: absolute; background: url(assets/office/sky_night.jpg) center bottom / auto 108% repeat-x; pointer-events: none; }

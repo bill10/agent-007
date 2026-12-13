@@ -107,8 +107,8 @@ person is about 70u wide and 108u tall; a desk is 202u wide.
 the lounges and the meeting room always stand at its bottom edge (owner). In a
 small window the scale stops at 0.55, where names still fit their desks. Where
 the picture is then narrower than the room area it is centred, and the same
-floor and wall go on beside it to both edges (`surround.jpg`, 500u a side; an
-area wider than that reaches is drawn larger and scrolls down). Nothing stands on that extra floor and nobody walks there,
+floor and wall go on beside it to both edges (`surround.jpg`, 500u a side and
+repeated sideways; an area wider than 2.9 to 1 is drawn larger and scrolls down). Nothing stands on that extra floor and nobody walks there,
 so every screen still has the same room.
 
 | Window | Room area | Scale | What does not fit |
@@ -622,7 +622,7 @@ How it was made, so it can be redone or extended:
 | File | Size (px) | Bytes | What |
 |---|---|---|---|
 | `room.jpg` | 1536×1212 | 549,344 | The empty room, one piece |
-| `surround.jpg` | 2536×1212 | 123,735 | The floor and wall past the picture's sides, made from `room.jpg` by `src/surround.py` |
+| `surround.jpg` | 2536×1212 | 123,555 | The floor and wall past the picture's sides, made from `room.jpg` by `src/surround.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
 | `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |

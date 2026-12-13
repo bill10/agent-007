@@ -46,8 +46,12 @@ def wall(col):
     k = np.clip((np.arange(24) - 14) / 10, 0, 1)[:, None]; col[:24] = top * (1 - k) + col[:24] * k      # the ceiling's shadow stays sharp
     col[-4:] = src[249:253, 500:1000].mean(1)
     return col[:, None]
-full[:BASE, :SIDE] = wall(src[:, :3].mean(1))
-full[:BASE, SIDE + W:] = wall(src[:, -3:].mean(1))
+# The page repeats this picture sideways, so its two outer edges meet: each wall
+# fades from its own colours to the ones halfway between the two.
+lw, rw = wall(src[:, :3].mean(1)), wall(src[:, -3:].mean(1))
+k = np.linspace(0, 1, SIDE)[None, :, None]
+full[:BASE, :SIDE] = lw * k + (lw + rw) / 2 * (1 - k)
+full[:BASE, SIDE + W:] = rw * (1 - k) + (lw + rw) / 2 * k
 # A little of the picture itself under its edge, so no seam shows between the two at any scale.
 full[:H, SIDE:SIDE + 4] = src[:, :4]; full[:H, SIDE + W - 4:SIDE + W] = src[:, -4:]
 Image.fromarray(full.clip(0, 255).astype(np.uint8)).save(out + 'surround.jpg', quality=74, optimize=True)

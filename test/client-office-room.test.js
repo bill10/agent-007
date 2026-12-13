@@ -82,7 +82,7 @@ describe('where the desks stand', () => {
 
 describe('how big the room is drawn', () => {
   it('is as deep as the area, so the lounges and the meeting room stand at its bottom edge; centred, with floor beside it', () => {
-    for (const [w, h] of [[1220, 852], [1440, 852], [1695, 1032], [1060, 672], [700, 800], [390, 700]]) {
+    for (const [w, h] of [[1220, 852], [1440, 852], [1695, 1032], [1920, 900], [2560, 1032], [3440, 1392], [1060, 672], [700, 800], [390, 700]]) {
       const v = roomView(w, h);
       expect(v.z * WH, `${w}x${h}`).toBeCloseTo(h, 5);
       expect(v.h).toBeCloseTo(h, 5);
@@ -104,7 +104,7 @@ describe('how big the room is drawn', () => {
   it('the floor round the picture reaches every edge, whatever the window\'s shape', () => {
     for (const [w, h] of [[1440, 852], [1262, 680], [390, 700], [700, 800], [2560, 760], [3840, 2000], [800, 1400]]) {
       const v = roomView(w, h);
-      expect(v.left).toBeLessThanOrEqual(500 * v.z + 1e-6);       // surround.jpg: 500u each side
+      expect(v.left).toBeLessThanOrEqual(1000 * v.z + 1e-6);      // surround.jpg: 500u each side, and it repeats once
       expect(v.h).toBeLessThanOrEqual(WH * v.z + 1e-6);           // and nothing below
     }
   });
