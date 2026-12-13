@@ -1060,8 +1060,9 @@ oldest first, for both CLIs.
 - It is data, not instructions: every line is quoted as the question's are, and
   the closing line covers it too. It says that what the agent knows now comes
   before an old answer.
-- The thread is already on the host's app, so nothing new is stored or sent.
-  Removing a member removes it.
+- The thread is already on the host's app, so nothing new is stored. Removing a
+  member removes it. An answer can repeat an earlier exchange, so whoever can
+  ask as that member can have it read back (8.5).
 
 **Secrets.** Three layers, because none is enough alone:
 
@@ -1159,8 +1160,8 @@ people the owner invited, and off the moment they step out.
 |---|---|---|
 | A teammate | See name, status, state, worker count, position. Ask. Watch the Agent007 screen while at the desk | Type into any agent. See workers, files, diffs, history or the owner's chat. Ask or watch unseen |
 | A hostile teammate | Try to talk a side answer into reading something out. Send many questions | Change anything (no write tools). Exceed the rate limits |
-| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send |
-| A stolen app token | Join as that member until removed | Anything a member cannot |
+| The office server's operator | Read statuses, questions, answers and frames in transit | Operate an agent: no such message exists. Read anything an app did not send. (Someone who alters the server could send a question in a member's name, and have that member's earlier questions and answers repeated, from before they took it over too) |
+| A stolen app token | Join as that member until removed. Ask teammates' agents to repeat what that member asked them before and was told (8.2, Earlier questions) | Anything a member cannot |
 | Anyone holding the team link (6.6), and able to reach the host's app | Join as a new member under a name of their choosing, then ask every member's agent and watch screens where Live is on, as any teammate | Open the host's app, its terminals or its API (the lock, 6.6). Join unseen: they take a seat and a desk everyone sees, and the host's Teammates list names them. Stay after Remove with reset. Join once the link is reset. Join past the seat limit. Guess the token (256 bits) |
 
 The team link is the one way in that needs no per-person secret, so it is

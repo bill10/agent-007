@@ -573,8 +573,11 @@ But everything in the table above **passes through it in the clear** (inside
 the TLS of your tailnet or proxy, which ends at that machine). Whoever runs
 the server, or anyone who controls that machine, could read status lines,
 positions, questions, answers and Live frames as they pass, and could invite
-or remove members. Join an office run by someone you would show your
-terminal to.
+or remove members. A server altered to do so could also ask in a member's
+name, and since an agent is given that member's earlier questions and answers,
+have it repeat them. The same goes for whoever gets hold of a member's token:
+remove that member, which deletes the threads too. Join an office run by
+someone you would show your terminal to.
 
 ### The secret filter, in plain words
 
