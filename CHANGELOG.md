@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.110.0.0] - 2026-12-14
+
+### Added
+
+- **Review a job's changes in the app, with notes on its lines.** **Review changes** on a card in Review (and on one in progress whose branch has commits) opens everything the job changes against its base branch, committed or not, in the diff viewer. Click a line's number to write a note; notes are saved on the card until you press **Send notes**, which hands them to the job's worker as one message. If the worker is gone, the card goes back to To do with the notes on it for a fresh one.
+
 ## [0.109.0.0] - 2026-12-14
 
 ### Added
