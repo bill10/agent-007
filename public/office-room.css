@@ -139,7 +139,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   body[data-view="files"] .mobile-nav .asked-count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .office-visit, body.in-office #terminal-panel, .or-walker.is-keys, .or-tag.is-keys { transition: none; }
+  .office-visit, body.in-office #terminal-panel { transition: none; }
   .ask-pending-dot { animation: none; }
   .office-resize::before { transition: none; }
 }
@@ -188,7 +188,6 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-walker { position: absolute; left: calc((var(--x) - 42) * 1px * var(--z)); top: calc((var(--y) - 110) * 1px * var(--z)); width: calc(84px * var(--z)); height: calc(114px * var(--z)); pointer-events: none; }
 .or-walker::before { content: ''; position: absolute; left: 12%; right: 12%; bottom: calc(-5px * var(--z)); height: calc(18px * var(--z)); background: radial-gradient(closest-side, rgba(84, 52, 20, 0.34), rgba(84, 52, 20, 0)); }
 .or-walker .or-person { inset: 0; }
-.or-walker.is-keys, .or-tag.is-keys { transition: left 0.09s linear, top 0.09s linear; }
 /* Names are a layer of their own over every figure and desk (under the status
    bubble), so a visitor's body never covers the host's name or another
    visitor's. A walker's name is over its head. */

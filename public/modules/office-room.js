@@ -35,7 +35,7 @@ import { showJobBoard } from './jobs.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
-  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, cleanCell, deskAt, deskLayout, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep,
+  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, STEP, cleanCell, deskAt, deskLayout, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, placeAt,
   roomPlan, route, spotFacing, spotNear, spotPoint,
 } from './office-geometry.js';
 
@@ -62,7 +62,9 @@ const PANEL_KEY = 'agent007-office-panel';
 const STATE_WORDS = { working: 'Working', waiting: 'Needs its owner', idle: 'Idle', away: 'Away' };
 const MOODS = { working: 'busy', waiting: 'stuck', idle: 'idle', away: 'gone' };   // the bar's dot, as the Agent007 bar names them
 const FACE = { down: 0, up: 1, right: 2, left: 3 };   // the sheet's rows: towards us, away, right, left
-const KEY_MS = 125;                               // a held arrow: at most 8 steps a second
+const KEY_MS = 125;                               // a floor cell by arrow key: 8 a second
+const VIEW_MS = 90;                               // how far behind a key-walk the room's view trails
+const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 const SEND_MS = 200;                              // `move` at most 5 a second, under the office's 6
 const ECHO_MS = 1500;                             // my own steps are ahead of what the office says back
 const NOTICE_MS = 7000;                           // how long a refusal stays written in the room
@@ -171,7 +173,7 @@ let plan = roomPlan(0);
 let placed = false;      // the first positions after the room comes on screen are placed, not walked
 const walkers = new Map();   // member id -> { el, sprite, tag, pos, key, run, face, stride }: everyone not at its own desk
 // My agent: whose desk it is at (my own id when seated, null on the floor) and whose it is walking to.
-const me = { at: null, to: null, arrive: null, via: null, acted: 0, stepped: 0 };
+const me = { at: null, to: null, arrive: null, via: null, acted: 0 };
 let opener = null;       // what had the keyboard when a panel was asked for: it gets it back on close
 let visit = null;        // the teammate whose panel is out
 let visitMode = 'ask';   // 'ask': my thread with their agent; 'asked': theirs with mine
@@ -504,8 +506,6 @@ function place(w, p) {
   for (const node of [w.el, w.tag]) { node.style.setProperty('--x', drawnX(p.x, p.y, side)); node.style.setProperty('--y', drawnY(p.y, extra)); }
   w.el.style.zIndex = Math.round(p.y) + 1;
 }
-// A held arrow slides the agent from cell to cell; its name goes with it.
-const sliding = (w, on) => { for (const node of [w.el, w.tag]) node.classList.toggle('is-keys', on); };
 // Where a visitor's name goes (3.5), so it covers neither the host nor another
 // name. Walking, and on the open floor, it is over the head. Beside a seat it
 // is over the head and kept to that side of the desk. Behind a chair it is on
@@ -550,10 +550,9 @@ function dropWalker(id) {
 
 // Walk straight legs at 300u a second, faster for a long walk so none takes
 // more than about 2.4 seconds; frames change every 150ms. Reduced motion: the
-// agent appears at the end.
-function walk(w, pts, done) {
+// agent appears at the end. `ms`: how long this one walk takes instead.
+function walk(w, pts, done, ms = 0) {
   const run = ++w.run;
-  sliding(w, false);
   seatTag(w);
   const legs = [];
   // In short pieces, each as long as it is drawn: the pace is even where the floor is drawn wider or deeper.
@@ -567,7 +566,7 @@ function walk(w, pts, done) {
   }
   const total = legs.reduce((sum, l) => sum + l[2], 0);
   if (still() || !total || !window.requestAnimationFrame) { place(w, pts[pts.length - 1]); return done(); }
-  const speed = Math.max(300, total / 2.4), t0 = performance.now();
+  const speed = ms ? total / ms * 1000 : Math.max(300, total / 2.4), t0 = performance.now();
   const frame = (now) => {
     if (run !== w.run) return;
     const gone = Math.max(0, now - t0) / 1000 * speed;
@@ -618,8 +617,11 @@ function moveWalker(m, t, jump, done) {
     else seatTag(w, t.at, t.pt), pose(w.sprite, 1, t.spot !== undefined ? spotFacing(t.spot) : t.at >= 0 ? facingSeat(plan.desks[t.at], t.pt) : w.face);
     done?.();
   };
-  if (jump) { w.run++; sliding(w, false); place(w, t ? t.pt : home); return end(); }
-  walk(w, !t || t.spot !== undefined ? route(plan, w.pos, t ? t.pt : home, own) : [w.pos, t.pt], end);
+  if (jump) { w.run++; place(w, t ? t.pt : home); return end(); }
+  if (!t || t.spot !== undefined) return walk(w, route(plan, w.pos, t ? t.pt : home, own), end);
+  // A key-walk arrives as cells, one or two at a time, SEND_MS apart: each takes a little longer than that, so the next one is there before it ends.
+  const near = Math.hypot(t.pt.x - w.pos.x, t.pt.y - w.pos.y) <= 4 * STEP;
+  walk(w, [w.pos, t.pt], end, near ? SEND_MS * 1.3 : 0);
 }
 
 function syncWalkers(jump) {
@@ -715,6 +717,7 @@ function leave(was) {
 // takes the keyboard, and gives it back there when it closes.
 export function walkTo(id, from = null) {
   if (!shown || !(solo || state?.connection === 'online')) return;
+  letGo();
   opener = from;
   const host = slotOf(id), own = slotOf(state.you);
   if (host < 0 || own < 0) return;
@@ -737,13 +740,46 @@ export function walkTo(id, from = null) {
   if (phone) arrive(id);
 }
 
-// One arrow press: a 32u step. What blocks turns the agent and moves nothing.
+// ---- The arrow keys (spec 4) ----
+
+// The page keeps track of which arrows are down, not the system's key repeat:
+// that waits after the first press and then comes at a pace of its own. While
+// one is down my agent glides cell after cell at one speed; let go, it ends the
+// cell it is on.
+const held = [];         // the arrows down now, the latest last
+let pressed = null;      // the latest press that has not had its cell yet: a tap gets one even if it is over by then
+let glide = null;        // the cell being walked: { w, run, from, to, gone (ms), slide }
+let gliding = 0, last = 0;           // the frame loop: the frame asked for (0: not running), and when it last ran
+let view = { left: 0, top: 0 };      // where a key-walk has the room's view, in fractions of a px
+let seen = null;                     // the view's size as last measured (follow)
+const letGo = () => { held.length = 0; pressed = null; };
+
+// A key that belongs to a terminal, a text box or something open over the page is not the room's.
+function elsewhere(e) {
+  const target = e.target instanceof Element ? e.target : null;
+  if (target?.closest('input, textarea, select, [contenteditable], .xterm, dialog, .settings-panel, #spawn-form, .tab-menu, [role="tablist"]:not(.ov-tabs), [role="menu"]')) return true;
+  if (document.body.classList.contains('diff-open')) return true;
+  const modal = document.getElementById('dir-browser-modal');
+  return !!document.querySelector('.settings-panel:not([hidden])') || (!!modal && modal.style.display !== 'none');
+}
+const mayStep = (target) => shown && wide() && (solo || state?.connection === 'online') && !elsewhere({ target }) && !target?.closest?.('.ov-tabs, .office-resize');      // those two use the arrows themselves
+
+// The next cell, if an arrow is down and none is being walked. Asked again at
+// every cell, so anything that takes the keys away also ends the walk.
+function drive(on = false) {
+  if (glide || !(pressed || held.length)) return;
+  if (!mayStep(document.activeElement)) return letGo();
+  const key = pressed || held[held.length - 1];
+  pressed = null;
+  step(...ARROWS[key], on);
+}
+
+// One floor cell of 32u. What blocks turns the agent and moves nothing.
 // Stepping into a teammate's standing area is arriving, as a click is; into my
-// own chair is sitting down.
-function step(dx, dy) {
-  const own = slotOf(state.you), now = Date.now();
-  if (own < 0 || now - me.stepped < KEY_MS) return;
-  me.stepped = now;
+// own chair is sitting down. `on`: straight on from the cell before.
+function step(dx, dy, on) {
+  const own = slotOf(state.you);
+  if (own < 0) return;
   const face = dy < 0 ? 'up' : dy > 0 ? 'down' : dx < 0 ? 'left' : 'right';
   let w = walkers.get(state.you);
   const walking = !!me.to, was = walking ? null : me.at;
@@ -753,24 +789,74 @@ function step(dx, dy) {
   me.to = me.arrive = null;
   const at = s.at < 0 ? null : order[s.at].id;
   if (at === state.you) {
+    // Seated is where a held arrow ends too: not up again on the chair's other side.
+    if (w) letGo();
     dropWalker(state.you);
     if (was !== at) sendMove({ desk: state.you });
   } else {
-    w ||= addWalker(order[own], s.pos);
-    w.run++;
-    sliding(w, true);
-    place(w, s.pos);
+    w ||= addWalker(order[own], homePoint(plan.desks[own]));
+    const from = w.pos, slide = !still();
+    glide = { w, run: ++w.run, from, to: s.pos, at: s.at, gone: 0, slide };
+    if (!slide) place(w, s.pos);
     seatTag(w, s.at, s.pos);
     w.key = `c${s.pos.x},${s.pos.y}`;
     w.face = face;
-    w.stride = (w.stride + 1) % 3;
-    if (at) pose(w.sprite, 1, facingSeat(plan.desks[s.at], s.pos)); else pose(w.sprite, w.stride, face);
+    // A frame a cell, so the feet keep to the floor. From standing it starts on a stride, the other foot each time.
+    w.stride = on ? (w.stride + 1) % 3 : w.stride === 0 ? 2 : 0;
+    pose(w.sprite, w.stride, face);
     sendMove({ cell: [s.pos.x, s.pos.y] });
   }
   me.at = at;
   if (at !== was) { leave(); if (at) arrive(at); }
   markTarget();
-  follow();
+  const starting = !gliding;
+  glideFrames();
+  if (starting || at !== was) follow();      // it measures the view, which only a panel or the window changes
+}
+
+// On from keydown to keyup: every frame of a key-walk, and after it until the view has caught up.
+function glideFrames() {
+  if (gliding || !glide) return;
+  last = performance.now();
+  view = { left: dom.scroller.scrollLeft, top: dom.scroller.scrollTop };
+  const frame = (now) => {
+    // A frame that comes late is not made up for with a leap.
+    const dt = Math.max(0, Math.min(100, now - last));
+    last = now;
+    // The view before the figure: scrolling after it has moved would lay the page out twice.
+    trail(dt);
+    if (glide && glide.w.run !== glide.run) { glide = null; drive(); }      // a click, or the office, has put my agent elsewhere
+    if (glide) glide.gone += dt;
+    if (glide?.gone >= KEY_MS) {
+      const { w, to, at, gone } = glide;
+      place(w, to);
+      // Standing at a desk it is turned to the seat; on the open floor, the way it walked.
+      pose(w.sprite, 1, at >= 0 ? facingSeat(plan.desks[at], to) : w.face);
+      glide = null;
+      drive(true);
+      if (glide) glide.gone = gone - KEY_MS;
+    }
+    if (glide?.slide) {
+      // Even as it is drawn: the floor is drawn wider and deeper in places.
+      const { w, from, to, gone } = glide, k = gone / KEY_MS, mix = (a, b) => a + (b - a) * k;
+      place(w, placeAt(mix(drawnX(from.x, from.y, side), drawnX(to.x, to.y, side)), mix(drawnY(from.y, extra), drawnY(to.y, extra)), { side, extra }));
+    }
+    // Asked last: the cell just begun, or the panel it opened, may have given the view somewhere new to go.
+    gliding = glide || astray() ? window.requestAnimationFrame(frame) : 0;
+  };
+  gliding = window.requestAnimationFrame(frame);
+}
+
+// The room's view goes after a key-walk by a share of what is left each frame,
+// so it neither starts nor stops with a jerk.
+const astray = () => { const to = seen && aim(); return !!to && (to.left !== view.left || to.top !== view.top); };
+function trail(dt) {
+  if (!astray()) return;
+  const to = aim(), k = still() ? 1 : 1 - Math.exp(-dt / VIEW_MS);
+  const dx = to.left - view.left, dy = to.top - view.top;
+  const near = Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5;
+  view = near ? to : { left: view.left + dx * k, top: view.top + dy * k };
+  dom.scroller.scrollTo?.({ ...view, behavior: 'auto' });
 }
 
 // ---- A teammate's panel (3.5) ----
@@ -963,13 +1049,19 @@ function follow(jump = false) {
   const pw = coveredRight();
   Object.assign(dom.spacer.style, { left: `${WW * zoom + left0}px`, width: `${pw}px` });
   dom.room.style.setProperty('--covered', `${pw}px`);      // the solo card centres in what is left
+  seen = { vw: dom.room.clientWidth - pw, vh: dom.room.clientHeight };
+  if (gliding && !jump) return;      // a key-walk's frames take the view there (trail)
+  view = aim();
+  dom.scroller.scrollTo?.({ ...view, behavior: jump || still() ? 'auto' : 'smooth' });
+}
+// Where the view should be, from sizes already measured: nothing here reads the page.
+function aim() {
+  const { vw, vh } = seen;
   const at = plan.desks[me.at && !me.to ? slotOf(me.at) : -1], w = walkers.get(state?.you);
   const p = at ? { x: at.x + DESK.w / 2, y: at.y + 90 } : w ? w.pos : { x: WW / 2, y: 0 };
-  const vw = dom.room.clientWidth - pw, vh = dom.room.clientHeight;
   const px = left0 + drawnX(p.x, p.y, side) * zoom, y = drawnY(p.y, extra) * zoom, maxL = Math.max(0, WW * zoom + 2 * left0 - vw), maxT = Math.max(0, (WH + extra) * zoom - vh), m = Math.min(110 * zoom, vw / 3);
   const fit = (c, lo, hi, max) => Math.max(0, Math.min(max, Math.max(hi, Math.min(lo, c))));
-  const left = fit(maxL / 2, px - m, px + m - vw, maxL), top = fit(0, y - m, y + m - vh, maxT);
-  dom.scroller.scrollTo?.({ left, top, behavior: jump || still() ? 'auto' : 'smooth' });
+  return { left: fit(maxL / 2, px - m, px + m - vw, maxL), top: fit(0, y - m, y + m - vh, maxT) };
 }
 
 const savedPanel = () => { try { return localStorage.getItem(PANEL_KEY) === '1'; } catch { return false; } };
@@ -1048,6 +1140,10 @@ function show() {
 function hide() {
   if (!shown) return;
   shown = false;
+  letGo();
+  window.cancelAnimationFrame(gliding);
+  glide = null;
+  gliding = 0;
   syncTicker();
   mountSay(false);
   clearTimeout(noticeTimer);
@@ -1192,14 +1288,6 @@ if (typeof document !== 'undefined') {
   };
   document.addEventListener('click', mark, true);
   document.addEventListener('keydown', mark, true);
-  // A key that belongs to a terminal, a text box or something open over the page is not the room's.
-  const elsewhere = (e) => {
-    const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest('input, textarea, select, [contenteditable], .xterm, dialog, .settings-panel, #spawn-form, .tab-menu, [role="tablist"]:not(.ov-tabs), [role="menu"]')) return true;
-    if (document.body.classList.contains('diff-open')) return true;
-    const modal = document.getElementById('dir-browser-modal');
-    return !!document.querySelector('.settings-panel:not([hidden])') || (!!modal && modal.style.display !== 'none');
-  };
   // Esc puts the panel away. I stay where I am.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !shown || !(panelOpen || visit) || e.defaultPrevented || elsewhere(e)) return;
@@ -1211,13 +1299,29 @@ if (typeof document !== 'undefined') {
   // The arrow keys walk my agent, and the page does not scroll with them.
   // Not while a text field or the terminal has them, with Cmd, Ctrl or Alt
   // held, on a phone, or while the office is not answering.
-  const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   document.addEventListener('keydown', (e) => {
-    const dir = Object.hasOwn(ARROWS, e.key) ? ARROWS[e.key] : null;
-    if (!dir || !shown || !wide() || !(solo || state?.connection === 'online') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || e.target.closest?.('.ov-tabs')) return;
+    if (!Object.hasOwn(ARROWS, e.key) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !mayStep(e.target)) return;
     e.preventDefault();
-    step(...dir);
+    if (e.repeat) return;      // the system's; the walk has its own pace
+    lift(e.key);
+    held.push(pressed = e.key);
+    drive();
   });
+  // What ends a held arrow is heard on the window, before a terminal or a box
+  // can keep it to itself. While Cmd is down macOS says nothing of other keys going up.
+  const lift = (key) => { const i = held.indexOf(key); if (i >= 0) held.splice(i, 1); };
+  // Fn, Shift or Num Lock pressed meanwhile gives an arrow going up another name (Home, 4): then all of them end.
+  window.addEventListener('keyup', (e) => {
+    if (/^(Home|End|Page(Up|Down))$/.test(e.key) || (e.code?.startsWith('Numpad') && !held.includes(e.key))) letGo();
+    lift(e.key);
+    drive();
+  }, true);
+  window.addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) letGo(); }, true);
+  // A native menu or a drag keeps the key going up to itself, some without a blur.
+  window.addEventListener('blur', letGo);      // not in the capture phase: that hears every element's blur
+  for (const type of ['contextmenu', 'dragstart']) window.addEventListener(type, letGo, true);
+  document.addEventListener('focusin', (e) => { if (!mayStep(e.target)) letGo(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
   document.addEventListener('visibilitychange', syncTicker);
   // A team link handed over in the address: now, and when the page is already open.
   const takeLink = () => { const link = takeJoinLink(); if (link !== null) { joinLink = link; handOff(); } };
