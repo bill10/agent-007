@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 const state = await import('../public/modules/state.js');
-const { agents, jobs, setActiveSession, setBoardActive, setBoardBehind, setView, setWaitingActive } = state;
+const { agents, jobs, setActiveSession, setBillionEnabled, setBoardActive, setBoardBehind, setView, setWaitingActive } = state;
 const { updateTabs, setOnViewSwitch, switchToSession, removeSession } = await import('../public/modules/terminal.js');
 const { setupJobBoard } = await import('../public/modules/jobs.js');
 const { closeDiffViewer } = await import('../public/modules/explorer.js');
@@ -347,6 +347,32 @@ it.each([['an agent', 'Wren'], ['the chat', 'chat']])('with no office, a second 
     $('btn-job-board').click();
     expect([view(), pressed()]).toEqual([was, 'false']);
   }
+});
+
+describe('Agent007 off and no agent running: there is no chat to go back to', () => {
+  const empty = () => $('terminal-empty').style.display !== 'none';
+  beforeEach(() => { setBillionEnabled(false); showWaiting(); });      // the page opens on the board
+  afterEach(() => setBillionEnabled(undefined));
+
+  it('with no office, a second press leaves the board for the empty page', () => {
+    expect([view(), pressed()]).toEqual(['board', 'true']);
+    $('btn-job-board').click();
+    expect([view(), empty(), pressed()]).toEqual(['', true, 'false']);
+    $('btn-job-board').click();
+    expect([view(), empty(), pressed()]).toEqual(['board', false, 'true']);
+  });
+
+  it('over the office, My Agent and my own desk show the empty page, not the board, and My Agent closes it', () => {
+    setRoomState(office());
+    for (const open of [() => $('btn-my-agent').click(), () => walkTo('me')]) {
+      $('btn-job-board').click();
+      $('btn-job-board').click();
+      open();
+      expect([panelOut(), view(), empty(), lit()]).toEqual([true, '', true, 'btn-my-agent']);
+      $('btn-my-agent').click();
+      expect([panelOut(), lit()]).toEqual([false, '']);
+    }
+  });
 });
 
 it('the classic layout: pressed while the board is the view, on a phone in the Agents view only', () => {

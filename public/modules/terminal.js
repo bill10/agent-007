@@ -430,8 +430,13 @@ const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: ses
 export function showAgentView() {
   if (boardBehind.chat && !billionOff()) return showWaiting();
   const landing = agents.has(activeSessionId) ? { to: 'tab', id: activeSessionId } : closeLanding({ tabs: shownTabs(), closing: null, active: null });
-  if (landing.to === 'tab') switchToSession(landing.id, { focus: false });
-  else showWaiting();
+  if (landing.to === 'tab') return switchToSession(landing.id, { focus: false });
+  if (!billionOff()) return showWaiting();
+  // No chat either: the empty page, since showWaiting would bring the board back.
+  hideJobBoard();
+  viewSwitched();
+  document.getElementById('terminal-empty').style.display = '';
+  updateTabs();
 }
 
 // After a close: the chat or the board stays as it is (only the remembered
