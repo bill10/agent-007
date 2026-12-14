@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.108.3.0] - 2026-12-14
+
+### Changed
+
+- **The "Agent007 & accounts" section in Settings is now "Accounts".** Its first row says "Agent007 runs on Claude Code" or "Agent007 runs on Codex", so it is clear which agent it means.
+
 ## [0.108.2.0] - 2026-12-14
 
 ### Fixed
