@@ -611,6 +611,11 @@ describe('walking', () => {
       ['the tab is hidden', () => { const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true); document.dispatchEvent(new Event('visibilitychange')); hidden.mockRestore(); }],
       ['the focus goes into a text field', () => document.body.appendChild(document.createElement('input')).focus()],
       ['the focus goes into a terminal', () => { const t = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'xterm', tabIndex: 0 })); t.focus(); }],
+      ['the focus goes to a panel\'s edge, which the arrows resize', () => document.querySelector('.office-resize').focus()],
+      ['the browser\'s own menu opens', () => document.body.dispatchEvent(new Event('contextmenu', { bubbles: true }))],
+      ['something is dragged', () => document.body.dispatchEvent(new Event('dragstart', { bubbles: true }))],
+      ['it goes up under another name, with Fn', () => keyup('End')],
+      ['it goes up under another name, on the number pad', () => document.body.dispatchEvent(new KeyboardEvent('keyup', { key: '6', code: 'Numpad6', bubbles: true }))],
       ['Cmd goes down', () => keydown('Meta', document.body, { metaKey: true })],
       ['Ctrl goes down', () => keydown('Control', document.body, { ctrlKey: true })],
       ['Alt goes down', () => keydown('Alt', document.body, { altKey: true })],
@@ -678,6 +683,29 @@ describe('walking', () => {
       expect(mineOut()).toBe(true);
     });
 
+    it('sitting down, the view goes on to clear my desk of the panel that came out', () => {
+      const had = ['clientWidth', 'clientHeight', 'offsetWidth'].map(k => [k, Object.getOwnPropertyDescriptor(HTMLElement.prototype, k)]);
+      const size = { clientWidth: 1440, clientHeight: 852, offsetWidth: 1000 };
+      for (const k in size) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => size[k] });
+      try {
+        // My desk is the last of the row, at the right: under the panel unless the view moves.
+        const row = three();
+        row[0].seat = 2; row[2].seat = 0;
+        window.matchMedia = () => ({ matches: false, addEventListener() {} });
+        setRoomState(office(row));
+        for (const k of ['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowUp']) press(k);      // two cells from my chair: it sits down in mid-walk
+        vi.advanceTimersByTime(2000);
+        const scroll = vi.spyOn(document.querySelector('.or-scroller'), 'scrollTo');
+        keydown('ArrowLeft');
+        vi.advanceTimersByTime(3000);
+        expect(mineOut()).toBe(true);
+        const z = roomView(1440, 852).z, right = (1440 - WW * z) / 2 + (plan.desks[2].x + DESK.w / 2) * z;
+        expect(right - (scroll.mock.calls.at(-1)?.[0].left || 0)).toBeLessThan(440);
+      } finally {
+        for (const [k, d] of had) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete HTMLElement.prototype[k]; }
+      }
+    });
+
     it('tells the office at most 5 times a second, and always where it ended', () => {
       inAisle();
       vi.advanceTimersByTime(1000);
@@ -712,8 +740,9 @@ describe('walking', () => {
         setRoomState(office(three({ b: { cell: [x -= i % 3 === 2 ? 64 : 32, DOWN] } })));
         for (let t = 0; t < 208; t += 16) { vi.advanceTimersByTime(16); at.push(feet('Mara')[0]); }
       }
-      const steps = at.slice(13).map((p, i) => at[12 + i] - p);
-      expect(Math.min(...steps)).toBeGreaterThan(1);
+      // Over two frames: the one in which a cell arrives may be a short one.
+      const steps = at.slice(14).map((p, i) => at[12 + i] - p);
+      expect(Math.min(...steps)).toBeGreaterThan(2);
       vi.advanceTimersByTime(400);
       expect(feet('Mara')[0]).toBe(x);
     });

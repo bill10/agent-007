@@ -562,8 +562,8 @@ keys.
   when it is let go the other one again; never a diagonal. A change of
   direction is taken on the next cell.
 - **What ends a held key** besides letting go: the window or the tab losing the
-  keyboard, the focus going into a text field or the terminal, Cmd, Ctrl or
-  Alt, a click on a desk, sitting down in my own chair, and leaving the office
+  keyboard, the focus going into a text field, the terminal or a panel's edge,
+  Cmd, Ctrl or Alt, the browser's own menu, a drag, a click on a desk, sitting down in my own chair, and leaving the office
   or its connection. The key has to be pressed again after that.
 - **The room's view** goes after a key-walk smoothly, a little behind it.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,

@@ -755,7 +755,7 @@ function elsewhere(e) {
   const modal = document.getElementById('dir-browser-modal');
   return !!document.querySelector('.settings-panel:not([hidden])') || (!!modal && modal.style.display !== 'none');
 }
-const mayStep = (target) => shown && wide() && (solo || state?.connection === 'online') && !elsewhere({ target }) && !target?.closest?.('.ov-tabs');
+const mayStep = (target) => shown && wide() && (solo || state?.connection === 'online') && !elsewhere({ target }) && !target?.closest?.('.ov-tabs, .office-resize');      // those two use the arrows themselves
 
 // The next cell, if an arrow is down and none is being walked. Asked again at
 // every cell, so anything that takes the keys away also ends the walk.
@@ -817,7 +817,7 @@ function glideFrames() {
     const dt = Math.max(0, Math.min(100, now - last));
     last = now;
     // The view before the figure: scrolling after it has moved would lay the page out twice.
-    const behind = trail(dt);
+    trail(dt);
     if (glide && glide.w.run !== glide.run) { glide = null; drive(); }      // a click, or the office, has put my agent elsewhere
     if (glide) glide.gone += dt;
     if (glide?.gone >= KEY_MS) {
@@ -834,22 +834,22 @@ function glideFrames() {
       const { w, from, to, gone } = glide, k = gone / KEY_MS, mix = (a, b) => a + (b - a) * k;
       place(w, placeAt(mix(drawnX(from.x, from.y, side), drawnX(to.x, to.y, side)), mix(drawnY(from.y, extra), drawnY(to.y, extra)), { side, extra }));
     }
-    gliding = glide || behind ? window.requestAnimationFrame(frame) : 0;
+    // Asked last: the cell just begun, or the panel it opened, may have given the view somewhere new to go.
+    gliding = glide || astray() ? window.requestAnimationFrame(frame) : 0;
   };
   gliding = window.requestAnimationFrame(frame);
 }
 
 // The room's view goes after a key-walk by a share of what is left each frame,
-// so it neither starts nor stops with a jerk. Whether there is more to go.
+// so it neither starts nor stops with a jerk.
+const astray = () => { const to = seen && aim(); return !!to && (to.left !== view.left || to.top !== view.top); };
 function trail(dt) {
-  if (!seen) return false;
+  if (!astray()) return;
   const to = aim(), k = still() ? 1 : 1 - Math.exp(-dt / VIEW_MS);
   const dx = to.left - view.left, dy = to.top - view.top;
-  if (!dx && !dy) return false;
   const near = Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5;
   view = near ? to : { left: view.left + dx * k, top: view.top + dy * k };
   dom.scroller.scrollTo?.({ ...view, behavior: 'auto' });
-  return !near;
 }
 
 // ---- A teammate's panel (3.5) ----
@@ -1284,10 +1284,17 @@ if (typeof document !== 'undefined') {
   // What ends a held arrow is heard on the window, before a terminal or a box
   // can keep it to itself. While Cmd is down macOS says nothing of other keys going up.
   const lift = (key) => { const i = held.indexOf(key); if (i >= 0) held.splice(i, 1); };
-  window.addEventListener('keyup', (e) => { lift(e.key); drive(); }, true);
+  // Fn, Shift or Num Lock pressed meanwhile gives an arrow going up another name (Home, 4): then all of them end.
+  window.addEventListener('keyup', (e) => {
+    if (/^(Home|End|Page(Up|Down))$/.test(e.key) || (e.code?.startsWith('Numpad') && !held.includes(e.key))) letGo();
+    lift(e.key);
+    drive();
+  }, true);
   window.addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) letGo(); }, true);
-  window.addEventListener('blur', letGo);
-  document.addEventListener('focusin', (e) => { if (elsewhere(e)) letGo(); });
+  // A native menu or a drag keeps the key going up to itself, some without a blur.
+  window.addEventListener('blur', letGo);      // not in the capture phase: that hears every element's blur
+  for (const type of ['contextmenu', 'dragstart']) window.addEventListener(type, letGo, true);
+  document.addEventListener('focusin', (e) => { if (!mayStep(e.target)) letGo(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
   document.addEventListener('visibilitychange', syncTicker);
   // A team link handed over in the address: now, and when the page is already open.
