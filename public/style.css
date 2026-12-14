@@ -1346,6 +1346,85 @@ body {
 .diff-viewer-content .diff-hunk { color: var(--accent); }
 .diff-viewer-content .diff-empty { color: var(--text-dim); font-style: italic; }
 
+/* Review changes (review.js): every file of a job's change in the same drawer,
+   one line a row: its number, which takes a note, then the text. */
+.diff-viewer [hidden] { display: none; }
+.review { padding: 0; white-space: normal; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.review:focus { outline: none; }
+.review button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.review :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.review-send {
+  margin-left: auto; flex-shrink: 0; min-height: 24px; padding: 0 10px;
+  font: inherit; font-size: 11px; color: var(--accent-contrast); background: var(--accent);
+  border: 0; border-radius: 4px; cursor: pointer;
+}
+.review-send:disabled { opacity: 0.7; cursor: progress; }
+.review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 8px 8px 14px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.review-total { flex: 1 1 0; min-width: 12ch; }
+.review-summary .review-cut { flex-basis: 100%; padding: 0; }
+.review-plus { color: var(--state-waiting); }
+.review-minus { color: color-mix(in srgb, var(--state-disconnected) 80%, var(--text)); }
+.review .review-reload { padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.review .review-reload:hover { color: var(--text); background: var(--hover); }
+.review .review-reload.is-newer { color: var(--accent); }
+.review-status, .review-empty, .review-cut { padding: 8px 14px; font-size: 11px; color: var(--text-muted); }
+.review-status { color: color-mix(in srgb, var(--state-disconnected) 80%, var(--text)); }
+.review-list { list-style: none; margin: 0; padding: 0 0 10px; }
+.review .review-item, .review .review-toggle {
+  width: 100%; min-height: 26px; display: flex; align-items: center; gap: 8px;
+  padding: 2px 14px; text-align: left; color: var(--text-muted);
+}
+.review .review-item:hover, .review button.review-toggle:hover { color: var(--text); }
+.review .review-item:hover { background: var(--hover); }
+.review-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-counts { margin-left: auto; flex-shrink: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
+.review-count { flex-shrink: 0; font-size: 11px; color: var(--accent); }
+.review-tag { flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
+.review-tag.is-old { color: color-mix(in srgb, var(--state-message) 80%, var(--text)); }
+/* The file being read keeps its name in view. */
+.review .review-toggle { position: sticky; top: 0; z-index: 1; min-height: 30px; color: var(--text); background: var(--bg-dark); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.review-file + .review-file .review-toggle { margin-top: -1px; }
+.review-file { scroll-margin-top: 0; }
+.review-body { padding: 4px 0 14px; }
+.review-line { display: flex; }
+.review .review-gutter {
+  flex: 0 0 5.5ch; padding: 0 1ch 0 0; text-align: right; align-self: stretch; display: block; line-height: inherit;
+  color: var(--text-dim); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none;
+}
+/* A button centres its text: a wrapped line's number belongs on its first row. */
+.review button.review-gutter { display: flex; align-items: flex-start; justify-content: flex-end; }
+.review-line:hover > button.review-gutter { color: var(--text); }
+.review .review-line > button.review-gutter:hover { color: var(--accent-contrast); background: var(--accent); }
+.review-code { flex: 1; min-width: 0; padding: 0 14px 0 2ch; text-indent: -2ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-line.diff-hunk { margin-top: 6px; }
+.review-note { margin: 6px 14px 8px 5.5ch; padding: 8px 10px; background: var(--bg-dark); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.review-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-note-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.review-quote { margin-bottom: 6px; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.8em; overflow: hidden; }
+.review .review-btn { padding: 2px 0; font-size: 11px; color: var(--text-muted); }
+.review .review-btn:hover { color: var(--accent); }
+.review .review-btn.is-primary { color: var(--accent); }
+.review .review-btn:disabled { opacity: 0.7; cursor: progress; }
+.review-error { font-size: 11px; color: color-mix(in srgb, var(--state-disconnected) 80%, var(--text)); }
+.review-editor textarea {
+  display: block; width: 100%; min-height: 4.8em; padding: 6px 8px; resize: vertical;
+  font: inherit; color: var(--text); background: var(--bg-terminal); border: 1px solid var(--border); border-radius: 4px;
+}
+.review-editor textarea:focus { outline: none; border-color: var(--accent); }
+@media (hover: none), (max-width: 700px) {
+  .review-send { min-height: 32px; }
+  .diff-viewer-close { width: 40px; height: 40px; }
+  .diff-viewer-header { height: 44px; }
+  .review .review-item, .review .review-toggle { min-height: 44px; }
+  .review .review-reload, .review .review-btn { min-height: 44px; padding-inline: 10px; font-size: 13px; }
+  .review-note-foot:has(.review-btn) { margin: 2px 0 -6px -10px; }      /* the words line up, the thumb's room hangs out */
+  .review-editor textarea { font-size: 16px; }      /* no zoom on focus */
+}
+@media (max-width: 700px) {
+  .review-note { margin-left: 14px; }
+  .review .review-gutter { flex-basis: 4.5ch; padding-right: 0.5ch; }
+}
+
 /* Explorer: add repo */
 .explorer-empty {
   padding: 20px 10px;
@@ -3407,6 +3486,23 @@ select.job-mode-danger {
   font-variant-numeric: tabular-nums;
 }
 
+/* Opens the job's whole diff in the app (review.js): the PR pill's shape, in
+   the neutral border, with a thumb's height around it. */
+.job-card-review {
+  position: relative;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.job-card-review::after { content: ''; position: absolute; inset: -12px -2px; }
+.job-card-review:hover { color: var(--accent); border-color: var(--accent); }
+
 .job-card-pr:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .job-card-error {
@@ -3447,6 +3543,7 @@ select.job-mode-danger {
 .job-card-btn:focus-visible,
 .job-card-status:focus-visible,
 .job-card-pr:focus-visible,
+.job-card-review:focus-visible,
 .job-card-attachment:focus-visible,
 .job-card-lastrun:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

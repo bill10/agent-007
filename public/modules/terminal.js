@@ -87,7 +87,7 @@ export async function handleSessionCreated(msg) {
   // overwritten by it. A re-emit on reconnect clears one this window missed.
   if (msg.isBillion) setBillionNotice(msg.sessionId, msg.notice);
   await waitForXterm();
-  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, folder, changedCount, additions, removals, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
+  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, folder, changedCount, additions, removals, commitsAhead, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
 
   if (agents.has(sessionId)) {
     const a = agents.get(sessionId);
@@ -103,6 +103,7 @@ export async function handleSessionCreated(msg) {
     a.ownerId = ownerId || null;
     a.ownerName = ownerName || null;
     a.ownerColor = ownerColor || null;
+    a.commitsAhead = commitsAhead || 0;
     // A reconnect missed any pty-size sent while this window was away.
     if (cols && rows) handlePtySize({ sessionId, cols, rows });
     updateStatusBar();
@@ -173,6 +174,7 @@ export async function handleSessionCreated(msg) {
     changedCount: changedCount || 0,
     additions: additions || 0,
     removals: removals || 0,
+    commitsAhead: commitsAhead || 0,   // on its job's branch: the card's Review changes
     fileTree: null,
     conflicts: [],
     spawnedBy: spawnedBy || 'user',
@@ -1124,6 +1126,8 @@ function setupClipboardPaste() {
     // A screenshot pasted into the job form is a card attachment, not an
     // upload to whichever agent happens to be selected.
     if (e.target.closest?.('#job-form')) return;
+    // A review note takes text only: an image pasted there is nobody's.
+    if (e.target.closest?.('#review')) return;
     // Nor one pasted in the Agent007 tab's chat: that attaches to the box
     // (waiting.js). Under its Terminal pill it goes to Agent007's terminal.
     if (waitingActive && !billionTermOn) return;

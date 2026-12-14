@@ -28,8 +28,9 @@ import {
   addJob, updateJob, deleteJob, moveJob, updateSettings, setJobPaused, releaseJobHold, archiveJob,
   jobsPayload, broadcastJobs, runScan, relinkSessionToJob, allJobs,
   orphanResumePlan, findJobForBranch, returnJobsOfRemovedRepo, repoAtCap, boardGate, boardSettings, ghEnvForRepo,
-  mergeLocalJob,
+  mergeLocalJob, jobOwnerId,
 } from './jobs.js';
+import { jobReview, jobReviewFile, jobNotes, saveNote, deleteNote, sendNotes } from './review.js';
 import { memoryStatus } from './memory.js';
 
 export const RESPAWN_NUDGE = 'Agent 007 restarted and you were re-spawned. Continue your card where you left off.';
@@ -112,6 +113,7 @@ export function sessionPayload(session) {
     changedCount: session.changedCount,
     additions: session.additions || 0,
     removals: session.removals || 0,
+    commitsAhead: session.commitsAhead || 0,   // of a job's branch (server/git.js scanFileTree)
     ownerId: session.ownerId || null,
     ownerName: owner ? owner.displayName : null,
     ownerColor: owner ? owner.color : null,
@@ -513,12 +515,9 @@ function owns(ws, ownerId) {
 export function mayAnswerOwner() {
   return !authEnabled();
 }
+const readOnly = (name, ownerId) => `Read-only — ${name} is owned by ${userById(ownerId)?.displayName || 'someone else'}`;
 function denyControl(ws, name, ownerId) {
-  const owner = userById(ownerId);
-  ws.send(JSON.stringify({
-    type: 'notification', level: 'error',
-    message: `Read-only — ${name} is owned by ${owner ? owner.displayName : 'someone else'}`,
-  }));
+  ws.send(JSON.stringify({ type: 'notification', level: 'error', message: readOnly(name, ownerId) }));
 }
 
 // --- Setup ---
@@ -1055,6 +1054,32 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'job-merge': {
           const result = await mergeLocalJob({ owner: true, id: msg.jobId }, broadcast, { killSession });
           if (result.error) ws.send(JSON.stringify({ type: 'notification', level: 'error', message: result.error }));
+          break;
+        }
+        // Review changes (server/review.js): a job's whole diff and the notes on
+        // it. Unlike the cards, only for who may control the job, reading too.
+        case 'job-review':
+        case 'job-review-file':
+        case 'job-notes':
+        case 'job-note-save':
+        case 'job-note-delete':
+        case 'job-notes-send': {
+          const job = allJobs().find(j => j.id === msg.jobId);
+          let result;
+          try {
+            // Answered, not only notified: the page waits for this reply.
+            result = job && !owns(ws, jobOwnerId(job)) ? { error: readOnly(job.title, jobOwnerId(job)) }
+              : msg.type === 'job-review' ? await jobReview(msg.jobId)
+              : msg.type === 'job-review-file' ? await jobReviewFile(msg.jobId, msg)
+              : msg.type === 'job-notes' ? await jobNotes(msg.jobId)
+              : msg.type === 'job-note-save' ? await saveNote(msg.jobId, msg, broadcast)
+              : msg.type === 'job-note-delete' ? await deleteNote(msg.jobId, msg.noteId, broadcast)
+              : await sendNotes(msg.jobId, msg.to, broadcast, { killSession });
+          } catch (err) {
+            console.error(`${msg.type} failed:`, err.message);
+            result = { error: 'Git could not read the changes.' };
+          }
+          ws.send(JSON.stringify({ ...result, type: msg.type, jobId: msg.jobId, path: msg.path, ref: msg.ref }));
           break;
         }
         case 'job-settings': {
