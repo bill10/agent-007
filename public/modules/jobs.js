@@ -12,7 +12,7 @@
 // as it is right now — a value the server persisted would be stale the moment
 // it was written.
 
-import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, boardBehind, setBoardBehind, waitingActive, activeSessionId, repos } from './state.js';
+import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, boardBehind, setBoardBehind, waitingActive, activeSessionId, repos, canControlAgent } from './state.js';
 // Circular with waiting.js, which is fine: each calls the other only at event time.
 import { hideWaiting } from './waiting.js';
 import { send } from './ws.js';
@@ -20,6 +20,7 @@ import { escapeHtml, getToken } from './auth.js';
 import { switchToSession, viewSwitched, updateTopbarAgent } from './terminal.js';
 import { toggleView } from './office-room.js';
 import { patchChildren, rev } from './dom-patch.js';
+import { openReview } from './review.js';
 import { renderScheduleStatus } from './schedule-status.js';
 
 // The columns, in board order. `done` deliberately has none: a job whose PR
@@ -304,6 +305,15 @@ const LOCAL_REASON = {
   'gh-signed-out': 'gh is not signed in on this machine',
 };
 
+// Review changes (review.js): in Review, and in progress once the branch has
+// commits (or its agent, which counts them, is gone). The server checks who may.
+function canReview(job) {
+  if (job.folder || !job.branchName) return false;
+  const agent = agents.get(job.agentSessionId);
+  if (!canControlAgent(agent || { ownerId: job.postedBy })) return false;
+  return job.state === 'review' || (job.state === 'in-progress' && (!agent || agent.commitsAhead > 0));
+}
+
 function renderCard(job) {
   const card = document.createElement('div');
   const slots = {};
@@ -486,6 +496,16 @@ function renderCard(job) {
       : `on ${job.baseBranch || 'its base'}`;
     branch.title = `Local branch ${job.branchName}${job.baseBranch ? `, to be merged into ${job.baseBranch}` : ''}. Its diff: git diff ${job.baseBranch || '<base>'}...${job.branchName}`;
     if (d) stateRow.appendChild(branch);
+  }
+
+  if (canReview(job)) {
+    const review = document.createElement('button');
+    review.type = 'button';
+    review.className = 'job-card-review';
+    review.textContent = job.draftNotes ? `Review changes \u00b7 ${job.draftNotes} note${job.draftNotes === 1 ? '' : 's'}` : 'Review changes';
+    review.title = `Everything ${job.branchName} changes, to read and note`;
+    review.onclick = (e) => { e.stopPropagation(); openReview(job); };
+    stateRow.appendChild(review);
   }
 
   if (stateRow.childElementCount) put('state', stateRow);

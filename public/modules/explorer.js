@@ -755,17 +755,40 @@ function renderTreeNode(container, node, sessionId, depth, fullTreeMode = false,
   }
 }
 
+// A diff's lines: [{ kind: 'add' | 'del' | 'hunk' | '', text, old, new }], `old`
+// and `new` being the line's number on each side, where it has one. Inside a
+// hunk the counts in its header say where it ends, so a removed line that
+// itself starts with "--" is not taken for a file header.
+export function diffRows(diff) {
+  const rows = [];
+  let oldNo = 0, newNo = 0, oldLeft = 0, newLeft = 0;
+  for (const text of diff.replace(/\n$/, '').split('\n')) {
+    const inHunk = oldLeft > 0 || newLeft > 0;
+    const hunk = !inHunk && /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    if (hunk) {
+      [oldNo, oldLeft, newNo, newLeft] = [+hunk[1], +(hunk[2] ?? 1), +hunk[3], +(hunk[4] ?? 1)];
+      rows.push({ kind: 'hunk', text });
+    } else if (text.startsWith('+') && (inHunk || !text.startsWith('+++'))) {
+      rows.push({ kind: 'add', text, ...(inHunk ? { new: newNo++ } : {}) });
+      newLeft--;
+    } else if (text.startsWith('-') && (inHunk || !text.startsWith('---'))) {
+      rows.push({ kind: 'del', text, ...(inHunk ? { old: oldNo++ } : {}) });
+      oldLeft--;
+    } else if (inHunk && !text.startsWith('\\')) {
+      rows.push({ kind: '', text, old: oldNo++, new: newNo++ });
+      oldLeft--; newLeft--;
+    } else rows.push({ kind: text.startsWith('@@') ? 'hunk' : '', text });
+  }
+  return rows;
+}
+
 // One block span per line (style.css .diff-viewer-content > span), so a long
 // line wraps with its add/del background over every row it takes.
 function renderDiffHtml(diff) {
   if (!diff || !diff.trim()) return '<span class="diff-empty">No changes</span>';
-  return diff.replace(/\n$/, '').split('\n').map(line => {
-    const escaped = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    let cls = '';
-    if (line.startsWith('+') && !line.startsWith('+++')) cls = 'diff-add';
-    else if (line.startsWith('-') && !line.startsWith('---')) cls = 'diff-del';
-    else if (line.startsWith('@@')) cls = 'diff-hunk';
-    return `<span${cls ? ` class="${cls}"` : ''}>${escaped}</span>`;
+  return diffRows(diff).map(({ kind, text }) => {
+    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<span${kind ? ` class="diff-${kind}"` : ''}>${escaped}</span>`;
   }).join('');
 }
 
@@ -773,25 +796,39 @@ function renderDiffHtml(diff) {
 // from the Agents panel (style.css .diff-viewer); on a phone it covers the
 // Agents panel, so the view moves there from the file list. The terminal
 // changes width either way, so it refits after the reflow.
-function showDiffViewer() {
-  if (!activeDiff) return;
+// It shows one file's diff, or a job's whole change (review.js): `review`
+// says which, `backTo` the view a phone returns to when it is closed.
+let backTo = 'files';
+let onClose = null;
+export function openDiffDrawer({ title, review = false, back = 'files', onClose: closed = null }) {
   const viewer = document.getElementById('diff-viewer');
   const path = document.getElementById('diff-viewer-path');
-  path.textContent = path.title = activeDiff.filePath;
-  document.getElementById('diff-viewer-content').innerHTML = renderDiffHtml(activeDiff.diff);
+  path.textContent = path.title = title;
+  viewer.setAttribute('aria-label', review ? 'Review changes' : 'File diff');
+  document.getElementById('diff-viewer-content').hidden = review;
+  document.getElementById('review').hidden = !review;
+  document.getElementById('review-send').hidden = true;
+  backTo = back;
+  onClose = closed;
   viewer.style.display = 'flex';
   document.body.classList.add('diff-open');
   setView('terminal');
   requestAnimationFrame(fitActiveTerminal);
   document.getElementById('diff-viewer-close').onclick = () => closeDiffViewer();
   if (!closeDiffViewer._keyHandler) {
-    closeDiffViewer._keyHandler = (e) => { if (e.key === 'Escape' && viewer.style.display !== 'none') closeDiffViewer(); };
+    closeDiffViewer._keyHandler = (e) => { if (e.key === 'Escape' && document.getElementById('diff-viewer').style.display !== 'none') closeDiffViewer(); };
     document.addEventListener('keydown', closeDiffViewer._keyHandler);
   }
 }
 
+function showDiffViewer() {
+  if (!activeDiff) return;
+  document.getElementById('diff-viewer-content').innerHTML = renderDiffHtml(activeDiff.diff);
+  openDiffDrawer({ title: activeDiff.filePath });
+}
+
 // back: a phone was moved to the Agents panel to read this; closing it sends
-// it back to the file list it picked from (desktop CSS ignores the view).
+// it back to where it was opened from (desktop CSS ignores the view).
 // Picking a tab closes it with back false: the owner stays on Agents.
 export function closeDiffViewer({ back = true } = {}) {
   activeDiff = null;
@@ -799,12 +836,13 @@ export function closeDiffViewer({ back = true } = {}) {
   if (viewer && viewer.style.display !== 'none') {
     viewer.style.display = 'none';
     document.body.classList.remove('diff-open');
-    setView(back ? 'files' : document.body.dataset.view);      // either way, what is on screen changed
+    setView(back ? backTo : document.body.dataset.view);      // either way, what is on screen changed
     requestAnimationFrame(fitActiveTerminal);
+    if (back) onClose?.();
   }
 }
 
-function statusColor(status) {
+export function statusColor(status) {
   switch (status) {
     case 'M': return 'var(--state-working)';   // yellow
     case 'A': return 'var(--state-waiting)';    // green
@@ -815,7 +853,7 @@ function statusColor(status) {
   }
 }
 
-function statusLabel(status) {
+export function statusLabel(status) {
   switch (status) {
     case 'M': return 'modified';
     case 'A': return 'added';

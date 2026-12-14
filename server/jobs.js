@@ -16,7 +16,7 @@ import { saveConfig, syncOrphansToConfig } from './config.js';
 import { gitExec, isFolderProject, folderBusy, removeWorktree, localBaseBranch, localBranchDiff, mergeLocalBranch, uncommittedFiles, currentBranch } from './git.js';
 import { transcriptsFor, codexSessionIdFor } from './agent-transcripts.js';
 import { safeFilename, expandHome } from '../lib/helpers.js';
-import { sendNotice } from './messages.js';
+import { sendNotice, isQueuedKey } from './messages.js';
 import { autoContinueTick } from './auto-continue.js';
 import { liveBillion } from './billion.js';
 import { waitingOn } from './asks.js';
@@ -144,6 +144,12 @@ export function noteCardAsk(session, broadcast) {
   return true;
 }
 
+// A review note (server/review.js) is sent once it is typed into the worker or
+// written on the card. Waiting in the worker's queue it is 'queued', and if the
+// worker goes first the queue goes with it, so the note is a draft again.
+export const noteState = (n) => (n.sentAt ? 'sent' : n.queuedKey && isQueuedKey(n.queuedKey) ? 'queued' : 'draft');
+const draftCount = (notes) => (notes || []).filter(n => noteState(n) === 'draft').length;
+
 // The wire shape adds `status` (running / needs-input / stalled / gone) and the
 // live agent state, both derived fresh on every send. They are never persisted:
 // they describe a PTY that exists right now, so a stored copy would go stale
@@ -151,8 +157,12 @@ export function noteCardAsk(session, broadcast) {
 export function jobsPayload() {
   const jobs = allJobs().map((job) => {
     const session = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
+    // Review notes quote the job's code, so only who may control it is sent
+    // them (server/review.js); everyone else gets how many wait to be sent.
+    const { reviewNotes, ...card } = job;
     return {
-      ...job,
+      ...card,
+      draftNotes: draftCount(reviewNotes),
       // Resolved rather than raw: cards written before scheduled jobs existed
       // carry no type at all, and the client should not have to know that.
       type: jobType(job),
@@ -184,7 +194,7 @@ export function broadcastJobs(broadcast) {
   if (broadcast) broadcast(jobsPayload());
 }
 
-function persist(broadcast) {
+export function persist(broadcast) {
   saveConfig(broadcast);
   broadcastJobs(broadcast);
 }
@@ -325,6 +335,7 @@ export function attachmentPath(jobId, name) {
 // kept, so the files stay owned by the card and still go when it is deleted.
 // Returns whether anything changed, so callers know to persist.
 function clearAttachments(job) {
+  delete job.reviewNotes;     // finished: nothing opens its review again
   if (!(job.attachments || []).length) return false;
   const dir = attachmentDir(job.id);
   if (!insideAttachments(dir)) return false;
@@ -1034,6 +1045,14 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
     return result.error ? result : { job: jobSummary(job), accepted: true };
   }
   if (!reason) return { error: 'Say why it goes back (note): the next worker only knows what the card tells it.' };
+  return sendJobBack(job, { closer, reason }, broadcast, { killSession });
+}
+
+// A card back to To do with the reason on it, for the next worker. Shared with
+// the owner's review notes (server/review.js), which go whole or not at all
+// (`whole`): nothing the owner wrote is cut.
+export async function sendJobBack(job, { closer, reason, whole = false }, broadcast, { killSession } = {}) {
+  if (merging.has(job.id)) return { error: `"${job.title}" is being merged right now; nothing changed.` };
   // The note goes on before the move: once the card is back in To do the
   // dispatcher may hand it out, and the worker must get the reason with it.
   // The PR is kept for the reply, since the move clears it from the card.
@@ -1043,9 +1062,13 @@ export async function closeJobForAgent({ session, poster, by, id, accept, note }
   // Capped well short of the card's limit, so the task itself always survives.
   // A local job's branch is kept (its commits were never pushed anywhere), so
   // the next worker is told where the last attempt is.
-  const kept = isLocalMerge(job) && job.branchName ? ` (its branch ${job.branchName} has the last worker's commits)` : '';
-  const sentBack = `Sent back by ${closer}: ${reason}${kept}`.slice(0, SENT_BACK_CHARS);
+  const kept = !whole && isLocalMerge(job) && job.branchName ? ` (its branch ${job.branchName} has the last worker's commits)` : '';
+  let sentBack = `Sent back by ${closer}: ${reason}${kept}`;
+  if (!whole) sentBack = sentBack.slice(0, SENT_BACK_CHARS);
   const room = MAX_DETAIL_LEN - sentBack.length - 2;
+  if (whole && (job.detail || '').length > room) {
+    return { error: `The notes are ${(job.detail || '').length - room} characters too long for the card. Shorten them.` };
+  }
   job.detail = job.detail && room > 0 ? `${job.detail.slice(0, room)}\n\n${sentBack}` : sentBack;
   const result = await moveJob(job.id, 'todo', broadcast, { killSession });
   if (result.error) {

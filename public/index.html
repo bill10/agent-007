@@ -157,14 +157,17 @@
     <!-- Divider: Projects | Agents -->
     <div class="divider" id="divider-explorer"></div>
 
-    <!-- A file's diff, opened from the Projects panel: a drawer at the left of the
-         main area that halves it with the terminal until closed (phones: full width) -->
+    <!-- A file's diff, opened from the Projects panel, or a job's whole change
+         from its card (modules/review.js): a drawer at the left of the main area
+         that halves it with the terminal until closed (phones: full width) -->
     <div class="diff-viewer" id="diff-viewer" role="region" aria-label="File diff" style="display:none">
       <div class="diff-viewer-header">
         <span class="diff-viewer-path" id="diff-viewer-path"></span>
+        <button type="button" class="review-send" id="review-send" hidden></button>
         <button class="diff-viewer-close" id="diff-viewer-close" title="Close (Esc)" aria-label="Close diff"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
       </div>
       <pre class="diff-viewer-content" id="diff-viewer-content"></pre>
+      <div class="diff-viewer-content review" id="review" tabindex="-1" hidden></div>
     </div>
 
     <!-- Right panel: Terminal -->

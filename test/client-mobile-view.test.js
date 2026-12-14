@@ -20,7 +20,8 @@ const PANELS_HTML = `
   <div class="spawn-form" id="spawn-form" style="display:none"></div>
   <div id="diff-viewer" style="display:none">
     <span id="diff-viewer-path"></span><button id="diff-viewer-close"></button>
-    <pre id="diff-viewer-content"></pre>
+    <button id="review-send"></button>
+    <pre id="diff-viewer-content"></pre><div id="review"></div>
   </div>
   <div id="terminal-tabs"></div>
   <div id="terminal-empty"></div>

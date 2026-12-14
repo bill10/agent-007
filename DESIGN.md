@@ -177,6 +177,14 @@ Two panels with per-panel headers:
   width
 - **A file's diff** (from the Projects panel) covers the Agents viewport until
   closed (×, Esc) or until a tab is picked
+- **Review changes** (a pill in a card's state row) uses the same drawer for a
+  job's whole change: totals, the file list, then each file under a sticky
+  header. A line's number is the button that takes a note (one Tab stop a file,
+  arrow keys between lines; under 700px the whole line); the note sits under
+  its line in a bordered box. A note whose line changed is never moved: it goes
+  above the file's diff with the line it was written on. *Send notes* in the
+  drawer's bar is the one filled button, there only while a note is unsent.
+  Closing it goes back to the card
 - Panel widths persisted to localStorage
 - Below 900px: Projects auto-hidden
 - Below 700px: one panel at a time, chosen by `body[data-view]` from a
@@ -455,6 +463,8 @@ you press Start", with a Start button beside it.
 | Dispatched | To do → In progress | Created |
 | The agent calls `finish_job`, or the PR poll finds its PR | → Review | Kept |
 | Its PR merges or is closed, or you move it to Done | → Done | Retired, worktree removed |
+| You send review notes to its worker | Stays in its column | Kept; it calls `finish_job` again when done |
+| You send review notes and its worker is gone | → To do, notes in its details | Released |
 | You move it back to To do | → To do | Retired, worktree removed |
 
 Each one-time card says whether its work ends in a pull request

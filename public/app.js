@@ -26,6 +26,7 @@ import { setupOfficePanel } from './modules/office-panel.js';
 import { setupOfficeLive, onLiveMessage, liveReconnected } from './modules/office-live.js';
 import { setupVoice, stopVoice } from './modules/voice.js';
 import { setupJobBoard, handleJobsList, renderBoard, closeJobForm, showJobBoard } from './modules/jobs.js';
+import { handleReview, reviewBranchMoved, reviewJobsChanged, reviewReconnected } from './modules/review.js';
 import { isAbsolutePath, joinBrowsePath } from './modules/paths.js';
 import { talkHeardAll, talkStatus } from './modules/talk.js';
 import { renderWaiting, handleWaitingError, handleChatSent, handleChatCancelled, handleChatMessage, settleFromThread, showWaiting, leftChat, setBillionNotice, setTelegramState } from './modules/waiting.js';
@@ -493,7 +494,7 @@ function onMessage(msg) {
   if (msg.type === 'billion-status' && msg.disconnected) roomLost();
   switch (msg.type) {
     case 'welcome':
-      if (msg.reconnected) liveReconnected();
+      if (msg.reconnected) { liveReconnected(); reviewReconnected(); }
       if (msg.reconnected) {
         // Back on the same server after a dropped socket (public/modules/ws.js):
         // tabs closed meanwhile go, and the terminal on screen asks again for
@@ -555,6 +556,13 @@ function onMessage(msg) {
     }
     case 'conflicts-update': handleConflictsUpdate(msg); break;
     case 'file-diff': handleFileDiff(msg); break;
+    case 'branch-commits': {
+      const agent = agents.get(msg.sessionId);
+      if (agent) { agent.commitsAhead = msg.commitsAhead; renderBoard(); reviewBranchMoved(msg.sessionId); }
+      break;
+    }
+    case 'job-review': case 'job-review-file': case 'job-notes':
+    case 'job-note-save': case 'job-note-delete': case 'job-notes-send': handleReview(msg); break;
     case 'full-tree': handleFullTree(msg); break;
     case 'orphans-list': handleOrphansList(msg); break;
     case 'waiting-list': setWaitingItems(msg.items); renderWaiting(); updateTabs(); soloChanged(); break;
@@ -575,7 +583,7 @@ function onMessage(msg) {
     case 'account-state': handleAccountState(msg); break;
     case 'account-error': handleAccountError(msg); break;
     // The top bar's Job Board button badges the jobs that need the owner.
-    case 'jobs-list': handleJobsList(msg); updateTabs(); break;
+    case 'jobs-list': handleJobsList(msg); updateTabs(); reviewJobsChanged(); break;
     case 'upload-complete': handleUploadComplete(msg); break;
     case 'notification': handleNotification(msg); break;
     case 'repo-error':

@@ -87,7 +87,7 @@ export async function handleSessionCreated(msg) {
   // overwritten by it. A re-emit on reconnect clears one this window missed.
   if (msg.isBillion) setBillionNotice(msg.sessionId, msg.notice);
   await waitForXterm();
-  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, folder, changedCount, additions, removals, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
+  const { sessionId, name, color, command, state, repoPath, repoSlug, branchName, folder, changedCount, additions, removals, commitsAhead, ownerId, ownerName, ownerColor, spawnedBy, jobId, cols, rows, focus, isBillion, agent } = msg;
 
   if (agents.has(sessionId)) {
     const a = agents.get(sessionId);
@@ -171,6 +171,7 @@ export async function handleSessionCreated(msg) {
     changedCount: changedCount || 0,
     additions: additions || 0,
     removals: removals || 0,
+    commitsAhead: commitsAhead || 0,   // on its job's branch: the card's Review changes
     fileTree: null,
     conflicts: [],
     spawnedBy: spawnedBy || 'user',

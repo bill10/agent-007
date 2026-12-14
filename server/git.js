@@ -1,11 +1,11 @@
 // Git operations — exec, worktree management, file tree scanning, diffs
 
 import { execFile as execFileCb } from 'child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { rm } from 'fs/promises';
 import { mkdirSync } from 'fs';
 import { basename, isAbsolute, join, parse, resolve, sep } from 'path';
-import { homedir } from 'os';
+import { homedir, tmpdir } from 'os';
 import { realpathSync } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import {
@@ -728,6 +728,21 @@ export async function worktreeRisk(session) {
   return { uncommitted, unpushed };
 }
 
+async function commitOf(dir, ref) {
+  try { return (await gitExec(['-C', dir, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim() || null; } catch { return null; }
+}
+
+// What a branch is measured against: { name, ref }. The base branch as origin
+// has it (agents branch from origin), or this machine's when there is no such
+// ref; for a local job (`local`) always this machine's, the one it merges into.
+// null when the repo has no base branch to name.
+async function baseRefFor({ repoPath, local = false, baseBranch = null }) {
+  const name = local ? baseBranch || await localBaseBranch(repoPath) : await resolveBaseBranch(repoPath);
+  if (!name || name.startsWith('-')) return null;
+  const remote = `refs/remotes/origin/${name}`;
+  return { name, ref: !local && await commitOf(repoPath, remote) ? remote : `refs/heads/${name}` };
+}
+
 // How many of the branch's commits are not on the base branch: 0 when none
 // are, or when every file the branch changed has held exactly the branch's
 // version on the base branch since the fork; -1 when git cannot say. Measured
@@ -748,13 +763,11 @@ export async function commitsNotInBase({ repoPath, branchName, worktreePath }, {
   // No base branch to compare against means no way to know whether the
   // branch holds commits nobody else has. Keep it: `branch -D` in
   // removeWorktree is the one step that can destroy work.
-  const base = await resolveBaseBranch(repoPath);
-  if (!base || base.startsWith('-')) return -1;
-  const sha = async (ref) => {
-    try { return (await gitExec(['-C', repoPath, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim() || null; } catch { return null; }
-  };
+  const against = await baseRefFor({ repoPath });
+  if (!against) return -1;
+  const { name: base, ref: baseRef } = against;
+  const sha = (ref) => commitOf(repoPath, ref);
   const remoteBase = `refs/remotes/origin/${base}`;
-  const baseRef = await sha(remoteBase) ? remoteBase : `refs/heads/${base}`;
   const branchRef = `refs/heads/${branchName}`;
   const tip = await sha(branchRef);
   if (!await sha(baseRef) || !tip) return -1;
@@ -1051,11 +1064,20 @@ export async function scanFileTree(session, broadcast) {
   if (!existsSync(session.worktreePath)) return;
   try {
     try {
-      const head = await gitExec(['-C', session.worktreePath, 'rev-parse', '--abbrev-ref', 'HEAD']);
-      const currentBranch = head.trim();
+      const out = await gitExec(['-C', session.worktreePath, 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD']);
+      const [head, currentBranch] = out.trim().split('\n');
       if (currentBranch && currentBranch !== session.branchName) {
         session.branchName = currentBranch;
         if (broadcast) broadcast({ type: 'branch-changed', sessionId: session.id, branchName: currentBranch });
+      }
+      // A job's card offers Review changes once its branch has commits, so
+      // they are counted each time its HEAD moves.
+      const job = head && head !== session.head ? config.jobs?.find(j => j.agentSessionId === session.id) : null;
+      if (job) {
+        const base = await baseRefFor({ repoPath: session.repoPath, local: job.local === true, baseBranch: job.baseBranch });
+        session.commitsAhead = base ? parseInt(await gitExec(['-C', session.worktreePath, 'rev-list', '--count', `${base.ref}..${head}`]), 10) || 0 : 0;
+        session.head = head;
+        if (broadcast) broadcast({ type: 'branch-commits', sessionId: session.id, commitsAhead: session.commitsAhead });
       }
     } catch (_) {}
     const stdout = await gitExec(['-C', session.worktreePath, 'status', '--porcelain=v1']);
@@ -1194,4 +1216,160 @@ export async function getDiff(session, filePath, status) {
         return await gitExec(['-C', session.worktreePath, 'diff', '--', filePath], { timeout: GIT_USER_TIMEOUT });
     }
   } catch (err) { return `Error loading diff: ${err.message}`; }
+}
+
+// --- A job's whole change ---
+// From the merge base with its base branch to its branch's head, and, while its
+// worktree is there with that branch out, on to the files as they are now.
+// Git is never given a name it could read as an option: refs go in as full
+// refs or hashes, paths as literal pathspecs after `--`.
+
+export const REVIEW_LIMITS = {
+  files: 500,            // listed
+  open: 40,              // sent with their diff when the review opens
+  openLines: 4000,       // and no more changed lines than this between them
+  large: 500,            // changed lines past which a file starts collapsed
+  lines: 5000,           // lines of one file's diff, then it is cut
+  bytes: 2 * 1024 * 1024,
+  lineChars: 2000,
+};
+
+// Files a tool wrote: collapsed until asked for.
+const GENERATED_RE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|composer\.lock|go\.sum|Podfile\.lock)$|\.min\.(js|css)$|\.(js|css)\.map$|(^|\/)(node_modules|dist|vendor)\//;
+
+// The owner's git config must not change what comes back, and no program a
+// repo names (diff.external, textconv) is run.
+const DIFF_ARGS = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-relative', '--submodule=short', '-M'];
+const literal = (path) => `:(top,literal)${path}`;
+
+// { base, mergeBase, tip, dir, live, ahead } or { error }.
+export async function openRange({ repoPath, branch, worktreePath, local = false, baseBranch = null }) {
+  if (!repoPath || !branch) return { error: 'This job has no branch.' };
+  const base = await baseRefFor({ repoPath, local, baseBranch });
+  const baseTip = base && await commitOf(repoPath, base.ref);
+  if (!baseTip) return { error: 'This project has no base branch to compare with.' };
+  // Mid-rebase, or with another branch out, the worktree is not this branch's.
+  const live = !!worktreePath && existsSync(join(worktreePath, '.git')) && await currentBranch(worktreePath) === branch;
+  // A pushed branch is deleted here with its worktree; origin's copy remains.
+  const tip = await commitOf(repoPath, `refs/heads/${branch}`) || await commitOf(repoPath, `refs/remotes/origin/${branch}`);
+  if (!tip) return { error: `The branch ${branch} is gone.` };
+  let mergeBase;
+  try { mergeBase = (await gitExec(['-C', repoPath, 'merge-base', baseTip, tip])).trim(); } catch {
+    return { error: `${branch} shares no history with ${base.name}.` };
+  }
+  let ahead = 0;
+  try { ahead = parseInt(await gitExec(['-C', repoPath, 'rev-list', '--count', `${baseTip}..${tip}`]), 10) || 0; } catch {}
+  return { base: base.name, mergeBase, tip, dir: live ? worktreePath : repoPath, live, ahead };
+}
+
+// Runs fn(env) with the worktree's new files visible to `git diff`: a copy of
+// its index with them marked as intended. The worker's own index is neither
+// changed nor locked. env is null when that failed, and new files are missing.
+async function withNewFiles(range, fn) {
+  if (!range.live) return fn({});
+  const tmp = mkdtempSync(join(tmpdir(), 'a007-review-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(tmp, 'index') };
+    try {
+      const index = (await gitExec(['-C', range.dir, 'rev-parse', '--git-path', 'index'])).trim();
+      copyFileSync(resolve(range.dir, index), env.GIT_INDEX_FILE);
+      await gitExec(['-C', range.dir, 'add', '--intent-to-add', '--', '.'], { env, timeout: GIT_USER_TIMEOUT });
+    } catch { return await fn(null); }
+    return await fn(env);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+const rangeArgs = (range) => (range.live ? [range.mergeBase] : [range.mergeBase, range.tip]);
+
+// The files of a range with their counts, the first ones with their diff:
+// { files: [{ path, oldPath, status, additions, deletions, binary, generated,
+// large, uncommitted, diff?, cut? }], total, additions, deletions, newFilesMissing }.
+export async function rangeFiles(range) {
+  return withNewFiles(range, async (env) => {
+    const run = (args) => gitExec(['-C', range.dir, ...DIFF_ARGS, ...args], { env: { GIT_OPTIONAL_LOCKS: '0', ...env }, timeout: GIT_USER_TIMEOUT, maxBuffer: 64 * 1024 * 1024 });
+    const [names, counts, dirty] = await Promise.all([
+      run(['--name-status', '-z', ...rangeArgs(range), '--']),
+      run(['--numstat', '-z', ...rangeArgs(range), '--']),
+      range.live ? run(['--no-renames', '--name-only', '-z', 'HEAD', '--']) : '',
+    ]);
+    const stat = new Map();
+    const c = counts.split('\0');
+    for (let i = 0; i < c.length - 1; i++) {
+      const [add, del, path] = splitTabs(c[i]);
+      const at = path || c[i += 2];     // a rename: empty here, then old and new
+      stat.set(at, { binary: add === '-', additions: parseInt(add, 10) || 0, deletions: parseInt(del, 10) || 0 });
+    }
+    const uncommitted = new Set(dirty.split('\0').filter(Boolean));
+    const all = new Map();
+    const n = names.split('\0');
+    for (let i = 0; i < n.length - 1; i++) {
+      const status = n[i][0];
+      const oldPath = status === 'R' || status === 'C' ? n[++i] : null;
+      const path = n[++i];
+      if (all.has(path) && status === 'U') continue;     // a conflicted file is listed twice
+      const s = stat.get(path) || { binary: false, additions: 0, deletions: 0 };
+      all.set(path, {
+        path, oldPath, status, ...s,
+        generated: GENERATED_RE.test(path),
+        large: s.additions + s.deletions > REVIEW_LIMITS.large,
+        uncommitted: uncommitted.has(path) || (!!oldPath && uncommitted.has(oldPath)),
+      });
+    }
+    const sum = (k) => [...all.values()].reduce((t, f) => t + f[k], 0);
+    const files = [...all.values()].slice(0, REVIEW_LIMITS.files);
+    let lines = 0;
+    const open = files.filter(f => !f.binary && !f.generated && !f.large).slice(0, REVIEW_LIMITS.open)
+      .filter(f => (lines += f.additions + f.deletions) <= REVIEW_LIMITS.openLines);
+    const next = open.values();
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (const f of next) Object.assign(f, await fileDiff(range, f, env));
+    }));
+    return { files, total: all.size, additions: sum('additions'), deletions: sum('deletions'), newFilesMissing: env === null };
+  });
+}
+
+// "12\t3\tname", where a name may hold tabs of its own.
+function splitTabs(s) {
+  const a = s.indexOf('\t'), b = s.indexOf('\t', a + 1);
+  return [s.slice(0, a), s.slice(a + 1, b), s.slice(b + 1)];
+}
+
+// One file's diff, for one that started collapsed: { diff, cut } or { error }.
+export const rangeFileDiff = (range, file) => withNewFiles(range, (env) => fileDiff(range, file, env));
+
+// diff: its hunks, without git's header. cut: why not all of it is there.
+async function fileDiff(range, { path, oldPath }, env) {
+  let out, cut = null;
+  try {
+    out = await gitExec(['-C', range.dir, ...DIFF_ARGS, '-U3', ...rangeArgs(range), '--', ...[oldPath, path].filter(Boolean).map(literal)],
+      { env: { GIT_OPTIONAL_LOCKS: '0', ...env }, timeout: GIT_USER_TIMEOUT, maxBuffer: REVIEW_LIMITS.bytes });
+  } catch (err) {
+    if (err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return { error: 'Git could not read this file.' };
+    out = err.stdout.slice(0, err.stdout.lastIndexOf('\n') + 1);
+    cut = 'lines';
+  }
+  const at = out.search(/^@@ /m);
+  if (at === -1) return { diff: '', cut };
+  let lines = out.slice(at).replace(/\n$/, '').split('\n');
+  if (lines.length > REVIEW_LIMITS.lines) { lines = lines.slice(0, REVIEW_LIMITS.lines); cut = 'lines'; }
+  lines = lines.map(l => {
+    if (l.length <= REVIEW_LIMITS.lineChars) return l;
+    cut ||= 'width';
+    return `${l.slice(0, REVIEW_LIMITS.lineChars)}…`;
+  });
+  return { diff: lines.join('\n'), cut };
+}
+
+// A file's lines on one side of a range, as the diff shows them; null when it
+// has none there. old: the merge base's. new: the branch's, or the worktree's.
+export async function rangeLines(range, side, path) {
+  try {
+    const text = side === 'new' && range.live ? readInsideWorktree(range.dir, path)
+      : await gitExec(['-C', range.dir, 'show', '--no-textconv', `${side === 'old' ? range.mergeBase : range.tip}:${path}`], { timeout: GIT_USER_TIMEOUT, maxBuffer: 64 * 1024 * 1024 });
+    return text.split('\n').map(l => {
+      const line = l.replace(/\r$/, '');
+      // As fileDiff cuts it, whose count includes the +, - or space in front.
+      return line.length >= REVIEW_LIMITS.lineChars ? `${line.slice(0, REVIEW_LIMITS.lineChars - 1)}…` : line;
+    });
+  } catch { return null; }
 }
