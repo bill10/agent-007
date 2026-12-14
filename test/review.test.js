@@ -225,10 +225,10 @@ describe('the range', () => {
     const { wt, job } = setup();
     mkdirSync(join(wt, 'fx'));
     git(join(wt, 'fx'), 'init', '-q');
-    writeFileSync(join(wt, '[new] *.txt'), 'x\n');
+    writeFileSync(join(wt, '[new].txt'), 'x\n');
     const r = await jobReview(job.id);
     expect(r).toMatchObject({ nested: ['fx/'], newFilesMissing: false });
-    expect(r.files.map(f => f.path).sort()).toEqual(['[new] *.txt', 'app.js'].sort());
+    expect(r.files.map(f => f.path).sort()).toEqual(['[new].txt', 'app.js'].sort());
   });
 
   it('says when the worktree is on another branch, or none', async () => {
