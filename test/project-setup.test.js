@@ -4,8 +4,8 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { execFileSync } from 'child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
-import { delimiter, join } from 'path';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { delimiter, dirname, join } from 'path';
 import { tmpdir } from 'os';
 import RawWebSocket from 'ws';
 import { server, createSession, killSession } from '../server.js';
@@ -18,7 +18,7 @@ import { respawnOrphan, restartSession } from '../server/ws.js';
 import { toolsFor } from '../server/mcp.js';
 import { hashToken } from '../server/auth.js';
 import { deriveJobStatus } from '../lib/jobs.js';
-import { setupCommandFor, setSetupCommand, setupLimits, setupNote, setupShell, stopSetup } from '../server/project-setup.js';
+import { setupCommandFor, setSetupCommand, setupLimits, setupNote, setupShell, stopSetup, taskIn } from '../server/project-setup.js';
 import { removeTempDir } from './temp-dir.js';
 
 const win = process.platform === 'win32';
@@ -48,7 +48,6 @@ const quiet = () => {};
 let savedPath, savedTimeout, ok, fails, hangs;
 
 beforeAll(async () => {
-  const { mkdirSync } = await import('fs');
   mkdirSync(bin); mkdirSync(repo);
   const fake = join(bin, 'fake.cjs');
   writeFileSync(fake, `require('fs').writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2))); setInterval(() => {}, 1000);`);
@@ -161,6 +160,17 @@ describe('the shell', () => {
     await stopSetup(session, { platform: 'win32', run });
     expect(run.mock.calls[0].slice(0, 2)).toEqual(['taskkill', ['/pid', '4242', '/T', '/F']]);
   });
+
+  it('has a second stop wait for the first, though the shell is already gone', async () => {
+    let finish;
+    const session = { pty: { pid: 4242, kill: () => {} } };
+    const first = stopSetup(session, { platform: 'win32', run: (f, a, o, done) => { finish = done; } });
+    session.setupEnded = true;
+    expect(stopSetup(session)).toBe(first);
+    finish();
+    await first;
+    await stopSetup({ setupEnded: true });
+  });
 });
 
 describe('what a failed setup tells the agent', () => {
@@ -175,7 +185,51 @@ describe('what a failed setup tells the agent', () => {
   });
 });
 
+describe('the task in a typed command', () => {
+  it('is found only where every option is known', () => {
+    expect(taskIn('claude --dangerously-skip-permissions --model opus "fix the tests"', 'linux')).toBe('fix the tests');
+    expect(taskIn('/opt/bin/codex -s read-only "look at it"', 'linux')).toBe('look at it');
+    for (const c of ['claude', 'codex resume', 'claude --append-system-prompt "be brief"', 'claude --allowedTools Read "Bash(git *)"', 'bash -lc "echo hi"']) {
+      expect(taskIn(c, 'linux')).toBeNull();
+    }
+    expect(taskIn('claude "fix the tests"', 'win32')).toBeNull();
+  });
+});
+
 describe('a new worktree', () => {
+  it('never shows the command itself, which may hold a token', async () => {
+    setSetupCommand(repo, `${ok} hunter2-token`, quiet);
+    const { id } = await start();
+    await agentUp(id);
+    expect(screen(id)).toContain('all installed');
+    expect(screen(id)).not.toContain('hunter2');
+  });
+
+  it.skipIf(win)('tells an agent started with a task inside that task', async () => {
+    setSetupCommand(repo, fails, quiet);
+    const { id } = await start('claude "fix the tests"');
+    await agentUp(id);
+    expect(started().at(-1)).toMatch(/^fix the tests\n\n.*setup command failed/s);
+    expect(pendingMessages(id)).toBe(0);
+  });
+
+  it.skipIf(win)('is told by its path too, also when it starts only on a Restart', async () => {
+    const other = join(dir, 'other');
+    mkdirSync(other);
+    setSetupCommand(repo, fails, quiet);
+    copyFileSync(join(bin, 'claude'), join(other, 'claude'));
+    const setup = await start(`${join(other, 'claude')} --model opus`);
+    rmSync(join(other, 'claude'));
+    await until(() => setup.exited);
+    expect(sessions.get(setup.id)).toBe(setup);
+    copyFileSync(join(bin, 'claude'), join(other, 'claude'));
+    const { session, error } = await restartSession(setup.id);
+    expect(error).toBeUndefined();
+    expect(session.command).not.toContain('--continue');
+    expect(session.setupFailed).toBe('exit code 3');
+    expect(takeMessages(session.id).queue[0].text).toContain('ERR missing lockfile');
+  });
+
   it('starts its agent at once with no command set', async () => {
     const session = await start();
     expect(session.state).not.toBe('SETUP');
@@ -245,6 +299,10 @@ describe('a new worktree', () => {
     await until(() => screen(id).includes('Setup done'));
     await new Promise(r => setTimeout(r, 700));
     expect(sessions.get(id).state).toBe('SETUP');
+    // Its terminal is closed: what is typed now must reach no descriptor.
+    expect(sessions.get(id).setupEnded).toBe(true);
+    expect(sessions.get(id).pty.write('y')).toBeUndefined();
+    expect(sessions.get(id).pty.constructor).toBe(Object);
     blockSpawns(false);
     await agentUp(id);
   });
@@ -271,6 +329,34 @@ describe('a card', () => {
     expect(prompt).toContain('Result: exit code 3');
     expect(prompt).toContain('ERR missing lockfile');
     expect(JSON.stringify(jobsPayload())).not.toContain('ERR missing lockfile');
+  });
+
+  it('goes back to To do with the reason when its agent cannot start', async () => {
+    setSetupCommand(repo, ok, quiet);
+    const job = await dispatch();
+    const { worktreePath, branchName } = job;
+    const registry = join(dirname(CONFIG_PATH), 'account-rotation.json');
+    const before = existsSync(registry) ? readFileSync(registry) : null;
+    writeFileSync(registry, 'damaged');
+    try {
+      await until(() => sessions.size === 0);
+      await until(() => !existsSync(worktreePath));
+    } finally { if (before) writeFileSync(registry, before); else rmSync(registry); }
+    expect(job).toMatchObject({ state: 'todo', agentSessionId: null, branchName: null });
+    expect(job.lastError).toContain('Restore the interrupted Claude login');
+    expect(orphans.size).toBe(0);
+    await until(() => !git('branch', '--list', branchName).trim());
+  });
+
+  it('starts its agent in the mode the board has by then', async () => {
+    Object.assign(boardSettings(), { permissionMode: 'bypassPermissions', permissionModeChosen: true });
+    setSetupCommand(repo, ok, quiet);
+    const job = await dispatch();
+    expect(sessions.get(job.agentSessionId).command).toContain('bypassPermissions');
+    boardSettings().permissionMode = 'plan';
+    const agent = await agentUp(job.agentSessionId);
+    expect(agent.command).toContain('--permission-mode plan');
+    expect(agent.command).not.toContain('bypassPermissions');
   });
 
   it('gives up at the time limit, stops everything the command started, and goes on', async () => {
@@ -338,6 +424,36 @@ describe('a restart of Agent 007 during setup', () => {
     expect(session.command).toMatch(/^claude .*--model opus|^claude --model opus/);
     expect(session.command).not.toContain('--continue');
     expect(takeMessages(session.id).queue[0].text).toContain('cut short by a restart');
+  });
+
+  it('says nothing of it when the worktree was rebuilt and set up again', async () => {
+    setSetupCommand(repo, hangs, quiet);
+    const { worktreePath } = await start();
+    await crash();
+    removeTempDir(worktreePath);
+    setSetupCommand(repo, ok, quiet);
+    const { session } = await respawnOrphan([...orphans.keys()][0], { recreate: true });
+    expect(session.state).toBe('SETUP');
+    const agent = await agentUp(session.id);
+    expect(agent.setupFailed).toBeUndefined();
+    expect(pendingMessages(agent.id)).toBe(0);
+    expect(agent.command).not.toContain('--continue');
+  });
+
+  it('keeps a rebuilt worktree, and tells its agent the setup was cut short', async () => {
+    const first = await start();
+    const { worktreePath } = first;
+    first.pty.kill();
+    await until(() => first.exited);
+    await crash();
+    removeTempDir(worktreePath);
+    setSetupCommand(repo, hangs, quiet);
+    const { session } = await respawnOrphan([...orphans.keys()][0], { recreate: true });
+    expect(session.state).toBe('SETUP');
+    expect(await crash()).toEqual([]);
+    const back = await respawnOrphan([...orphans.keys()][0]);
+    expect(back.session.command).toContain('--continue');
+    expect(takeMessages(back.session.id).queue[0].text).toContain('cut short by a restart');
   });
 });
 

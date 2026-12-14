@@ -12,6 +12,7 @@
 // the command ends. So the board's dispatch pass never waits for a setup.
 
 import { execFile } from 'child_process';
+import { basename } from 'path';
 import { config, sessions } from './state.js';
 import { authEnabled } from './auth.js';
 import { saveConfig, saveActiveSession, removeActiveSession } from './config.js';
@@ -19,7 +20,9 @@ import { startTreeScanLoop } from './git.js';
 import { commandExists } from './command-path.js';
 import { createSessionFromConfig, createSetupSession, killSessionProcesses, spawnsBlocked, updateState } from './pty.js';
 import { sendText, screenTail, dropMessages } from './messages.js';
-import { allJobs, broadcastJobs, requestDispatch } from './jobs.js';
+import { allJobs, boardModeFor, broadcastJobs, moveJob, requestDispatch } from './jobs.js';
+import { buildJobCommand, buildJobPrompt, jobAgent, sessionAgentFromCommand } from '../lib/jobs.js';
+import { parseCommand } from '../lib/helpers.js';
 import { filterSecrets, secretEnvValues } from './secret-filter.js';
 
 export const setupLimits = { timeoutMs: 10 * 60_000 };   // an object so a test can shorten it
@@ -103,23 +106,29 @@ export function setupNote({ command, result, output = '' }) {
 // cfg: createSessionFromConfig's, plus `prompt`, the board prompt inside its
 // command, which a failed setup is told in. newWorktree: nothing is in this
 // worktree but a fresh checkout (a worktree rebuilt from an orphan's branch
-// has work on it). announce(session): the agent took the tab over.
-export function startInNewWorktree(cfg, broadcast, { newWorktree = false, announce = () => {} } = {}) {
+// has work on it). unstarted: its command has never run, so a Restart runs it
+// rather than resuming a conversation. latest(): the command as it should read
+// once setup is over. killSession: closes a card's session whose agent could
+// not start. announce(session): the agent took the tab over.
+export function startInNewWorktree(cfg, broadcast, { newWorktree = false, unstarted = newWorktree, latest = null, killSession = null, announce = () => {} } = {}) {
   const command = setupCommandFor(cfg.repoPath);
   if (!command || !cfg.worktreePath) return createSessionFromConfig(cfg, broadcast);
   const made = createSetupSession(cfg, setupShell(command, cfg), broadcast);
   if (made.shellMissing) {
     const note = setupNote({ command, result: 'could not start a shell' });
-    const result = createSessionFromConfig({ ...cfg, firstNote: note }, broadcast);
+    const result = createSessionFromConfig({ ...cfg, prompt: cfg.prompt || taskIn(cfg.command), firstNote: note }, broadcast);
     if (result.session) told(result, note, 'could not start a shell');
     return result;
   }
   if (made.error) return made;
   const { session } = made;
   session.newWorktree = newWorktree;
-  runSetup(session, cfg, command, broadcast, announce).catch((err) => {
+  session.unstarted = unstarted;
+  runSetup(session, cfg, command, broadcast, { latest, killSession, announce }).catch((err) => {
     console.error(`${session.name}: setup could not be finished:`, err.message);
-    if (sessions.get(session.id) === session) ended(session, broadcast, 'Setup could not be finished');
+    if (sessions.get(session.id) !== session) return;
+    const reason = 'Setup could not be finished';
+    couldNotStart(session, broadcast, reason, killSession).catch(() => ended(session, broadcast, reason));
   });
   return { session };
 }
@@ -127,17 +136,59 @@ export function startInNewWorktree(cfg, broadcast, { newWorktree = false, announ
 // The failure on the session, and in its agent's first prompt: inside a board
 // prompt already (result.noted), else typed once it rests at its prompt. Never
 // into a plain shell, which would run it; its terminal shows the output.
-function told({ session, noted }, note, failed) {
+export function told({ session, noted }, note, failed) {
   session.setupFailed = failed;
-  if (!noted && /^(claude|aider|codex|gemini)\b/.test(session.command)) sendText(session, note);
+  const cli = basename(parseCommand(session.command).file).replace(/\.(cmd|exe|bat|ps1)$/i, '');
+  if (!noted && ['claude', 'aider', 'codex', 'gemini'].includes(cli)) sendText(session, note);
 }
 
-async function runSetup(session, cfg, command, broadcast, announce) {
+// The task in a command someone typed (`claude --model opus "fix the tests"`),
+// for the note to go in with it; null when there is none, or any option here
+// is not one listed: a wrong guess would put the note in an option's value.
+// Not on Windows, where a .cmd cuts an argument at its first newline.
+const TASK_OPTIONS = {
+  claude: {
+    bare: ['--dangerously-skip-permissions', '--verbose', '--ide'],
+    valued: ['--model', '--permission-mode', '--effort', '--append-system-prompt', '--system-prompt'],
+  },
+  codex: {
+    bare: ['--yolo', '--dangerously-bypass-approvals-and-sandbox', '--full-auto', '--approve-for-me', '--search'],
+    valued: ['-m', '--model', '-s', '--sandbox', '-a', '--ask-for-approval', '-c', '--config', '-p', '--profile'],
+  },
+};
+export function taskIn(command, platform = process.platform) {
+  const options = TASK_OPTIONS[sessionAgentFromCommand(command)];
+  if (!options || platform === 'win32') return null;
+  const { args } = parseCommand(command);
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--') { rest.push(...args.slice(i + 1)); break; }
+    if (!args[i].startsWith('-')) rest.push(args[i]);
+    else if (options.valued.includes(args[i])) i++;
+    else if (!options.bare.includes(args[i]) && !options.valued.includes(args[i].split('=')[0])) return null;
+  }
+  // One word may be a subcommand (`codex resume`).
+  return rest.length === 1 && /\s/.test(rest[0]) ? rest[0] : null;
+}
+
+// The agent could not start after the setup. A card's goes back to To do with
+// the reason on it, its empty worktree deleted, as when a worker cannot start
+// without a setup. Any other tab stays, and its Restart tries again.
+async function couldNotStart(session, broadcast, reason, killSession) {
+  const job = session.jobId ? allJobs().find(j => j.id === session.jobId && j.agentSessionId === session.id) : null;
+  if (!job || !neverStarted(session) || !killSession) return ended(session, broadcast, reason);
+  job.lastError = reason;
+  job.lastErrorAt = new Date().toISOString();
+  await moveJob(job.id, 'todo', broadcast, { killSession });
+}
+
+async function runSetup(session, cfg, command, broadcast, { latest, killSession, announce }) {
   const show = (data) => {
     session.ringBuffer.push(data);
     broadcast({ type: 'pty-output', sessionId: session.id, data: Buffer.from(data).toString('base64') });
   };
-  show(`\x1b[2mSetup: ${command}\x1b[0m\r\n`);
+  // Not the command itself: this goes to every browser, and to the manager agent.
+  show('\x1b[2mRunning the setup command\x1b[0m\r\n');
   let output = '';
   session.pty.onData((data) => {
     output = (output + data).slice(-32_768);
@@ -155,6 +206,10 @@ async function runSetup(session, cfg, command, broadcast, announce) {
     }, timeoutMs);
     session.pty.onExit(({ exitCode, signal }) => {
       session.setupEnded = true;
+      // What is typed until the agent has the tab goes nowhere: node-pty writes
+      // to a descriptor number another agent's terminal may have by now.
+      const { pid, cols, rows } = session.pty;
+      session.pty = { pid, cols, rows, write() {}, kill() {}, resize(c, r) { this.cols = c; this.rows = r; } };
       if (timedOut) return;   // stopSetup is still clearing up what it started
       clearTimeout(timer);
       resolve(exitCode || (signal ? 128 + signal : 0));
@@ -169,20 +224,28 @@ async function runSetup(session, cfg, command, broadcast, announce) {
   while (!session.closing && spawnsBlocked(cfg.command)) await sleep(500);
   if (session.closing || sessions.get(session.id) !== session) return ended(session, broadcast, 'Closed during setup');
 
-  // What may have changed while it ran: a rename, and the card it was tied to.
+  // What may have changed while it ran: a rename, the card it was tied to, and
+  // the permission mode of that card or the board. From here to the agent in
+  // its place nothing waits. Marked over first: a card whose agent is live is
+  // not found by its branch (latest).
+  session.exited = true;
+  const card = session.jobId ? allJobs().find(j => j.id === session.jobId && j.agentSessionId === session.id) : null;
+  const fresh = latest ? { command: latest() }
+    : newCard(session, card) ? { command: buildJobCommand(card, { permissionMode: boardModeFor(jobAgent(card)) }), prompt: buildJobPrompt(card) }
+    : {};
+  const start = { ...cfg, ...fresh };
   const agentConfig = {
-    ...cfg, name: session.name, branchName: session.branchName, ownerId: session.ownerId,
+    ...start, prompt: start.prompt || taskIn(start.command), name: session.name, branchName: session.branchName, ownerId: session.ownerId,
     spawnedBy: session.spawnedBy, jobId: session.jobId, firstNote: note,
   };
   const result = createSessionFromConfig(agentConfig, broadcast);
   if (result.error) {
-    // Restart on its tab tries again, with the command it never ran.
-    Object.assign(session, { startCommand: cfg.command, prompt: cfg.prompt, firstNote: note });
+    // Restart on its tab tries again, with the command it never ran, if so.
+    Object.assign(session, { startCommand: session.unstarted ? start.command : null, prompt: agentConfig.prompt, firstNote: note, setupFailed: failed });
     show(`${result.error}\r\n`);
-    return ended(session, broadcast, result.error);
+    return couldNotStart(session, broadcast, result.error, killSession);
   }
   const agent = result.session;
-  session.exited = true;
   agent.ringBuffer = session.ringBuffer;   // a reload still shows the setup above it
   try { agent.pty.resize(session.pty.cols, session.pty.rows); } catch {}
   sessions.set(agent.id, agent);
@@ -190,12 +253,14 @@ async function runSetup(session, cfg, command, broadcast, announce) {
   saveActiveSession(agent, broadcast);
   startTreeScanLoop(agent, broadcast);
   if (failed) told(result, note, failed);
-  const job = agent.jobId ? allJobs().find(j => j.id === agent.jobId && j.agentSessionId === agent.id) : null;
-  if (job && failed) { job.setupFailed = failed; saveConfig(broadcast); }
+  if (card && failed) { card.setupFailed = failed; saveConfig(broadcast); }
   announce(agent);
   broadcast({ type: 'state-change', sessionId: agent.id, state: agent.state });
   broadcastJobs(broadcast);
 }
+
+// Still the card this worktree was made for, on the CLI it was set up for.
+const newCard = (session, card) => !!card && neverStarted(session) && jobAgent(card) === sessionAgentFromCommand(session.command);
 
 // The tab's program is over and no agent took its place (as pty.js onExit).
 function ended(session, broadcast, reason) {
@@ -210,8 +275,15 @@ function ended(session, broadcast, reason) {
 // what comes next deletes the worktree it was writing into, or starts an agent
 // there. taskkill /T on Windows, since closing the console leaves a child that
 // detached from it.
-export async function stopSetup(session, { platform = process.platform, run = execFile } = {}) {
-  if (session.setupEnded) return;
+//
+// One stop per setup: its shell can be gone (setupEnded) while the stop still
+// waits for the rest of the tree, and a second caller has to wait for that too.
+export function stopSetup(session, opts) {
+  if (!session.setupStop && session.setupEnded) return Promise.resolve();
+  return session.setupStop ||= stopTree(session, opts);
+}
+
+async function stopTree(session, { platform = process.platform, run = execFile } = {}) {
   if (platform === 'win32') {
     await new Promise(r => run('taskkill', ['/pid', String(session.pty.pid), '/T', '/F'], { windowsHide: true }, () => r()));
     try { session.pty.kill(); } catch {}

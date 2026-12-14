@@ -266,7 +266,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     // A board worker gets its repo's GitHub account (server/jobs.js).
     // A local job has no GitHub to reach, so it gets none.
     ghEnv: meta.spawnedBy === 'board' && meta.local !== true && !folderCwd ? await ghEnvForRepo(resolvedRepoPath) : {},
-  }, broadcast, { newWorktree: true, announce: (s) => broadcast(sessionPayload(s)) });
+  }, broadcast, { newWorktree: true, killSession, announce: (s) => broadcast(sessionPayload(s)) });
 
   if (folderClaim) folderClaims.delete(folderClaim);
   if (result.error) {
@@ -326,6 +326,8 @@ async function killSession(sessionId, { discardChanges = false, force = false, l
       origin: sessionOrigin(session),
       jobId: session.jobId || null,
       approvalsToBillion: !!session.approvalsToBillion,
+      // Closed before its agent ran here: started, and told, when it comes back.
+      ...(session.setup === 'running' ? { setupCut: true, ...(session.unstarted ? { startCommand: session.command } : {}) } : {}),
       reason, createdAt: new Date().toISOString(),
     };
     orphans.set(orphanId, orphan);

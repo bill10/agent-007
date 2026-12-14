@@ -139,7 +139,11 @@ export function saveActiveSession(session, broadcast) {
     approvalsToBillion: !!session.approvalsToBillion,
     // Its new worktree is being set up and no agent has run there yet. One
     // started by hand keeps the command it was started with, to start it then.
-    ...(session.newWorktree ? { settingUp: true, ...(session.jobId ? {} : { startCommand: session.command }) } : {}),
+    // setupCut: a worktree rebuilt from its branch, which has work to keep.
+    ...(session.setup === 'running' ? {
+      [session.newWorktree ? 'settingUp' : 'setupCut']: true,
+      ...(session.unstarted && !session.jobId ? { startCommand: session.command } : {}),
+    } : {}),
     savedAt: new Date().toISOString(),
   });
   saveConfig(broadcast);
@@ -196,7 +200,8 @@ export function recoverCrashedSessions(broadcast) {
       origin: s.origin === 'board' ? 'board' : 'user',
       jobId: typeof s.jobId === 'string' ? s.jobId : null,
       approvalsToBillion: s.approvalsToBillion === true,
-      ...(s.settingUp === true && typeof s.startCommand === 'string' ? { startCommand: s.startCommand } : {}),
+      ...(s.settingUp === true || s.setupCut === true ? { setupCut: true } : {}),
+      ...(typeof s.startCommand === 'string' ? { startCommand: s.startCommand } : {}),
       reason: 'server-restart',
       createdAt: new Date().toISOString(),
     };

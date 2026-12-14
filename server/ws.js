@@ -12,7 +12,7 @@ import { authEnabled, resolveToken, tokenFromRequest, publicUser, userById, load
 import { saveActiveSession, removeActiveSession, syncOrphansToConfig, saveConfig, sessionOrigin, sessionPermissionFlags } from './config.js';
 import { addRepo, removeRepo, folderBusy, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
 import { createSessionFromConfig } from './pty.js';
-import { startInNewWorktree, settingUp, setupCommandFor, setSetupCommand, setupNote } from './project-setup.js';
+import { startInNewWorktree, settingUp, setupCommandFor, setSetupCommand, setupNote, told } from './project-setup.js';
 import { isTyping, sendText } from './messages.js';
 import { redactEmails } from './account-migration.js';
 import { autoTrusts, trustClaudeFolder } from './claude-trust.js';
@@ -303,16 +303,15 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
       skills: card ? jobSkillFamilies(card, jobRequiresPr(card)) : orphan.repoPath ? ['engineering'] : [],
       // A local job gets no GitHub account, as at its first spawn (server.js).
       ghEnv: card && card.local !== true ? await ghEnvForRepo(orphan.repoPath) : {},
-    }, broadcast, { announce: (s) => announceSession(s, null) });
+    }, broadcast, { announce: (s) => announceSession(s, null), unstarted: !!unstarted, latest: () => unstarted || orphanResumePlan(orphan).command });
     if (result.error) return { error: result.error, command };
     const session = result.session;
     sessions.set(session.id, session);
     saveActiveSession(session, broadcast);
     if (!settingUp(session)) startTreeScanLoop(session, broadcast);
-    if (unstarted && sessionAgentFromCommand(unstarted)) {
-      const setup = setupCommandFor(orphan.repoPath);
-      if (setup) sendText(session, setupNote({ command: setup, result: 'cut short by a restart of Agent 007' }));
-    }
+    // Its worktree is as the cut-short setup left it, unless rebuilt just now.
+    const cut = orphan.setupCut && !recreated ? setupCommandFor(orphan.repoPath) : null;
+    if (cut) told(result, setupNote({ command: cut, result: 'cut short by a restart of Agent 007' }), 'cut short by a restart');
     // If this orphan was a job's agent, put them back together — matched
     // on the branch, the only identifier that survives a restart.
     const relinked = relinkSessionToJob(session, broadcast);
@@ -387,6 +386,7 @@ export async function restartSession(sessionId, { requester = null } = {}) {
     if (result.error) return { error: result.error, command };
     const session = result.session;
     session.ringBuffer = old.ringBuffer;   // a reload still shows what came before
+    if (old.firstNote) told(result, old.firstNote, old.setupFailed);   // its setup failed, and then its agent could not start
     sessions.set(session.id, session);
     if (session.worktreePath) {
       removeActiveSession(session.worktreePath, broadcast);
