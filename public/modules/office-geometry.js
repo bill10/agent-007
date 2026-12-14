@@ -61,7 +61,7 @@ export const drawnX = (x, y, side) => {
   return x - out(x) + out(WW - x);
 };
 // The other way: which place in the room is drawn at x, y.
-function placeAt(x, y, { side, extra }) {
+export function placeAt(x, y, { side, extra }) {
   const deep = OPEN[1] - OPEN[0], py = y <= OPEN[0] ? y : y >= OPEN[1] + extra ? y - extra : OPEN[0] + (y - OPEN[0]) * deep / (deep + extra);
   const s = side * low(py), [a, b] = BESIDE;
   const inner = (d) => (d >= b ? d : d <= a - s ? d + s : b - (b - d) * (b - a) / (b - a + s));

@@ -410,10 +410,17 @@ describe('walking', () => {
   ];
   const plan = roomPlan(3), home = homePoint(plan.desks[0]);
   let clock = Date.now();
-  const press = (key, target = document.body, init = {}) => {
-    vi.advanceTimersByTime(130);       // a held key steps at most 8 times a second
+  const keydown = (key, target = document.body, init = {}) => {
     const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     target.dispatchEvent(e);
+    return e;
+  };
+  const keyup = (key, target = document.body) => target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+  // One tap, and time for the cell it walks.
+  const press = (key, target, init) => {
+    const e = keydown(key, target, init);
+    keyup(key, target);
+    vi.advanceTimersByTime(160);
     return e;
   };
   // A walker's name is its own node, right after the figure: names are a layer over every figure.
@@ -425,8 +432,8 @@ describe('walking', () => {
   const mineOut = () => document.body.classList.contains('office-panel-open');
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    vi.setSystemTime(clock += 60000);      // the module remembers when it last stepped and sent
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.setSystemTime(clock += 60000);      // the module remembers when it last sent
     window.matchMedia = () => ({ matches: true, addEventListener() {} });
     globalThis.fetch = vi.fn(async () => ({ json: async () => ({ ok: true }) }));
   });
@@ -450,9 +457,6 @@ describe('walking', () => {
     expect(feet('You')).toEqual([home.x - 32, home.y + 32]);
     vi.advanceTimersByTime(250);
     expect(sent().at(-1)).toEqual({ cell: [home.x - 32, home.y + 32] });
-    // A held key: at most 8 steps a second.
-    for (let i = 0; i < 5; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
-    expect(feet('You')).toEqual([home.x - 64, home.y + 32]);      // one step for the five
   });
 
   it('desks block: the agent turns to face that way and stays', () => {
@@ -536,6 +540,183 @@ describe('walking', () => {
     press('ArrowDown');
     press('ArrowUp');
     expect(mineOut()).toBe(true);
+  });
+
+  describe('a held arrow', () => {
+    const DOWN = home.y + 32;
+    // With motion on. Standing in the aisle under my desk, from where the way right is clear past every chair.
+    const inAisle = (over) => {
+      window.matchMedia = () => ({ matches: false, addEventListener() {} });
+      setRoomState(office(three(over)));
+      press('ArrowDown');
+      vi.advanceTimersByTime(300);
+      expect(feet('You')).toEqual([home.x, DOWN]);
+    };
+    const cells = () => Math.round((feet('You')[0] - home.x) / 32 * 1000) / 1000;
+    const frames = (ms) => { const at = []; for (let t = 0; t < ms; t += 16) { vi.advanceTimersByTime(16); at.push(feet('You')[0]); } return at; };
+    const settle = () => { vi.advanceTimersByTime(300); return cells(); };
+
+    it('walks from keydown to keyup at one speed, with no stop between cells, whatever the system repeats', () => {
+      inAisle();
+      keydown('ArrowRight');
+      const at = frames(1600), steps = at.slice(1).map((x, i) => x - at[i]);
+      expect(at[0]).toBeGreaterThan(home.x);                     // from the first frame
+      expect(Math.min(...steps)).toBeGreaterThan(3.8);           // 16ms of 256u a second is 4.1u
+      expect(Math.max(...steps)).toBeLessThan(4.4);
+      expect(cells()).toBeGreaterThan(12.5);                     // about 8 cells a second
+      expect(cells()).toBeLessThan(13.1);
+      // The system's own repeats change nothing, and are still kept from scrolling the page.
+      const e = keydown('ArrowRight', document.body, { repeat: true });
+      expect(e.defaultPrevented).toBe(true);
+      keyup('ArrowRight');
+      expect(settle()).toBe(13);                                 // let go, it ends the cell it is on
+      expect(settle()).toBe(13);
+    });
+
+    it('a tap is one cell, even over before the cell is, and one during a cell gets its own after it', () => {
+      inAisle();
+      keydown('ArrowRight'); vi.advanceTimersByTime(30); keyup('ArrowRight');
+      expect(settle()).toBe(1);
+      keydown('ArrowRight'); keyup('ArrowRight'); vi.advanceTimersByTime(50);
+      keydown('ArrowRight'); keyup('ArrowRight');
+      expect(settle()).toBe(3);
+    });
+
+    it('two arrows: the latest one, never both at once, and back to the other when it is let go', () => {
+      inAisle();
+      keydown('ArrowRight'); vi.advanceTimersByTime(300);
+      keydown('ArrowDown');
+      let was = feet('You'), turned = false;
+      for (let t = 0; t < 400; t += 16) {
+        vi.advanceTimersByTime(16);
+        const now = feet('You');
+        expect(Math.abs(now[0] - was[0]) < 1e-6 || Math.abs(now[1] - was[1]) < 1e-6 || !turned).toBe(true);
+        turned ||= now[1] > DOWN;
+        was = now;
+      }
+      expect(turned).toBe(true);
+      const x = feet('You')[0];
+      expect((x - home.x) % 32).toBe(0);                         // it turned on a cell
+      keyup('ArrowDown');
+      vi.advanceTimersByTime(400);
+      expect(feet('You')[0]).toBeGreaterThan(x + 32);
+      keyup('ArrowRight');
+      const y = settle() && feet('You')[1];
+      vi.advanceTimersByTime(500);
+      expect(feet('You')[1]).toBe(y);
+    });
+
+    it.each([
+      ['the window loses the keyboard', () => window.dispatchEvent(new Event('blur'))],
+      ['the tab is hidden', () => { const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true); document.dispatchEvent(new Event('visibilitychange')); hidden.mockRestore(); }],
+      ['the focus goes into a text field', () => document.body.appendChild(document.createElement('input')).focus()],
+      ['the focus goes into a terminal', () => { const t = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'xterm', tabIndex: 0 })); t.focus(); }],
+      ['Cmd goes down', () => keydown('Meta', document.body, { metaKey: true })],
+      ['Ctrl goes down', () => keydown('Control', document.body, { ctrlKey: true })],
+      ['Alt goes down', () => keydown('Alt', document.body, { altKey: true })],
+      ['the office stops answering', () => setRoomState(office(three({ me: { cell: [home.x, DOWN] } }), { connection: 'retrying' }))],
+      ['the key goes up inside something that keeps its keys', () => { const d = document.body.appendChild(document.createElement('div')); d.addEventListener('keyup', e => e.stopPropagation()); keyup('ArrowRight', d); }],
+    ])('ends on its cell when %s', (_, end) => {
+      inAisle();
+      keydown('ArrowRight');
+      vi.advanceTimersByTime(300);
+      end();
+      expect(settle()).toBe(3);
+      keydown('ArrowRight', document.body, { repeat: true });      // still down: the system goes on saying so
+      vi.advanceTimersByTime(500);
+      expect(cells()).toBe(3);
+    });
+
+    it('leaving the office ends it, and it does not go on when the office is back', () => {
+      inAisle();
+      keydown('ArrowRight');
+      vi.advanceTimersByTime(200);
+      setRoomState({ type: 'office-state', joined: false, connection: 'off', members: [] });
+      setRoomState(office(three()));
+      vi.advanceTimersByTime(500);
+      expect(document.querySelector('.or-walker')).toBeNull();
+    });
+
+    it('a click on a desk takes over from it, and an arrow takes over from that', () => {
+      inAisle();
+      keydown('ArrowLeft');
+      vi.advanceTimersByTime(60);
+      desk('Aiko').click();
+      vi.advanceTimersByTime(600);
+      const walked = feet('You')[0];
+      expect(walked).toBeGreaterThan(home.x);                    // on its way there, with the arrow still down
+      keyup('ArrowLeft');
+      press('ArrowLeft');
+      expect(feet('You')[0]).toBe(Math.round(walked) - 32);
+      vi.advanceTimersByTime(3000);
+      expect(visiting()).toBe(null);
+      desk('Aiko').click();
+      vi.advanceTimersByTime(3000);
+      expect(visiting()).toBe('Aiko');
+    });
+
+    it('what blocks stops it, and the other arrow still down goes on from there', () => {
+      inAisle();
+      keydown('ArrowRight');
+      vi.advanceTimersByTime(600);
+      keydown('ArrowUp');                                        // the planter between my desk and Mara's is two cells up
+      vi.advanceTimersByTime(1500);
+      expect(feet('You')).toEqual([home.x + 160, DOWN - 64]);
+      keyup('ArrowUp');
+      vi.advanceTimersByTime(200);
+      keyup('ArrowRight');
+      settle();
+      expect(feet('You')).toEqual([home.x + 224, DOWN - 64]);
+    });
+
+    it('ends in my own chair, and does not get up on its other side', () => {
+      inAisle();
+      for (const k of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp']) press(k);
+      keydown('ArrowRight');
+      vi.advanceTimersByTime(1500);
+      expect(document.querySelector('.or-walker')).toBeNull();
+      expect(mineOut()).toBe(true);
+    });
+
+    it('tells the office at most 5 times a second, and always where it ended', () => {
+      inAisle();
+      vi.advanceTimersByTime(1000);
+      fetch.mockClear();
+      keydown('ArrowRight');
+      vi.advanceTimersByTime(2000);
+      keyup('ArrowRight');
+      vi.advanceTimersByTime(500);
+      expect(sent().length).toBeGreaterThan(8);
+      expect(sent().length).toBeLessThanOrEqual(12);
+      for (const s of sent()) expect(s.cell.every(Number.isInteger)).toBe(true);
+      expect(sent().at(-1)).toEqual({ cell: feet('You') });
+    });
+
+    it('with reduced motion it goes cell by cell, at the same pace, with no slide', () => {
+      setRoomState(office(three()));
+      press('ArrowDown');
+      keydown('ArrowRight');
+      for (const x of frames(1000)) expect((x - home.x) % 32).toBe(0);
+      expect(cells()).toBeGreaterThanOrEqual(8);
+      expect(cells()).toBeLessThanOrEqual(9);
+      keyup('ArrowRight');
+    });
+
+    it('a teammate\'s, which comes as cells, is drawn without a stop between them', () => {
+      inAisle();
+      let x = home.x + 480;
+      setRoomState(office(three({ b: { cell: [x, DOWN] } })));
+      vi.advanceTimersByTime(3000);
+      const at = [];
+      for (let i = 0; i < 8; i++) {
+        setRoomState(office(three({ b: { cell: [x -= i % 3 === 2 ? 64 : 32, DOWN] } })));
+        for (let t = 0; t < 208; t += 16) { vi.advanceTimersByTime(16); at.push(feet('Mara')[0]); }
+      }
+      const steps = at.slice(13).map((p, i) => at[12 + i] - p);
+      expect(Math.min(...steps)).toBeGreaterThan(1);
+      vi.advanceTimersByTime(400);
+      expect(feet('Mara')[0]).toBe(x);
+    });
   });
 
   it('a click walks to the spot right of the seat, then left if that is taken, then behind; my desk takes me home', () => {

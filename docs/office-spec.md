@@ -552,8 +552,20 @@ keys.
 
 - **Step:** 32u a press, one floor cell, a little under half a person's width
   (27px at 1440×900), and as long on the screen where the floor is drawn wider or
-  deeper (3.1a). A held key repeats, capped at 8 steps a second. The walk
-  frame advances one per step and the agent faces the way it steps.
+  deeper (3.1a). A tap is one step, glided at the pace of a held key. The walk
+  frame advances one per cell, the agent faces the way it steps, and it ends
+  on its feet, not in mid-stride.
+- **Holding a key** walks from keydown to keyup at one speed, 8 cells a second,
+  with no stop between cells or after the first one. The page keeps track of
+  which arrows are down; the system's key repeat plays no part. Let go, the
+  agent ends the cell it is on. With two arrows down the latest one counts, and
+  when it is let go the other one again; never a diagonal. A change of
+  direction is taken on the next cell.
+- **What ends a held key** besides letting go: the window or the tab losing the
+  keyboard, the focus going into a text field or the terminal, Cmd, Ctrl or
+  Alt, a click on a desk, sitting down in my own chair, and leaving the office
+  or its connection. The key has to be pressed again after that.
+- **The room's view** goes after a key-walk smoothly, a little behind it.
 - **What blocks:** the room's walls (the window wall at the top, the two sides,
   the bottom of the floor); every desk and its chair; the planters between
   desks; and what stands in the picture: the bookshelves, the corner plants,
@@ -587,13 +599,14 @@ keys.
   Ctrl or Alt held; while stepped out; and on a phone. Elsewhere in the page
   the arrows are the agent's, and the page does not scroll with them.
 - An arrow pressed during a click-walk takes over from where the agent is.
-- Reduced motion: steps still move the agent, without the slide between cells.
+- Reduced motion: steps still move the agent, at the same pace, without the slide between cells.
 
 **What the others see.** A position is either a desk or a floor cell. "At
 Mara's desk" is a fact the protocol carries as such, and each browser draws
 that walk itself, so a slow connection cannot make it stutter. A key-walk is
 sent as floor cells, at most 6 a second, and other browsers slide the agent
-from cell to cell. A cell is where the agent's feet are, `[x, y]` in the room
+from cell to cell, each a little slower than they arrive, so it does not stop
+between them. A cell is where the agent's feet are, `[x, y]` in the room
 picture's own units (whole numbers), so windows of different sizes and
 scales agree on where an agent is.
 
