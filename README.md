@@ -538,7 +538,7 @@ public/
     office-settings.js  Settings → Office: join a team office, the name teammates see, who is in with their status lines, block, leave
     office-chat.js  Questions in the team office: the Chat page at a teammate's desk (ask only) and the read-only thread of what a teammate asked my agent
     office-say.js   The team office's one polite live region: what a screen reader is told (arrivals, answers, who is watching)
-    office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and "My agent", which pulls the tab row and its pages out over the room as a drawer
+    office-room.js  The team office's room: the main area while the app is connected to an office (desks, people, screens by state, the hover bubble), and the top bar's "My Agent" and "Job Board" toggles, which pull the tab row and its pages, or the board, out over the room as a drawer
     settings.js    The Settings panel behind the terminal header's gear (Updates: this app, then each agent CLI; Agent007, Voice, Telegram, Skills)
     info.js        The (i) beside a setting: its explanation, on hover, click or keyboard
     account.js     Claude and Codex account rotation settings (one list: discovery, inclusion, order, recovery)

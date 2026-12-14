@@ -144,10 +144,6 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
   .office-resize::before { transition: none; }
 }
 
-/* "My agent": first in the top bar, pressed while my own panel is out. */
-#btn-my-agent { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 4px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
-#btn-my-agent:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-#btn-my-agent[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* Puts the panel away: on the tab row's sky, at its top right corner. */
 .or-close { position: absolute; top: 6px; right: 6px; z-index: 3; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--sky-ink-dim); background: var(--sky-plate); border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
 .or-close:hover { color: var(--sky-ink); border-color: color-mix(in srgb, var(--sky-gold) 60%, transparent); }

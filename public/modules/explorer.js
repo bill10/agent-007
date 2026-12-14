@@ -799,7 +799,7 @@ export function closeDiffViewer({ back = true } = {}) {
   if (viewer && viewer.style.display !== 'none') {
     viewer.style.display = 'none';
     document.body.classList.remove('diff-open');
-    if (back) setView('files');
+    setView(back ? 'files' : document.body.dataset.view);      // either way, what is on screen changed
     requestAnimationFrame(fitActiveTerminal);
   }
 }

@@ -103,7 +103,7 @@ body {
 }
 .topbar-btn:hover { color: var(--accent); }
 /* Primary action — give it button chrome so it reads as a CTA, not a label. */
-#btn-job-board, #btn-new-agent, #btn-new-job-shortcut {
+#btn-my-agent, #btn-job-board, #btn-new-agent, #btn-new-job-shortcut {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -114,19 +114,28 @@ body {
   color: var(--text);
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
-#btn-job-board:hover, #btn-new-agent:hover, #btn-new-job-shortcut:hover {
+#btn-new-agent:hover, #btn-new-job-shortcut:hover {
   color: var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .app-topbar .icon-btn { flex-shrink: 0; }
-/* The Job Board button, pressed while the board is on screen. */
 #btn-job-board { position: relative; }
-#btn-job-board[aria-pressed="true"] {
+/* My Agent (over the office only) and Job Board: two toggles, each pressed while its own view is on screen. */
+#btn-my-agent[aria-pressed="true"], #btn-job-board[aria-pressed="true"] {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+/* The light theme's gold on its own tint is 3.9:1; a little of the text colour makes it 4.9. */
+[data-theme="light"] #btn-my-agent[aria-pressed="true"], [data-theme="light"] #btn-job-board[aria-pressed="true"] { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+/* Gold means on screen, so hover stays neutral: just put away, the button under the pointer must not look pressed. */
+#btn-my-agent[aria-pressed="false"]:hover, #btn-job-board[aria-pressed="false"]:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+#btn-my-agent[aria-pressed="true"]:hover, #btn-job-board[aria-pressed="true"]:hover { border-color: var(--accent); }
 .topbar-badge {
   min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 8px;
@@ -134,7 +143,7 @@ body {
   font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
 }
 .topbar-badge[hidden] { display: none; }
-#btn-job-board, #btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
+#btn-my-agent, #btn-job-board, #btn-new-agent, #btn-new-job-shortcut { flex-shrink: 0; }
 #btn-new-job-shortcut { margin-right: 6px; }
 @media (max-width: 700px) {
   .app-topbar { padding: 0 8px 0 12px; gap: 6px; }

@@ -55,7 +55,7 @@ office, so there is no "owner is away" mark anywhere.
 ![The office](screenshots/office-mockup/desktop-office.jpg)
 
 - **The top bar stays** exactly where it is: logo, Job Board, + Agent, + Job,
-  settings. While connected to an office it gains one button, "My agent",
+  settings. While connected to an office it gains one button, "My Agent",
   first in the row, to the left of Job Board (section 3.5).
 - **The room starts directly under the top bar** and takes the full height: 852px
   of a 1440×900 window. Its look is section 3.1a.
@@ -337,10 +337,15 @@ showing, where each row carries its own count.
 
   ![My own panel](screenshots/office-mockup/desktop-mine.jpg)
 - **A teammate's panel has no tab row**, only its bar with Chat | Live.
-- **"My agent"** is the first button in the top bar, to the left of Job
-  Board. It pulls out my own panel from anywhere, without
-  walking; my agent stays where it is. It shows pressed while my own panel is
-  out, and pressing it again puts the panel away. It is in the top bar only
+- **"My Agent"** is the first button in the top bar, to the left of Job
+  Board. The two are toggles, one for each view my own panel holds: My Agent
+  for the agent tab last looked at (Agent007's chat included), Job Board for
+  the board. Each pulls the panel out on its own view from anywhere, without
+  walking; my agent stays where it is. With the other view showing it switches
+  in one press, and pressing it while its own view is on screen puts the panel
+  away. Only the button whose view is on screen shows pressed, so neither does
+  once the panel is closed. Arriving at my own desk opens the panel on my
+  agent, never on the board. My Agent is in the top bar only
   while connected to an office, and not on a phone, where the bottom bar has
   Agents. Nothing floats over the room.
 - Whether the panel was open is remembered per browser, so an owner who mostly
