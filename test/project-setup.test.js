@@ -250,7 +250,7 @@ describe('a new worktree', () => {
     expect(agent).not.toBe(setup);
     expect(agent.setupFailed).toBeUndefined();
     const ran = JSON.parse(readFileSync(join(agent.worktreePath, 'setup-ran.json'), 'utf8'));
-    expect(realpathSync(ran.cwd)).toBe(realpathSync(agent.worktreePath));
+    expect(realpathSync.native(ran.cwd)).toBe(realpathSync.native(agent.worktreePath));   // .native: Windows 8.3 names
     expect(ran).toMatchObject({ wt: agent.worktreePath, branch: agent.branchName, project: agent.repoPath });
     expect(screen(agent.id)).toContain('all installed');
     expect(pendingMessages(agent.id)).toBe(0);
