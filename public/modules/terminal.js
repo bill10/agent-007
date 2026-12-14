@@ -529,16 +529,36 @@ function stationKey(el) {
   return el.dataset.sessionId || 'main';
 }
 
+// The board is the open view, and nothing hides that view: over the office it is
+// in a panel that can be shut (office-room.js), and up to 900px a diff covers it.
+function boardOnScreen() {
+  const { classList, dataset } = document.body;
+  if (!boardActive) return false;
+  if (!classList.contains('in-office')) return true;
+  if (window.innerWidth <= 900 && classList.contains('diff-open')) return false;
+  return window.innerWidth > 700 ? classList.contains('office-panel-open') : dataset.view === 'terminal';
+}
+
+function pressJobBoardButton() {
+  document.getElementById('btn-job-board')?.setAttribute('aria-pressed', String(boardOnScreen()));
+}
+
 function updateJobBoardButton() {
   const btn = document.getElementById('btn-job-board');
   if (!btn) return;
   const { running, attention } = jobCounts();
   const status = attention ? `${attention} need${attention === 1 ? 's' : ''} you` : `${running} in progress`;
-  btn.setAttribute('aria-pressed', String(!!boardActive));
+  pressJobBoardButton();
   btn.title = `Job Board · ${status}`;
   btn.setAttribute('aria-label', `Job Board, ${status}`);
   const badge = btn.querySelector('.topbar-badge');
   if (badge) { badge.hidden = !attention; badge.textContent = attention > 9 ? '9+' : String(attention); }
+}
+
+// What is on screen changed and the open view did not.
+if (typeof document !== 'undefined') {
+  document.addEventListener('view-shown', pressJobBoardButton);
+  window.addEventListener('resize', pressJobBoardButton);
 }
 
 export function updateTabs() {

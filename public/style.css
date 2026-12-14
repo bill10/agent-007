@@ -120,7 +120,7 @@ body {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .app-topbar .icon-btn { flex-shrink: 0; }
-/* The Job Board button, pressed while the board is open. */
+/* The Job Board button, pressed while the board is on screen. */
 #btn-job-board { position: relative; }
 #btn-job-board[aria-pressed="true"] {
   color: var(--accent);
