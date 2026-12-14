@@ -10,6 +10,7 @@ The images come from the prompts here, one Codex image-generation run each
 Run in the folder holding those PNGs:  python3 build.py <out dir>
 Then  python3 lower.py <out dir>  (which puts meeting.jpg in, meeting.py, makes
 the back wall flat, wall.py, and cuts out lounge.png) and  python3 surround.py <out dir>.
+The desk in that kit had a privacy screen: desk.py takes it off.
 The kit's item boxes come from `cut.py boxes kit.png`.
 """
 import subprocess, sys
@@ -52,6 +53,7 @@ for i, name in enumerate(['dawn', 'day', 'evening', 'night']):
 # The desk kit and the six people, scaled once to the room picture's scale.
 cut = lambda *args: subprocess.run([sys.executable, 'cut.py', *map(str, args)], check=True)
 cut('item', 'kit.png', '112,193,593,410', out + 'desk.png', 0.34)
+subprocess.run([sys.executable, 'desk.py', out + 'desk.png', out + 'desk.png'], check=True)   # no privacy screen
 cut('item', 'kit.png', '896,338,198,261', out + 'chair.png', 0.34)
 cut('item', 'kit.png', '1266,122,224,471', out + 'plant.png', 0.35)
 cut('item', 'kit.png', '1638,366,420,237', out + 'rug.png', 0.414)

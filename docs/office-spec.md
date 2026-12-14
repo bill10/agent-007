@@ -176,10 +176,9 @@ desk first). My desk is the one with the rug and "(you)", the view opens on
 it, and my row stays first in the Teammates list. **Every agent faces up, away from us, so its monitor faces the room.**
 Nobody sits behind a desk facing the viewer. The screen is the status display.
 
-A station is 202u wide and 184u deep, back to front: the desk (oak top, a low
-white privacy screen along its far edge, a large monitor in front of that, a
-drawer unit under the right side), the agent seen from behind, and the chair's
-back over the agent. One desk sprite serves every state; the screen's content
+A station is 202u wide and 184u deep, back to front: the desk (an open oak
+top, a large monitor near its far edge, a drawer unit under the right side),
+the agent seen from behind, and the chair's back over the agent. One desk sprite serves every state; the screen's content
 is drawn in code on its monitor, as `public/modules/stations.js` draws the tab
 row's monitor today. The screen is 81u by 39u: 67×32px at 1440×900. The "…"
 bubble sits over the waiting agent's head, just under the monitor; the z's sit
@@ -646,7 +645,9 @@ How it was made, so it can be redone or extended:
    night), cut into four and tiled mirrored to the window's width.
 4. **The desk kit:** one sheet on flat magenta with the desk (seen from behind
    its sitter, screen left dark for the code to draw on), the chair from
-   behind, a planter and a round rug.
+   behind, a planter and a round rug. The desk was drawn with a low privacy
+   screen; `desk.py` takes it off and finishes the desktop behind it with the
+   desk's own wood. The prompt no longer asks for one.
 5. **The people:** six sheets, one each. The first was made from the concept;
    the other five were made with the first as a second reference, so all six
    share one layout and size: 3 columns by 5 rows (walking towards us, away,
@@ -668,7 +669,7 @@ How it was made, so it can be redone or extended:
 | `lounge.png` | 368×319 | 27,414 | A lounge with its rug and shadows, cut from the room picture by `src/lower.py` |
 | `window.png` | 1245×136 | 131,838 | The window frame, panes transparent |
 | `sky_dawn.jpg`, `sky_day.jpg`, `sky_evening.jpg`, `sky_night.jpg` | 1253×144 each | 168,199 together | The view, one per phase |
-| `desk.png` | 202×139 | 31,036 | Desk, privacy screen, monitor, drawers |
+| `desk.png` | 202×139 | 26,293 | Desk, monitor, drawers |
 | `chair.png` | 67×73 | 8,182 | Office chair from behind, its back cut lower so shoulders show over it |
 | `plant.png` | 78×165 | 20,411 | Planter between desks |
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
