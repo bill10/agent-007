@@ -487,8 +487,8 @@ export function mainStationState(billion, open) {
 }
 
 // The top bar's Job Board button: pressed while the board is on screen
-// (pressViewButtons below); its badge counts the in-progress jobs that need the owner (their agent asks, ended or
-// is gone).
+// (pressViewButtons below); its badge counts the in-progress jobs that need the
+// owner (their agent asks, ended or is gone).
 function jobCounts() {
   let running = 0, attention = 0;
   for (const j of jobs.values()) {
