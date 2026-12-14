@@ -60,7 +60,7 @@ describe('the Settings window', () => {
 
   it('opens on one Updates section, with the app above the CLIs, and no update rows elsewhere', () => {
     const heads = [...panel.querySelectorAll('.settings-section-head h2')].map(h => h.textContent);
-    expect(heads).toEqual(['Updates', 'Agent007 & accounts', 'Voice', 'Skills']);      // the rest are drawn by their modules
+    expect(heads).toEqual(['Updates', 'Accounts', 'Voice', 'Skills']);      // the rest are drawn by their modules
     const updates = panel.firstElementChild;
     expect(updates.id).toBe('settings-updates');
     expect([...updates.children].map(c => c.id).filter(Boolean)).toEqual(['settings-version', 'settings-agents']);

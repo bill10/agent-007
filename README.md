@@ -283,7 +283,7 @@ ALLOWED_ORIGINS=mac-mini.tailXXXX.ts.net npm start   # Allow a remote browser or
 | `RESPAWN_BOARD_WORKERS` | *(on)* | `0` leaves Agent007's workers orphaned after a restart. On, each one whose card is still In progress comes back by itself, resuming its own worktree and conversation, within the board's per-repo cap |
 | `AGENT007` | *(on)* | `0` (or `false`/`off`/`no`) turns Agent007 off. It is also off whenever user accounts exist, since it would belong to everyone |
 | `AGENT007_DIR` | `~/.agent-007/agent007` | Agent007's own folder and git repo. Point it at a new or empty folder |
-| `AGENT007_AGENT` | `claude` | The CLI Agent007 runs on: `claude` (Claude Code) or `codex`. **Settings → Agent007 & accounts → Switch to …** switches it, writing `HANDOVER.md` for the new CLI; that choice is saved in `~/.agent-007/agent007-agent.json` and wins until you change `AGENT007_AGENT`, which then wins again. See [docs/AGENT007.md](docs/AGENT007.md#claude-code-or-codex) |
+| `AGENT007_AGENT` | `claude` | The CLI Agent007 runs on: `claude` (Claude Code) or `codex`. **Settings → Accounts → Switch to …** switches it, writing `HANDOVER.md` for the new CLI; that choice is saved in `~/.agent-007/agent007-agent.json` and wins until you change `AGENT007_AGENT`, which then wins again. See [docs/AGENT007.md](docs/AGENT007.md#claude-code-or-codex) |
 | `AGENT007_AUTO_SWITCH` | *(on)* | `0` keeps Agent007 on its CLI at a usage limit. On, a hard limit on Agent007's screen switches it to the other CLI (never back on a timer), a warning past 75% tells it to update `STATE.md` first, and if both are spent you are told. With [account rotation](#rotating-accounts) on for that CLI, Agent007 first moves to its next Claude or Codex login and switches CLI only once every one is unavailable; rotation works with this set to `0` too. See [docs/AGENT007.md](docs/AGENT007.md#claude-code-or-codex) |
 | `TELEGRAM_BOT_TOKEN` | *(off)* | A Telegram bot's token. Agent007's blocking `notify_owner` questions (or ones it marks `telegram`) are sent through it, and replies come back into Agent007's terminal. See [docs/AGENT007.md](docs/AGENT007.md#telegram) |
 | `TELEGRAM_CHAT_ID` | *(none)* | Your chat with the bot. The only chat whose messages reach Agent007. Usually left unset: message the bot and press *Use this chat* in the Agent007 tab instead; when set, it wins over that |
@@ -303,7 +303,7 @@ Agent007 was called Billion up to v0.83. Upgrading moves what it saved under tha
 
 ### Rotating accounts
 
-**Settings → Agent007 & accounts** has the CLI Agent007 runs on and the switch to the other, then one list of every login on this machine, each row tagged with its CLI.
+**Settings → Accounts** has the CLI Agent007 runs on and the switch to the other, then one list of every login on this machine, each row tagged with its CLI.
 Every logged-in Claude Code and Codex login the scan finds joins the switch list (at start, and on **Refresh**).
 Each Claude account must have its own Claude Code login folder (for example,
 sign in with `CLAUDE_CONFIG_DIR=~/.claude-work claude`, then `/login`); each
@@ -338,7 +338,7 @@ Avoid using a source login folder concurrently: its copied refresh token can
 become stale. Discovery does not overwrite a maintained login with that stale
 copy. An interrupted switch offers **Restore previous login**, which leaves
 automatic rotation off until you enable it again. If a conversation fails to
-restart, fix the reported startup problem, then choose **Settings → Agent007 & accounts →
+restart, fix the reported startup problem, then choose **Settings → Accounts →
 Retry paused Claude conversations**. Queued messages are retained
 for that retry; it restarts the app's Claude sessions without changing the login.
 Nothing is retired or deleted. Rotation controls require Agent007 enabled and app user

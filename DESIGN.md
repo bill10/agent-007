@@ -418,7 +418,7 @@ One look per state, never colour alone:
 
 - Every section is the same (`.settings-section`): a hairline above, a head row
   (title, info icon, at most one button at the right), then rows of a short
-  label and its control (`.settings-row`). Order: Updates, Agent007 & accounts,
+  label and its control (`.settings-row`). Order: Updates, Accounts,
   Voice, Telegram, Office, Skills.
 - **No paragraphs.** A row says what the setting is, with at most a few words of
   state ("Not connected", "Off"). Why, how and consequences go
@@ -426,7 +426,7 @@ One look per state, never colour alone:
   (44px tall on phones), `aria-label` "About …", described by its text. Hover
   shows it, a click or Enter keeps it, Esc closes it and not the window. What
   needs doing now (an error, a setup command, "Not encrypted") stays in view.
-- **Agent007 & accounts** reads from the choice down: the CLI Agent007 runs on
+- **Accounts** reads from the choice down: the CLI Agent007 runs on
   with its active login and the switch to the other, Auto-switch, then every
   login in switch order. The CLI tag is in the accent color on the logins of
   the CLI Agent007 runs on, muted on the rest.

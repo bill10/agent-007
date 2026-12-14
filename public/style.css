@@ -943,9 +943,12 @@ body {
 /* 16px, or iOS zooms the page when the picker is tapped. */
 @media (max-width: 700px) { .settings-voice-pick { font-size: 16px; min-height: 44px; } }
 .settings-telegram { line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
-/* Settings → Agent007 & accounts: the CLI Agent007 runs on, then every login (settings.js, account.js). */
+/* Settings → Accounts: the CLI Agent007 runs on, then every login (settings.js, account.js). */
 .agent007-runs { margin-bottom: 8px; }
 .agent007-runs > button { flex: none; }
+/* The CLI's name and its (i) wrap together; the (i)'s text wraps as usual. */
+.agent007-cli { white-space: nowrap; }
+.agent007-cli .info-tip { white-space: normal; }
 .agent007-login { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-body { display: flex; flex-direction: column; gap: 8px; }
 .account-status { line-height: 1.4; overflow-wrap: anywhere; }

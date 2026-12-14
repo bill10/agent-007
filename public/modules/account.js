@@ -1,4 +1,4 @@
-// Settings → Agent007 & accounts: one list of every login on this machine, each row
+// Settings → Accounts: one list of every login on this machine, each row
 // tagged with its CLI. The rows come from the server's scan of the agent CLIs
 // (settings.js hands it over with setScan) and, for Claude and Codex, from
 // the owner's account-switching registries, whose order is the switch order.
@@ -84,7 +84,7 @@ export function setRunningCli(cli) {
   renderAccount();
 }
 
-// The login under "Runs on …" (settings.js renderBillionSettings): the
+// The login under "Agent007 runs on …" (settings.js renderBillionSettings): the
 // active one of that CLI. Nothing while it is not known for sure.
 export function renderRunningLogin() {
   const el = document.getElementById('billion-login');
@@ -103,8 +103,6 @@ export function renderAccount() {
   if (!panel) return;
   const body = panel.querySelector('.account-body');
   body.replaceChildren();
-  const title = document.getElementById('account-title');
-  if (title) title.textContent = readOnly() ? 'Accounts' : 'Agent007 & accounts';
   if (readOnly()) return renderLogins(body, scanned ? scanLogins(scanned) : [], []);
   render(body);
   // Recover an unfinished switch made by an older app version. The migration

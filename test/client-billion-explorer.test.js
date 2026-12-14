@@ -81,7 +81,7 @@ describe("Agent007's CLI switch, in Settings", () => {
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', repoPath: null, agent: 'claude' });
     renderExplorer();
     expect(section().hidden).toBe(false);
-    expect(section().textContent).toContain('Runs on Claude Code');
+    expect(section().textContent).toContain('Agent007 runs on Claude Code');
     expect(switchBtn().textContent).toBe('Switch to Codex');
     globalThis.confirm = vi.fn(() => false);
     switchBtn().click();
@@ -97,7 +97,7 @@ describe("Agent007's CLI switch, in Settings", () => {
     renderExplorer();
     agents.set('b', { name: 'Agent007', isBillion: true, state: 'WAITING', agent: 'codex' });
     renderExplorer();
-    expect(section().textContent).toContain('Runs on Codex');
+    expect(section().textContent).toContain('Agent007 runs on Codex');
     expect(switchBtn().textContent).toBe('Switch to Claude Code');
     globalThis.confirm = vi.fn(() => true);
     switchBtn().click();

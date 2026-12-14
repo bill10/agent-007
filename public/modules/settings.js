@@ -2,7 +2,7 @@
 // short label and its control; what needs explaining sits behind an (i)
 // (info.js). "Updates" is this copy first (GET /api/update), then each agent CLI
 // (the server's last scan, GET /api/agent-accounts, with GET /api/cli-updates);
-// Check looks again for all of them. "Agent007 & accounts" is the CLI Agent007 runs
+// Check looks again for all of them. "Accounts" is the CLI Agent007 runs
 // on, with the switch to the other, over account.js's list of logins from the same
 // scan, which the CLIs rotate through; Refresh rescans. "Voice" is
 // Kokoro's voice and speed for this browser (and what is not set up yet on the
@@ -64,7 +64,7 @@ export function renderCliPaths(agents) {
   return agents.map(a => `<span>${escapeHtml(CLI_NAMES[a.cli] || a.cli)}: ${escapeHtml(tilde(a.path, home))}</span>`).join('');
 }
 
-// The first row of "Agent007 & accounts": the CLI it runs on, that CLI's
+// The first row of "Accounts": the CLI it runs on, that CLI's
 // active login (account.js) and the switch to the other CLI, a handover
 // file then a fresh conversation there (docs/AGENT007.md, "Claude Code or
 // Codex"; server/ws.js billion-switch). Hidden while Agent007 is not running
@@ -79,7 +79,7 @@ export function renderBillionSettings() {
   const [now, other, to] = kind === 'codex' ? ['Codex', 'Claude Code', 'claude'] : ['Claude Code', 'Codex', 'codex'];
   if (box.dataset.kind === kind) return;   // unchanged: keep the button (and its focus)
   box.dataset.kind = kind;
-  box.innerHTML = `<div><div>Runs on <strong class="settings-version-name">${now}</strong>${infoHtml('switching', `Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.`)}</div>
+  box.innerHTML = `<div><div>Agent007 runs on <span class="agent007-cli"><strong class="settings-version-name">${now}</strong>${infoHtml('switching', `Switching stops Agent007, writes the end of its conversation to HANDOVER.md, and starts ${other} on a new conversation that reads STATE.md and HANDOVER.md first.`)}</span></div>
     <div class="agent007-login" id="billion-login" hidden></div></div>
     <button type="button" class="settings-refresh" id="billion-switch">Switch to ${other}</button>`;
   renderRunningLogin();
