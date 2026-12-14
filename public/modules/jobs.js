@@ -12,12 +12,13 @@
 // as it is right now — a value the server persisted would be stale the moment
 // it was written.
 
-import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, activeSessionId, repos, setView } from './state.js';
+import { agents, jobs, boardSettings, setBoardSettings, boardActive, setBoardActive, boardBehind, setBoardBehind, waitingActive, activeSessionId, repos } from './state.js';
 // Circular with waiting.js, which is fine: each calls the other only at event time.
 import { hideWaiting } from './waiting.js';
 import { send } from './ws.js';
 import { escapeHtml, getToken } from './auth.js';
 import { switchToSession, viewSwitched, updateTopbarAgent } from './terminal.js';
+import { toggleView } from './office-room.js';
 import { patchChildren, rev } from './dom-patch.js';
 import { renderScheduleStatus } from './schedule-status.js';
 
@@ -1288,7 +1289,13 @@ export function closeJobForm() {
 
 // --- Show / hide ---
 
-export function showJobBoard() {
+// `from`: the phone's view the board is opened from, when it is the top bar's
+// button that opens it (office-room.js toggleView).
+export function showJobBoard({ from = null } = {}) {
+  setBoardBehind({
+    chat: boardActive ? boardBehind.chat : waitingActive,
+    view: from || (boardActive ? boardBehind.view : 'terminal'),
+  });
   hideWaiting();
   viewSwitched();
   // Always open on the columns. Opening the board is the user asking for the
@@ -1332,9 +1339,8 @@ export function handleJobsList(msg) {
 export function setupJobBoard() {
   document.getElementById('btn-new-job').onclick = () => openForm(null);
   document.getElementById('btn-new-job-shortcut').onclick = openJobForm;
-  // The top bar's Job Board button; on a phone it also leaves the Projects panel.
   const boardBtn = document.getElementById('btn-job-board');
-  if (boardBtn) boardBtn.onclick = () => { setView('terminal'); showJobBoard(); };
+  if (boardBtn) boardBtn.onclick = () => toggleView('board');
   document.getElementById('btn-job-cancel').onclick = closeForm;
   document.getElementById('btn-job-save').onclick = saveForm;
   document.getElementById('job-title').addEventListener('keydown', (e) => {

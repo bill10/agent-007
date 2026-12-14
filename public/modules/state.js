@@ -14,6 +14,11 @@ export function setActiveSession(id) {
 export let boardActive = false;
 export function setBoardActive(on) { boardActive = !!on; }
 
+// What the open board covers, for the way back (terminal.js showAgentView): the
+// chat or the active session's terminal, and the phone's view it was opened from.
+export let boardBehind = { chat: false, view: 'terminal' };
+export function setBoardBehind(behind) { boardBehind = behind; }
+
 export const jobs = new Map(); // jobId -> job record from the server
 export let boardSettings = { running: false, maxPerRepo: 2, maxWorkers: null, intervalMs: 300000, permissionMode: 'auto', gate: null };
 export function setBoardSettings(s) { boardSettings = { ...boardSettings, ...s }; }
@@ -145,7 +150,7 @@ export function canControlAgent(agent) {
 export function setView(view) {
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('.mobile-nav button')) b.setAttribute('aria-current', b.dataset.view === view);
-  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the Job Board button
+  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the top bar's two view buttons
 }
 
 export function stateColor(state) {

@@ -4,7 +4,8 @@
 // generated picture with the desks, chairs, planters and people as sprites
 // over it, and each monitor's screen drawn in code for the agent's state. The
 // owner's own pages (the tab row and what it shows) become a panel that pulls
-// out from the right, opened by "My agent" in the top bar.
+// out from the right, opened by "My Agent" (an agent) and "Job Board"
+// in the top bar.
 //
 // My agent walks (section 4): a click on a desk or a teammate's row, or the
 // arrow keys. Arriving at a teammate's desk pulls out that teammate's panel;
@@ -27,7 +28,10 @@ import { memberLine } from './office-settings.js';
 import { openInvite } from './office-invite.js';
 import { askPage, showThread, hideThread, focusAsk } from './office-chat.js';
 import { mountSay, say } from './office-say.js';
-import { setView, billionStatus, waitingItems } from './state.js';
+import { setView, billionStatus, waitingItems, boardActive, boardBehind } from './state.js';
+// Circular with both, which is fine: each is called only at event time.
+import { viewOnScreen, showAgentView, viewSwitched } from './terminal.js';
+import { showJobBoard } from './jobs.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
@@ -212,9 +216,9 @@ function build() {
   room.append(notice, hostInvite, soloCard);
 
   const mine = el('button', { type: 'button', className: 'topbar-btn', id: 'btn-my-agent', title: 'Pull out your own agent’s panel' });
-  mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My agent';
+  mine.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="1" y="1.5" width="10" height="9" rx="1"/><path d="M6.5 1.5v9"/></svg>My Agent';
   mine.setAttribute('aria-controls', 'terminal-panel');
-  mine.onclick = () => { me.via = null; setPanel(!panelOpen); };
+  mine.onclick = () => toggleView('agent');
 
   const close = el('button', { type: 'button', className: 'or-close', id: 'office-panel-close', title: 'Close (Esc)' });
   close.setAttribute('aria-label', 'Close panel');
@@ -690,11 +694,14 @@ function arrive(id, asked = false) {
     return;
   }
   hideVisit();
-  if (!wide()) return setView('terminal');
-  if (!panelOpen) { setPanel(true, { remember: false }); me.via = 'desk'; }
+  // Opening it here shows my agent, whatever it was shut on.
+  if (!wide()) setView('terminal');
+  else if (!panelOpen) { setPanel(true, { remember: false }); me.via = 'desk'; }
+  else return;
+  if (boardActive) showAgentView();
 }
 // The first step away closes it. My own panel only if arriving opened it:
-// pulled out with "My agent", it stays while I walk.
+// pulled out with "My Agent" or "Job Board", it stays while I walk.
 function leave(was) {
   if (visit && (was === undefined || was === visit)) hideVisit();
   if (me.via === 'desk' && panelOpen) setPanel(false, { remember: false, away: true });
@@ -972,15 +979,34 @@ function setPanel(open, { remember = true, away = remember } = {}) {
   panelOpen = !!open;
   if (panelOpen) hideVisit();      // one panel at a time; my agent stays where it is
   document.body.classList.toggle('office-panel-open', panelOpen);
-  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the Job Board button
-  dom.mine.setAttribute('aria-pressed', String(panelOpen));
+  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the two buttons
   if (remember) { try { localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0'); } catch {} }
   // Out of sight, it keeps neither the keyboard nor a blinking caret.
   const panel = document.getElementById('terminal-panel');
-  if (!panelOpen && wide() && panel?.contains(document.activeElement)) dom.mine.focus();
+  if (!panelOpen && wide() && panel?.contains(document.activeElement)) (boardActive && document.getElementById('btn-job-board') || dom.mine).focus();
   // The mic and the chat's reading have their buttons in the panel (app.js stops them).
   if (!panelOpen && away) document.dispatchEvent(new Event('office-panel-away'));
   follow();
+}
+
+// The top bar's My Agent ('agent') and Job Board ('board'): each shows its own
+// view, or puts it away when that is what is on screen. Over the office that
+// shuts the panel. With no panel (no office, a phone) the board gives way to
+// what it was opened over.
+export function toggleView(view) {
+  const on = viewOnScreen() === view, from = document.body.dataset.view;
+  if (shown && wide()) {
+    me.via = null;
+    setPanel(!on);
+    if (on) return;
+  } else if (on) {
+    if (view === 'board') showAgentView();
+    if (!wide()) setView(boardBehind.view === 'office' && !shown ? 'terminal' : boardBehind.view);
+    return;
+  }
+  if (view === 'board') { setView('terminal'); showJobBoard({ from }); }
+  else if (boardActive) showAgentView();
+  else if (viewOnScreen() !== view) viewSwitched();      // a diff is over it: that closes it
 }
 
 function show() {

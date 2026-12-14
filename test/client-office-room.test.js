@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { WW, DESK, SEATS, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
-import { setBillionStatus, setWaitingItems } from '../public/modules/state.js';
+import { setBillionStatus, setBoardActive, setWaitingItems } from '../public/modules/state.js';
 import { PLANT, WH, homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
@@ -280,7 +280,7 @@ describe('when the room is the main area', () => {
     expect(document.body.className).toBe('');
   });
 
-  it('connected: the room before the terminal panel, My agent first in the top bar, Office in the phone bar', () => {
+  it('connected: the room before the terminal panel, My Agent first in the top bar, Office in the phone bar', () => {
     setRoomState(office([member('me', 'Sam', 'working'), member('b', 'Mara', 'idle')]));
     expect(document.body.classList.contains('in-office')).toBe(true);
     expect(document.getElementById('office-room').nextElementSibling.id).toBe('terminal-panel');
@@ -531,7 +531,7 @@ describe('walking', () => {
     expect(sent().at(-1)).toEqual({ desk: 'me' });
     press('ArrowDown');
     expect(mineOut()).toBe(false);
-    // Pulled out with "My agent", it stays while I walk.
+    // Pulled out with "My Agent", it stays while I walk.
     document.getElementById('btn-my-agent').click();
     press('ArrowDown');
     press('ArrowUp');
@@ -623,7 +623,7 @@ describe('walking', () => {
     expect(visiting()).toBe(null);
   });
 
-  it('"My agent" and a teammate\'s panel are never out together, and Esc puts either away', () => {
+  it('"My Agent" and a teammate\'s panel are never out together, and Esc puts either away', () => {
     setRoomState(office(three()));
     walkTo('b');
     expect(visiting()).toBe('Mara');
@@ -678,7 +678,7 @@ describe('walking', () => {
   });
 });
 
-describe('My agent', () => {
+describe('My Agent', () => {
   const pressed = () => document.getElementById('btn-my-agent').getAttribute('aria-pressed');
   const open = () => document.body.classList.contains('office-panel-open');
 
@@ -696,6 +696,34 @@ describe('My agent', () => {
     document.getElementById('office-panel-close').click();
     expect(open()).toBe(false);
     expect(localStorage.getItem('agent007-office-panel')).toBe('0');
+  });
+
+  it('is named and lit as Job Board is, and unlit however the panel is closed', () => {
+    setRoomState(office([member('me', 'Sam', 'idle')]));
+    const btn = document.getElementById('btn-my-agent'), board = () => document.getElementById('btn-job-board').getAttribute('aria-pressed');
+    expect(btn.textContent).toBe('My Agent');
+    for (const close of [
+      () => btn.click(),
+      () => document.getElementById('office-panel-close').click(),
+      () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+    ]) {
+      btn.click();
+      expect([open(), pressed(), board()]).toEqual([true, 'true', 'false']);
+      close();
+      expect([open(), pressed(), board()]).toEqual([false, 'false', 'false']);
+    }
+  });
+
+  it('is not lit while the panel shows the board', () => {
+    setRoomState(office([member('me', 'Sam', 'idle')]));
+    setBoardActive(true);
+    try {
+      localStorage.setItem('agent007-office-panel', '1');
+      setRoomState(office([], { connection: 'out' }));
+      setRoomState(office([member('me', 'Sam', 'idle')]));
+      expect([open(), pressed()]).toEqual([true, 'false']);
+      expect(document.getElementById('btn-job-board').getAttribute('aria-pressed')).toBe('true');
+    } finally { setBoardActive(false); }
   });
 
   it('a view the owner opens from outside the panel pulls it out; one that changes by itself does not', async () => {

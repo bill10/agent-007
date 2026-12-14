@@ -1,5 +1,5 @@
 // Terminal (xterm.js) lifecycle, tabs, session switching, file upload
-import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, waitingActive, jobs, billionTermOn, billionOff, closeLanding, stationOrder, agentOrderFromRow } from './state.js';
+import { agents, activeSessionId, setActiveSession, canControlAgent, boardActive, boardBehind, waitingActive, jobs, billionTermOn, billionOff, closeLanding, stationOrder, agentOrderFromRow } from './state.js';
 import { send } from './ws.js';
 import { escapeHtml, safeColor } from './auth.js';
 import { isGlobalShortcut } from './shortcuts.js';
@@ -424,6 +424,16 @@ const shownTabs = () => stationOrder(agents, { billionOff: true }).map(e => e.id
 // Where closing this session's tab leaves the owner, worked out before it goes.
 const landingFor = (sessionId) => closeLanding({ tabs: shownTabs(), closing: sessionId, active: activeSessionId, boardActive, chatActive: waitingActive });
 
+// From the board back to the agent side, as it was left: the chat, or the open
+// session's terminal. With that one gone, where a close lands.
+// The keyboard stays where it is: on the button that was pressed, or in the room.
+export function showAgentView() {
+  if (boardBehind.chat && !billionOff()) return showWaiting();
+  const landing = agents.has(activeSessionId) ? { to: 'tab', id: activeSessionId } : closeLanding({ tabs: shownTabs(), closing: null, active: null });
+  if (landing.to === 'tab') switchToSession(landing.id, { focus: false });
+  else showWaiting();
+}
+
 // After a close: the chat or the board stays as it is (only the remembered
 // terminal behind it is forgotten); a closed terminal on screen gives way to
 // its neighbour, else the chat.
@@ -476,8 +486,8 @@ export function mainStationState(billion, open) {
   return billion ? billion.state : 'DISCONNECTED';
 }
 
-// The top bar's Job Board button: pressed while the board is open; its badge
-// counts the in-progress jobs that need the owner (their agent asks, ended or
+// The top bar's Job Board button: pressed while the board is on screen
+// (pressViewButtons below); its badge counts the in-progress jobs that need the owner (their agent asks, ended or
 // is gone).
 function jobCounts() {
   let running = 0, attention = 0;
@@ -529,26 +539,32 @@ function stationKey(el) {
   return el.dataset.sessionId || 'main';
 }
 
-// The board is the open view, and nothing hides that view: over the office it is
-// in a panel that can be shut (office-room.js), and up to 900px a diff covers it.
-function boardOnScreen() {
+// Which of the two views is on screen: 'board', 'agent' (a terminal or the chat
+// with Agent007) or null. Over the office they share a panel that can be shut
+// (office-room.js), where a diff covers it up to 900px; a phone shows one view
+// at a time, and a diff in the place of this one.
+export function viewOnScreen() {
   const { classList, dataset } = document.body;
-  if (!boardActive) return false;
-  if (!classList.contains('in-office')) return true;
-  if (window.innerWidth <= 900 && classList.contains('diff-open')) return false;
-  return window.innerWidth > 700 ? classList.contains('office-panel-open') : dataset.view === 'terminal';
+  const phone = window.innerWidth <= 700, office = classList.contains('in-office');
+  const covered = classList.contains('diff-open') && (phone || (office && window.innerWidth <= 900));
+  const out = phone ? dataset.view === 'terminal' : !office || classList.contains('office-panel-open');
+  return covered || !out ? null : boardActive ? 'board' : 'agent';
 }
 
-function pressJobBoardButton() {
-  document.getElementById('btn-job-board')?.setAttribute('aria-pressed', String(boardOnScreen()));
+// The top bar's My Agent and Job Board: the one place that lights them, so at most one is lit.
+function pressViewButtons() {
+  const on = viewOnScreen();
+  for (const [id, view] of [['btn-my-agent', 'agent'], ['btn-job-board', 'board']]) {
+    document.getElementById(id)?.setAttribute('aria-pressed', String(on === view));
+  }
 }
 
 function updateJobBoardButton() {
+  pressViewButtons();
   const btn = document.getElementById('btn-job-board');
   if (!btn) return;
   const { running, attention } = jobCounts();
   const status = attention ? `${attention} need${attention === 1 ? 's' : ''} you` : `${running} in progress`;
-  pressJobBoardButton();
   btn.title = `Job Board · ${status}`;
   btn.setAttribute('aria-label', `Job Board, ${status}`);
   const badge = btn.querySelector('.topbar-badge');
@@ -557,8 +573,8 @@ function updateJobBoardButton() {
 
 // What is on screen changed and the open view did not.
 if (typeof document !== 'undefined') {
-  document.addEventListener('view-shown', pressJobBoardButton);
-  window.addEventListener('resize', pressJobBoardButton);
+  document.addEventListener('view-shown', pressViewButtons);
+  window.addEventListener('resize', pressViewButtons);
 }
 
 export function updateTabs() {
@@ -566,7 +582,7 @@ export function updateTabs() {
   if (!container) return;
   // Re-rendering mid-rename would throw the half-typed name away; the header
   // and the text box still follow.
-  if (renaming?.isConnected) { updateTopbarAgent(); renderComposer(); return; }
+  if (renaming?.isConnected) { updateJobBoardButton(); updateTopbarAgent(); renderComposer(); return; }
   renaming = null;
   // An open menu stays open across a re-render while its agent is still here.
   if (menuFor && !agents.has(menuFor)) closeTabMenu({ refocus: false });

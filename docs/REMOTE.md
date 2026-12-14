@@ -495,8 +495,9 @@ cannot join and has no Office section.
 Once joined, the main area is the office: one room, everyone's agent at a
 desk in the order they joined, yours marked "(you)". The left panel gains a
 **Teammates | Projects** switch; Teammates lists the same people with their
-status lines. **My agent**, the first button in the top bar, pulls your own
-Agent007 and its tabs out over the right half.
+status lines. **My Agent**, the first button in the top bar, pulls your own
+Agent007 and its tabs out over the right half; **Job Board**, beside it, does
+the same with the board. Press a lit button again to put its view away.
 
 - **A desk shows a state.** Working: seated, the screen scrolls. Needs its
   owner: seated with a bubble over the head. Idle: standing. Away (its app is
