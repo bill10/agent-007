@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.108.6.0] - 2026-12-14
+
+### Changed
+
+- **The office's desks are open.** The low grey privacy panels on both sides of the monitor are gone, so the floor shows behind each desk and the whole oak desktop is in view. Everything on the desks is where it was.
+
 ## [0.108.5.0] - 2026-12-14
 
 ### Fixed
