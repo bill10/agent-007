@@ -12,6 +12,7 @@ import { authEnabled, resolveToken, tokenFromRequest, publicUser, userById, load
 import { saveActiveSession, removeActiveSession, syncOrphansToConfig, saveConfig, sessionOrigin, sessionPermissionFlags } from './config.js';
 import { addRepo, removeRepo, folderBusy, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
 import { createSessionFromConfig } from './pty.js';
+import { startInNewWorktree, settingUp, setupCommandFor, setSetupCommand, setupNote, told } from './project-setup.js';
 import { isTyping, sendText } from './messages.js';
 import { redactEmails } from './account-migration.js';
 import { autoTrusts, trustClaudeFolder } from './claude-trust.js';
@@ -103,6 +104,7 @@ export function sessionPayload(session) {
     color: session.color,
     command: session.command,
     state: session.state,
+    setupFailed: session.setupFailed || null,
     repoPath: session.repoPath,
     repoSlug: session.repoSlug,
     branchName: session.branchName,
@@ -232,9 +234,9 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
   if (adoptingOrphans.has(orphanId)) return { error: `${orphan.name} is already restarting` };
   adoptingOrphans.add(orphanId);
   try {
+    let recreated = false;
     if (!existsSync(join(orphan.worktreePath, '.git'))) {
       if (!recreate) return { error: 'Worktree directory no longer exists', gone: true };
-      let recreated = false;
       if (orphan.repoPath && orphan.branchName && existsSync(orphan.repoPath)) {
         try {
           try { rmSync(orphan.worktreePath, { recursive: true }); } catch {}
@@ -263,7 +265,12 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
     // only what the orphan RECORD said (possibly nothing): a CLI picked
     // by a card, a transcript or the default is a guess, and writing it
     // down would make a wrong one permanent.
-    const { command, mode, flags } = orphanResumePlan(orphan);
+    const plan = orphanResumePlan(orphan);
+    const { mode, flags } = plan;
+    // Agent 007 restarted while its worktree was being set up: there is no
+    // conversation to resume, so it starts as it was going to, and is told.
+    const unstarted = typeof orphan.startCommand === 'string' ? orphan.startCommand : null;
+    const command = unstarted || plan.command;
     // The card it worked on: its saved jobId, or (an older record) the
     // one on its branch in its repo — the same lookup relinkSessionToJob
     // makes below. With one, it comes back as that card's board worker.
@@ -271,7 +278,9 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
     const spawnedBy = card ? 'board' : 'user';
     const autoTrust = autoTrusts({ spawnedBy, worktreePath: orphan.worktreePath, command });
     if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(orphan.worktreePath);
-    const result = createSessionFromConfig({
+    // A worktree rebuilt here is a new one, so it is set up first; one that was
+    // there is resumed as it is.
+    const result = (recreated ? startInNewWorktree : createSessionFromConfig)({
       sessionId: nextSessionId(),
       name: orphan.name,
       color: orphan.color,
@@ -294,12 +303,15 @@ export async function respawnOrphan(orphanId, { recreate = false, requester = nu
       skills: card ? jobSkillFamilies(card, jobRequiresPr(card)) : orphan.repoPath ? ['engineering'] : [],
       // A local job gets no GitHub account, as at its first spawn (server.js).
       ghEnv: card && card.local !== true ? await ghEnvForRepo(orphan.repoPath) : {},
-    }, broadcast);
+    }, broadcast, { announce: (s) => announceSession(s, null), unstarted: !!unstarted, latest: () => unstarted || orphanResumePlan(orphan).command });
     if (result.error) return { error: result.error, command };
     const session = result.session;
     sessions.set(session.id, session);
     saveActiveSession(session, broadcast);
-    startTreeScanLoop(session, broadcast);
+    if (!settingUp(session)) startTreeScanLoop(session, broadcast);
+    // Its worktree is as the cut-short setup left it, unless rebuilt just now.
+    const cut = orphan.setupCut && !recreated ? setupCommandFor(orphan.repoPath) : null;
+    if (cut) told(result, setupNote({ command: cut, result: 'cut short by a restart of Agent 007' }), 'cut short by a restart');
     // If this orphan was a job's agent, put them back together — matched
     // on the branch, the only identifier that survives a restart.
     const relinked = relinkSessionToJob(session, broadcast);
@@ -332,6 +344,8 @@ const restarting = new Set();   // session ids with a Restart in flight
 // permission mode and model, or the flags and model it was started with).
 // A command that is neither Claude Code nor Codex just runs again.
 export function restartPlan(session) {
+  // Its setup ran but its agent never started (server/project-setup.js).
+  if (session.startCommand) return { command: session.startCommand, mode: null, flags: sessionPermissionFlags(session) };
   const agent = isValidJobAgent(session.agent) ? session.agent : sessionAgentFromCommand(session.command);
   if (!agent) return { command: session.command, mode: null, flags: sessionPermissionFlags(session) };
   return orphanResumePlan({
@@ -372,6 +386,7 @@ export async function restartSession(sessionId, { requester = null } = {}) {
     if (result.error) return { error: result.error, command };
     const session = result.session;
     session.ringBuffer = old.ringBuffer;   // a reload still shows what came before
+    if (old.firstNote) told(result, old.firstNote, old.setupFailed);   // its setup failed, and then its agent could not start
     sessions.set(session.id, session);
     if (session.worktreePath) {
       removeActiveSession(session.worktreePath, broadcast);
@@ -807,6 +822,18 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'add-repo': {
           const result = await addRepo(msg.path, broadcast);
           if (result.error) ws.send(JSON.stringify({ type: 'repo-error', error: result.error }));
+          break;
+        }
+        // A project's setup command, read and set: it runs on this machine in
+        // every new worktree, so from the owner's own page only, like the
+        // account switch above, and answered to that page alone.
+        case 'project-setup':
+        case 'project-setup-set': {
+          const allowed = mayAnswerOwner() && ws.fromBrowser && typeof msg.path === 'string' && msg.path !== billionDir();
+          const result = !allowed ? { error: 'Only the owner sets this, in the app, and with user accounts on nobody does.' }
+            : msg.type === 'project-setup-set' ? setSetupCommand(msg.path, msg.command, broadcast)
+            : { command: setupCommandFor(msg.path) || '' };
+          ws.send(JSON.stringify({ type: 'project-setup', path: msg.path, saved: msg.type === 'project-setup-set' && !result.error, ...result }));
           break;
         }
         case 'remove-repo-check': {

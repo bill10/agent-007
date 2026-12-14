@@ -53,12 +53,14 @@ describe('the environment a spawned agent gets', () => {
     });
   }
 
-  it('comes from one spawn call, which scrubs it', () => {
+  // The agent's own, and its worktree's setup command (server/project-setup.js).
+  it('comes from two spawn calls, which scrub it', () => {
     const users = readdirSync('server').filter(f => readFileSync(`server/${f}`, 'utf8').includes("from 'node-pty'"));
     expect(users).toEqual(['pty.js']);
     const calls = readFileSync('server/pty.js', 'utf8').match(/spawnPty\([^]*?\}\);/g);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain('env: { ...ptyEnv(process.env), ...ghEnv, ...hookEnv }');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain('env: { ...ptyEnv(process.env), ...env }');
+    expect(calls[1]).toContain('env: { ...ptyEnv(process.env), ...ghEnv, ...hookEnv }');
   });
 });
 

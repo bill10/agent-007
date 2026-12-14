@@ -15,7 +15,7 @@ import {
   handleConflictsUpdate, handleFileDiff, handleOrphansList,
   renderExplorer, closeDiffViewer,
   handleRepoError as explorerHandleRepoError,
-  handleRepoRemovalPreview,
+  handleRepoRemovalPreview, handleProjectSetup,
 } from './modules/explorer.js';
 import { setupShortcuts } from './modules/shortcuts.js';
 import { setupSettings, renderTelegramSettings } from './modules/settings.js';
@@ -532,6 +532,7 @@ function onMessage(msg) {
       if (window._onSpawnErrorInForm) window._onSpawnErrorInForm(msg.error);
       break;
     case 'repos-list': handleReposList(msg); break;
+    case 'project-setup': handleProjectSetup(msg); break;
     case 'repo-removal-preview': handleRepoRemovalPreview(msg); break;
     case 'file-tree': handleFileTree(msg); break;
     case 'branch-changed': {

@@ -38,7 +38,7 @@ export function pidAlive(pid) {
 }
 
 // Board workers in the middle of a step: the ones a restart would cut off.
-export const busyWorkers = (sessions) => [...sessions.values()].filter(s => s.spawnedBy === 'board' && !s.exited && s.state === 'WORKING').length;
+export const busyWorkers = (sessions) => [...sessions.values()].filter(s => s.spawnedBy === 'board' && !s.exited && (s.state === 'WORKING' || s.state === 'SETUP')).length;
 
 // Registered before the /api routes; `status()` and `restart()` come from server.js.
 export function controlRoutes(app, { token, checkOrigin, status, restart, officeReload }) {

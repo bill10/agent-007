@@ -1,5 +1,5 @@
 // File explorer panel — repo sections, branch trees, inline diffs
-import { agents, repos, orphans, activeSessionId, setView, canControlAgent } from './state.js';
+import { agents, repos, orphans, activeSessionId, setView, canControlAgent, authEnabled } from './state.js';
 import { send } from './ws.js';
 import { renderBillionSettings, CLI_NAMES } from './settings.js';
 import { switchToSession, restartAgent, restartPending, updateTabs, fitActiveTerminal } from './terminal.js';
@@ -166,6 +166,60 @@ export function handleRepoRemovalPreview(msg) {
   cancel.focus();
 }
 
+// A project's settings, so far its setup command (server/project-setup.js).
+// The server's answer opens it, with what is saved: only the owner's page gets
+// one. A dialog rather than a field in the panel, which repaints on every
+// agent change and would take a half-typed command with it.
+export function handleProjectSetup(msg) {
+  const open = document.getElementById('project-settings-dialog');
+  if (open && open.dataset.path === msg.path) {
+    if (!msg.error) { if (msg.saved) open.close(); return; }
+    const problem = open.querySelector('.project-settings-error');
+    problem.textContent = msg.error;
+    problem.hidden = false;
+    open.querySelector('input').setAttribute('aria-invalid', 'true');
+    open.querySelector('[type="submit"]').disabled = false;
+    return;
+  }
+  if (msg.error) return handleRepoError(msg);
+  open?.remove();
+
+  const dlg = document.createElement('dialog');
+  dlg.id = 'project-settings-dialog';
+  dlg.className = 'confirm-dialog';
+  dlg.dataset.path = msg.path;
+  dlg.setAttribute('aria-labelledby', 'project-settings-title');
+  dlg.innerHTML = `<form class="confirm-box">
+    <h2 id="project-settings-title"></h2>
+    <div class="confirm-body project-settings">
+      <label for="project-setup-command">Setup command</label>
+      <input id="project-setup-command" type="text" maxlength="1000" placeholder="npm ci" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="project-setup-hint">
+      <p id="project-setup-hint">Runs in each new worktree, up to 10 min</p>
+      <p class="project-settings-error" role="alert" hidden></p>
+    </div>
+    <div class="confirm-foot">
+      <button type="button" class="confirm-btn">Cancel</button>
+      <button type="submit" class="confirm-btn confirm-primary">Save</button>
+    </div>
+  </form>`;
+  dlg.querySelector('h2').textContent = repos.get(msg.path)?.slug || msg.path;
+  const input = dlg.querySelector('input');
+  input.value = msg.command || '';
+  dlg.querySelector('[type="button"]').onclick = () => dlg.close();
+  dlg.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    dlg.querySelector('.project-settings-error').hidden = true;
+    input.removeAttribute('aria-invalid');
+    dlg.querySelector('[type="submit"]').disabled = true;
+    send({ type: 'project-setup-set', path: msg.path, command: input.value });
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('mousedown', e => { if (e.target === dlg) dlg.close(); });
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  input.focus();
+}
+
 export function handleRepoError(msg) {
   const bar = document.getElementById('status-bar');
   if (bar) {
@@ -303,6 +357,22 @@ export function renderExplorer() {
       openSpawnFormWithRepo(repoPath);
     };
     headerActions.appendChild(addBtn);
+
+    // Project settings: the owner's alone, so none with user accounts on, and
+    // none for a plain folder, whose agents get no worktree to set up.
+    if (!isFolder && !authEnabled) {
+      const setBtn = document.createElement('button');
+      setBtn.type = 'button';
+      setBtn.className = 'explorer-icon-btn explorer-settings-btn';
+      setBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M1 4h6.5M10.5 4H12M1 9h1.5M5.5 9H12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9" cy="4" r="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="4" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+      setBtn.title = 'Project settings';
+      setBtn.setAttribute('aria-label', `${repo.slug} settings`);
+      setBtn.onclick = (e) => {
+        e.stopPropagation();
+        send({ type: 'project-setup', path: repoPath });
+      };
+      headerActions.appendChild(setBtn);
+    }
 
     // Remove repo
     const removeBtn = document.createElement('button');
@@ -458,7 +528,7 @@ function makeRepoHeader(key, label) {
 }
 
 // Collapsed sections still surface entry count + most urgent agent state
-const STATE_PRIORITY = ['MESSAGE', 'WAITING', 'WORKING', 'DISCONNECTED', 'IDLE'];
+const STATE_PRIORITY = ['MESSAGE', 'WAITING', 'WORKING', 'SETUP', 'DISCONNECTED', 'IDLE'];
 function makeCollapsedBadge(agentList, count) {
   const badge = document.createElement('span');
   badge.className = 'explorer-collapsed-badge';
@@ -475,6 +545,7 @@ function makeCollapsedBadge(agentList, count) {
 
 function stateColor(state) {
   switch (state) {
+    case 'SETUP': return 'var(--text-dim)';
     case 'WORKING': return 'var(--state-working)';
     case 'WAITING': return 'var(--state-waiting)';
     case 'MESSAGE': return 'var(--state-message)';
@@ -526,7 +597,12 @@ function createBranchEntry(sessionId, agent) {
   branchEl.appendChild(nameEl);
 
   // Branch label: "on branch/vesper"; an agent in a plain folder has none.
-  if (agent.folder) {
+  if (agent.state === 'SETUP') {
+    const setup = document.createElement('span');
+    setup.className = 'explorer-branch-label';
+    setup.textContent = 'Setting up';
+    branchEl.appendChild(setup);
+  } else if (agent.folder) {
     const inLabel = document.createElement('span');
     inLabel.className = 'explorer-branch-label';
     inLabel.textContent = 'in the folder';
