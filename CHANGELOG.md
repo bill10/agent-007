@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.108.5.0] - 2026-12-14
+
+### Fixed
+
+- **Holding an arrow key in the office walks your agent without stopping between steps.** It moves at one steady speed from the moment you press until you let go, with no pause after the first step. A tap is still one step, and the room's view follows smoothly. Teammates walking with their arrow keys glide too.
+
 ## [0.108.4.0] - 2026-12-14
 
 ### Fixed
