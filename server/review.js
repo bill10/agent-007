@@ -6,8 +6,8 @@
 // control the job (server/ws.js), never out with the board.
 
 import { randomUUID } from 'crypto';
-import { sessions, orphans } from './state.js';
-import { openRange, rangeFiles, rangeFileDiff, rangeLines } from './git.js';
+import { sessions } from './state.js';
+import { openRange, rangeFiles, rangeFileDiff, rangeLines, uncommittedFiles } from './git.js';
 import { allJobs, noteState, persist, sendJobBack } from './jobs.js';
 import { sendText, oneLine, quoteLines } from './messages.js';
 import { isLocalJob } from '../lib/jobs.js';
@@ -18,18 +18,11 @@ export const MAX_NOTE_CHARS = 2000;
 export const MAX_REVIEW_CHARS = 20000;
 const QUOTE_CHARS = 300;
 
+// One stopped for an account switch comes back under its id, its queue with it.
 const worker = (job) => {
   const s = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
-  return s && !s.exited ? s : null;
+  return s && (!s.exited || s.accountRotating) ? s : null;
 };
-
-// Whose job it is: its agent's owner (running, stopped, or an orphan since a
-// restart), else whoever posted it, who would own the next one.
-export function jobOwnerId(job) {
-  const agent = sessions.get(job.agentSessionId)
-    || (job.worktreePath && [...orphans.values()].find(o => o.worktreePath === job.worktreePath));
-  return agent?.ownerId || job.postedBy || null;
-}
 
 const find = (id) => allJobs().find(j => j.id === id);
 function reviewable(job) {
@@ -77,7 +70,7 @@ export async function jobReview(id) {
   if (range.error) return { error: range.error, notes: await notesView(job, range), ...target(job) };
   const changes = await rangeFiles(range);
   return {
-    title: job.title, base: range.base, branch: job.branchName, ahead: range.ahead, live: range.live,
+    title: job.title, base: range.base, branch: job.branchName, ahead: range.ahead, live: range.live, away: range.away, tip: range.tip,
     ...changes, notes: await notesView(job, range), ...target(job),
   };
 }
@@ -96,7 +89,8 @@ export async function jobNotes(id) {
   const job = find(id);
   const no = reviewable(job);
   if (no) return { error: no };
-  return { notes: await notesView(job, await rangeOf(job)), ...target(job) };
+  const range = await rangeOf(job);
+  return { notes: await notesView(job, range), tip: range.tip || null, ...target(job) };
 }
 
 // A new note, or with the id of one the new words for it.
@@ -158,6 +152,15 @@ export function formatNotes(notes) {
   }).join('\n\n');
 }
 
+// What the next worker would not find on the branch: work the last one never
+// committed, or has on another branch. Its worktree is kept while it has any.
+async function leftBehind(job, range) {
+  if (range.error || (!range.live && range.away == null)) return '';
+  const files = await uncommittedFiles(job.worktreePath);
+  if (range.live && files && !files.length) return '';
+  return `, but not all of it: ${range.live ? 'changes never committed are' : 'the last worker left another branch out'} in its worktree, ${oneLine(job.worktreePath)}`;
+}
+
 // Every unsent note as one message. `to` is what the page offered: 'worker'
 // (typed into the job's own, which stays where it is on the board) or 'card'
 // (its worker is gone: back to To do with the notes on it). If that changed
@@ -170,7 +173,9 @@ export async function sendNotes(id, to, broadcast, { killSession } = {}) {
   if (sending.has(id)) return { error: 'The notes are being sent.' };
   sending.add(id);
   try {
-    const view = (await notesView(job, await rangeOf(job))).filter(n => n.state === 'draft');
+    const range = await rangeOf(job);
+    const left = worker(job) ? '' : await leftBehind(job, range);
+    const view = (await notesView(job, range)).filter(n => n.state === 'draft');
     const ids = new Set(view.map(n => n.id));
     const drafts = (job.reviewNotes || []).filter(n => ids.has(n.id));
     const refuse = async (error) => ({ ...await jobNotes(id), error });
@@ -199,7 +204,7 @@ export async function sendNotes(id, to, broadcast, { killSession } = {}) {
       return { ...await jobNotes(id), sent: drafts.length };
     }
 
-    const result = await sendJobBack(job, { closer: 'the owner', reason: `${about}. That branch has the work reviewed.\n\n${body}`, whole: true }, broadcast, { killSession });
+    const result = await sendJobBack(job, { closer: 'the owner', reason: `${about}. That branch has the work reviewed${left}.\n\n${body}`, whole: true }, broadcast, { killSession });
     if (result.error) return refuse(result.error);
     const sentAt = new Date().toISOString();
     for (const n of drafts) n.sentAt = sentAt;

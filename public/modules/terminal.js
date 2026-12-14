@@ -102,6 +102,7 @@ export async function handleSessionCreated(msg) {
     a.ownerId = ownerId || null;
     a.ownerName = ownerName || null;
     a.ownerColor = ownerColor || null;
+    a.commitsAhead = commitsAhead || 0;
     // A reconnect missed any pty-size sent while this window was away.
     if (cols && rows) handlePtySize({ sessionId, cols, rows });
     updateStatusBar();
@@ -1117,6 +1118,8 @@ function setupClipboardPaste() {
     // A screenshot pasted into the job form is a card attachment, not an
     // upload to whichever agent happens to be selected.
     if (e.target.closest?.('#job-form')) return;
+    // A review note takes text only: an image pasted there is nobody's.
+    if (e.target.closest?.('#review')) return;
     // Nor one pasted in the Agent007 tab's chat: that attaches to the box
     // (waiting.js). Under its Terminal pill it goes to Agent007's terminal.
     if (waitingActive && !billionTermOn) return;

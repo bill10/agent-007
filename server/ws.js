@@ -27,9 +27,9 @@ import {
   addJob, updateJob, deleteJob, moveJob, updateSettings, setJobPaused, releaseJobHold, archiveJob,
   jobsPayload, broadcastJobs, runScan, relinkSessionToJob, allJobs,
   orphanResumePlan, findJobForBranch, returnJobsOfRemovedRepo, repoAtCap, boardGate, boardSettings, ghEnvForRepo,
-  mergeLocalJob,
+  mergeLocalJob, jobOwnerId,
 } from './jobs.js';
-import { jobReview, jobReviewFile, jobNotes, saveNote, deleteNote, sendNotes, jobOwnerId } from './review.js';
+import { jobReview, jobReviewFile, jobNotes, saveNote, deleteNote, sendNotes } from './review.js';
 import { memoryStatus } from './memory.js';
 
 export const RESPAWN_NUDGE = 'Agent 007 restarted and you were re-spawned. Continue your card where you left off.';
@@ -500,12 +500,9 @@ function owns(ws, ownerId) {
 export function mayAnswerOwner() {
   return !authEnabled();
 }
+const readOnly = (name, ownerId) => `Read-only — ${name} is owned by ${userById(ownerId)?.displayName || 'someone else'}`;
 function denyControl(ws, name, ownerId) {
-  const owner = userById(ownerId);
-  ws.send(JSON.stringify({
-    type: 'notification', level: 'error',
-    message: `Read-only — ${name} is owned by ${owner ? owner.displayName : 'someone else'}`,
-  }));
+  ws.send(JSON.stringify({ type: 'notification', level: 'error', message: readOnly(name, ownerId) }));
 }
 
 // --- Setup ---
@@ -1041,10 +1038,11 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
         case 'job-note-delete':
         case 'job-notes-send': {
           const job = allJobs().find(j => j.id === msg.jobId);
-          if (job && !owns(ws, jobOwnerId(job))) { denyControl(ws, job.title, jobOwnerId(job)); break; }
           let result;
           try {
-            result = msg.type === 'job-review' ? await jobReview(msg.jobId)
+            // Answered, not only notified: the page waits for this reply.
+            result = job && !owns(ws, jobOwnerId(job)) ? { error: readOnly(job.title, jobOwnerId(job)) }
+              : msg.type === 'job-review' ? await jobReview(msg.jobId)
               : msg.type === 'job-review-file' ? await jobReviewFile(msg.jobId, msg)
               : msg.type === 'job-notes' ? await jobNotes(msg.jobId)
               : msg.type === 'job-note-save' ? await saveNote(msg.jobId, msg, broadcast)

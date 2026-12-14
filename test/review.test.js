@@ -2,7 +2,7 @@
 // change against its base branch, and the owner's notes sent to its worker.
 // Real git throughout: this is about what git reports.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, writeFileSync, readFileSync, renameSync, rmSync, realpathSync, mkdirSync } from 'fs';
+import { mkdtempSync, writeFileSync, readFileSync, renameSync, rmSync, realpathSync, mkdirSync, utimesSync } from 'fs';
 import { createServer } from 'http';
 import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
@@ -206,6 +206,40 @@ describe('the range', () => {
     expect((await jobReview(job.id)).files[0].diff).toContain('+line two');
   });
 
+  it('sees an edit of the same length made as the index was written', async () => {
+    const { wt, job } = setup();
+    git(wt, 'config', 'core.trustctime', 'false');
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 - 60000);
+    const app = join(wt, 'app.js');
+    utimesSync(app, at, at);
+    git(wt, 'update-index', '--refresh');
+    utimesSync(git(wt, 'rev-parse', '--path-format=absolute', '--git-path', 'index'), at, at);
+    writeFileSync(app, readFileSync(app, 'utf8').replace('line 9\n', 'LINE 9\n'));
+    utimesSync(app, at, at);
+    const f = file(await jobReview(job.id), 'app.js');
+    expect(f.uncommitted).toBe(true);
+    expect(f.diff).toContain('+LINE 9');
+  });
+
+  it('leaves out a new folder that is a repo of its own, and names it', async () => {
+    const { wt, job } = setup();
+    mkdirSync(join(wt, 'fx'));
+    git(join(wt, 'fx'), 'init', '-q');
+    writeFileSync(join(wt, '[new] *.txt'), 'x\n');
+    const r = await jobReview(job.id);
+    expect(r).toMatchObject({ nested: ['fx/'], newFilesMissing: false });
+    expect(r.files.map(f => f.path).sort()).toEqual(['[new] *.txt', 'app.js'].sort());
+  });
+
+  it('says when the worktree is on another branch, or none', async () => {
+    const { wt, job } = setup();
+    expect((await jobReview(job.id)).away).toBeNull();
+    git(wt, 'checkout', '-q', '-b', 'fix-2');
+    expect(await jobReview(job.id)).toMatchObject({ live: false, away: 'fix-2' });
+    git(wt, 'checkout', '-q', '--detach');
+    expect((await jobReview(job.id)).away).toBe('');
+  });
+
   it('tells the board when a job\'s branch gains commits', async () => {
     const { wt, job } = setup();
     job.state = 'in-progress';
@@ -338,6 +372,27 @@ describe('sending', () => {
     expect(job.reviewNotes.every(n => n.sentAt)).toBe(true);
   });
 
+  it('tells the next worker where work that was never committed is', async () => {
+    const { wt, job } = setup();
+    await saveNote(job.id, noteOn(3), noop);
+    writeFileSync(join(wt, 'app.js'), lines(21));
+    await sendNotes(job.id, 'card', noop);
+    expect(job.detail).toContain(`That branch has the work reviewed, but not all of it: changes never committed are in its worktree, ${wt}.`);
+  });
+
+  it('holds them for a worker stopped for an account switch, rather than sending the card back', async () => {
+    const { job } = setup();
+    const { session, typed } = workerOn(job, { accountRotating: true, messagesHeld: true });
+    await saveNote(job.id, noteOn(3), noop);
+    expect(await sendNotes(job.id, 'worker', noop)).toMatchObject({ sent: 1, worker: 'Viper', notes: [{ state: 'queued' }] });
+    session.exited = true;
+    expect(await jobNotes(job.id)).toMatchObject({ worker: 'Viper', notes: [{ state: 'queued' }] });
+    expect(typed).toEqual([]);
+    Object.assign(session, { exited: false, accountRotating: false, messagesHeld: false });
+    flushMessages(session);
+    expect((await jobNotes(job.id)).notes[0].state).toBe('sent');
+  });
+
   it('loses nothing when it cannot send', async () => {
     const { job } = setup();
     await saveNote(job.id, noteOn(3), noop);
@@ -386,7 +441,7 @@ describe('who may', () => {
       ];
       for (const msg of all) {
         const m = await ask('ben', msg);
-        expect(m).toEqual({ type: 'notification', level: 'error', message: 'Read-only — Add the feature is owned by ann' });
+        expect(m).toEqual({ type: msg.type, jobId: job.id, path: msg.path, error: 'Read-only — Add the feature is owned by ann' });
       }
       expect(job.reviewNotes).toBeUndefined();
       expect(job.state).toBe('review');
@@ -394,11 +449,13 @@ describe('who may', () => {
       // Its worker gone after a restart: the orphan's owner, then the poster.
       sessions.clear();
       orphans.set('o1', { id: 'o1', worktreePath: job.worktreePath, ownerId: 'ann' });
-      expect((await ask('ben', { type: 'job-review' })).type).toBe('notification');
+      expect((await ask('ben', { type: 'job-review' })).error).toMatch(/^Read-only/);
+      job.postedBy = 'ben';
+      expect(jobsPayload().jobs[0].ownerId).toBe('ann');
       orphans.clear();
       job.postedBy = 'ann';
-      expect((await ask('ben', { type: 'job-review' })).type).toBe('notification');
-      expect((await ask('ann', { type: 'job-review' })).type).toBe('job-review');
+      expect((await ask('ben', { type: 'job-review' })).error).toMatch(/^Read-only/);
+      expect((await ask('ann', { type: 'job-review' })).error).toBeUndefined();
     } finally {
       for (const c of wss.clients) c.terminate();
       wss.close(); server.close();

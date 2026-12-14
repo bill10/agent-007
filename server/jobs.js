@@ -154,6 +154,14 @@ const draftCount = (notes) => (notes || []).filter(n => noteState(n) === 'draft'
 // live agent state, both derived fresh on every send. They are never persisted:
 // they describe a PTY that exists right now, so a stored copy would go stale
 // the moment the server restarts.
+// Whose job it is: its agent's owner (running, stopped, or an orphan since a
+// restart), else whoever posted it, who would own the next one.
+export function jobOwnerId(job) {
+  const agent = sessions.get(job.agentSessionId)
+    || (job.worktreePath && [...orphans.values()].find(o => o.worktreePath === job.worktreePath));
+  return agent?.ownerId || job.postedBy || null;
+}
+
 export function jobsPayload() {
   const jobs = allJobs().map((job) => {
     const session = job.agentSessionId ? sessions.get(job.agentSessionId) : null;
@@ -163,6 +171,7 @@ export function jobsPayload() {
     return {
       ...card,
       draftNotes: draftCount(reviewNotes),
+      ownerId: jobOwnerId(job),
       // Resolved rather than raw: cards written before scheduled jobs existed
       // carry no type at all, and the client should not have to know that.
       type: jobType(job),
@@ -1067,7 +1076,7 @@ export async function sendJobBack(job, { closer, reason, whole = false }, broadc
   if (!whole) sentBack = sentBack.slice(0, SENT_BACK_CHARS);
   const room = MAX_DETAIL_LEN - sentBack.length - 2;
   if (whole && (job.detail || '').length > room) {
-    return { error: `The notes are ${(job.detail || '').length - room} characters too long for the card. Shorten them.` };
+    return { error: `The notes are ${(job.detail || '').length - room} characters too long for the card, whose details already take ${job.detail.length} of its ${MAX_DETAIL_LEN}. Shorten them, or restart its worker and send them to it.` };
   }
   job.detail = job.detail && room > 0 ? `${job.detail.slice(0, room)}\n\n${sentBack}` : sentBack;
   const result = await moveJob(job.id, 'todo', broadcast, { killSession });

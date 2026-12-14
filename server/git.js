@@ -1,7 +1,7 @@
 // Git operations — exec, worktree management, file tree scanning, diffs
 
 import { execFile as execFileCb } from 'child_process';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { rm } from 'fs/promises';
 import { mkdirSync } from 'fs';
 import { basename, isAbsolute, join, parse, resolve, sep } from 'path';
@@ -1242,14 +1242,18 @@ const GENERATED_RE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|
 const DIFF_ARGS = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-relative', '--submodule=short', '-M'];
 const literal = (path) => `:(top,literal)${path}`;
 
-// { base, mergeBase, tip, dir, live, ahead } or { error }.
+// { base, mergeBase, tip, dir, live, away, ahead } or { error }. away: the
+// branch the worktree is on instead ('' for none, as in a rebase), else null.
 export async function openRange({ repoPath, branch, worktreePath, local = false, baseBranch = null }) {
   if (!repoPath || !branch) return { error: 'This job has no branch.' };
   const base = await baseRefFor({ repoPath, local, baseBranch });
   const baseTip = base && await commitOf(repoPath, base.ref);
   if (!baseTip) return { error: 'This project has no base branch to compare with.' };
   // Mid-rebase, or with another branch out, the worktree is not this branch's.
-  const live = !!worktreePath && existsSync(join(worktreePath, '.git')) && await currentBranch(worktreePath) === branch;
+  const there = !!worktreePath && existsSync(join(worktreePath, '.git'));
+  const on = there ? await currentBranch(worktreePath) : null;
+  const live = there && on === branch;
+  const away = there && !live ? on || '' : null;
   // A pushed branch is deleted here with its worktree; origin's copy remains.
   const tip = await commitOf(repoPath, `refs/heads/${branch}`) || await commitOf(repoPath, `refs/remotes/origin/${branch}`);
   if (!tip) return { error: `The branch ${branch} is gone.` };
@@ -1259,23 +1263,40 @@ export async function openRange({ repoPath, branch, worktreePath, local = false,
   }
   let ahead = 0;
   try { ahead = parseInt(await gitExec(['-C', repoPath, 'rev-list', '--count', `${baseTip}..${tip}`]), 10) || 0; } catch {}
-  return { base: base.name, mergeBase, tip, dir: live ? worktreePath : repoPath, live, ahead };
+  return { base: base.name, mergeBase, tip, dir: live ? worktreePath : repoPath, live, away, ahead };
 }
 
 // Runs fn(env) with the worktree's new files visible to `git diff`: a copy of
 // its index with them marked as intended. The worker's own index is neither
 // changed nor locked. env is null when that failed, and new files are missing.
+// A new folder that is a git repo of its own is left out, and named in nested:
+// its files are not this branch's, and one with no commit fails every diff.
 async function withNewFiles(range, fn) {
-  if (!range.live) return fn({});
+  if (!range.live) return fn({}, []);
   const tmp = mkdtempSync(join(tmpdir(), 'a007-review-'));
+  let nested = [];
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index') };
     try {
       const index = (await gitExec(['-C', range.dir, 'rev-parse', '--git-path', 'index'])).trim();
-      copyFileSync(resolve(range.dir, index), env.GIT_INDEX_FILE);
-      await gitExec(['-C', range.dir, 'add', '--intent-to-add', '--', '.'], { env, timeout: GIT_USER_TIMEOUT });
-    } catch { return await fn(null); }
-    return await fn(env);
+      const from = resolve(range.dir, index);
+      const { mtimeMs } = statSync(from);
+      copyFileSync(from, env.GIT_INDEX_FILE);
+      // Git takes a file changed after the index was written for changed, and
+      // one no newer for worth reading. A copy dated now would hide an edit of
+      // the same length made right after a commit, so it keeps the old date.
+      const date = Math.floor(mtimeMs / 1000);
+      utimesSync(env.GIT_INDEX_FILE, date, date);
+      const fresh = (await gitExec(['-C', range.dir, 'ls-files', '--others', '--exclude-standard', '-z'], { env, timeout: GIT_USER_TIMEOUT, maxBuffer: 64 * 1024 * 1024 })).split('\0').filter(Boolean);
+      nested = fresh.filter(p => p.endsWith('/'));
+      const files = fresh.filter(p => !p.endsWith('/'));
+      if (files.length) {
+        const list = join(tmp, 'new');
+        writeFileSync(list, files.join('\0'));
+        await gitExec(['-C', range.dir, '--literal-pathspecs', 'add', '--intent-to-add', `--pathspec-from-file=${list}`, '--pathspec-file-nul'], { env, timeout: GIT_USER_TIMEOUT });
+      }
+    } catch { return await fn(null, nested); }
+    return await fn(env, nested);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -1283,9 +1304,10 @@ const rangeArgs = (range) => (range.live ? [range.mergeBase] : [range.mergeBase,
 
 // The files of a range with their counts, the first ones with their diff:
 // { files: [{ path, oldPath, status, additions, deletions, binary, generated,
-// large, uncommitted, diff?, cut? }], total, additions, deletions, newFilesMissing }.
+// large, uncommitted, diff?, cut? }], total, additions, deletions, newFilesMissing,
+// nested }.
 export async function rangeFiles(range) {
-  return withNewFiles(range, async (env) => {
+  return withNewFiles(range, async (env, nested) => {
     const run = (args) => gitExec(['-C', range.dir, ...DIFF_ARGS, ...args], { env: { GIT_OPTIONAL_LOCKS: '0', ...env }, timeout: GIT_USER_TIMEOUT, maxBuffer: 64 * 1024 * 1024 });
     const [names, counts, dirty] = await Promise.all([
       run(['--name-status', '-z', ...rangeArgs(range), '--']),
@@ -1324,7 +1346,7 @@ export async function rangeFiles(range) {
     await Promise.all(Array.from({ length: 6 }, async () => {
       for (const f of next) Object.assign(f, await fileDiff(range, f, env));
     }));
-    return { files, total: all.size, additions: sum('additions'), deletions: sum('deletions'), newFilesMissing: env === null };
+    return { files, total: all.size, additions: sum('additions'), deletions: sum('deletions'), newFilesMissing: env === null, nested: nested.slice(0, 5) };
   });
 }
 

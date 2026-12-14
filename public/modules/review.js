@@ -47,7 +47,8 @@ export function openReview(job) {
 }
 
 function load() {
-  if (!send({ type: 'job-review', jobId: open.id })) say('Not connected');
+  open.loading = send({ type: 'job-review', jobId: open.id });
+  if (!open.loading) say('Not connected');
 }
 
 function say(text) {
@@ -59,9 +60,16 @@ function say(text) {
 // --- What the server says ---
 
 export function handleReview(msg) {
+  // Saved or not, the box being written in hears of it, whatever is on screen.
+  const editor = msg.ref != null ? editing.get(msg.jobId)?.get(msg.ref) : null;
+  if (editor) {
+    editor.saving = false;
+    if (msg.error) editor.error = msg.error; else editing.get(msg.jobId).delete(msg.ref);
+  }
   if (!open || msg.jobId !== open.id) return;
   if (msg.type === 'job-review') {
     const first = !open.data;
+    open.loading = false;
     open.data = { files: [], notes: [], ...msg };
     open.loaded = new Map(open.data.files.filter(f => f.diff != null || f.error).map(f => [f.path, f]));
     // A reload keeps what was folded and unfolded, and reads unfolded files again.
@@ -71,20 +79,18 @@ export function handleReview(msg) {
     seen();
     render();
     for (const f of open.data.files) if (open.shown.has(f.path)) want(f);
+    // A note saved while this was being read may not be in it.
+    if (open.missed) { open.missed = false; send({ type: 'job-notes', jobId: open.id }); }
     return;
   }
-  if (!open.data) return;
+  if (!open.data) { open.missed = true; return; }
   if (msg.type === 'job-review-file') {
     open.loaded.set(msg.path, { diff: msg.diff ?? '', cut: msg.cut, error: msg.error });
     renderFile(msg.path);
     return;
   }
-  const editors = editorsOf(open.id);
-  const editor = msg.ref != null && editors.get(msg.ref);
-  if (editor) editor.saving = false;
   if (msg.notes) Object.assign(open.data, { notes: msg.notes, worker: msg.worker });
-  if (msg.type === 'job-note-save' && !msg.error) editors.delete(msg.ref);
-  if (editor && msg.error) editor.error = msg.error;
+  if (msg.tip && open.data.tip && msg.tip !== open.data.tip && !open.newer) { open.newer = true; renderSummary(); }
   if (msg.type === 'job-notes-send') open.sending = false;
   seen();
   // The card is back in To do with the notes on it: there is nothing here now.
@@ -118,7 +124,11 @@ export function reviewReconnected() {
   for (const editors of editing.values()) for (const e of editors.values()) e.saving = false;
   if (!onScreen()) return;
   open.sending = false;
-  if (open.data) send({ type: 'job-notes', jobId: open.id }); else load();
+  if (!open.data || open.loading) load();
+  if (!open.data) return;
+  // The reply also says whether the branch moved on meanwhile.
+  send({ type: 'job-notes', jobId: open.id });
+  for (const f of open.data.files) if (open.shown.has(f.path)) want(f);
 }
 
 function want(f) {
@@ -128,7 +138,21 @@ function want(f) {
 
 // --- Drawing ---
 
-function render() {
+// Redrawing must not take the note being written out from under its writer:
+// the same box gets the focus back, with the caret where it was.
+function keepFocus(draw) {
+  const at = document.activeElement;
+  const key = at?.closest?.('#review [data-note-key]')?.dataset.noteKey;
+  const caret = at?.tagName === 'TEXTAREA' ? [at.selectionStart, at.selectionEnd, at.selectionDirection, at.scrollTop] : null;
+  draw();
+  if (!key || at.isConnected) return;
+  const to = boxOf(key)?.querySelector('textarea, button');
+  to?.focus({ preventScroll: true });
+  if (caret && to?.tagName === 'TEXTAREA') { to.setSelectionRange(caret[0], caret[1], caret[2]); to.scrollTop = caret[3]; }
+}
+
+const render = () => keepFocus(drawAll);
+function drawAll() {
   const root = $('review');
   const status = el('p', 'review-status', open.status);
   status.setAttribute('role', 'status');
@@ -157,6 +181,8 @@ function renderSummary() {
   const notes = [];
   if (data.total > data.files.length) notes.push(`Only the first ${data.files.length} files are listed`);
   if (data.newFilesMissing) notes.push('New files not yet committed could not be read');
+  if (data.nested?.length) notes.push(`Not shown, a git repo of its own: ${data.nested.join(', ')}`);
+  if (data.away != null) notes.push(`The worktree is on ${data.away || 'no branch'} now; what it has there is not shown`);
   for (const n of notes) box.append(el('span', 'review-cut', n));
 }
 
@@ -210,7 +236,7 @@ const sectionOf = (path) => [...$('review').querySelectorAll('.review-file')].fi
 function renderFile(path) {
   const f = open.data.files.find(x => x.path === path);
   const old = sectionOf(path);
-  if (f && old) old.replaceWith(fileSection(f));
+  if (f && old) keepFocus(() => old.replaceWith(fileSection(f)));
 }
 
 function toggle(f) {
@@ -219,8 +245,12 @@ function toggle(f) {
   renderFile(f.path);
 }
 
+// All that a file's section shows of its notes and the boxes open on it.
+const notesSeen = (f) => JSON.stringify([open.data.worker, notesOn(f), [...editorsOf(open.id)].filter(([, e]) => fileOf(e) === f).map(([key, e]) => [key, e.saving, e.error])]);
+
 function fileSection(f) {
   const section = el('section', 'review-file');
+  section.notesSeen = notesSeen(f);
   section.dataset.path = f.path;
   section.setAttribute('aria-label', f.path);
   const shown = open.shown.has(f.path);
@@ -322,22 +352,22 @@ function strays() {
   });
 }
 
-// The notes changed: only the files that have, or had, one are drawn again.
+// The notes changed: only the files where that shows are drawn again, so a box
+// someone types in elsewhere keeps its undo.
 function renderNotes() {
-  if (!onScreen()) return;
+  if (onScreen()) keepFocus(drawNotes);
+}
+function drawNotes() {
   const root = $('review');
   if (open.data.error) return render();
-  const focused = document.activeElement?.closest?.('[data-note-key]')?.dataset.noteKey;
   for (const s of [...root.querySelectorAll('.review-file:not(.review-stray)')]) {
     const f = open.data.files.find(x => x.path === s.dataset.path);
-    const has = notesOn(f).length || [...editorsOf(open.id).values()].some(e => e.path === f.path);
-    if (has || s.querySelector('.review-note, .review-count')) s.replaceWith(fileSection(f));
+    if (s.notesSeen !== notesSeen(f)) s.replaceWith(fileSection(f));
   }
   for (const s of root.querySelectorAll('.review-stray')) s.remove();
   root.append(...strays());
   renderList();
   renderSend();
-  if (focused) boxOf(focused)?.querySelector('textarea, button')?.focus({ preventScroll: true });
 }
 
 // --- One note, and the box to write one ---
@@ -358,7 +388,7 @@ function noteBox(n, { quote = false } = {}) {
   if (n.outdated) foot.append(el('span', 'review-tag is-old', 'on an older version'));
   if (n.state === 'draft') {
     foot.append(button('review-btn', 'Edit', () => {
-      editorsOf(open.id).set(n.id, { noteId: n.id, path: n.path, oldPath: n.oldPath, side: n.side, line: n.line, text: n.text, value: n.note });
+      editorsOf(open.id).set(n.id, { noteId: n.id, path: n.path, oldPath: n.oldPath, side: n.side, line: n.line, text: n.text, value: n.note, was: n.note });
       renderNotes();
       focusEditor(n.id);
     }));
@@ -406,7 +436,13 @@ function editorBox(key, e, { quote = false } = {}) {
   };
   // Esc leaves the note, not the whole review.
   input.onkeydown = (ev) => {
-    if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+    if (ev.key === 'Escape') {
+      ev.stopPropagation();
+      // That one closes the input method's list, not the note.
+      if (ev.isComposing || ev.keyCode === 229) return;
+      const words = input.value.trim();
+      if (!words || words === (e.was || '') || confirm('Discard what you wrote?')) close();
+    } else if (ev.isComposing) return;
     else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); }
   };
   box.onsubmit = (ev) => { ev.preventDefault(); save(); };

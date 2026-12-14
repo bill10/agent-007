@@ -96,6 +96,24 @@ describe('the change', () => {
     expect($('.review-note').textContent).toContain('Why 2?');
   });
 
+  it('asks again after a dropped link for what was on its way, and notices a branch that moved', () => {
+    start({ tip: 'a1', files: [f('lock.json', { generated: true })] });
+    $('.review-toggle').click();
+    send.mockClear();
+    reviewReconnected();
+    expect(send).toHaveBeenCalledWith({ type: 'job-review-file', jobId: job.id, path: 'lock.json', oldPath: null });
+    reply('job-notes', { notes: [], worker: 'Viper', tip: 'a1' });
+    expect($('.review-reload').textContent).toBe('Reload');
+    reply('job-notes', { notes: [], worker: 'Viper', tip: 'b2' });
+    expect($('.review-reload').textContent).toBe('Newer changes');
+  });
+
+  it('says what it leaves out', () => {
+    start({ away: 'fix-2', nested: ['fx/'] });
+    expect($('.review-summary').textContent).toContain('The worktree is on fix-2 now');
+    expect($('.review-summary').textContent).toContain('a git repo of its own: fx/');
+  });
+
   it('offers newer commits instead of swapping them in, and gives the drawer back to a file\'s diff', () => {
     start();
     send.mockClear();
@@ -182,6 +200,31 @@ describe('notes', () => {
     expect($('#review textarea').value).toBe('Half a thought');
   });
 
+  it('are not stuck saving when the answer comes after the view was closed or changed', () => {
+    start();
+    write('Note on line 2', 'Saved');
+    submit();
+    const { ref } = last();
+    openReview(job);
+    reply('job-note-save', { ref, notes: [note()], worker: 'Viper' });
+    send.mockClear();
+    reply('job-review', changes());
+    expect($('.review-editor')).toBeNull();
+    expect(send).toHaveBeenCalledWith({ type: 'job-notes', jobId: job.id });
+  });
+
+  it('keep the box and caret of who is typing when the notes come in again', () => {
+    start({ files: [f('a.js', { diff: DIFF }), f('c.js', { diff: DIFF })] });
+    const t = write('Note on line 2', 'Half a thought');
+    t.focus();
+    t.setSelectionRange(4, 4);
+    reply('job-notes', { notes: [note({ path: 'c.js' })], worker: 'Viper' });
+    expect(document.activeElement).toBe(t);
+    reply('job-notes', { notes: [note({ path: 'a.js', line: 1 })], worker: 'Viper' });
+    expect(document.activeElement.value).toBe('Half a thought');
+    expect(document.activeElement.selectionStart).toBe(4);
+  });
+
   it('take the keyboard: arrows walk the lines, Esc leaves the note and not the review', () => {
     start();
     const all = $$('.review-file')[0].querySelectorAll('button.review-gutter');
@@ -190,7 +233,16 @@ describe('notes', () => {
     all[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(all[1]);
     const t = write('Note on line 2', 'x');
-    t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const esc = (over) => t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...over }));
+    // Words are not dropped unasked, nor by the Esc that closes an input method's list.
+    window.confirm = vi.fn(() => false);
+    esc({ isComposing: true });
+    expect(window.confirm).not.toHaveBeenCalled();
+    esc();
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect($('.review-editor')).toBeTruthy();
+    window.confirm = () => true;
+    esc();
     expect($('.review-editor')).toBeNull();
     expect(document.body.classList.contains('diff-open')).toBe(true);
   });

@@ -310,7 +310,7 @@ const LOCAL_REASON = {
 function canReview(job) {
   if (job.folder || !job.branchName) return false;
   const agent = agents.get(job.agentSessionId);
-  if (!canControlAgent(agent || { ownerId: job.postedBy })) return false;
+  if (!canControlAgent(agent || job)) return false;
   return job.state === 'review' || (job.state === 'in-progress' && (!agent || agent.commitsAhead > 0));
 }
 

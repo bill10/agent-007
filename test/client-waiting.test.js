@@ -994,6 +994,18 @@ describe('attachments', () => {
     expect(chips()[0].querySelector('img.chat-file-thumb').alt).toMatch(/^screenshot-\d+\.png$/);
   });
 
+  it('a screenshot pasted into a review note is not uploaded to the agent on screen', () => {
+    setupUpload();
+    agents.set('a1', { name: 'Viper', repoPath: '/r', termEl: document.createElement('div') });
+    setActiveSession('a1');
+    const review = document.createElement('div');
+    review.id = 'review';
+    const note = review.appendChild(document.createElement('textarea'));
+    document.body.append(review);
+    const e = fire(note, 'paste', { clipboardData: { files: [png()], items: [{ type: 'image/png', getAsFile: png }] } });
+    expect(e.defaultPrevented).toBe(false);
+  });
+
   it('files dropped on the tab light it while dragged and become chips; the paperclip picks too', () => {
     const board = document.getElementById('waiting-board');
     fire(board, 'dragenter', { dataTransfer: dataTransfer([]) });

@@ -36,6 +36,12 @@ describe('session-created focus', () => {
     expect(agents.has('s2')).toBe(true);
   });
 
+  it('sent again after a reconnect, it brings the commits made meanwhile', async () => {
+    await created('s1');
+    await created('s1', { commitsAhead: 1 });
+    expect(agents.get('s1').commitsAhead).toBe(1);
+  });
+
   it('someone else\'s spawn leaves an open job board alone', async () => {
     setBoardActive(true);
     await created('s1');
