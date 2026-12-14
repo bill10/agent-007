@@ -36,6 +36,10 @@ export function loadConfig() {
     //    onto a `-2` branch to redo work that is already up for review, and open
     //    a duplicate PR. It does not block the queue: the cap ignores jobs whose
     //    agent is not live, so a null session link keeps the slot free.
+    //  - Its worktree was still being set up (server/project-setup.js): no agent
+    //    ran in it, so it goes back to To do like one without a branch, and
+    //    recoverCrashedSessions hands the half-made worktree over for removal.
+    const unstarted = new Set(config.activeSessions.filter(s => s.settingUp === true && s.jobId).map(s => s.jobId));
     for (const job of config.jobs) {
       // No session survives a restart, so no stored link can still be valid —
       // and ids are only unique within a process generation, so a stale one can
@@ -67,10 +71,12 @@ export function loadConfig() {
       if (job.state !== 'in-progress') continue;
       // agentName is history, not a live link — "Phantom did this work" stays
       // true across a restart, and it is the credit the card exists to show.
-      if (!job.branchName) {
+      if (!job.branchName || unstarted.has(job.id)) {
         job.state = 'todo';
         job.agentName = null;
         job.startedAt = null;
+        job.branchName = null;
+        job.worktreePath = null;
         continue;
       }
       // Only its agent's finish_job moves the card on (an open PR alone does
@@ -131,6 +137,9 @@ export function saveActiveSession(session, broadcast) {
     // worker again rather than a stranger on its branch.
     jobId: session.jobId || null,
     approvalsToBillion: !!session.approvalsToBillion,
+    // Its new worktree is being set up and no agent has run there yet. One
+    // started by hand keeps the command it was started with, to start it then.
+    ...(session.newWorktree ? { settingUp: true, ...(session.jobId ? {} : { startCommand: session.command }) } : {}),
     savedAt: new Date().toISOString(),
   });
   saveConfig(broadcast);
@@ -159,12 +168,16 @@ export function removeActiveSession(worktreePath, broadcast) {
   saveConfig(broadcast);
 }
 
+// Returns the worktrees a restart cut short in setup, for a job that goes out
+// again in a new one: nothing is in them, and the caller deletes them.
 export function recoverCrashedSessions(broadcast) {
   const crashed = config.activeSessions || [];
-  if (crashed.length === 0) return;
+  const halfMade = [];
+  if (crashed.length === 0) return halfMade;
   for (const s of crashed) {
     if (!existsSync(s.worktreePath)) continue;
     if ([...orphans.values()].some(o => o.worktreePath === s.worktreePath)) continue;
+    if (s.settingUp === true && s.jobId) { halfMade.push(s); continue; }
     const orphanId = `orphan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const orphan = {
       id: orphanId,
@@ -183,6 +196,7 @@ export function recoverCrashedSessions(broadcast) {
       origin: s.origin === 'board' ? 'board' : 'user',
       jobId: typeof s.jobId === 'string' ? s.jobId : null,
       approvalsToBillion: s.approvalsToBillion === true,
+      ...(s.settingUp === true && typeof s.startCommand === 'string' ? { startCommand: s.startCommand } : {}),
       reason: 'server-restart',
       createdAt: new Date().toISOString(),
     };
@@ -193,4 +207,5 @@ export function recoverCrashedSessions(broadcast) {
   }
   config.activeSessions = [];
   syncOrphansToConfig(broadcast);
+  return halfMade;
 }

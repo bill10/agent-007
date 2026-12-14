@@ -230,33 +230,152 @@ function answerTrustDialog(session, data, now) {
   }, TRUST_SETTLE_MS);
 }
 
-/**
- * Create a session object and spawn a PTY process.
- * Used by both fresh spawn and orphan re-adopt.
- */
-export const CODEX_NO_UPDATE_ARGS = ['-c', 'check_for_update_on_startup=false'];
-export function createSessionFromConfig({ sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId, agent, permissionFlags, origin, cwd: ownCwd, isBillion, approvalsToBillion, autoTrust, ghEnv = {}, rotationRestart = false, skills = [], folder = false }, broadcast) {
-  const { file, args } = parseCommand(command);
-  const cli = sessionAgentFromCommand(command);
-  const isClaude = cli === 'claude';
-  const cliName = cli === 'codex' ? 'Codex' : 'Claude';
-  if (cli && spawnBlocked === cli && !rotationRestart) return { error: `${cliName} accounts are switching; try again shortly.` };
-  if (cli && (rotationState(undefined, cli).pending || rotationState(undefined, cli).damaged)) return { error: `Restore the interrupted ${cliName} login in Settings before starting ${cliName}.` };
-  // ownCwd: a repo-less agent that still has a folder of its own (Agent007).
-  const cwd = worktreePath || ownCwd || homedir();
+// The record of one agent tab, around the PTY it runs in.
+function sessionRecord({ sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId, agent, permissionFlags, origin, cwd, isBillion, autoTrust, ghEnv, skills, folder, pty, claudeSessionId, agentToken, codexTrust, hooked }) {
+  return {
+    id: sessionId,
+    name,
+    color,
+    command,
+    claudeSessionId,
+    createdAt: Date.now(),
+    pty,
+    ringBuffer: createRingBuffer(RING_BUFFER_MAX),
+    state: 'WORKING',
+    lastOutputAt: Date.now(),
+    lastResizeAt: 0,
+    lastStrippedLine: '',
+    recentStrippedLines: [],
+    framesTrusted: sessionAgentFromCommand(command) === 'codex',   // see the onData handler
+    lastFrame: '',             // text of the last synchronized-output repaint, if the TUI draws them
+    lastFrameAt: 0,            // when it closed — the frame speaks for the screen only while no whole line was printed outside one since
+    lastLineAt: 0,             // when a whole real line last arrived outside any frame
+    frameOpenedAt: 0,          // a frame open longer than a second is abandoned
+    frameOpen: null,           // a frame carried across pty reads
+    frameTail: '',             // the last few bytes before one, for a marker that straddles two reads
+    pendingRaw: '',            // tail of the last pty chunk, past its final newline
+    isTUI: isTUI ?? /^(claude|aider|codex|gemini)\b/.test(command),
+    // Which CLI this is, as far as anyone KNOWS — 'claude', 'codex' or null.
+    // A fresh spawn reads it off the command. A re-adopted orphan passes its
+    // own note instead, which may be null: its resume command was chosen by
+    // a card, a transcript or the default, and a guess must not be written
+    // down as fact, or a wrong one could never be corrected — the record
+    // outranks every other witness the next time round.
+    agent: agent === undefined ? sessionAgentFromCommand(command) : agent,
+    // The permission flags it was spawned with, so a re-spawn with no job
+    // card to ask can run under the same ones. Only a session that OWNS its
+    // flags records them: one a person started by hand. A board dispatch
+    // runs under its card's mode, which the board re-resolves at every
+    // re-spawn against its current setting, so recording the dispatch-time
+    // flags would freeze a bypass past the card's retirement and past any
+    // tightening of the board since. A re-adopt passes its own answer in:
+    // the recorded flags it resumed under, or none when a card's mode did.
+    permissionFlags: permissionFlags !== undefined ? permissionFlags
+      : ((origin || spawnedBy) === 'board' ? [] : permissionFlagsFromCommand(command)),
+    // Where the session's lineage began, 'board' or 'user' — unlike spawnedBy
+    // (which says how THIS tab was opened, and is 'user' for a re-adopt) it
+    // survives re-adopts on the records, so a board agent whose card is gone
+    // can still be resumed under the board's mode rather than the CLI's.
+    origin: origin === 'board' || (origin === undefined && spawnedBy === 'board') ? 'board' : 'user',
+    ownerId: ownerId || null,   // user who spawned this session (phase 2); null = unowned
+    agentToken,                 // bearer for this agent's own board calls; memory + one 0600 file
+    // Provenance. 'board' sessions are opened by the job dispatcher: the client
+    // uses this to add the tab WITHOUT stealing focus, since an unattended
+    // dispatcher would otherwise yank the user's cursor away every few minutes.
+    spawnedBy: spawnedBy || 'user',
+    jobId: jobId || null,       // job this session was dispatched for, if any
+    isBillion: !!isBillion,     // the one agent you talk to (server/billion.js)
+    skills,                    // skill families it was started with; an account-rotation restart keeps them
+    answersTrust: !!(isBillion || (autoTrust && !codexTrust)),   // see answerTrustDialog; Codex's flag leaves nothing to answer
+    approvalsToBillion: hooked, // its permission dialogs go to Agent007 first
+    ghEnv,                      // its repo's GitHub account (server/jobs.js ghEnvForRepo), kept for a rotation restart; never sent or saved
+    exited: false,
+    stateCheckInterval: null,
+    repoPath,
+    worktreePath,
+    folder: !!folder,          // in a plain folder (no git): cwd is the project folder itself
+    cwd,
+    branchName,
+    repoSlug,
+    cocktail,
+    fileTree: [],
+    changedCount: 0,
+    additions: 0,
+    removals: 0,
+    lastTreeHash: null,
+    scanTimer: null,
+    scannedOnce: false,        // first scan cycle always runs (see startTreeScanLoop)
+    lastScanOutputAt: null,    // value of lastOutputAt at the last git scan (idle gate)
+  };
+}
 
+// Why `command` cannot start in `cwd` right now, or null.
+function startRefusal({ command, cwd, rotationRestart = false }) {
+  const { file } = parseCommand(command);
+  const cli = sessionAgentFromCommand(command);
+  const cliName = cli === 'codex' ? 'Codex' : 'Claude';
+  if (cli && spawnBlocked === cli && !rotationRestart) return `${cliName} accounts are switching; try again shortly.`;
+  if (cli && (rotationState(undefined, cli).pending || rotationState(undefined, cli).damaged)) return `Restore the interrupted ${cliName} login in Settings before starting ${cliName}.`;
   // Both of these are checked up front because Windows reports them from the
   // console host *after* spawn() returns — see server/command-path.js. An
   // unusable cwd is the usual re-spawn failure: the agent's worktree was
   // deleted while it was parked as an orphan. Checked before the token is
   // minted so a doomed spawn never puts a board credential on disk.
   if (!isUsableCwd(cwd)) {
-    return { error: `Working directory no longer exists: ${cwd}` };
+    return `Working directory no longer exists: ${cwd}`;
   }
   // A missing CLI "starts" on macOS and Linux and leaves a dead, empty tab.
   if (!commandExists(file, process.env, process.platform, cwd)) {
-    return { error: missingCommandMessage(file) };
+    return missingCommandMessage(file);
   }
+  return null;
+}
+
+// Its CLI's accounts are switching: a start is refused until that is over.
+export const spawnsBlocked = (command) => !!spawnBlocked && sessionAgentFromCommand(command) === spawnBlocked;
+
+// A session whose new worktree is being set up (server/project-setup.js): the
+// tab its agent will run in, its PTY running the project's setup command
+// instead. No board token reaches that command, and its output is only shown:
+// nothing in it is read as a dialog, a question or a prompt.
+// { session } | { error } (the agent could not start) | { shellMissing }.
+export function createSetupSession(config, { file, args, env }, broadcast) {
+  const { name, command, worktreePath: cwd } = config;
+  const refused = startRefusal({ command, cwd });
+  if (refused) return { error: refused };
+  if (!commandExists(file, process.env, process.platform, cwd)) return { shellMissing: true };
+  installAsyncSpawnGuard();
+  let pty;
+  try {
+    pty = spawnPty(resolveExecutable(file, process.env, process.platform, cwd) || file, args, {
+      name: 'xterm-256color', cols: 120, rows: 30, cwd, env: { ...ptyEnv(process.env), ...env },
+    });
+  } catch {
+    return { shellMissing: true };
+  }
+  pty._agent?.inSocket?.on('error', (err) => {   // see createSessionFromConfig
+    console.error(`Input to "${name}" was dropped: ${err.message}`);
+  });
+  const session = sessionRecord({ ghEnv: {}, skills: [], ...config, cwd, pty, claudeSessionId: null, agentToken: null, codexTrust: true, hooked: !!config.approvalsToBillion });
+  session.setup = 'running';
+  session.state = 'SETUP';
+  lastSpawnAttempt = { session, command: file, broadcast };
+  return { session };
+}
+
+/**
+ * Create a session object and spawn a PTY process.
+ * Used by both fresh spawn and orphan re-adopt.
+ */
+export const CODEX_NO_UPDATE_ARGS = ['-c', 'check_for_update_on_startup=false'];
+export function createSessionFromConfig({ sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId, agent, permissionFlags, origin, cwd: ownCwd, isBillion, approvalsToBillion, autoTrust, ghEnv = {}, rotationRestart = false, skills = [], folder = false, prompt = null, firstNote = null }, broadcast) {
+  const { file, args } = parseCommand(command);
+  const cli = sessionAgentFromCommand(command);
+  const isClaude = cli === 'claude';
+  // ownCwd: a repo-less agent that still has a folder of its own (Agent007).
+  const cwd = worktreePath || ownCwd || homedir();
+  const refused = startRefusal({ command, cwd, rotationRestart });
+  if (refused) return { error: refused };
   // Falls back to the bare name when nothing matched, leaving node-pty's own
   // lookup (and its catchable "File not found") in charge.
   const resolvedFile = resolveExecutable(file, process.env, process.platform, cwd) || file;
@@ -272,6 +391,10 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
     else { claudeSessionId = randomUUID(); args.unshift('--session-id', claudeSessionId); }
     if (args.includes('--fork-session')) claudeSessionId = null; // the CLI chooses a new id; do not resume the source
   }
+  // A word for the agent's first prompt (server/project-setup.js). On the argv
+  // alone: session.command goes to browsers and into restarts.
+  const promptAt = firstNote && prompt ? args.lastIndexOf(prompt) : -1;
+  if (promptAt >= 0) args[promptAt] = `${prompt}\n\n${firstNote}`;
   const agentToken = mintAgentToken();
   // Only for a command that can actually read it. Writing one for every session
   // would put a live board credential on disk for terminals that have no way to
@@ -341,85 +464,15 @@ export function createSessionFromConfig({ sessionId, name, color, command, repoP
     console.error(`Input to "${name}" was dropped: ${err.message}`);
   });
 
-  const session = {
-    id: sessionId,
-    name,
-    color,
-    command,
-    claudeSessionId,
-    createdAt: Date.now(),
-    pty: ptyProcess,
-    ringBuffer: createRingBuffer(RING_BUFFER_MAX),
-    state: 'WORKING',
-    lastOutputAt: Date.now(),
-    lastResizeAt: 0,
-    lastStrippedLine: '',
-    recentStrippedLines: [],
-    framesTrusted: sessionAgentFromCommand(command) === 'codex',   // see the onData handler
-    lastFrame: '',             // text of the last synchronized-output repaint, if the TUI draws them
-    lastFrameAt: 0,            // when it closed — the frame speaks for the screen only while no whole line was printed outside one since
-    lastLineAt: 0,             // when a whole real line last arrived outside any frame
-    frameOpenedAt: 0,          // a frame open longer than a second is abandoned
-    frameOpen: null,           // a frame carried across pty reads
-    frameTail: '',             // the last few bytes before one, for a marker that straddles two reads
-    pendingRaw: '',            // tail of the last pty chunk, past its final newline
-    isTUI: isTUI ?? /^(claude|aider|codex|gemini)\b/.test(command),
-    // Which CLI this is, as far as anyone KNOWS — 'claude', 'codex' or null.
-    // A fresh spawn reads it off the command. A re-adopted orphan passes its
-    // own note instead, which may be null: its resume command was chosen by
-    // a card, a transcript or the default, and a guess must not be written
-    // down as fact, or a wrong one could never be corrected — the record
-    // outranks every other witness the next time round.
-    agent: agent === undefined ? sessionAgentFromCommand(command) : agent,
-    // The permission flags it was spawned with, so a re-spawn with no job
-    // card to ask can run under the same ones. Only a session that OWNS its
-    // flags records them: one a person started by hand. A board dispatch
-    // runs under its card's mode, which the board re-resolves at every
-    // re-spawn against its current setting, so recording the dispatch-time
-    // flags would freeze a bypass past the card's retirement and past any
-    // tightening of the board since. A re-adopt passes its own answer in:
-    // the recorded flags it resumed under, or none when a card's mode did.
-    permissionFlags: permissionFlags !== undefined ? permissionFlags
-      : ((origin || spawnedBy) === 'board' ? [] : permissionFlagsFromCommand(command)),
-    // Where the session's lineage began, 'board' or 'user' — unlike spawnedBy
-    // (which says how THIS tab was opened, and is 'user' for a re-adopt) it
-    // survives re-adopts on the records, so a board agent whose card is gone
-    // can still be resumed under the board's mode rather than the CLI's.
-    origin: origin === 'board' || (origin === undefined && spawnedBy === 'board') ? 'board' : 'user',
-    ownerId: ownerId || null,   // user who spawned this session (phase 2); null = unowned
-    agentToken,                 // bearer for this agent's own board calls; memory + one 0600 file
-    // Provenance. 'board' sessions are opened by the job dispatcher: the client
-    // uses this to add the tab WITHOUT stealing focus, since an unattended
-    // dispatcher would otherwise yank the user's cursor away every few minutes.
-    spawnedBy: spawnedBy || 'user',
-    jobId: jobId || null,       // job this session was dispatched for, if any
-    isBillion: !!isBillion,     // the one agent you talk to (server/billion.js)
-    skills,                    // skill families it was started with; an account-rotation restart keeps them
-    answersTrust: !!(isBillion || (autoTrust && !codexTrust)),   // see answerTrustDialog; Codex's flag leaves nothing to answer
-    approvalsToBillion: hooked, // its permission dialogs go to Agent007 first
-    ghEnv,                      // its repo's GitHub account (server/jobs.js ghEnvForRepo), kept for a rotation restart; never sent or saved
-    exited: false,
-    stateCheckInterval: null,
-    repoPath,
-    worktreePath,
-    folder: !!folder,          // in a plain folder (no git): cwd is the project folder itself
-    cwd,
-    branchName,
-    repoSlug,
-    cocktail,
-    fileTree: [],
-    changedCount: 0,
-    additions: 0,
-    removals: 0,
-    lastTreeHash: null,
-    scanTimer: null,
-    scannedOnce: false,        // first scan cycle always runs (see startTreeScanLoop)
-    lastScanOutputAt: null,    // value of lastOutputAt at the last git scan (idle gate)
-  };
+  const session = sessionRecord({
+    sessionId, name, color, command, repoPath, worktreePath, branchName, repoSlug, cocktail, isTUI, ownerId, spawnedBy, jobId,
+    agent, permissionFlags, origin, cwd, isBillion, autoTrust, ghEnv, skills, folder,
+    pty: ptyProcess, claudeSessionId, agentToken, codexTrust, hooked,
+  });
 
   lastSpawnAttempt = { session, command, broadcast };
   setupPtyHandlers(session, sessionId, broadcast);
-  return { session };
+  return { session, noted: promptAt >= 0 };
 }
 
 // The process groups under a PTY's child, and how many processes they hold
@@ -458,10 +511,11 @@ function processTree(rootPid) {
 // group under it, SIGKILL to what is left after the grace period. Only groups
 // found under this PTY: nothing by port, name or cwd. On Windows, ConPTY's
 // kill already takes the console's whole tree.
+// Returns whether anything it signalled is still there, for a caller that waits.
 export function killSessionProcesses(session, { graceMs = 3000 } = {}) {
   if (process.platform === 'win32' || session.exited) {
     try { session.pty.kill(); } catch {}
-    return;
+    return () => false;
   }
   let tree = { count: 0, groups: new Set([session.pty.pid]) };
   try { tree = processTree(session.pty.pid); } catch (err) {
@@ -479,6 +533,7 @@ export function killSessionProcesses(session, { graceMs = 3000 } = {}) {
     const stuck = signal('SIGKILL');
     if (stuck.length) console.log(`${session.name}: SIGKILLed ${stuck.length} group(s) that outlived SIGTERM`);
   }, graceMs).unref();
+  return () => signal(0).length > 0;
 }
 
 // User accounts are read live, so they can appear while Agent007 runs. It
@@ -513,6 +568,7 @@ export function lookForWaitEnd(session, broadcast, now = Date.now()) {
 // patterns read: the tab dot, the office bubble and the card's "needs you"
 // all follow it.
 export function sessionState(session) {
+  if (session.setup === 'running' && !session.exited) return 'SETUP';
   return waitingOn(session) ? 'MESSAGE' : detectState(session);
 }
 

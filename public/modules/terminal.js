@@ -92,6 +92,7 @@ export async function handleSessionCreated(msg) {
   if (agents.has(sessionId)) {
     const a = agents.get(sessionId);
     a.state = state || 'WORKING';
+    a.setupFailed = msg.setupFailed || null;
     // A Restart comes back in place, under the same id (server/ws.js restartSession).
     a.command = command;
     a.restartable = a.state === 'DISCONNECTED';
@@ -160,6 +161,7 @@ export async function handleSessionCreated(msg) {
     isBillion: !!isBillion,
     agent: agent || null,   // 'claude', 'codex' or null: the Agent007 tab's bar shows it
     state: state || 'WORKING',
+    setupFailed: msg.setupFailed || null,   // why its worktree's setup did not work
     term, termEl,
     ownerId: ownerId || null,
     ownerName: ownerName || null,
@@ -456,7 +458,7 @@ export function removeSession(sessionId) {
   if (!agent) return;
   // Confirm before closing agent with a repo (unsaved work will be orphaned)
   if (agent.repoPath && agent.state !== 'DISCONNECTED') {
-    if (!confirm(`Close ${agent.name}? Unsaved work will be kept as an orphan.`)) return;
+    if (!confirm(agent.state === 'SETUP' ? `Close ${agent.name}? Its setup stops.` : `Close ${agent.name}? Unsaved work will be kept as an orphan.`)) return;
   }
   // Closing the last session never reaches switchToSession, so its stopVoice
   // guard would be bypassed and the mic would stay hot over the empty state.
@@ -481,7 +483,7 @@ export function removeSession(sessionId) {
 // Rename and close live in a right-click menu (long-press on touch, Shift+F10
 // or the menu key from the keyboard); the open agent tab also has a small x.
 
-const STATE_LABEL = { WORKING: 'Working', MESSAGE: 'Needs you', WAITING: 'Ready for you', IDLE: 'Idle', DISCONNECTED: 'Ended' };
+const STATE_LABEL = { SETUP: 'Setting up', WORKING: 'Working', MESSAGE: 'Needs you', WAITING: 'Ready for you', IDLE: 'Idle', DISCONNECTED: 'Ended' };
 export const stateLabel = (state) => STATE_LABEL[state] || 'Idle';
 
 // Agent007's chat tab draws Agent007 at its desk: asking the owner while it has
@@ -650,7 +652,7 @@ export function updateTabs() {
 }
 
 function agentStation(sessionId, agent, active, container) {
-  const status = stateLabel(agent.state);
+  const status = stateLabel(agent.state) + (agent.setupFailed ? ` · Setup failed (${agent.setupFailed})` : '');
   const name = agent.name;
   const where = [agent.repoSlug, agent.folder ? 'plain folder, no git' : agent.branchName].filter(Boolean).join(' · ');
   const readOnly = !canControlAgent(agent);
@@ -662,6 +664,12 @@ function agentStation(sessionId, agent, active, container) {
     model: { id: sessionId, state: agent.state, additions: agent.additions, removals: agent.removals, conflicts: agent.conflicts },
   });
   if (readOnly) tab.classList.add('readonly');
+  if (agent.state === 'SETUP') {
+    const note = document.createElement('span');
+    note.className = 'station-note';
+    note.textContent = stateLabel('SETUP');
+    tab.querySelector('.station-art').appendChild(note);
+  }
   if (agent.spawnedBy === 'board') tab.classList.add('board-spawned');
   tab.onclick = (e) => {
     if (tab.classList.contains('renaming') || e.target.closest('.close-btn')) return;

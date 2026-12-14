@@ -155,6 +155,7 @@ export function setView(view) {
 
 export function stateColor(state) {
   switch (state) {
+    case 'SETUP': return 'var(--text-dim)';
     case 'WORKING': return 'var(--state-working)';
     case 'WAITING': return 'var(--state-waiting)';
     case 'MESSAGE': return 'var(--state-message)';

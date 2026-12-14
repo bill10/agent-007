@@ -1016,7 +1016,8 @@ body {
   opacity: 0;
   transition: opacity 0.15s;
 }
-.explorer-repo-header:hover .explorer-repo-actions { opacity: 1; }
+.explorer-repo-header:hover .explorer-repo-actions, .explorer-repo-actions:focus-within { opacity: 1; }
+@media (hover: none), (max-width: 700px) { .explorer-repo-actions { opacity: 1; } .explorer-repo-actions .explorer-icon-btn { width: 36px; height: 36px; } }
 .explorer-icon-btn {
   background: none;
   border: none;
@@ -1498,6 +1499,13 @@ body {
   background: #e0853a; color: #1a1206;
   font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
   box-shadow: 0 0 0 2px var(--sky);
+}
+/* "Setting up", over the desk whose agent is not at work yet. */
+.station-note {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  padding: 0 6px; border-radius: 3px;
+  background: var(--sky-plate); color: var(--sky-ink-dim);
+  font-size: 11px; line-height: 18px; white-space: nowrap;
 }
 /* The open agent tab's small x, shown on hover or keyboard focus. */
 .station .close-btn {
@@ -3337,7 +3345,7 @@ select.job-mode-danger {
 .job-status-running { color: color-mix(in srgb, var(--state-working) 80%, var(--text)); border-color: var(--state-working); }
 .job-status-needs-input { color: color-mix(in srgb, var(--state-message) 80%, var(--text)); border-color: var(--state-message); }
 .job-status-needs-input { background: color-mix(in srgb, var(--state-message) 12%, transparent); }
-.job-status-stalled { color: var(--text-muted); }
+.job-status-stalled, .job-status-setting-up { color: var(--text-muted); }
 .job-status-gone { color: color-mix(in srgb, var(--state-disconnected) 80%, var(--text)); border-color: var(--state-disconnected); }
 
 /* Only the "needs you" badge pulses. A card that is merely quiet should not
@@ -3601,6 +3609,19 @@ select.job-mode-danger {
 .confirm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .confirm-danger { color: var(--state-disconnected); border-color: var(--state-disconnected); }
 .confirm-danger:hover { background: var(--state-disconnected); color: #fff; border-color: var(--state-disconnected); }
+.confirm-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.confirm-primary:hover { border-color: var(--text); }
+.confirm-btn:disabled { opacity: 0.6; cursor: default; }
+.project-settings label { display: block; margin: 8px 0 6px; font-size: 13px; }
+.project-settings input {
+  width: 100%; min-height: 32px; padding: 6px 8px; font: inherit; font-size: 13px;
+  color: var(--text); background: var(--bg-dark); border: 1px solid var(--border); border-radius: 4px;
+}
+.project-settings input::placeholder { color: var(--text-dim); }
+.project-settings input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.project-settings p { margin: 6px 0 0; font-size: 12px; }
+.project-settings p.project-settings-error { color: color-mix(in srgb, var(--state-disconnected) 80%, var(--text)); }
+@media (max-width: 700px) { .project-settings input { font-size: 16px; min-height: 44px; } }
 @media (max-width: 600px) {
   .confirm-dialog { width: calc(100vw - 32px); }
   .confirm-foot { flex-direction: column-reverse; }

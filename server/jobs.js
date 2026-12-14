@@ -23,7 +23,7 @@ import { waitingOn } from './asks.js';
 import { redact } from './owner.js';
 import { approvalPendingFor } from './approvals.js';
 import {
-  createJob, selectDispatchableJobs, countInFlightByRepo, countInFlight, buildJobCommand, deriveJobStatus,
+  createJob, selectDispatchableJobs, countInFlightByRepo, countInFlight, buildJobCommand, buildJobPrompt, deriveJobStatus,
   parsePrList, parseMergedPr, openPrListArgs, mergedPrListArgs, closedPrViewArgs, parseClosedPr, prCiViewArgs, parsePrCi,
   branchSlugFromTitle, isValidPermissionMode, resolveJobPermissionMode, dispatchPermissionMode,
   JOB_STATES,
@@ -1726,6 +1726,8 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
       // Agent007's cards ask Agent007 before they ask a person (part 4).
       approvalsToBillion: job.postedByBillion === true,
       skills: jobSkillFamilies(job, jobRequiresPr(job)),
+      // Where in the command a failed setup is told (server/project-setup.js).
+      prompt: buildJobPrompt(job),
     });
     // A plain folder someone started an agent in meanwhile: the card waits.
     if (result.folderBusy) continue;
@@ -1787,6 +1789,7 @@ export async function dispatchOnce(createSession, broadcast, { onSessionCreated,
     job.startedAt = new Date().toISOString();
     job.branchName = session.branchName;
     job.worktreePath = session.worktreePath;
+    job.setupFailed = session.setupFailed || null;
     job.lastError = null;
     job.lastErrorAt = null;
     job.holdUntil = null;

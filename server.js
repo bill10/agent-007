@@ -28,6 +28,7 @@ import {
 import { loadConfig, saveConfig, recoverCrashedSessions, saveActiveSession, removeActiveSession, syncOrphansToConfig, sessionAgent, sessionPermissionFlags, sessionOrigin } from './server/config.js';
 import { addRepo, recheckRepoKinds, isFolderProject, folderBusy, folderClaims, repoKind, createWorktree, removeWorktree, pruneWorktrees, discardWorktree, scanForOrphanedWorktrees, startTreeScanLoop, detectConflicts, deleteBranch } from './server/git.js';
 import { createSessionFromConfig, killSessionProcesses, blockSpawns } from './server/pty.js';
+import { startInNewWorktree, settingUp, neverStarted, stopSetup } from './server/project-setup.js';
 import { setupWebSocket, broadcast, broadcastToBrowsers, sessionPayload, broadcastOrphansList, verifyClient, respawnAgent, respawnBoardWorkers, mayAnswerOwner } from './server/ws.js';
 import { setupRoutes, checkOrigin } from './server/http.js';
 import { proxySeen } from './server/proxy.js';
@@ -252,8 +253,9 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   const autoTrust = autoTrusts({ spawnedBy: meta.spawnedBy, worktreePath: workDir, command });
   if (autoTrust && sessionAgentFromCommand(command) === 'claude') trustClaudeFolder(workDir);
 
-  const result = createSessionFromConfig({
-    sessionId, name: agentName, color, command,
+  // With the project's setup command first, when it has one.
+  const result = startInNewWorktree({
+    sessionId, name: agentName, color, command, prompt: meta.prompt || null,
     repoPath: resolvedRepoPath, worktreePath, branchName, cwd: folderCwd, folder: !!folderCwd,
     repoSlug, cocktail, ownerId: ownerId || null,
     spawnedBy: meta.spawnedBy || 'user', jobId: meta.jobId || null,
@@ -264,7 +266,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
     // A board worker gets its repo's GitHub account (server/jobs.js).
     // A local job has no GitHub to reach, so it gets none.
     ghEnv: meta.spawnedBy === 'board' && meta.local !== true && !folderCwd ? await ghEnvForRepo(resolvedRepoPath) : {},
-  }, broadcast);
+  }, broadcast, { newWorktree: true, announce: (s) => broadcast(sessionPayload(s)) });
 
   if (folderClaim) folderClaims.delete(folderClaim);
   if (result.error) {
@@ -282,7 +284,7 @@ async function createSession(command, name, repoPath, customBranch, ownerId, met
   sessions.set(sessionId, session);
   saveActiveSession(session, broadcast);
 
-  if (worktreePath) {
+  if (worktreePath && !settingUp(session)) {
     startTreeScanLoop(session, broadcast);
   }
 
@@ -304,10 +306,13 @@ async function killSession(sessionId, { discardChanges = false, force = false, l
   if (session.exited) broadcast({ type: 'session-ended', sessionId, reason: 'Closed', spawnedBy: session.spawnedBy, jobId: session.jobId, closed: true });
   clearInterval(session.stateCheckInterval);
   clearTimeout(session.scanTimer);
-  killSessionProcesses(session);
+  // A setup is waited out: it was writing into the worktree removed next. What
+  // it left there is no work to keep, since no agent ran (commits still are).
+  if (settingUp(session)) await stopSetup(session);
+  else killSessionProcesses(session);
 
   removeActiveSession(session.worktreePath, broadcast);
-  const { orphaned, reason } = await removeWorktree(session, { discardChanges, force, landed });
+  const { orphaned, reason } = await removeWorktree(session, { discardChanges: discardChanges || neverStarted(session), force, landed });
 
   if (orphaned) {
     const orphanId = `orphan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -614,7 +619,8 @@ async function aroundAgent(cli, fn) {
     return fn();
   }, {
     agent: cli,
-    list: () => [...sessions.values()],
+    // One still in setup runs no CLI yet; its agent waits for the switch to end.
+    list: () => [...sessions.values()].filter(s => !settingUp(s)),
     idFor: session => (cli === 'codex' ? codexIdFor(session) : session.claudeSessionId),
     stop: async session => {
       if (session.exited && session.rotationResume) return takeMessages(session.id);
@@ -752,7 +758,7 @@ const poolOn = cli => rotationState(undefined, cli).enabled && selectedCount(und
 async function workerAccountLimitTick(now) {
   if (accountLimitRunning || switching || !mayAnswerOwner()) return;
   const clis = ROTATION_CLIS.filter(poolOn);
-  const session = [...sessions.values()].find(s => !s.exited && !s.isBillion && clis.includes(s.agent)
+  const session = [...sessions.values()].find(s => !s.exited && !s.isBillion && !settingUp(s) && clis.includes(s.agent)
     && s.state !== 'WORKING' && now - (s.lastOutputAt || 0) >= SETTLE_MS
     && !(s.rotationRetryAt > now) && matchLimit(screenTail(s.ringBuffer.getAll().join(''), 15))?.kind === 'hard');
   if (!session) return;
@@ -827,7 +833,7 @@ let roundTimer = null;
 let stepTimer = null;
 const sessionForJob = (job) => (job.agentSessionId ? sessions.get(job.agentSessionId) : null);
 const runningWorkers = () => allJobs().filter(job => job.postedByBillion && job.state === 'in-progress'
-  && deriveJobStatus(job, sessionForJob(job)) === 'running').length;
+  && ['running', 'setting-up'].includes(deriveJobStatus(job, sessionForJob(job)))).length;
 // What the office is told about Agent007 (docs/office-spec.md, sections 6.4 and
 // 7), and nothing more: no names, no repos, no question text. "waiting" is
 // Agent007 needing its owner: a dialog in its terminal, or open questions while it rests.
@@ -911,11 +917,13 @@ async function startup() {
   // send_message delivers to Agent007 by, nor its old one, still taken for it.
   codenamePool.reserve(BILLION_NAME);
   codenamePool.reserve(OLD_NAME);
-  recoverCrashedSessions(broadcast);
+  const halfMade = recoverCrashedSessions(broadcast);
   // A plain folder `git init`-ed while the server was down is a git project now.
   for (const path of await recheckRepoKinds(broadcast)) console.log(`  ${path}: now a ${repoKind(path) === 'git' ? 'git project' : 'plain folder (no git)'}`);
   mkdirSync(WORKTREE_DIR, { recursive: true });
   await pruneWorktrees();
+  // Cut short in setup: the card goes out again in a worktree of its own.
+  for (const s of halfMade) if (await discardWorktree(s.repoPath, s.worktreePath)) await deleteBranch(s.repoPath, s.branchName);
   await scanForOrphanedWorktrees(broadcast);
   // Not awaited: each check can ask the remote, and boot must not wait on the network.
   releasePushedOrphans(broadcast).then(n => { if (n) console.log(`  Released ${n} orphaned worktree(s) now on the remote`); })
@@ -1014,7 +1022,10 @@ function gracefulShutdown({ restart = false } = {}) {
   for (const [, session] of sessions) {
     clearInterval(session.stateCheckInterval);
     clearTimeout(session.scanTimer);
-    if (!session.exited) {
+    if (settingUp(session)) {
+      session.closing = true;   // no agent after it; its saved record says it was in setup
+      killPromises.push(stopSetup(session));
+    } else if (!session.exited) {
       killPromises.push(new Promise((resolve) => {
         const timer = setTimeout(() => {
           try { process.kill(session.pty.pid, 'SIGKILL'); } catch {}

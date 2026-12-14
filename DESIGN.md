@@ -93,6 +93,8 @@ below is hand-picked and not auto-guarded.
 --state-disconnected: #c44040    /* red: process exited */
 --state-recording:    #c44040    /* red: voice input mic is live (same red as disconnected) */
 ```
+An agent whose worktree is still being set up (SETUP) has no colour of its own: a
+`--text-dim` dot, its character standing at a dark desk, and the words "Setting up".
 
 ### Terminal ANSI Colors (dark theme — GitHub dark palette)
 ```

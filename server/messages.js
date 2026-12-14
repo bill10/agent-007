@@ -529,7 +529,7 @@ export const SCREEN_LINES_DEFAULT = 40;
 export const SCREEN_LINES_MAX = 200;
 export const SCREEN_CHARS_MAX = 20000;
 const SCREEN_RAW_CHARS = 256 * 1024;
-const SCREEN_STATUS = { WORKING: 'working', WAITING: 'waiting', MESSAGE: 'needs you' };
+const SCREEN_STATUS = { SETUP: 'setting up', WORKING: 'working', WAITING: 'waiting', MESSAGE: 'needs you' };
 
 // Plain text of the last `lines` lines of a raw pty stream.
 // ponytail: the stream with its escapes stripped, not an emulated screen — a

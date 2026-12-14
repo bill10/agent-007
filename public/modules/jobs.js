@@ -138,12 +138,14 @@ function liveStatus(job) {
   if (job.state !== 'in-progress') return null;
   const agent = job.agentSessionId ? agents.get(job.agentSessionId) : null;
   if (!agent || agent.state === 'DISCONNECTED') return 'gone';
+  if (agent.state === 'SETUP') return 'setting-up';
   if (agent.state === 'MESSAGE') return 'needs-input';
   if (agent.state === 'WAITING' && (Date.now() - (agent.lastOutputAt || 0)) > STALLED_AFTER_MS) return 'stalled';
   return 'running';
 }
 
 const STATUS_TEXT = {
+  'setting-up': 'setting up',
   'running': 'running',
   'needs-input': 'needs you',
   'stalled': 'quiet — may need you',
@@ -706,6 +708,14 @@ function renderCard(job) {
     const err = document.createElement('div');
     err.className = 'job-card-error';
     err.textContent = job.pluginNote;
+    put('errors', err);
+  }
+
+  // Its agent runs all the same and was told; the output is in its terminal.
+  if (job.setupFailed && job.state === 'in-progress') {
+    const err = document.createElement('div');
+    err.className = 'job-card-error';
+    err.textContent = `Setup failed: ${job.setupFailed}`;
     put('errors', err);
   }
 
