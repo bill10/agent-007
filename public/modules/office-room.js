@@ -972,6 +972,7 @@ function setPanel(open, { remember = true, away = remember } = {}) {
   panelOpen = !!open;
   if (panelOpen) hideVisit();      // one panel at a time; my agent stays where it is
   document.body.classList.toggle('office-panel-open', panelOpen);
+  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the Job Board button
   dom.mine.setAttribute('aria-pressed', String(panelOpen));
   if (remember) { try { localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0'); } catch {} }
   // Out of sight, it keeps neither the keyboard nor a blinking caret.
@@ -1042,6 +1043,7 @@ function hide() {
   if (collapsedLeft && document.getElementById('explorer-panel')?.classList.contains('collapsed')) document.getElementById('btn-toggle-explorer')?.click();
   collapsedLeft = false;
   document.body.classList.remove('in-office', 'office-panel-open');
+  document.dispatchEvent(new Event('view-shown'));
   document.body.style.removeProperty('--office-left');
   dom.mine.remove(); dom.room.remove(); dom.close.remove(); dom.navOffice.remove(); dom.visit.remove(); dom.grip.remove();
   applyDrawer(null);

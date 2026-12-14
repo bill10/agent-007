@@ -10,7 +10,7 @@ import { PLANT, WH, homePoint, roomPlan, spotPoint } from '../public/modules/off
 // The room (docs/office-spec.md, build card 4). The page's own parts are in
 // index.html; these are the ones the room module touches.
 const PAGE = `
-  <header class="app-topbar"><button id="btn-job-board"></button></header>
+  <header class="app-topbar"><button id="btn-job-board" aria-pressed="false"></button></header>
   <div class="main">
     <div class="explorer" id="explorer-panel"></div>
     <div id="terminal-panel"><div class="tabs-wrap"><div id="terminal-tabs"></div></div></div>

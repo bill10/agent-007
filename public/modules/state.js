@@ -145,6 +145,7 @@ export function canControlAgent(agent) {
 export function setView(view) {
   document.body.dataset.view = view;
   for (const b of document.querySelectorAll('.mobile-nav button')) b.setAttribute('aria-current', b.dataset.view === view);
+  document.dispatchEvent(new Event('view-shown'));      // terminal.js: the Job Board button
 }
 
 export function stateColor(state) {
