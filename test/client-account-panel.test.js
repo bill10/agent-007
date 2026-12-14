@@ -331,14 +331,14 @@ describe('one Accounts list: the scan\'s logins with the switch list', () => {
     both(null);
     expect(metas()).toEqual(['Active', 'Active']);
   });
-  it('is one section with the CLI switch over the accounts, called Accounts where there is nothing to switch', () => {
+  it('is one section with the CLI switch over the accounts, called Accounts with or without a switch', () => {
     const page = new DOMParser().parseFromString(readFileSync('public/index.html', 'utf8'), 'text/html');
     document.body.replaceChildren(page.getElementById('account-panel'));
     const panel = document.getElementById('account-panel');
     expect([...panel.children].map(c => c.id || c.className)).toEqual(['settings-section-head', 'billion-settings', 'account-body']);
     const title = () => panel.querySelector('h2').textContent;
     renderAccount();
-    expect(title()).toBe('Agent007 & accounts');
+    expect(title()).toBe('Accounts');
     setSelf('u1', true); renderAccount();
     expect(title()).toBe('Accounts');
   });
