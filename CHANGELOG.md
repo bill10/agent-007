@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.108.2.0] - 2026-12-14
+
+### Fixed
+
+- **The Job Board button is lit only while the board is on screen.** In the office, closing the panel (×, Esc, **My agent**, a teammate's page or walking away from your desk) left the button gold as if the board were still open. It now goes out with the panel, and lights again when the panel comes back with the board in it.
+
 ## [0.108.1.0] - 2026-12-13
 
 ### Changed
