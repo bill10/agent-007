@@ -5,6 +5,17 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.110.1.0] - 2026-12-15
+
+### Changed
+
+- **Agent007's tab above the terminal now shows it in the office's art.** The
+  picture of your own Agent007 in the tab row is the same character its desk
+  has in the office (sitting with its back to you while it works, standing
+  facing you otherwise), so the two views no longer show two different
+  people. Worker tabs keep the old pixel characters on purpose, so they read
+  apart from your teammates in the office.
+
 ## [0.110.0.0] - 2026-12-14
 
 ### Added
