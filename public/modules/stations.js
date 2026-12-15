@@ -34,6 +34,24 @@ const CHAR_ROW_DOWN = 0, CHAR_ROW_UP = 1;
 export const CHAR_COL_STAND = 1;
 export const CHAR_COL_SIT = 3;
 
+// Agent007's own tab draws it in the office's art (office-room.js), from the
+// office's own sheets: 252×570, 3 columns × 5 rows of 84×114 cells. Rows: 0
+// facing us, 1 away, 2 right, 3 left, 4 seated from behind, typing; columns
+// 0-2 a stride, standing (1), the other stride. The workers keep the sheets
+// above, so they read apart from the teammates in the office.
+// The art is drawn dense, about 2 of its pixels to one of the desk's: at half
+// size it stands as tall as the old 2x character and, on a 2x screen, each of
+// its pixels lands on one screen pixel.
+export const PERSON_SHEETS = 6;
+export const PERSON_CELL = { w: 84, h: 114 };
+const PERSON_SCALE = 0.5;
+const PERSON_ROW_DOWN = 0, PERSON_ROW_SEATED = 4;
+const personPath = (n) => `assets/office/person_${n}.png`;
+// Which of them is mine: the solo office's Agent007 wears 0; a joined office
+// says (office-room.js calls setOwnCharacter).
+let ownCharacter = 0;
+export const ownSheet = (n) => (Number.isInteger(n) && n >= 0 && n < PERSON_SHEETS ? n : 0);
+
 // Desk sprite: its own monitor is in the top 12 rows; that part is skipped
 // and a procedural monitor drawn in its place.
 const DESK_CROP_Y = 13;
@@ -94,7 +112,20 @@ export function stationFrame(state, now = Date.now(), reduced = prefersReducedMo
   return { col: pose.col + (pose.typing && !reduced ? Math.floor(now / 300) % 2 : 0), row: pose.row };
 }
 
-export const SPRITES = {};   // loaded images by SPRITE_PATHS key
+// The office sheet frame Agent007 draws in a state: { col, row }, or null for
+// the empty chair. At work it sits with its back to us and types (one arm
+// out and back, every 300ms, as the old sheet's typing steps); the
+// sheet has no seated frame facing us, so asking or idle it stands facing us,
+// the "…" bubble and the screen telling the two apart. (The sheet's arms-out-
+// left frame swings the whole arm wide of the desk: too much for a keystroke.)
+export function ownFrame(state, now = Date.now(), reduced = prefersReducedMotion) {
+  const pose = stationPose(state);
+  if (pose.ended) return null;
+  if (pose.typing) return { col: reduced ? 1 : 1 + (Math.floor(now / 300) % 2), row: PERSON_ROW_SEATED };
+  return { col: 1, row: PERSON_ROW_DOWN };
+}
+
+export const SPRITES = {};   // loaded images by SPRITE_PATHS key, and person0-5 as asked for
 let spritesReady = null;
 function loadSprites() {
   if (spritesReady) return spritesReady;
@@ -106,6 +137,20 @@ function loadSprites() {
     img.src = path;
   })));
   return spritesReady;
+}
+
+// One office sheet, loaded the first time Agent007's tab wears it.
+const personLoads = new Map();
+function loadPerson(n) {
+  if (personLoads.has(n)) return personLoads.get(n);
+  const done = typeof Image === 'undefined' ? Promise.resolve() : new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { SPRITES['person' + n] = img; resolve(); };
+    img.onerror = () => { console.warn(`stations: sprite failed to load: ${personPath(n)}`); resolve(); };
+    img.src = personPath(n);
+  });
+  personLoads.set(n, done);
+  return done;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -293,7 +338,54 @@ function drawConflictBadge(ctx, sx, sy) {
   ctx.fillText('⚠', sx + WS_W * z - 5 * z, sy + 8 * z);
 }
 
-// One agent at its desk. model: { id, state, additions, removals, conflicts }
+const SEATED_LIFT = 12;   // how far a seated cell rises over a standing one
+
+// Where Agent007's office frame goes: centred where the old character stood,
+// its feet on the old character's floor line. Seated, the cell rises so the
+// cut at its waist sits on the desk's front edge, as the old typing frames did.
+export function ownBox(frame, charX, sy) {
+  const w = PERSON_CELL.w * PERSON_SCALE, h = PERSON_CELL.h * PERSON_SCALE;
+  const x = charX - 1 + (CHAR_FRAME_W * CHAR_SCALE - w) / 2;
+  const floor = sy + DESK_CHAR_Y * Z + CHAR_FRAME_H * CHAR_SCALE;
+  const y = floor - h - (frame.row === PERSON_ROW_SEATED ? SEATED_LIFT : 0);
+  return { x, y, w, h };
+}
+
+// False when its sheet is not there (still loading, or failed): the caller
+// then draws the old character, so the desk is never left empty.
+function drawOwn(ctx, state, charX, sy, now) {
+  const frame = ownFrame(state, now);
+  const sheet = SPRITES['person' + ownCharacter];
+  if (!sheet) return false;
+  if (!frame) return true;
+  const { x, y, w, h } = ownBox(frame, charX, sy);
+  // Dense art drawn down: averaged, not nearest-pixel, or its outlines break up
+  // on a 1x screen. On a 2x one it lands pixel for pixel either way.
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sheet, frame.col * PERSON_CELL.w, frame.row * PERSON_CELL.h, PERSON_CELL.w, PERSON_CELL.h, x, y, w, h);
+  ctx.restore();
+  return true;
+}
+
+// My Agent007's character in the office: its tab wears the same one.
+// It changes once that sheet has loaded, so the tab keeps the one it has
+// meanwhile; a sheet that fails to load is not worn.
+let wantedCharacter = 0;
+export function setOwnCharacter(n) {
+  const next = ownSheet(n);
+  if (next === wantedCharacter) return;
+  wantedCharacter = next;
+  loadPerson(next).then(() => {
+    if (wantedCharacter !== next || !SPRITES['person' + next]) return;
+    ownCharacter = next;
+    for (const [c, m] of live) if (m.own && c.isConnected) paint(c, m);
+  });
+}
+
+// One agent at its desk. model: { id, state, additions, removals, conflicts, own }
+// own: Agent007's own tab, drawn in the office's art.
 export function drawStation(ctx, model, now = Date.now()) {
   const sx = SX, sy = SY;
   const state = model.state;
@@ -304,10 +396,12 @@ export function drawStation(ctx, model, now = Date.now()) {
   drawMat(ctx);
   drawWorkstation(ctx, sx, sy, state, variant, model, now);
   drawMonitorGlow(ctx, sx, sy, state, now);
-  const frame = stationFrame(state, now);
-  if (frame && sheet) {
-    ctx.drawImage(sheet, frame.col * CHAR_FRAME_W, frame.row * CHAR_FRAME_H, CHAR_FRAME_W, CHAR_FRAME_H,
-      charX - 1, sy + DESK_CHAR_Y * Z, CHAR_FRAME_W * CHAR_SCALE, CHAR_FRAME_H * CHAR_SCALE);
+  if (!model.own || !drawOwn(ctx, state, charX, sy, now)) {
+    const frame = stationFrame(state, now);
+    if (frame && sheet) {
+      ctx.drawImage(sheet, frame.col * CHAR_FRAME_W, frame.row * CHAR_FRAME_H, CHAR_FRAME_W, CHAR_FRAME_H,
+        charX - 1, sy + DESK_CHAR_Y * Z, CHAR_FRAME_W * CHAR_SCALE, CHAR_FRAME_H * CHAR_SCALE);
+    }
   }
   if (pose.bubble) drawMessageBubble(ctx, charX + 5 * Z, sy + 5 * Z);
   if (pose.ended) {
@@ -359,7 +453,8 @@ export function mountStation(canvas, model) {
   for (const c of live.keys()) if (!c.isConnected) live.delete(c);
   live.set(canvas, model);
   paint(canvas, model);
-  loadSprites().then(() => { if (canvas.isConnected) paint(canvas, model); });
+  Promise.all([loadSprites(), model.own ? loadPerson(ownCharacter) : null])
+    .then(() => { if (canvas.isConnected) paint(canvas, model); });
   // Reduced motion: drawn once (and again on every tab re-render), no clock.
   if (!clock && !prefersReducedMotion && typeof setInterval !== 'undefined') clock = setInterval(tick, 100);
 }

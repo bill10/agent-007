@@ -31,6 +31,7 @@ import { mountSay, say } from './office-say.js';
 import { setView, billionStatus, waitingItems, boardActive, boardBehind } from './state.js';
 // Circular with both, which is fine: each is called only at event time.
 import { viewOnScreen, showAgentView, viewSwitched } from './terminal.js';
+import { setOwnCharacter } from './stations.js';
 import { showJobBoard } from './jobs.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
@@ -444,6 +445,8 @@ function render() {
   // Every member draws the same room: desks in seat order. A floor cell then
   // means the same place on every screen (spec 4).
   order = [...members].sort((a, b) => a.seat - b.seat).slice(0, SEATS);
+  // My Agent007's tab above its terminal wears the character my desk has.
+  setOwnCharacter(members.find(m => m.id === state?.you)?.character);
   plan = roomPlan(order.length);
   dom.floor.style.setProperty('--gap', plan.gap);      // a name plate may use the planter's width too
   const key = `${order.length}`;
