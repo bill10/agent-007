@@ -249,7 +249,12 @@ starts at Jobs.
 4. **Glow** — on the desk and floor while working (pulsing), asking or ready
 5. **Character** — pixel-agents sheets `char_0.png`–`char_5.png`, picked by
    hashing the session id (`charVariant`); the desk variant hashes the same
-   way, so a look sticks to its agent across renders and reorders
+   way, so a look sticks to its agent across renders and reorders.
+   Agent007's own tab wears the office's art instead: its `person_N.png` sheet
+   (the character its desk has in the office, 0 when solo) at half size,
+   centred where the old character stood, feet on the same floor line. On a
+   2x screen each of the sheet's pixels lands on one screen pixel. The workers
+   keep the old sheets on purpose: they read apart from the office teammates
 6. **Bubble / X / ⚠** — on top
 
 ### Status to pose (`stationPose`, `stationFrame`)
@@ -263,6 +268,10 @@ starts at Jobs.
   dot (or the line counts). The office walked idle agents to the sofas; a tab
   keeps them at the desk
 - **DISCONNECTED (ended):** empty chair, a dark overlay on the mat and a red pixel X
+- Agent007's own tab in the office art: seated from behind while working (the
+  sheet's neutral and one-arm-out frames alternating every 300ms), otherwise
+  standing facing you; that sheet has no seated frame facing you, so the
+  bubble and the screen tell asking, ready and idle apart
 - Agent007's tab shows MESSAGE while it has open questions, otherwise its
   session's state, and the empty chair when it is not running
 - A merge conflict adds the yellow ⚠ in the corner, as the office did

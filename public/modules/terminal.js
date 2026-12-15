@@ -612,7 +612,7 @@ export function updateTabs() {
         kind: 'main', name: 'Agent007', active: waitingActive,
         title: `Agent007 · ${status}`, label: `Agent007, ${status}`,
         badge: open, badgeTitle: 'Open questions',
-        model: { id: billion?.[0] || 'billion', state, conflicts: null },
+        model: { id: billion?.[0] || 'billion', state, conflicts: null, own: true },
       });
       tab.classList.add('board-tab', 'waiting-tab');
       tab.classList.toggle('empty', open === 0);

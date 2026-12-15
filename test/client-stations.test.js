@@ -8,7 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../public/modules/ws.js', () => ({ send: vi.fn(() => true) }));
 
 const { send } = await import('../public/modules/ws.js');
-const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES } =
+const { charVariant, deskVariant, CHAR_VARIANTS, CHAR_COL_SIT, CHAR_COL_STAND, stationPose, stationFrame, drawStation, MAT, STATION_W, STATION_H, SPRITE_PATHS, SPRITES,
+  PERSON_SHEETS, PERSON_CELL, ownFrame, ownBox, ownSheet, setOwnCharacter } =
   await import('../public/modules/stations.js');
 const { agents, jobs, stationOrder, agentOrderFromRow, setActiveSession, setBoardActive, setWaitingActive, setWaitingItems, setSelf } = await import('../public/modules/state.js');
 const { updateTabs, setupTabRow, mainStationState, stateLabel } = await import('../public/modules/terminal.js');
@@ -88,6 +89,76 @@ describe('character and desk per agent', () => {
     } finally {
       for (const key of Object.keys(SPRITE_PATHS)) delete SPRITES[key];
     }
+  });
+});
+
+describe("Agent007's own tab: the office's art", () => {
+  const people = [...Array(PERSON_SHEETS).keys()].map(n => `person${n}`);
+  const withSprites = (fn) => {
+    for (const key of [...Object.keys(SPRITE_PATHS), ...people]) SPRITES[key] = { key };
+    try { fn(); } finally {
+      for (const key of [...Object.keys(SPRITE_PATHS), ...people]) delete SPRITES[key];
+      setOwnCharacter(0);
+    }
+  };
+
+  it('has the office sheets it draws on disk', () => {
+    for (let n = 0; n < PERSON_SHEETS; n++) expect(existsSync(`public/assets/office/person_${n}.png`)).toBe(true);
+    expect(PERSON_SHEETS).toBe(6);
+  });
+
+  it('sits at work with its back to us, typing, and otherwise stands facing us', () => {
+    expect(ownFrame('WORKING', 0, false)).toEqual({ col: 1, row: 4 });
+    expect(ownFrame('WORKING', 300, false)).toEqual({ col: 2, row: 4 });
+    expect(ownFrame('WORKING', 600, false)).toEqual({ col: 1, row: 4 });
+    expect(ownFrame('WORKING', 300, true)).toEqual({ col: 1, row: 4 });
+    for (const state of ['MESSAGE', 'WAITING', 'IDLE', 'SOMETHING-NEW']) expect(ownFrame(state, 300, false)).toEqual({ col: 1, row: 0 });
+    expect(ownFrame('DISCONNECTED', 300, false)).toBeNull();
+  });
+
+  it('draws the office sheet whole, at half size on whole pixels, inside the mat', () => {
+    withSprites(() => {
+      for (const id of ['a', 'b', 'c', 'd']) {
+        for (const state of ['WORKING', 'MESSAGE', 'WAITING', 'IDLE']) {
+          const ctx = recorder();
+          drawStation(ctx, { id, state, own: true });
+          const drawn = ctx.calls.filter(([k]) => k === 'drawImage');
+          expect(drawn.map(([, img]) => img.key)).toEqual([expect.stringMatching(/^desk/), 'person0']);
+          const [, , sx, sy, sw, sh, x, y, w, h] = drawn[1];
+          // Typing steps with the clock: either column, the row the pose names.
+          const frame = ownFrame(state, 0, true);
+          expect([PERSON_CELL.w, 2 * PERSON_CELL.w]).toContain(sx);
+          expect([sy, sw, sh]).toEqual([frame.row * PERSON_CELL.h, PERSON_CELL.w, PERSON_CELL.h]);
+          expect([w, h]).toEqual([PERSON_CELL.w / 2, PERSON_CELL.h / 2]);
+          expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
+          expect(x).toBeGreaterThanOrEqual(MAT.x);
+          expect(y).toBeGreaterThanOrEqual(MAT.y);
+          expect(x + w).toBeLessThanOrEqual(MAT.x + MAT.w);
+          expect(y + h).toBeLessThanOrEqual(MAT.y + MAT.h);
+        }
+      }
+    });
+  });
+
+  it('stands on the floor line the workers stand on', () => {
+    const own = ownBox({ col: 1, row: 0 }, 50, 4), seated = ownBox({ col: 1, row: 4 }, 50, 4);
+    // The old 2x character: 64 tall, from 13 art px below the workstation's top.
+    expect(own.y + own.h).toBe(4 + 13 * 3 + 64);
+    expect(seated.y).toBeLessThan(own.y);
+  });
+
+  it('wears the character my desk has in the office, and the workers keep the old sheets', () => {
+    withSprites(() => {
+      setOwnCharacter(3);
+      const mine = recorder();
+      drawStation(mine, { id: 'billion', state: 'IDLE', own: true });
+      expect(mine.calls.filter(([k]) => k === 'drawImage').at(-1)[1].key).toBe('person3');
+      const worker = recorder();
+      drawStation(worker, { id: 'billion', state: 'IDLE' });
+      expect(worker.calls.filter(([k]) => k === 'drawImage').at(-1)[1].key).toMatch(/^char\d$/);
+    });
+    for (const bad of [undefined, null, -1, 6, 1.5, '2']) expect(ownSheet(bad)).toBe(0);
+    expect(ownSheet(5)).toBe(5);
   });
 });
 
