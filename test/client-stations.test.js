@@ -147,16 +147,46 @@ describe("Agent007's own tab: the office's art", () => {
     expect(seated.y).toBeLessThan(own.y);
   });
 
-  it('wears the character my desk has in the office, and the workers keep the old sheets', () => {
-    withSprites(() => {
+  it('wears the character my desk has in the office once its sheet loads, and the workers keep the old sheets', async () => {
+    // Images that load at once, but person_5.png fails.
+    vi.stubGlobal('Image', class {
+      set src(path) {
+        this.key = `person${path.match(/person_(\d)/)[1]}`;
+        queueMicrotask(() => (path.includes('person_5') ? this.onerror() : this.onload()));
+      }
+    });
+    const keys = [...Object.keys(SPRITE_PATHS), 'person0'];
+    for (const key of keys) SPRITES[key] = { key };
+    const own = () => {
+      const ctx = recorder();
+      drawStation(ctx, { id: 'billion', state: 'IDLE', own: true });
+      return ctx.calls.filter(([k]) => k === 'drawImage').at(-1)[1].key;
+    };
+    const flush = () => new Promise(r => setTimeout(r, 0));
+    try {
+      expect(own()).toBe('person0');
       setOwnCharacter(3);
-      const mine = recorder();
-      drawStation(mine, { id: 'billion', state: 'IDLE', own: true });
-      expect(mine.calls.filter(([k]) => k === 'drawImage').at(-1)[1].key).toBe('person3');
+      // Until person_3.png is in, the tab keeps the sheet it has: never an empty desk.
+      expect(own()).toBe('person0');
+      await flush();
+      expect(own()).toBe('person3');
+      // A sheet that fails to load is not worn.
+      setOwnCharacter(5);
+      await flush();
+      expect(own()).toBe('person3');
+      // The workers keep the old sheets.
       const worker = recorder();
       drawStation(worker, { id: 'billion', state: 'IDLE' });
       expect(worker.calls.filter(([k]) => k === 'drawImage').at(-1)[1].key).toMatch(/^char\d$/);
-    });
+      // No office sheet at all (still loading, or failed): the old character, not an empty desk.
+      setOwnCharacter(0);
+      await flush();
+      for (const n of [0, 3]) delete SPRITES[`person${n}`];
+      expect(own()).toMatch(/^char\d$/);
+    } finally {
+      for (const key of [...keys, 'person3']) delete SPRITES[key];
+      vi.unstubAllGlobals();
+    }
     for (const bad of [undefined, null, -1, 6, 1.5, '2']) expect(ownSheet(bad)).toBe(0);
     expect(ownSheet(5)).toBe(5);
   });

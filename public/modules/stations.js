@@ -351,10 +351,13 @@ export function ownBox(frame, charX, sy) {
   return { x, y, w, h };
 }
 
+// False when its sheet is not there (still loading, or failed): the caller
+// then draws the old character, so the desk is never left empty.
 function drawOwn(ctx, state, charX, sy, now) {
   const frame = ownFrame(state, now);
   const sheet = SPRITES['person' + ownCharacter];
-  if (!frame || !sheet) return;
+  if (!sheet) return false;
+  if (!frame) return true;
   const { x, y, w, h } = ownBox(frame, charX, sy);
   // Dense art drawn down: averaged, not nearest-pixel, or its outlines break up
   // on a 1x screen. On a 2x one it lands pixel for pixel either way.
@@ -363,16 +366,22 @@ function drawOwn(ctx, state, charX, sy, now) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(sheet, frame.col * PERSON_CELL.w, frame.row * PERSON_CELL.h, PERSON_CELL.w, PERSON_CELL.h, x, y, w, h);
   ctx.restore();
+  return true;
 }
 
 // My Agent007's character in the office: its tab wears the same one.
+// It changes once that sheet has loaded, so the tab keeps the one it has
+// meanwhile; a sheet that fails to load is not worn.
+let wantedCharacter = 0;
 export function setOwnCharacter(n) {
   const next = ownSheet(n);
-  if (next === ownCharacter) return;
-  ownCharacter = next;
-  const owns = [...live].filter(([c, m]) => m.own && c.isConnected);
-  if (!owns.length) return;
-  loadPerson(next).then(() => { for (const [c, m] of owns) if (c.isConnected) paint(c, m); });
+  if (next === wantedCharacter) return;
+  wantedCharacter = next;
+  loadPerson(next).then(() => {
+    if (wantedCharacter !== next || !SPRITES['person' + next]) return;
+    ownCharacter = next;
+    for (const [c, m] of live) if (m.own && c.isConnected) paint(c, m);
+  });
 }
 
 // One agent at its desk. model: { id, state, additions, removals, conflicts, own }
@@ -387,8 +396,7 @@ export function drawStation(ctx, model, now = Date.now()) {
   drawMat(ctx);
   drawWorkstation(ctx, sx, sy, state, variant, model, now);
   drawMonitorGlow(ctx, sx, sy, state, now);
-  if (model.own) drawOwn(ctx, state, charX, sy, now);
-  else {
+  if (!model.own || !drawOwn(ctx, state, charX, sy, now)) {
     const frame = stationFrame(state, now);
     if (frame && sheet) {
       ctx.drawImage(sheet, frame.col * CHAR_FRAME_W, frame.row * CHAR_FRAME_H, CHAR_FRAME_W, CHAR_FRAME_H,
