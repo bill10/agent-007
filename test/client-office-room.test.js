@@ -343,17 +343,68 @@ describe('desks and people', () => {
     expect(away.classList.contains('is-away')).toBe(true);
     expect(away.querySelector('.or-person')).not.toBeNull();
     expect(away.querySelector('.or-zz')).not.toBeNull();
-    // We see the room from behind the chairs: every chair is in front of its desk, and an idle agent stands in front of its own.
-    const order = (d) => [...d.children].map(n => n.className).filter(c => /or-chair|or-d\b|or-person/.test(c)).map(c => c.split(' ').pop());
-    expect(order(desk('Aiko'))).toEqual(['or-d', 'or-chair', 'or-person']);
-    for (const name of ['Sam', 'Mara', 'Jonas']) expect(order(desk(name))).toEqual(['or-d', 'or-person', 'or-chair']);
+    // We see the room from behind the chairs: working or away, the agent is seen from behind with the chair's back over it.
+    const order = (d) => [...d.children].map(n => n.className).filter(c => /or-chair|or-d\b|or-person/.test(c)).map(c => c.replace('or-furn ', ''));
+    for (const name of ['Sam', 'Jonas']) expect(order(desk(name))).toEqual(['or-d', 'or-person', 'or-chair']);
+    // Waiting or idle, it has turned its chair round to face the room: one sprite of both, on the front view;
+    // the plain chair is kept under it for when the agent walks off.
+    for (const name of ['Mara', 'Aiko']) {
+      expect(order(desk(name))).toEqual(['or-d', 'or-chair is-spare', 'or-person or-seat']);
+      expect(desk(name).querySelector('.or-seat').style.backgroundImage).toMatch(/seat_\d\.png/);
+    }
+    expect(desk('Sam').querySelector('.or-person').style.backgroundImage).toMatch(/person_\d\.png/);
+    // Waiting looks straight at us; idle rests half turned, so the two read apart.
+    expect(desk('Mara').querySelector('.or-seat').style.getPropertyValue('--rest')).toBe('4');
+    expect(['3', '5']).toContain(desk('Aiko').querySelector('.or-seat').style.getPropertyValue('--rest'));
   });
 
-  it('an idle agent has a shadow of its own, marked to leave with it; the chair keeps its own', () => {
-    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'working')]));
-    const shades = (name) => [...desk(name).querySelectorAll('.or-shade')].map(n => n.classList.contains('is-feet'));
-    expect(shades('Sam')).toEqual([false, true]);
-    expect(shades('Mara')).toEqual([false]);
+  it('every look has one shadow, under the castors where the chair is in use', () => {
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'working'), member('c', 'Aiko', 'waiting')]));
+    const shade = (name) => [...desk(name).querySelectorAll('.or-shade')].map(n => n.style.top);
+    expect(shade('Sam')).toHaveLength(1);
+    expect(shade('Sam')).toEqual(shade('Mara'));
+    expect(shade('Aiko')).toEqual(shade('Mara'));
+  });
+
+  it('idle chairs spin now and then, each desk on its own time; working and waiting ones never', () => {
+    vi.useFakeTimers();
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'idle'), member('c', 'Aiko', 'waiting'), member('d', 'Jonas', 'working')]));
+    const seat = (name) => desk(name).querySelector('.or-person');
+    const spinning = (name) => seat(name).classList.contains('is-spinning');
+    expect(spinning('Sam') || spinning('Mara')).toBe(false);
+    vi.advanceTimersByTime(15_000);                          // the first turn comes within 15 s
+    for (const name of ['Sam', 'Mara']) {
+      expect(spinning(name)).toBe(true);
+      const turn = parseInt(seat(name).style.getPropertyValue('--turn'), 10);
+      expect(turn).toBeGreaterThanOrEqual(1500);             // slow to medium, never fast
+      expect(turn).toBeLessThanOrEqual(4000);
+      expect(['1', '2']).toContain(seat(name).style.getPropertyValue('--turns'));
+    }
+    expect(spinning('Aiko') || spinning('Jonas')).toBe(false);
+    // At the end of its turns it rests facing the room, then goes again after a pause of 3 to 20 s.
+    seat('Sam').dispatchEvent(new Event('animationend'));
+    expect(spinning('Sam')).toBe(false);
+    vi.advanceTimersByTime(2_900);
+    expect(spinning('Sam')).toBe(false);
+    vi.advanceTimersByTime(17_200);
+    expect(spinning('Sam')).toBe(true);
+  });
+
+  it('no idle chair spins while the tab is hidden or motion is reduced', () => {
+    vi.useFakeTimers();
+    setRoomState(office([member('me', 'Sam', 'idle')]));
+    const seat = desk('Sam').querySelector('.or-person');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(60_000);
+    expect(seat.classList.contains('is-spinning')).toBe(false);
+    delete document.hidden;
+    window.matchMedia = () => ({ matches: true, addEventListener() {} });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(60_000);
+      expect(seat.classList.contains('is-spinning')).toBe(false);
+    } finally { delete window.matchMedia; }
   });
 
   it('a name or a status line with markup in it stays text', () => {
@@ -369,7 +420,7 @@ describe('desks and people', () => {
 
   it('a character the office did not send as 0 to 5 falls back to the first sheet', () => {
     setRoomState(office([{ ...member('me', 'Sam', 'idle'), character: '0.png); background: url(//evil' }]));
-    expect(desk('Sam').querySelector('.or-person').style.backgroundImage).toContain('person_0.png');
+    expect(desk('Sam').querySelector('.or-person').style.backgroundImage).toContain('seat_0.png');
   });
 
   it('nothing is written over a head: the status is in the bubble, with the workers as dots on the plate', () => {
@@ -959,14 +1010,14 @@ describe('the art', () => {
   const dir = join(__dirname, '..', 'public', 'assets', 'office');
   it('has every file the room draws, and stays small enough to ship', () => {
     const files = ['room.jpg', 'surround.jpg', 'window.png', 'desk.png', 'chair.png', 'plant.png', 'rug.png', 'lounge.png',
-      'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].map(i => `person_${i}.png`)];
+      'sky_dawn.jpg', 'sky_day.jpg', 'sky_evening.jpg', 'sky_night.jpg', ...[0, 1, 2, 3, 4, 5].flatMap(i => [`person_${i}.png`, `seat_${i}.png`])];
     for (const f of files) expect(existsSync(join(dir, f)), f).toBe(true);
     // The floor plan is in the picture's own pixels, and the picture has room for the deepest aisle (roomView).
     const size = (f) => { const jpg = readFileSync(join(dir, f)), sof = jpg.findIndex((b, k) => b === 0xff && jpg[k + 1] === 0xc0); return [jpg.readUInt16BE(sof + 7), jpg.readUInt16BE(sof + 5)]; };
     expect(size('room.jpg')).toEqual([WW, 1320]);
     expect(size('surround.jpg')).toEqual([WW + 2 * 500, 1320]);
     const total = readdirSync(dir, { recursive: true }).map(f => statSync(join(dir, f))).filter(s => s.isFile()).reduce((n, s) => n + s.size, 0);
-    expect(total).toBeLessThan(1.9 * 1024 * 1024);
+    expect(total).toBeLessThan(2.05 * 1024 * 1024);      // 1.9 MB until the six turning seats (about 150 KB)
   });
 });
 

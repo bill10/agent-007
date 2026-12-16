@@ -36,7 +36,7 @@ import { showJobBoard } from './jobs.js';
 import { openJoin, takeJoinLink } from './office-onboard.js';
 import { applyDrawer, drawerHandle, savedDrawer } from './office-drawer.js';
 import {
-  WW, WH, DESK, CELL, PLANT, STATION_H, TUCKED_Y, SEATS, SPOTS, STEP, cleanCell, deskAt, deskLayout, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, placeAt,
+  WW, WH, DESK, CELL, PLANT, STATION_H, SEATS, SPOTS, STEP, cleanCell, deskAt, deskLayout, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, placeAt,
   roomPlan, route, spotFacing, spotNear, spotPoint,
 } from './office-geometry.js';
 
@@ -57,7 +57,16 @@ const LOUNGE = { x: 13, bottom: 17, w: 368, h: 319 };   // a lounge in its corne
 const CHAIR = { w: 67, h: 73 }, RUG = { w: 174, h: 98 };
 const SCR = { x: 61, y: 5, w: 81, h: 39 };        // the screen inside the desk sprite's bezel
 const SW = 27, SH = 13;                           // the screen canvas: 3u a pixel, the art's own pixel size
-const SEAT = { x: 59, y: 36 }, STAND = { x: 59, y: 72 };   // a person's cell at its desk: seated; idle, on its feet
+const SEAT = { x: 59, y: 36 };                    // a working agent's cell at its desk: seated, from behind
+// Waiting and idle: one sprite of the agent on its chair, turned round (seat_N.png,
+// 8 cells of 96 by 128 in one row, clockwise seen from above from the back: the
+// front view is cell 4). Castors on the cell's bottom edge, the chair's post on
+// its centre line: where the working look's chair stands.
+// Waiting rests on the front view; idle half turned (front-right or
+// front-left, by member), so the two read apart at a glance.
+const TURNED = { x: DESK.w / 2 - 48, y: STATION_H - 128, w: 96, h: 128 }, FRONT = 4, HALF = [3, 5];
+// An idle agent spins its chair now and then: a pause, then one turn or two.
+const SPIN = { pause: [3000, 20000], first: [1000, 15000], turn: [1500, 4000], twice: 0.3 };
 const FALLBACK_MS = 10_000;                       // unreachable this long: back to today's layout (spec 3.9)
 const PANEL_KEY = 'agent007-office-panel';
 const STATE_WORDS = { working: 'Working', waiting: 'Needs its owner', idle: 'Idle', away: 'Away' };
@@ -164,6 +173,7 @@ let dom = null;          // { room, scroller, floor, spacer, mine, close, navOff
 let zoom = 1, left0 = 0, extra = 0;  // CSS px per u, where the picture's left edge is on the ground, and the aisle's extra floor in u
 let side = 0;            // the floor beside the picture, each side, in u: how far out the lounges are drawn
 let ticker = null;
+let spinTimer = 0;       // the next idle chair to spin (syncSpins)
 let renaming = false;
 let entered = false, collapsedLeft = false;
 let filesLabel = null;   // the phone bar's Projects button as it was
@@ -274,9 +284,10 @@ function build() {
 }
 
 // One desk: back to front, my rug, the desk and its screen, the agent, the
-// chair's back over it. An idle agent has pushed its chair in: closer to the
-// desk but still in front of it, since we see the room from behind the chairs.
-// The agent stands in front of the chair, facing the room.
+// chair's back over it. Waiting or idle, the agent has turned its chair round
+// to face the room: one sprite of the two (TURNED), with the empty chair kept
+// under it for when the agent walks off. Idle, the chair spins now and then
+// (syncSpins).
 function buildDesk(m, mine, look) {
   // Solo, there is no office to keep a name in: my plate is a plain plate.
   const renames = mine && !solo;
@@ -289,31 +300,34 @@ function buildDesk(m, mine, look) {
     el('i', { className: 'or-dot' }), el('span', { className: 'or-bubble-full' }), el('span', { className: 'or-bubble-meta' }));
   bubble.setAttribute('aria-hidden', 'true');
 
-  const idle = look === 'idle';
+  const turned = look === 'idle' || look === 'waiting';
   const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
-  const person = el('span', { className: 'or-person' });
-  person.style.backgroundImage = `url(${ART}person_${sheet}.png)`;
-  // The sheet: 3 columns (stride, stand, stride) by 5 rows; row 0 faces us, row 4 is seated from behind.
-  person.style.backgroundPosition = `calc(${-CELL.w}px * var(--z)) calc(${-(idle ? 0 : 4) * CELL.h}px * var(--z))`;
-  box(person, (idle ? STAND : SEAT).x, (idle ? STAND : SEAT).y, CELL.w, CELL.h);
+  const person = el('span', { className: turned ? 'or-person or-seat' : 'or-person' });
+  if (turned) {
+    person.style.backgroundImage = `url(${ART}seat_${sheet}.png)`;
+    const rest = look === 'idle' ? HALF[[...String(m.id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 2] : FRONT;
+    person.style.setProperty('--rest', rest);
+    box(person, TURNED.x, TURNED.y, TURNED.w, TURNED.h);
+  } else {
+    person.style.backgroundImage = `url(${ART}person_${sheet}.png)`;
+    // The sheet: 3 columns (stride, stand, stride) by 5 rows; row 4 is seated from behind.
+    person.style.backgroundPosition = `calc(${-CELL.w}px * var(--z)) calc(${-4 * CELL.h}px * var(--z))`;
+    box(person, SEAT.x, SEAT.y, CELL.w, CELL.h);
+  }
 
   const canvas = el('canvas', { className: 'or-screen', width: SW, height: SH });
   canvas.setAttribute('aria-hidden', 'true');
   box(canvas, SCR.x, SCR.y, SCR.w, SCR.h);
 
-  const chairX = (DESK.w - CHAIR.w) / 2, chairY = idle ? TUCKED_Y : STATION_H - CHAIR.h;
-  // A shadow under the castors and, for an agent on its feet, one under those: it leaves with the agent.
-  const shadeAt = (bottom, cls = '') => {
-    const shade = el('span', { className: `or-shade ${cls}`.trim() });
-    box(shade, chairX - 8, bottom - 22, CHAIR.w + 16, 22);
-    return shade;
-  };
+  const chairX = (DESK.w - CHAIR.w) / 2, chairY = STATION_H - CHAIR.h;
+  const shade = el('span', { className: 'or-shade' });     // under the castors
+  box(shade, chairX - 8, STATION_H - 22, CHAIR.w + 16, 22);
   node.append(bubble);
   if (mine) node.append(art('rug', 'or-rug', (DESK.w - RUG.w) / 2, STATION_H - RUG.h + 14, RUG));
-  node.append(shadeAt(chairY + CHAIR.h));
-  if (idle) node.append(shadeAt(STATION_H, 'is-feet'));
-  const chair = art('chair', 'or-chair', chairX, chairY, CHAIR);
-  node.append(art('desk', 'or-d', 0, 0, DESK), canvas, ...(idle ? [chair, person] : [person, chair]));
+  node.append(shade);
+  // Turned round, the chair is in the agent's sprite; this one shows only while the agent is away from it.
+  const chair = art('chair', turned ? 'or-chair is-spare' : 'or-chair', chairX, chairY, CHAIR);
+  node.append(art('desk', 'or-d', 0, 0, DESK), canvas, ...(turned ? [chair, person] : [person, chair]));
   if (look === 'waiting') {
     const dots = el('span', { className: 'or-dots' }, el('i'), el('i'), el('i'));
     dots.setAttribute('aria-hidden', 'true');
@@ -343,7 +357,12 @@ function buildDesk(m, mine, look) {
   }
   node.append(plate);
 
-  const entry = { el: node, look, ctx: canvas.getContext?.('2d') || null, m };
+  const entry = { el: node, look, ctx: canvas.getContext?.('2d') || null, m, seat: look === 'idle' ? person : null };
+  if (entry.seat) {
+    const done = () => { if (!entry.spinning) return; person.classList.remove('is-spinning'); entry.spinning = false; entry.spinAt = Date.now() + between(SPIN.pause); syncSpins(); };
+    person.addEventListener('animationend', done);
+    person.addEventListener('animationcancel', done);
+  }
   // "4 min ago" is as old as the last message; bring it up to date when it is read.
   node.addEventListener('pointerenter', () => { fillBubble(entry); fitBubble(entry); });
   node.addEventListener('focus', () => { fillBubble(entry); fitBubble(entry); });
@@ -539,6 +558,7 @@ function addWalker(m, pos) {
   pose(sprite, 1, 'down');
   walkers.set(m.id, w);
   desks.get(m.id)?.el.classList.add('is-empty');
+  syncSpins();
   return w;
 }
 function dropWalker(id) {
@@ -549,6 +569,7 @@ function dropWalker(id) {
   w.tag.remove();
   walkers.delete(id);
   desks.get(id)?.el.classList.remove('is-empty');
+  syncSpins();
 }
 
 // Walk straight legs at 300u a second, faster for a long walk so none takes
@@ -998,6 +1019,37 @@ function syncTicker() {
   const run = shown && !document.hidden && !still() && [...desks.values()].some(d => d.look !== 'away');
   if (run && !ticker) ticker = setInterval(() => { if (dom.room.offsetParent !== null) paint(); }, 400);
   else if (!run && ticker) { clearInterval(ticker); ticker = null; }
+  syncSpins();
+}
+
+// Idle agents spin their chairs (spec 3.2): each desk waits a while of its
+// own, then turns once or twice at a speed of its own, so no two keep step.
+// The turn itself is a CSS animation over the sprite's 8 cells; one timer
+// for the room starts the next one due. None while the tab is hidden, the
+// room is not on screen or motion is reduced: the agent sits facing the room,
+// and on coming back each desk draws a new wait.
+const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
+function syncSpins() {
+  clearTimeout(spinTimer);
+  spinTimer = 0;
+  const run = shown && !document.hidden && !still(), now = Date.now();
+  let next = Infinity;
+  for (const d of desks.values()) {
+    if (!d.seat) continue;
+    if (!run || d.el.classList.contains('is-empty')) {
+      d.spinAt = 0;
+      if (d.spinning) { d.spinning = false; d.seat.classList.remove('is-spinning'); }
+      continue;
+    }
+    if (d.spinning) continue;
+    d.spinAt ||= now + between(SPIN.first);
+    if (d.spinAt > now) { next = Math.min(next, d.spinAt); continue; }
+    d.spinning = true;
+    d.seat.style.setProperty('--turn', `${Math.round(between(SPIN.turn))}ms`);
+    d.seat.style.setProperty('--turns', Math.random() < SPIN.twice ? 2 : 1);
+    d.seat.classList.add('is-spinning');
+  }
+  if (next < Infinity) spinTimer = setTimeout(syncSpins, next - now);
 }
 
 // How big the room is drawn in an area of rw by rh, and where. The one scale is

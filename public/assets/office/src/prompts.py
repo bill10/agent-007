@@ -40,6 +40,21 @@ for i, who in enumerate(PEOPLE, 1):
 %s
 """ % (who, MAG)
 
+
+# The seated, turning frames (seat.py): their own head, since the reference is
+# the person's sheet (seat.py ref), not the concept. seat0 first; seat1..5 take
+# seat0.png as a second reference.
+SEAT = "Use your image generation tool to generate ONE image and save it as a PNG at the path given at the end, inside the current folder. Do nothing else: do not edit, create or delete any other file, do not run git, do not write code to draw the picture. If image generation is not available on this login, or it asks for a key or mentions extra charges, stop and print exactly what it said.\n\nThe attached image is an approved pixel-art sprite sheet of one office worker (left, 3 columns x 5 rows) and, on the right, that worker SEATED on a grey office chair at a desk, seen from behind (the chair's backrest covers the person below the shoulders). Match its pixel-art style, palette, outline colour and weight, pixel size, proportions and level of detail EXACTLY. 16-bit console RPG pixel art, crisp square pixels, no anti-aliasing, no blur, no text, no labels, no watermark.\n\nDraw a sprite strip of exactly FIVE frames in ONE horizontal row, evenly spaced, with wide empty gaps between frames. Each frame shows the SAME worker sitting on the SAME grey swivel office chair (same chair as in the attached image: grey padded backrest, armrests, central post, five-star base with castors), as the chair swivels round in place. The same 3/4 top-down camera as the attached image. The chair's castors stand on the same baseline in every frame and the chair is the same size in every frame; the person is sitting relaxed, hands resting on the lap or armrests, not typing.\nFrame 1: facing AWAY from the viewer, exactly like the attached seated view: the backrest covers the body, only the back of the head and shoulders show above it.\nFrame 2: turned three-quarters away to the right (we see the back of the backrest at an angle, and the person's right side and the back of the head, the face hidden).\nFrame 3: facing RIGHT in profile: the chair in side view (backrest upright on the left, seat in the middle), the person sitting on it in side view with thighs horizontal on the seat, lower legs hanging down in front of the seat, feet off or just above the floor, face looking right.\nFrame 4: turned three-quarters towards the viewer and to the right: we see the face at an angle, the seat, the knees, the backrest behind the person.\nFrame 5: facing the VIEWER, straight on: the person sits on the seat facing us, face and front of the jumper visible, thighs on the seat foreshortened towards us, knees and lower legs and shoes in front, the backrest showing behind the head and shoulders, the armrests on both sides, the base and castors below.\nThe same person, same colours and same proportions in every frame, the same size as the people in the attached sheet relative to the chair.\nBackground: one flat pure magenta (#FF00FF) fill everywhere outside the items. No floor, no cast shadows on the background, no gradients, no vignette. No magenta or pink anywhere inside the items themselves."
+SAME = "\n\nThe SECOND attached image is an approved strip of the same five seated frames for a DIFFERENT worker: copy its layout, frame spacing, chair, poses, camera and sizes frame for frame EXACTLY, but draw the worker from the FIRST image instead (their hair, face, skin, clothes and colours).\n\nDraw a sprite strip"
+# The sheet's own colours where the generator drifted (the fifth came out in teal once).
+NOTE = {5: "IMPORTANT colours: this worker wears a very pale lilac-grey hoodie (almost cream, with a small purple drawstring detail) and dark trousers, long straight black hair; NOT teal. "}
+for i in range(6):
+    body = SEAT.replace("The attached image is an approved", "The FIRST attached image is an approved") if i else SEAT
+    if i:
+        body = body.replace("\n\nDraw a sprite strip", SAME, 1)
+    body = body.replace("The same person, same colours and same proportions in every frame,", NOTE.get(i, "") + "The same person, same colours and same proportions in every frame,")
+    P["seat%d" % i] = body
+
 for name, body in P.items():
     with open(os.path.join(here, name + ".txt"), "w") as f:
-        f.write(HEAD + "\n" + body + "\nSave the image as: %s.png\n" % name)
+        f.write((body if name.startswith("seat") else HEAD + "\n" + body) + "\nSave the image as: %s.png\n" % name)

@@ -173,8 +173,10 @@ One desk per member, in the order they joined, row by row, the same on every
 member's screen: a position is a place in the picture, so the picture has to
 be one room for everyone (as built in card 5; the mockup put the viewer's own
 desk first). My desk is the one with the rug and "(you)", the view opens on
-it, and my row stays first in the Teammates list. **Every agent faces up, away from us, so its monitor faces the room.**
-Nobody sits behind a desk facing the viewer. The screen is the status display.
+it, and my row stays first in the Teammates list. **Every desk faces up, away from us, so its monitor faces the room.**
+Nobody sits behind a desk facing the viewer: a working agent sits with its back
+to us; waiting or idle, it turns its chair round in front of the desk, its head
+under the monitor. The screen is the status display.
 
 A station is 202u wide and 184u deep, back to front: the desk (an open oak
 top, a large monitor near its far edge, a drawer unit under the right side),
@@ -200,12 +202,25 @@ over a head.
 | Member is | Pose | Screen |
 |---|---|---|
 | Working | Seated, facing its computer, still. The agent does not move; the only motion is on the screen | Code lines, scrolling |
-| Waiting on its owner | Seated, facing its computer, still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
-| Idle | On its feet in front of its desk, turned to face the room (the sheet's front view), its chair pushed in behind it: 23u closer to the desk, still in front of it, the chair's back over the desktop's front edge and clear of the keyboard | Dark, one drifting dot |
+| Waiting on its owner | Seated on its chair where it works, the chair turned round to face the room (the seat sheet's front view), still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
+| Idle | Seated, half turned to the room (the seat sheet's front-right or front-left view, fixed per member), so it reads apart from both waiting (straight at us) and working (its back); now and then it spins its chair: one full turn, sometimes two, back to that rest (below) | Dark, one drifting dot |
 | **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
-Today's tab row turns the chair to the viewer for "waiting". The room does not:
-a turned chair would hide the screen, and the screen is how the room is read.
+Turned round (waiting and idle), the agent and its chair are one sprite
+(`seat_N.png`), its castors where the working chair's are and its head under
+the monitor, so the screen stays in view. The plain chair under it shows only
+while the agent has walked off.
+
+**The idle spin.** Each idle desk waits a time of its own (the first within
+1 to 15 s, then 3 to 20 s after each spin), then turns its chair one full turn
+(sometimes two, about one time in three) through the sheet's eight directions,
+at 1.5 to 4 s a turn, slow to medium, drawn at random each time. So the idle
+desks of a room never turn together. The turn is a CSS `steps(8)` animation of
+the sprite; one timer for the room starts the next one due. No spinning while
+the tab is hidden or the room is not on screen (each desk draws a new wait on
+coming back), nor with reduced motion: the agent sits still, half turned to
+the room. Only idle spins: waiting holds still, straight at us, the one
+look that wants its owner.
 
 **Away is the one new state.** It shows only when the member's app is not
 connected to the office: a closed laptop, no network, or stepped out. The agent
@@ -652,6 +667,14 @@ How it was made, so it can be redone or extended:
    the other five were made with the first as a second reference, so all six
    share one layout and size: 3 columns by 5 rows (walking towards us, away,
    right, left, each as stride, stand, stride; and seated from behind).
+   Later, the **turning seats**: per person one strip of five frames of the
+   person on the chair, turning from its back to its front by way of its
+   right side, made with the person's sheet and its working look as reference
+   (`seat.py ref`); the first made the layout for the other five. `seat.py
+   build` cuts them to an even row of 8 cells of 96×128 (the left side is the
+   right mirrored), scaled so the back view's chair is `chair.png`'s width
+   (which puts the head where the working look's is), castors on the bottom
+   edge and the chair's post on the centre line, then cuts the colours to 64.
 6. A script (`cut.py`) removes the magenta, cuts each item or frame out, and
    scales it once to the room picture's scale (the kit to 0.34, the people to
    0.377) on premultiplied colour, so no pink fringe is left; alpha is on or
@@ -674,8 +697,9 @@ How it was made, so it can be redone or extended:
 | `plant.png` | 78×165 | 20,411 | Planter between desks |
 | `rug.png` | 174×98 | 32,210 | The rug under my own chair |
 | `person_0.png` to `person_5.png` | 252×570 each (cells of 84×114) | 674,523 together | Six people, 15 frames each |
+| `seat_0.png` to `seat_5.png` | 768×128 each (cells of 96×128) | about 149,000 together | Each person on the chair, turned 8 ways: back, back-right, right, front-right, front, front-left, left, back-left |
 
-Eighteen files, about 1.7 MB, in `public/assets/office/`, where the app and the
+Twenty-four files, about 1.9 MB, in `public/assets/office/`, where the app and the
 mockup both load them. The prompts and the cutting script are in
 `public/assets/office/src/`. The
 generated source images (1.4 to 2 MB each) are not in the repo; the prompts
