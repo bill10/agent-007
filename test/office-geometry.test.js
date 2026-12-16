@@ -3,7 +3,7 @@
 // there. Every desk, from every side, at every size of office.
 import { describe, it, expect } from 'vitest';
 import {
-  DESK, REACH, SEATS, STATION_H, STEP, TUCKED_Y, WH, WW, cleanCell, deskAt, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
+  DESK, REACH, SEATS, STATION_H, STEP, WH, WW, cleanCell, deskAt, drawnX, drawnY, facingSeat, feetBlocked, freeSpot, homePoint, keyStep, roomPlan, route,
   spotFacing, spotNear, spotPoint,
 } from '../public/modules/office-geometry.js';
 
@@ -297,16 +297,9 @@ describe('where a click walks', () => {
   });
 });
 
-describe('an idle agent\'s chair, pushed in', () => {
-  const CHAIR_H = 73;                                        // chair.png
-  it('is closer to the desk than one in use, over the desktop\'s front edge and clear of the keyboard', () => {
-    expect(TUCKED_Y).toBeLessThan(STATION_H - CHAIR_H);
-    expect(TUCKED_Y).toBeGreaterThan(86);                    // the keyboard's front edge in desk.png
-    expect(TUCKED_Y).toBeLessThan(96);                       // the desktop's front edge
-  });
-
-  it('stands inside the footprint that blocks a step', () => {
+describe('a chair at its desk', () => {
+  it('stands inside the footprint that blocks a step, in every look: its castors just above the station\'s foot', () => {
     const plan = roomPlan(3), d = plan.desks[1];
-    for (const x of [70, 101, 131]) expect(feetBlocked(plan, { x: d.x + x, y: d.y + TUCKED_Y + CHAIR_H })).toBe(true);
+    for (const x of [70, 101, 131]) expect(feetBlocked(plan, { x: d.x + x, y: d.y + STATION_H - 3 })).toBe(true);
   });
 });

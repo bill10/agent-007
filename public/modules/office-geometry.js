@@ -15,7 +15,6 @@ export const DESK = { w: 202, h: 139 };
 export const CELL = { w: 84, h: 114 }, PLANT = { w: 78, h: 165 };
 export const ROW_Y = [252, 496];                  // the top of each desk row (its monitors)
 export const STATION_H = 184;                     // monitor top to the chair's castors
-export const TUCKED_Y = 88;                       // the top of an idle agent's chair, pushed in: its back over the desktop's front edge, clear of the keyboard
 const SPREAD = 1312;                              // how wide a desk row may be: the floor, less a lane to walk at each end
 const GAP = 170;                                  // between two desks of a row, while the row fits in that
 export const REACH = 33;                                 // how far past a desk's side someone is still standing at it
@@ -30,9 +29,9 @@ const AISLE = STATION_H + 30;                     // where feet walk under a row
 // spec's 206 left 24u behind the chair, which a 32u step can pass over; up to
 // the aisle the strip is 32u, so any walk up to a chair's back lands in it.
 const AREA = { top: DESK.h + 6, bottom: AISLE };
-// One footprint for every look: it holds the chair in use (castors at 184) and
-// pushed in (castors at 161, its idle agent standing in front of it), so a
-// change of state never moves what blocks a step.
+// One footprint for every look: every agent at its desk sits on its chair
+// where it is in use (castors at 184), turned round or not, so a change of
+// state never moves what blocks a step.
 const CHAIR = { x0: 67, x1: 134, bottom: STATION_H - 2 };   // the chair's footprint inside that area
 // What stands on the floor in the picture: [x0, y0, x1, y1]. Feet cannot enter.
 const SOLID = [
