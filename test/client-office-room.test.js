@@ -390,6 +390,22 @@ describe('desks and people', () => {
     expect(spinning('Sam')).toBe(true);
   });
 
+  it('on a phone, no idle chair spins while another view covers the room; back on it, each draws a new wait', () => {
+    vi.useFakeTimers();
+    window.innerWidth = 390;
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'idle')]));
+    document.body.dataset.view = 'terminal';
+    document.dispatchEvent(new Event('view-shown'));
+    vi.advanceTimersByTime(60_000);
+    const seats = [...document.querySelectorAll('.or-seat')];
+    expect(seats.some(s => s.classList.contains('is-spinning'))).toBe(false);
+    document.body.dataset.view = 'office';
+    document.dispatchEvent(new Event('view-shown'));
+    expect(seats.some(s => s.classList.contains('is-spinning'))).toBe(false);      // a fresh wait, not all at once
+    vi.advanceTimersByTime(15_000);
+    expect(seats.every(s => s.classList.contains('is-spinning'))).toBe(true);
+  });
+
   it('no idle chair spins while the tab is hidden or motion is reduced', () => {
     vi.useFakeTimers();
     setRoomState(office([member('me', 'Sam', 'idle')]));

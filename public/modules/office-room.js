@@ -1032,7 +1032,9 @@ const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
 function syncSpins() {
   clearTimeout(spinTimer);
   spinTimer = 0;
-  const run = shown && !document.hidden && !still(), now = Date.now();
+  // On a phone the room is one view of three: off screen under the others (office-room.css).
+  const onScreen = wide() || document.body.dataset.view === 'office';
+  const run = shown && onScreen && !document.hidden && !still(), now = Date.now();
   let next = Infinity;
   for (const d of desks.values()) {
     if (!d.seat) continue;
@@ -1378,6 +1380,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('focusin', (e) => { if (!mayStep(e.target)) letGo(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
   document.addEventListener('visibilitychange', syncTicker);
+  document.addEventListener('view-shown', syncSpins);      // state.js setView: the phone's Office view on or off
   // A team link handed over in the address: now, and when the page is already open.
   const takeLink = () => { const link = takeJoinLink(); if (link !== null) { joinLink = link; handOff(); } };
   takeLink();
