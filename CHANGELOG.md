@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.112.0.0] - 2026-12-16
+
+### Changed
+
+- **The project list in the left panel is sorted by last modified, newest first.** A project's time is its newest commit on any local branch (agents' worktree branches included) or its newest uncommitted change; a folder project's is its newest top-level file. Projects that are not found go to the bottom. The list re-sorts only when it is refreshed (a project added, an agent started or stopped, a commit noticed), so it never jumps while you work in it. Hover a project's name to see when it last changed.
+
 ## [0.111.0.0] - 2026-12-16
 
 ### Changed
