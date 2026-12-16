@@ -13,6 +13,7 @@ import { stripAnsiComplete, detectState, createRingBuffer, parseCommand, isRealO
 export { trackSyncFrames } from '../lib/helpers.js';
 import { resolveExecutable, isUsableCwd, commandExists, missingCommandMessage } from './command-path.js';
 import { RING_BUFFER_MAX } from './state.js';
+import { refreshReposList } from './git.js';
 import { mintAgentToken, authEnabled } from './auth.js';
 import { writeMcpConfig, removeMcpConfig, withMcpConfig, takesMcpConfig, withApprovalHook, withBoardWorkerSettings, withCodexWorkerTools, CODEX_HOOK_CONFIG_ENV } from './agent-mcp.js';
 import { broadcastJobs, requestDispatch, noteCardAsk } from './jobs.js';
@@ -93,6 +94,8 @@ function isCodexPane(text, worktreePath) {
  * Shared between createSessionFromConfig and Restart.
  */
 export function setupPtyHandlers(session, sessionId, broadcast) {
+  // An agent starting or stopping in a project moves it in the explorer's list.
+  if (session.repoPath) refreshReposList(broadcast);
   session.pty.onData((data) => {
     session.ringBuffer.push(data);
     // The office's Live screen model, set only while a teammate is watching
@@ -169,6 +172,7 @@ export function setupPtyHandlers(session, sessionId, broadcast) {
 
   session.pty.onExit(({ exitCode }) => {
     session.exited = true;
+    if (session.repoPath && !session.accountRotating) refreshReposList(broadcast);
     clearInterval(session.stateCheckInterval);
     clearTimeout(session.scanTimer);
     // The config file holds this agent's board credential. resolveAgentToken

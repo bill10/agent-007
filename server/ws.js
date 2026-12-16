@@ -10,7 +10,7 @@ import {
 } from './state.js';
 import { authEnabled, resolveToken, tokenFromRequest, publicUser, userById, loadUsers, WS_UNAUTHORIZED } from './auth.js';
 import { saveActiveSession, removeActiveSession, syncOrphansToConfig, saveConfig, sessionOrigin, sessionPermissionFlags } from './config.js';
-import { addRepo, removeRepo, folderBusy, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
+import { addRepo, removeRepo, folderBusy, scanFileTree, startTreeScanLoop, getDiff, broadcastReposList, reposListMessage, gitExec, deleteBranch, discardWorktree, inWorktreeAddTurn, worktreeRisk } from './git.js';
 import { createSessionFromConfig } from './pty.js';
 import { startInNewWorktree, settingUp, setupCommandFor, setSetupCommand, setupNote, told } from './project-setup.js';
 import { isTyping, sendText } from './messages.js';
@@ -577,10 +577,7 @@ export function setupWebSocket(wss, { createSession, killSession, startBillion, 
     ws.send(JSON.stringify({ type: 'welcome', bootId: BOOT_ID, sessionIds: [...sessions.keys()], authEnabled: enabled, user: publicUser(user), platform: process.platform, billionEnabled: billionRuns() }));
 
     // Send repos list
-    ws.send(JSON.stringify({
-      type: 'repos-list',
-      repos: config.repos.map(r => ({ path: r.path, slug: basename(r.path), exists: existsSync(r.path), kind: r.kind === 'folder' ? 'folder' : 'git' })),
-    }));
+    ws.send(JSON.stringify(reposListMessage(broadcast)));
 
     // Send existing sessions, Agent007 first: a window that has not picked a
     // tab opens the first one it is sent, and Agent007 is the default.

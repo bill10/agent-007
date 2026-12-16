@@ -82,7 +82,7 @@ export function handleReposList(msg) {
   const hadRepos = repos.size;
   repos.clear();
   for (const r of msg.repos) {
-    repos.set(r.path, { slug: r.slug, exists: r.exists, kind: r.kind === 'folder' ? 'folder' : 'git' });
+    repos.set(r.path, { slug: r.slug, exists: r.exists, kind: r.kind === 'folder' ? 'folder' : 'git', modifiedAt: Number.isFinite(r.modifiedAt) ? r.modifiedAt : null });
   }
   renderExplorer();
   // Auto-expand explorer when first repo added
@@ -322,6 +322,10 @@ export function renderExplorer() {
     const branchAgents = repoAgents.get(repoPath) || [];
     const repoOrphanList = repoOrphans.get(repoPath) || [];
     const { header, isCollapsed } = makeRepoHeader(repoPath, repo.slug);
+    // The list is ordered by this time, so hovering the name says why a
+    // project sits where it does (and shows a name cut short by the panel).
+    const changed = repo.exists ? lastChangedText(repo.modifiedAt) : '';
+    header.querySelector('.explorer-repo-name').title = changed ? `${repo.slug}\nLast changed ${changed}` : repo.slug;
 
     if (!repo.exists) {
       const err = document.createElement('span');
@@ -497,6 +501,16 @@ function toggleRepoCollapse(repoPath) {
 }
 
 // Clickable section header: ▸/▾ arrow + name, click toggles collapse
+// "3 hours ago", "yesterday": how long since a project last changed.
+const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const TIME_STEPS = [['year', 365 * 864e5], ['month', 30 * 864e5], ['week', 7 * 864e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
+export function lastChangedText(ms, now = Date.now()) {
+  if (!Number.isFinite(ms)) return '';
+  const ago = Math.max(0, now - ms);
+  for (const [unit, size] of TIME_STEPS) if (ago >= size) return relativeFormat.format(-Math.floor(ago / size), unit);
+  return 'just now';
+}
+
 function makeRepoHeader(key, label) {
   const isCollapsed = collapsedRepos.has(key);
   const header = document.createElement('div');
