@@ -152,7 +152,7 @@ export async function recheckRepoKinds(broadcast) {
   }
   if (dirty) {
     saveConfig(broadcast);
-    await broadcastReposList(broadcast);
+    sendReposList(broadcast);
   }
   return changed;
 }
@@ -515,20 +515,20 @@ export async function addRepo(repoPath, broadcast) {
     if (existing.kind !== kind) {
       existing.kind = kind;
       saveConfig(broadcast);
-      await broadcastReposList(broadcast);
+      sendReposList(broadcast);
     }
     return { ok: true, path: resolved, slug: basename(resolved), kind };
   }
   config.repos.push({ path: resolved, kind, addedAt: new Date().toISOString() });
   saveConfig(broadcast);
-  await broadcastReposList(broadcast);
+  sendReposList(broadcast);
   return { ok: true, path: resolved, slug: basename(resolved), kind };
 }
 
 export function removeRepo(repoPath, broadcast) {
   config.repos = config.repos.filter(r => r.path !== repoPath);
   saveConfig(broadcast);
-  broadcastReposList(broadcast).catch(err => console.error('Project list refresh failed:', err.message));
+  sendReposList(broadcast);
 }
 
 // --- Project order: last modified, newest first ---
@@ -544,6 +544,9 @@ const newest = times => times.reduce((max, t) => (Number.isFinite(t) && (max ===
 // main signal, so a sample of it is enough.
 const MAX_WORKTREES_STAT = 30;
 const MAX_CHANGED_FILES_STAT = 300;
+// Room for a checkout with thousands of untracked files: past this the call
+// fails and that worktree's uncommitted work is not counted.
+const STATUS_MAX_BUFFER = 16 * 1024 * 1024;
 
 // The newest of: a commit on any local branch (agents' worktree branches
 // included), and the mtime of a changed file in the main checkout or any
@@ -557,19 +560,22 @@ export async function repoModifiedAt(repoPath, kind) {
     return newest([lstatMs(repoPath), ...names.map(n => lstatMs(join(repoPath, n)))]);
   }
   const times = [];
+  // No optional locks: a plain `git status` takes index.lock to refresh the
+  // index, which would make an agent's own `git add` or commit fail mid-run.
+  const quiet = { env: { GIT_OPTIONAL_LOCKS: '0' } };
   try {
-    const out = await gitExec(['-C', repoPath, 'for-each-ref', '--sort=-committerdate', '--count=1', '--format=%(committerdate:unix)', 'refs/heads']);
+    const out = await gitExec(['-C', repoPath, 'for-each-ref', '--sort=-committerdate', '--count=1', '--format=%(committerdate:unix)', 'refs/heads'], quiet);
     const secs = parseInt(out.trim(), 10);
     if (Number.isFinite(secs)) times.push(secs * 1000);
   } catch {}
   let trees = [repoPath];
   try {
-    const out = await gitExec(['-C', repoPath, 'worktree', 'list', '--porcelain']);
+    const out = await gitExec(['-C', repoPath, 'worktree', 'list', '--porcelain'], quiet);
     trees = out.split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice(9)).filter(p => existsSync(p));
   } catch {}
   for (const tree of trees.slice(0, MAX_WORKTREES_STAT)) {
     try {
-      const out = await gitExec(['-C', tree, 'status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+      const out = await gitExec(['-C', tree, 'status', '--porcelain=v1', '-z', '--untracked-files=normal'], { ...quiet, maxBuffer: STATUS_MAX_BUFFER });
       for (const file of porcelainZPaths(out).slice(0, MAX_CHANGED_FILES_STAT)) times.push(lstatMs(join(tree, file)));
     } catch {}
   }
@@ -594,13 +600,26 @@ export function reposListMessage(broadcast) {
   return { type: 'repos-list', repos: reposPayload() };
 }
 
-export async function broadcastReposList(broadcast) {
+// Sends the list at once with the times last worked out (so an add or a
+// removal shows straight away, and its caller never waits on git), then works
+// the times out again and sends the list once more. `immediate: false` skips
+// the first send. The returned promise settles after the second send.
+let reposListRun = 0;
+export async function broadcastReposList(broadcast, { immediate = true } = {}) {
   if (!broadcast) return;
+  if (immediate) broadcast({ type: 'repos-list', repos: reposPayload() });
+  const run = ++reposListRun;
   const repos = [...(config.repos || [])];
   const times = await Promise.all(repos.map(r => repoModifiedAt(r.path, r.kind === 'folder' ? 'folder' : 'git')));
+  // A run that started earlier but finished later holds older times.
+  if (run !== reposListRun) return;
   modifiedCache.clear();
   repos.forEach((r, i) => modifiedCache.set(r.path, times[i]));
   broadcast({ type: 'repos-list', repos: reposPayload() });
+}
+
+function sendReposList(broadcast) {
+  broadcastReposList(broadcast).catch(err => console.error('Project list refresh failed:', err.message));
 }
 
 // Agent start/stop and commits come in bursts (a board dispatching several
@@ -611,7 +630,7 @@ export function refreshReposList(broadcast) {
   if (!broadcast || reposRefreshTimer) return;
   reposRefreshTimer = setTimeout(() => {
     reposRefreshTimer = null;
-    broadcastReposList(broadcast).catch(err => console.error('Project list refresh failed:', err.message));
+    broadcastReposList(broadcast, { immediate: false }).catch(err => console.error('Project list refresh failed:', err.message));
   }, REPOS_REFRESH_DELAY_MS);
   reposRefreshTimer.unref?.();
 }

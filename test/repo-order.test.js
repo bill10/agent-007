@@ -1,6 +1,6 @@
 // The explorer lists projects by when they last changed, newest first.
 import { describe, it, expect, afterAll, afterEach, beforeEach } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, realpathSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { execFileSync } from 'child_process';
@@ -122,11 +122,41 @@ describe('repos-list', () => {
 
     const sent = [];
     await broadcastReposList(m => sent.push(m));
-    const repos = sent[0].repos;
+    // Sent once at once (no times worked out yet), then with the times.
+    expect(sent).toHaveLength(2);
+    const repos = sent[1].repos;
     expect(repos.map(r => r.path)).toEqual([newer, older, missing]);
     expect(repos[0].modifiedAt).toBe(secs('2022-08-01T00:00:00Z'));
     expect(repos[2]).toMatchObject({ exists: false, modifiedAt: null });
     // A page connecting later gets the same order without new git calls.
     expect(reposListMessage(null).repos.map(r => r.path)).toEqual([newer, older, missing]);
+  });
+
+  it('drops the times of a run that a later run started after', async () => {
+    const repo = tempDir('a007-order-race-');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+    git(repo, ['commit', '-q', '--allow-empty', '-m', 'one'], '2022-01-01T00:00:00Z');
+    config.repos = [{ path: repo, kind: 'git' }];
+    const first = [], second = [];
+    await Promise.all([
+      broadcastReposList(m => first.push(m), { immediate: false }),
+      broadcastReposList(m => second.push(m), { immediate: false }),
+    ]);
+    expect(first).toHaveLength(0);
+    expect(second).toHaveLength(1);
+    expect(second[0].repos[0].modifiedAt).toBe(secs('2022-01-01T00:00:00Z'));
+  });
+
+  it('does not lock the index of a checkout it looks at', async () => {
+    const repo = tempDir('a007-order-lock-');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    git(repo, ['add', 'a.txt']);
+    git(repo, ['commit', '-q', '-m', 'one'], '2022-01-01T00:00:00Z');
+    // Touch the tracked file so a locking status would rewrite the index.
+    setMtime(join(repo, 'a.txt'), '2023-01-01T00:00:00Z');
+    const before = statSync(join(repo, '.git', 'index')).mtimeMs;
+    await repoModifiedAt(repo, 'git');
+    expect(statSync(join(repo, '.git', 'index')).mtimeMs).toBe(before);
   });
 });
