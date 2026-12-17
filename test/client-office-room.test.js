@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { WW, DESK, SEATS, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
+import { WW, DESK, SEATS, RESTS, pickRest, spinSteps, deskLayout, roomView, lookOf, roomShown, bubbleMeta, drawScreen, setRoomState, officeViewSwitched, roomLost, walkTo, soloMember, soloChanged } from '../public/modules/office-room.js';
 import { setBillionStatus, setBoardActive, setWaitingItems } from '../public/modules/state.js';
 import { PLANT, WH, homePoint, roomPlan, spotPoint } from '../public/modules/office-geometry.js';
 
@@ -25,6 +25,13 @@ const member = (id, name, state, extra = {}) => ({
   status: { line: extra.line || 'Idle', by: extra.by || 'server', state, workers: extra.workers || 0, at: extra.at || null },
 });
 const office = (members, extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', members, ...extra });
+// A small seeded random (mulberry32), so a test of random draws is the same everywhere.
+const seeded = (a) => () => {
+  a = (a + 0x6D2B79F5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const desk = (name) => [...document.querySelectorAll('.or-desk')].find(d => d.querySelector('.or-plate-name').textContent.startsWith(name));
 
 beforeEach(() => {
@@ -37,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   setRoomState({ type: 'office-state', joined: false, connection: 'off', members: [] });
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('where the desks stand', () => {
@@ -353,9 +361,64 @@ describe('desks and people', () => {
       expect(desk(name).querySelector('.or-seat').style.backgroundImage).toMatch(/seat_\d\.png/);
     }
     expect(desk('Sam').querySelector('.or-person').style.backgroundImage).toMatch(/person_\d\.png/);
-    // Waiting looks straight at us; idle rests half turned, so the two read apart.
+    // Waiting looks straight at us; idle rests on a direction of its own.
     expect(desk('Mara').querySelector('.or-seat').style.getPropertyValue('--rest')).toBe('4');
-    expect(['3', '5']).toContain(desk('Aiko').querySelector('.or-seat').style.getPropertyValue('--rest'));
+    expect(RESTS.map(String)).toContain(desk('Aiko').querySelector('.or-seat').style.getPropertyValue('--rest'));
+  });
+
+  it('an idle agent rests facing a direction of its own; a waiting one always faces the room', () => {
+    // Seeded, so the draws are the same on every machine.
+    vi.spyOn(Math, 'random').mockImplementation(seeded(7));
+    const rest = (name) => desk(name).querySelector('.or-seat').style.getPropertyValue('--rest');
+    const names = ['Sam', 'Mara', 'Aiko', 'Jonas', 'Lena', 'Theo'];
+    const seen = new Set();
+    for (let round = 0; round < 8; round++) {
+      // Each round a new office, so every desk is built afresh and draws again.
+      setRoomState({ type: 'office-state', joined: false, connection: 'off', members: [] });
+      setRoomState(office(names.map((n, i) => ({ ...member(i ? `m${i}` : 'me', n, i === 3 ? 'waiting' : 'idle'), seat: i }))));
+      expect(rest('Jonas')).toBe('4');
+      const rests = names.filter(n => n !== 'Jonas').map(rest);
+      // Never the front view: that is how a waiting agent sits.
+      for (const r of rests) { expect(RESTS.map(String)).toContain(r); expect(r).not.toBe('4'); seen.add(r); }
+      // Neighbours in a row of three (Sam Mara Aiko / Jonas Lena Theo) never share one.
+      expect(rest('Sam')).not.toBe(rest('Mara'));
+      expect(rest('Mara')).not.toBe(rest('Aiko'));
+      expect(rest('Lena')).not.toBe(rest('Theo'));
+    }
+    expect(seen.size).toBeGreaterThan(3);                     // it varies, not all facing one way
+  });
+
+  it('a status arriving keeps an idle agent where it rests', () => {
+    setRoomState(office([member('me', 'Sam', 'idle'), member('b', 'Mara', 'idle')]));
+    const before = desk('Mara').querySelector('.or-seat').style.getPropertyValue('--rest');
+    setRoomState(office([member('me', 'Sam', 'idle'), { ...member('b', 'Mara', 'idle', { line: 'Resting', by: 'agent' }), name: 'Mara B' }]));
+    expect(desk('Mara B').querySelector('.or-seat').style.getPropertyValue('--rest')).toBe(before);
+  });
+
+  it('pickRest: a new direction, none of the neighbours\' while there is a choice', () => {
+    expect(RESTS).not.toContain(4);                          // the front view is waiting's alone
+    const r = seeded(11), seen = new Set();
+    for (let k = 0; k < 50; k++) {
+      const got = pickRest([1, 2, 3], 5, r);
+      expect([0, 6, 7]).toContain(got);
+      seen.add(got);
+    }
+    expect(seen.size).toBe(3);                               // it varies over every free one
+    expect(pickRest([], null, () => 0)).toBe(0);
+    expect(pickRest([], null, () => 0.9999)).toBe(7);
+    for (let k = 0; k < 8; k++) expect(pickRest([], null, () => k / 8)).not.toBe(4);
+    // Every other direction taken: it still moves, onto a neighbour's.
+    expect(pickRest([0, 1, 2, 3, 6, 7], 5, () => 0)).toBe(0);
+    expect(pickRest([0, 1, 2, 3, 6, 7], 5, () => 0.9999)).toBe(7);
+  });
+
+  it('spinSteps: clockwise to the new rest, never a nudge of under three cells', () => {
+    expect(spinSteps(4, 7)).toBe(3);
+    expect(spinSteps(6, 1)).toBe(3);
+    expect(spinSteps(4, 5)).toBe(9);
+    expect(spinSteps(4, 2)).toBe(6);
+    expect(spinSteps(4, 2, true)).toBe(14);
+    for (let f = 0; f < 8; f++) for (let t = 0; t < 8; t++) if (f !== t) expect((f + spinSteps(f, t)) % 8).toBe(t);
   });
 
   it('every look has one shadow, under the castors where the chair is in use', () => {
@@ -375,19 +438,28 @@ describe('desks and people', () => {
     vi.advanceTimersByTime(15_000);                          // the first turn comes within 15 s
     for (const name of ['Sam', 'Mara']) {
       expect(spinning(name)).toBe(true);
-      const turn = parseInt(seat(name).style.getPropertyValue('--turn'), 10);
-      expect(turn).toBeGreaterThanOrEqual(1500);             // slow to medium, never fast
-      expect(turn).toBeLessThanOrEqual(4000);
-      expect(['1', '2']).toContain(seat(name).style.getPropertyValue('--turns'));
+      const prop = (p) => Number(parseInt(seat(name).style.getPropertyValue(p), 10));
+      const turn = prop('--spin') * 8 / prop('--steps');
+      expect(turn).toBeGreaterThanOrEqual(1499);             // slow to medium, never fast
+      expect(turn).toBeLessThanOrEqual(4001);
+      expect(prop('--steps')).toBeGreaterThanOrEqual(3);
+      // It ends on a new direction, where the turns from its old one come to.
+      expect(prop('--rest')).not.toBe(prop('--from'));
+      expect((prop('--from') + prop('--steps')) % 8).toBe(prop('--rest'));
     }
     expect(spinning('Aiko') || spinning('Jonas')).toBe(false);
-    // At the end of its turns it rests facing the room, then goes again after a pause of 3 to 20 s.
+    expect(seat('Aiko').style.getPropertyValue('--rest')).toBe('4');
+    // At the end of its turns it rests where it came to, then goes again after a pause of 3 to 20 s.
+    const rested = seat('Sam').style.getPropertyValue('--rest');
     seat('Sam').dispatchEvent(new Event('animationend'));
     expect(spinning('Sam')).toBe(false);
+    expect(seat('Sam').style.getPropertyValue('--rest')).toBe(rested);
     vi.advanceTimersByTime(2_900);
     expect(spinning('Sam')).toBe(false);
     vi.advanceTimersByTime(17_200);
     expect(spinning('Sam')).toBe(true);
+    expect(seat('Sam').style.getPropertyValue('--from')).toBe(rested);
+    expect(seat('Sam').style.getPropertyValue('--rest')).not.toBe(rested);
   });
 
   it('on a phone, no idle chair spins while another view covers the room; back on it, each draws a new wait', () => {

@@ -373,8 +373,8 @@ One look per state, never colour alone:
 | State | Figure | Screen | Also |
 |---|---|---|---|
 | Working | seated, still | lines of code scroll | amber dot on the plate |
-| Needs its owner | seated, still | two lines and a prompt | a "…" bubble over the head, orange dot |
-| Idle | standing, facing the viewer, chair pushed in | dark, one drifting dot | |
+| Needs its owner | seated on its turned chair, facing the viewer, still | two lines and a prompt | a "…" bubble over the head, orange dot |
+| Idle | seated on its turned chair, facing a direction of its own (any but straight at the viewer, which is waiting's); spins now and then to a new one | dark, one drifting dot | |
 | Away | seated, greyed with its desk | off | z's rise from the monitor |
 
 - The name plate sits under the desk: the name, "(you)" and a pencil on my
