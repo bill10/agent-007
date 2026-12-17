@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.112.1.0] - 2026-12-17
+
+### Changed
+
+- **Idle agents in the office room each rest facing a direction of their own.** An idle agent sits on its turned chair facing any of the seven directions its sprite is drawn in other than the front (the three-quarters, the sides, or back to the room facing its desk), drawn at random when it goes idle and different from its neighbours'. Its occasional chair spin now ends on a new direction rather than back to the front. Only waiting agents face the room straight on, so they stand out. Under reduced motion the direction is still random, with no spin.
+
 ## [0.112.0.0] - 2026-12-16
 
 ### Changed
