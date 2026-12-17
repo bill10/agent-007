@@ -214,18 +214,19 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-desk.is-empty > .or-person, .or-desk.is-empty > .or-dots { display: none; }
 /* Waiting or idle, the agent has turned its chair round to face the room: one
    sprite of both, 8 cells of 96 by 128 (seat_N.png), at rest on cell --rest
-   (waiting: the front view, 4; idle: half turned, 3 or 5). The plain chair
+   (waiting: the front view, 4; idle: a direction of its own, 0 to 7). The plain chair
    under it shows only while the agent is away from it. */
 .or-person.or-seat { background-repeat: repeat-x; background-size: calc(768px * var(--z)) calc(128px * var(--z)); background-position: calc(-96px * var(--rest, 4) * var(--z)) 0; }
 .or-desk > .or-chair.is-spare { display: none; }
 .or-desk.is-empty > .or-chair.is-spare { display: block; }
-/* Idle, the chair spins now and then: whole turns through the 8 cells, from
-   its rest round to its rest, --turn a turn (1.5 to 4 s), --turns of them.
-   The sheet repeats sideways, so 8 cells on is the same cell again. */
-.or-seat.is-spinning { animation: or-spin var(--turn, 2500ms) steps(8) var(--turns, 1); }
+/* Idle, the chair spins now and then: clockwise through the cells, from where
+   it rested (--from) --steps cells on to its new rest (--rest, set under the
+   animation), in --spin (a whole turn takes 1.5 to 4 s). The sheet repeats
+   sideways, so 8 cells on is the same cell again. */
+.or-seat.is-spinning { animation: or-spin var(--spin, 2500ms) steps(var(--steps, 8)) 1; }
 @keyframes or-spin {
-  from { background-position: calc(-96px * var(--rest, 4) * var(--z)) 0; }
-  to { background-position: calc(-96px * (var(--rest, 4) + 8) * var(--z)) 0; }
+  from { background-position: calc(-96px * var(--from, 4) * var(--z)) 0; }
+  to { background-position: calc(-96px * (var(--from, 4) + var(--steps, 8)) * var(--z)) 0; }
 }
 @media (prefers-reduced-motion: reduce) { .or-seat.is-spinning { animation: none; } }
 /* The screen's state, drawn in code over the desk sprite's monitor: the one thing that keeps hard pixels. */

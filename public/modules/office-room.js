@@ -62,10 +62,14 @@ const SEAT = { x: 59, y: 36 };                    // a working agent's cell at i
 // 8 cells of 96 by 128 in one row, clockwise seen from above from the back: the
 // front view is cell 4). Castors on the cell's bottom edge, the chair's post on
 // its centre line: where the working look's chair stands.
-// Waiting rests on the front view; idle half turned (front-right or
-// front-left, by member), so the two read apart at a glance.
-const TURNED = { x: DESK.w / 2 - 48, y: STATION_H - 128, w: 96, h: 128 }, FRONT = 4, HALF = [3, 5];
-// An idle agent spins its chair now and then: a pause, then one turn or two.
+// Waiting rests on the front view, facing the room, so it stands out. Idle
+// rests on a direction of its own (pickRest): any of the 8 cells, each drawn
+// in its own right (back to the room facing its desk, the back and front
+// three-quarters, the sides, the front), none a mirror of another.
+const TURNED = { x: DESK.w / 2 - 48, y: STATION_H - 128, w: 96, h: 128 }, FRONT = 4;
+export const RESTS = [0, 1, 2, 3, 4, 5, 6, 7];
+// An idle agent spins its chair now and then: a pause, then round (a turn
+// takes 1.5 to 4 s), sometimes a whole turn more, to a new resting direction.
 const SPIN = { pause: [3000, 20000], first: [1000, 15000], turn: [1500, 4000], twice: 0.3 };
 const FALLBACK_MS = 10_000;                       // unreachable this long: back to today's layout (spec 3.9)
 const PANEL_KEY = 'agent007-office-panel';
@@ -81,6 +85,23 @@ const NOTICE_MS = 7000;                           // how long a refusal stays wr
 
 // Which of the four looks a member's desk has: working, waiting, idle or away.
 export const lookOf = (m) => memberLine(m).state;
+
+// An idle agent's resting direction, a cell of RESTS: not `from` (a spin
+// ends somewhere new), and none of `near` (its neighbours' rests) while there
+// is a choice.
+export function pickRest(near = [], from = null, rand = Math.random) {
+  const fresh = RESTS.filter(c => c !== from), free = fresh.filter(c => !near.includes(c));
+  const pool = free.length ? free : fresh;
+  return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
+}
+
+// A spin from one rest to the next: clockwise, the way the sheet runs, in
+// cells. A nudge of a cell or two is no spin, so that goes a whole turn more,
+// as `twice` does.
+export function spinSteps(from, to, twice = false) {
+  const steps = (((to - from) % 8) + 8) % 8;
+  return steps + (twice || steps < 3 ? 8 : 0);
+}
 
 // Whether the room is what the main area shows. `lostFor` is how long the
 // office has been unreachable, null when this page never saw it connected.
@@ -287,8 +308,9 @@ function build() {
 // chair's back over it. Waiting or idle, the agent has turned its chair round
 // to face the room: one sprite of the two (TURNED), with the empty chair kept
 // under it for when the agent walks off. Idle, the chair spins now and then
-// (syncSpins).
-function buildDesk(m, mine, look) {
+// (syncSpins), and comes to rest facing somewhere new. `rest` is where an
+// idle agent already rests, kept when its desk is redrawn.
+function buildDesk(m, mine, look, rest) {
   // Solo, there is no office to keep a name in: my plate is a plain plate.
   const renames = mine && !solo;
   const node = el('div', { className: `or-desk is-${look}${mine ? ' is-you' : ''}`, tabIndex: 0 });
@@ -303,10 +325,11 @@ function buildDesk(m, mine, look) {
   const turned = look === 'idle' || look === 'waiting';
   const sheet = Number.isInteger(m.character) && m.character >= 0 && m.character <= 5 ? m.character : 0;
   const person = el('span', { className: turned ? 'or-person or-seat' : 'or-person' });
+  if (look !== 'idle') rest = undefined;
+  else if (!RESTS.includes(rest)) rest = pickRest(nearRests(m.id));
   if (turned) {
     person.style.backgroundImage = `url(${ART}seat_${sheet}.png)`;
-    const rest = look === 'idle' ? HALF[[...String(m.id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 2] : FRONT;
-    person.style.setProperty('--rest', rest);
+    person.style.setProperty('--rest', look === 'idle' ? rest : FRONT);
     box(person, TURNED.x, TURNED.y, TURNED.w, TURNED.h);
   } else {
     person.style.backgroundImage = `url(${ART}person_${sheet}.png)`;
@@ -357,7 +380,7 @@ function buildDesk(m, mine, look) {
   }
   node.append(plate);
 
-  const entry = { el: node, look, ctx: canvas.getContext?.('2d') || null, m, seat: look === 'idle' ? person : null };
+  const entry = { el: node, look, ctx: canvas.getContext?.('2d') || null, m, seat: look === 'idle' ? person : null, rest };
   if (entry.seat) {
     const done = () => { if (!entry.spinning) return; person.classList.remove('is-spinning'); entry.spinning = false; entry.spinAt = Date.now() + between(SPIN.pause); syncSpins(); };
     person.addEventListener('animationend', done);
@@ -490,7 +513,7 @@ function render() {
     // A desk is rebuilt only when what it draws changed, so a status arriving
     // moves neither the keyboard focus nor a name being typed.
     if (!d || (d.sig !== sig && !(mine && renaming))) {
-      const next = buildDesk(m, mine, look);
+      const next = buildDesk(m, mine, look, d?.rest);
       next.sig = sig;
       if (d) {
         const focused = d.el === document.activeElement;
@@ -1022,12 +1045,24 @@ function syncTicker() {
   syncSpins();
 }
 
+// The resting directions of the idle agents at the desks either side of this
+// member's and in front of or behind it, so pickRest can give it another.
+function nearRests(id) {
+  const i = slotOf(id), cols = plan?.cols || 1;
+  if (i < 0) return [];
+  const near = [i - cols, i + cols];
+  if (i % cols) near.push(i - 1);
+  if ((i + 1) % cols) near.push(i + 1);
+  return near.map(j => order[j] && desks.get(order[j].id)).filter(d => d && d.look === 'idle').map(d => d.rest);
+}
+
 // Idle agents spin their chairs (spec 3.2): each desk waits a while of its
-// own, then turns once or twice at a speed of its own, so no two keep step.
-// The turn itself is a CSS animation over the sprite's 8 cells; one timer
-// for the room starts the next one due. None while the tab is hidden, the
-// room is not on screen or motion is reduced: the agent sits facing the room,
-// and on coming back each desk draws a new wait.
+// own, then turns round at a speed of its own, so no two keep step, and comes
+// to rest facing a new direction. The turn itself is a CSS animation over
+// the sprite's cells; one timer for the room starts the next one due. None
+// while the tab is hidden, the room is not on screen or motion is reduced:
+// the agent sits still where it rests, and on coming back each desk draws a
+// new wait.
 const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
 function syncSpins() {
   clearTimeout(spinTimer);
@@ -1046,9 +1081,14 @@ function syncSpins() {
     if (d.spinning) continue;
     d.spinAt ||= now + between(SPIN.first);
     if (d.spinAt > now) { next = Math.min(next, d.spinAt); continue; }
+    // It rests at the new direction from the start, under the animation, so the end shows no jump back.
+    const from = d.rest, to = pickRest(nearRests(d.m.id), from), steps = spinSteps(from, to, Math.random() < SPIN.twice);
     d.spinning = true;
-    d.seat.style.setProperty('--turn', `${Math.round(between(SPIN.turn))}ms`);
-    d.seat.style.setProperty('--turns', Math.random() < SPIN.twice ? 2 : 1);
+    d.rest = to;
+    d.seat.style.setProperty('--from', from);
+    d.seat.style.setProperty('--steps', steps);
+    d.seat.style.setProperty('--spin', `${Math.round(between(SPIN.turn) * steps / 8)}ms`);
+    d.seat.style.setProperty('--rest', to);
     d.seat.classList.add('is-spinning');
   }
   if (next < Infinity) spinTimer = setTimeout(syncSpins, next - now);
