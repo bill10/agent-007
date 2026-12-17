@@ -203,7 +203,7 @@ over a head.
 |---|---|---|
 | Working | Seated, facing its computer, still. The agent does not move; the only motion is on the screen | Code lines, scrolling |
 | Waiting on its owner | Seated on its chair where it works, the chair turned round to face the room (the seat sheet's front view), still, with a "…" bubble over its head (under the monitor, so it covers neither the prompt, nor the name label of the row above, nor the hover status bubble) | Two lines and a prompt with a blinking cursor |
-| Idle | Seated on its turned chair, resting on a direction of its own: any of the seat sheet's eight (back to the room facing its desk, the three-quarters, the sides, the front), drawn at random when it goes idle and kept while it stays idle, and none of its neighbours' (either side, in front, behind) while there is a choice. Now and then it spins its chair round to a new direction (below). Its dark screen and still plate tell it from working even with its back to us | Dark, one drifting dot |
+| Idle | Seated on its turned chair, resting on a direction of its own: any of the seat sheet's seven other than the front (back to the room facing its desk, the back and front three-quarters, the sides), drawn at random when it goes idle and kept while it stays idle, and none of its neighbours' (either side, in front, behind) while there is a choice. Now and then it spins its chair round to a new direction (below). Its dark screen and still plate tell it from working even with its back to us; the front view is waiting's alone, so a waiting agent is the one looking straight at us | Dark, one drifting dot |
 | **Away** (new) | Seated with its back to us; desk, chair and agent dimmed to grey; small z's by the monitor | Off |
 
 Turned round (waiting and idle), the agent and its chair are one sprite
@@ -213,8 +213,9 @@ while the agent has walked off.
 
 **The idle spin.** Each idle desk waits a time of its own (the first within
 1 to 15 s, then 3 to 20 s after each spin), then turns its chair clockwise
-through the sheet's directions to a new resting direction (not the one it
-left, nor a neighbour's while there is a choice), at 1.5 to 4 s a whole turn,
+through the sheet's directions (passing the front on the way) to a new
+resting direction (not the one it left, never the front, nor a neighbour's
+while there is a choice), at 1.5 to 4 s a whole turn,
 slow to medium, drawn at random each time. A turn of under three cells goes a
 whole turn more, and so does about one spin in three, so it always reads as a
 spin. The idle desks of a room never turn together. The turn is a CSS

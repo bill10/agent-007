@@ -62,12 +62,13 @@ const SEAT = { x: 59, y: 36 };                    // a working agent's cell at i
 // 8 cells of 96 by 128 in one row, clockwise seen from above from the back: the
 // front view is cell 4). Castors on the cell's bottom edge, the chair's post on
 // its centre line: where the working look's chair stands.
-// Waiting rests on the front view, facing the room, so it stands out. Idle
-// rests on a direction of its own (pickRest): any of the 8 cells, each drawn
-// in its own right (back to the room facing its desk, the back and front
-// three-quarters, the sides, the front), none a mirror of another.
+// Waiting rests on the front view, facing the room: the one look that wants
+// its owner, so it alone faces us. Idle rests on a direction of its own
+// (pickRest): any of the other 7 cells, each drawn in its own right (back to
+// the room facing its desk, the back and front three-quarters, the sides),
+// none a mirror of another.
 const TURNED = { x: DESK.w / 2 - 48, y: STATION_H - 128, w: 96, h: 128 }, FRONT = 4;
-export const RESTS = [0, 1, 2, 3, 4, 5, 6, 7];
+export const RESTS = [0, 1, 2, 3, 5, 6, 7];
 // An idle agent spins its chair now and then: a pause, then round (a turn
 // takes 1.5 to 4 s), sometimes a whole turn more, to a new resting direction.
 const SPIN = { pause: [3000, 20000], first: [1000, 15000], turn: [1500, 4000], twice: 0.3 };

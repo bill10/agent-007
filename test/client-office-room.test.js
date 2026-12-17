@@ -25,6 +25,13 @@ const member = (id, name, state, extra = {}) => ({
   status: { line: extra.line || 'Idle', by: extra.by || 'server', state, workers: extra.workers || 0, at: extra.at || null },
 });
 const office = (members, extra = {}) => ({ type: 'office-state', joined: true, connection: 'online', you: 'me', name: 'Sam', members, ...extra });
+// A small seeded random (mulberry32), so a test of random draws is the same everywhere.
+const seeded = (a) => () => {
+  a = (a + 0x6D2B79F5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 const desk = (name) => [...document.querySelectorAll('.or-desk')].find(d => d.querySelector('.or-plate-name').textContent.startsWith(name));
 
 beforeEach(() => {
@@ -37,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   setRoomState({ type: 'office-state', joined: false, connection: 'off', members: [] });
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('where the desks stand', () => {
@@ -359,6 +367,8 @@ describe('desks and people', () => {
   });
 
   it('an idle agent rests facing a direction of its own; a waiting one always faces the room', () => {
+    // Seeded, so the draws are the same on every machine.
+    vi.spyOn(Math, 'random').mockImplementation(seeded(7));
     const rest = (name) => desk(name).querySelector('.or-seat').style.getPropertyValue('--rest');
     const names = ['Sam', 'Mara', 'Aiko', 'Jonas', 'Lena', 'Theo'];
     const seen = new Set();
@@ -368,13 +378,14 @@ describe('desks and people', () => {
       setRoomState(office(names.map((n, i) => ({ ...member(i ? `m${i}` : 'me', n, i === 3 ? 'waiting' : 'idle'), seat: i }))));
       expect(rest('Jonas')).toBe('4');
       const rests = names.filter(n => n !== 'Jonas').map(rest);
-      for (const r of rests) { expect(RESTS.map(String)).toContain(r); seen.add(r); }
+      // Never the front view: that is how a waiting agent sits.
+      for (const r of rests) { expect(RESTS.map(String)).toContain(r); expect(r).not.toBe('4'); seen.add(r); }
       // Neighbours in a row of three (Sam Mara Aiko / Jonas Lena Theo) never share one.
       expect(rest('Sam')).not.toBe(rest('Mara'));
       expect(rest('Mara')).not.toBe(rest('Aiko'));
       expect(rest('Lena')).not.toBe(rest('Theo'));
     }
-    expect(seen.size).toBeGreaterThan(3);                     // it varies, not all facing us
+    expect(seen.size).toBeGreaterThan(3);                     // it varies, not all facing one way
   });
 
   it('a status arriving keeps an idle agent where it rests', () => {
@@ -385,16 +396,20 @@ describe('desks and people', () => {
   });
 
   it('pickRest: a new direction, none of the neighbours\' while there is a choice', () => {
+    expect(RESTS).not.toContain(4);                          // the front view is waiting's alone
+    const r = seeded(11), seen = new Set();
     for (let k = 0; k < 50; k++) {
-      const r = Math.random;
-      expect(pickRest([1, 2, 3], 4, r)).not.toBe(4);
-      expect([0, 5, 6, 7]).toContain(pickRest([1, 2, 3], 4, r));
+      const got = pickRest([1, 2, 3], 5, r);
+      expect([0, 6, 7]).toContain(got);
+      seen.add(got);
     }
+    expect(seen.size).toBe(3);                               // it varies over every free one
     expect(pickRest([], null, () => 0)).toBe(0);
     expect(pickRest([], null, () => 0.9999)).toBe(7);
+    for (let k = 0; k < 8; k++) expect(pickRest([], null, () => k / 8)).not.toBe(4);
     // Every other direction taken: it still moves, onto a neighbour's.
-    expect(pickRest([0, 1, 2, 3, 5, 6, 7], 4, () => 0)).toBe(0);
-    expect(pickRest([0, 1, 2, 3, 5, 6, 7], 4, () => 0)).not.toBe(4);
+    expect(pickRest([0, 1, 2, 3, 6, 7], 5, () => 0)).toBe(0);
+    expect(pickRest([0, 1, 2, 3, 6, 7], 5, () => 0.9999)).toBe(7);
   });
 
   it('spinSteps: clockwise to the new rest, never a nudge of under three cells', () => {

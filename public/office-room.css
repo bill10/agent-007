@@ -214,7 +214,7 @@ body.office-visit-open .office-visit { transform: none; visibility: visible; tra
 .or-desk.is-empty > .or-person, .or-desk.is-empty > .or-dots { display: none; }
 /* Waiting or idle, the agent has turned its chair round to face the room: one
    sprite of both, 8 cells of 96 by 128 (seat_N.png), at rest on cell --rest
-   (waiting: the front view, 4; idle: a direction of its own, 0 to 7). The plain chair
+   (waiting: the front view, 4; idle: a direction of its own, any cell but 4). The plain chair
    under it shows only while the agent is away from it. */
 .or-person.or-seat { background-repeat: repeat-x; background-size: calc(768px * var(--z)) calc(128px * var(--z)); background-position: calc(-96px * var(--rest, 4) * var(--z)) 0; }
 .or-desk > .or-chair.is-spare { display: none; }
