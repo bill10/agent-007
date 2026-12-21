@@ -5,6 +5,12 @@ All notable changes to Agent 007 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses a four-part `MAJOR.MINOR.PATCH.MICRO` version.
 
+## [0.112.1.2] - 2026-12-21
+
+### Changed
+
+- **README lists the team office.** One line on what it is, with a link to its setup.
+
 ## [0.112.1.1] - 2026-12-21
 
 ### Changed
