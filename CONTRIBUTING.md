@@ -7,7 +7,7 @@ Contributions are welcome! This project is intentionally simple: vanilla JS, no 
 - **Node.js 20.12+**
 - **Git**
 
-`node-pty` ships prebuilt binaries for macOS, Linux and Windows (x64 and arm64), so `npm install` normally compiles nothing. If it does try to build `node-pty` and fails, see [Troubleshooting](README.md#troubleshooting) in the README.
+`node-pty` ships prebuilt binaries for macOS, Linux and Windows (x64 and arm64), so `npm install` normally compiles nothing. If it does try to build `node-pty` and fails, see [Troubleshooting](docs/REFERENCE.md#troubleshooting) in the reference.
 
 ## Setup
 
