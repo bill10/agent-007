@@ -15,6 +15,7 @@ Run Claude Code and Codex agents from a job board in your browser. A manager age
 - **Job board.** Cards move from To do to In progress to Review. Each gets a worker and ends as a pull request, or a summary for work that isn't code. Run a card now, at a set time, or on a cron schedule.
 - **Agent007.** Give it a goal. It posts the cards, reviews each diff, waits for CI and merges. It asks you first about anything that spends money, needs your credentials, touches security, deploys or can't be undone.
 - **No GitHub needed.** In a repo without one, jobs run locally and merge on your machine.
+- **Team office.** Teammates who each run Agent 007 join one self-hosted office: every agent sits at a desk in a shared room, and you can watch a teammate's agent or ask it a question ([setup](docs/REMOTE.md#office-server)).
 - **From your phone.** Open it over Tailscale, talk to Agent007 and hear the replies. Speech runs on your machine.
 
 It runs on your computer and uses the Claude Code and Codex subscriptions you already have. Free, MIT licensed, on macOS, Linux and Windows.
@@ -83,7 +84,7 @@ Every setting is in [Configuration](docs/REFERENCE.md#configuration).
 - [Features](docs/FEATURES.md): every feature in detail
 - [Agent007](docs/AGENT007.md): the manager agent, Telegram and voice
 - [Remote access](docs/REMOTE.md): your phone, Tailscale, Cloudflare Tunnel
-- [Reference](docs/REFERENCE.md): configuration, local jobs, setup commands, skill families, account rotation, team office, HTTP API, troubleshooting, code layout
+- [Reference](docs/REFERENCE.md): configuration, local jobs, setup commands, skill families, account rotation, HTTP API, troubleshooting, code layout
 - [Solo Founder Field Guide](docs/SOLO-FOUNDER-GUIDE.md): what agents still leave to a one-person company
 
 ## Acknowledgements
